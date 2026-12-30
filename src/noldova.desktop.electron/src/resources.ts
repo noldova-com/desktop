@@ -1121,6 +1121,8 @@ export class Resources {
   public static readonly refreshZoomStep: number = 1.001;
   public static readonly fullScreenAnswerTimeout: number = 3000;
   public static readonly fullScreenCoverTimeout: number = 2000;
+  public static readonly fullScreenCoverShowTimeout: number = 500;
+  public static readonly fullScreenCoverAddress: string = "data:text/html,<body style='background:%23000'>";
   public static readonly fullScreenCoverColor: string = "#000000";
   public static readonly fullScreenCoverBounds: Readonly<Rectangle> = { x: 0, y: 0, width: 10_000, height: 10_000 };
   public static readonly recentInputMilliseconds: number = 5000;

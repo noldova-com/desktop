@@ -7480,23 +7480,24 @@ export interface IWindowLayerRequest {
 }
 
 /**
- * A plain dark view over everything a window shows, at any size the window takes, so nothing of its content is seen
+ * A plain dark page over everything a window shows, at any size the window takes, so nothing of its content is seen
  * while the system changes the window's size.
  */
 export interface IWindowCover {
   /**
    * Shows the cover above every other view in the window.
    *
+   * @returns A promise that resolves once the cover has painted, so the content below it is no longer seen.
    * @example
    * ```ts
    * import type { IWindowCover } from "@noldova/desktop.electron";
    *
-   * export function begin(cover: IWindowCover): void {
-   *   cover.show();
+   * export async function beginAsync(cover: IWindowCover): Promise<void> {
+   *   await cover.showAsync();
    * }
    * ```
    */
-  show(): void;
+  showAsync(): Promise<void>;
 
   /**
    * Takes the cover away; does nothing when it isn't shown.
@@ -10004,8 +10005,8 @@ export interface IElectron {
    * ```ts
    * import type { IElectron, IMainProcessWindow } from "@noldova/desktop.electron";
    *
-   * export function coverContent(electron: IElectron, window: IMainProcessWindow): void {
-   *   electron.createCover(window).show();
+   * export async function coverContentAsync(electron: IElectron, window: IMainProcessWindow): Promise<void> {
+   *   await electron.createCover(window).showAsync();
    * }
    * ```
    */

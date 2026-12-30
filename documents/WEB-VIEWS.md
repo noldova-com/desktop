@@ -341,7 +341,7 @@ A page that asks for full screen, such as from a video's button, fills the displ
   The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
   On macOS too this is the system's own full screen, in a space of its own on the window's display, so every other display keeps its menu bar and its Dock.
-  The system shows the change by fading a picture of the window before it into one after it, so a plain dark cover lies over the whole window from just before the change, entering and leaving, until the window and the page have painted at their new size: nobody sees the page at its old size, or what is behind a window that isn't solid.
+  The system shows the change by fading a picture of the window before it into one after it, so a plain dark cover lies over the whole window before the change starts, entering and leaving, until the window and the page have painted at their new size: nobody sees the page at its old size, or what is behind a window that isn't solid.
   The cover goes after 2 seconds at the latest, as when the page hangs, and at once when the system refuses the change; when the person leaves with the system's own button, the system has started before Desktop hears of it, and nothing covers that.
   A window already in full screen stays as it is.
 - When another view's page is let in meanwhile, it takes the window over from the first view's, whose place in the window is empty until the full screen ends; once either page leaves, the engine ends the other's too, and both views are back in their places.

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserWindow, View } from "electron";
+import { BrowserWindow, WebContentsView } from "electron";
 
 import "@noldova/context.core";
 
@@ -15,30 +15,46 @@ import { Resources } from "../resources.js";
 
 export class ElectronWindowCover implements IWindowCover {
   private readonly window: BrowserWindow | null;
-  private view: View | null = null;
+  private view: WebContentsView | null = null;
+  private loading: Promise<void> = Promise.resolve();
+  private isWanted: boolean = false;
 
   public constructor(windowId: number) {
     this.window = BrowserWindow.fromId(windowId);
+    this.window?.once(Resources.closedEvent, () => this.close());
   }
 
-  public show(): void {
-    if (Object.isNull(this.window) || this.window.isDestroyed())
+  public async showAsync(): Promise<void> {
+    this.isWanted = true;
+    if (Object.isNull(this.view))
+      this.load();
+    const view = this.view;
+    await this.loading;
+    if (!this.isWanted || Object.isNull(view) || view !== this.view || this.window?.isDestroyed() !== false)
       return;
-    this.view ??= ElectronWindowCover.create();
-    this.window.contentView.addChildView(this.view);
+    this.window.contentView.addChildView(view);
+    await view.webContents.executeJavaScript(Resources.paintedScript);
   }
 
   public hide(): void {
-    const view = this.view;
-    this.view = null;
-    if (!Object.isNull(view) && this.window?.isDestroyed() === false)
-      this.window.contentView.removeChildView(view);
+    this.isWanted = false;
+    if (Object.isNull(this.view) || this.window?.isDestroyed() !== false)
+      return;
+    this.window.contentView.removeChildView(this.view);
+    if (!this.window.isFullScreen())
+      this.close();
   }
 
-  private static create(): View {
-    const view = new View();
+  private load(): void {
+    const view = new WebContentsView({ webPreferences: { sandbox: true, focusOnNavigation: false } });
     view.setBackgroundColor(Resources.fullScreenCoverColor);
     view.setBounds({ ...Resources.fullScreenCoverBounds });
-    return view;
+    this.view = view;
+    this.loading = view.webContents.loadURL(Resources.fullScreenCoverAddress);
+  }
+
+  private close(): void {
+    this.view?.webContents.close();
+    this.view = null;
   }
 }

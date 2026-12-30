@@ -35,10 +35,11 @@ class FullScreenWindow {
   public readonly window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 1);
   public readonly bounds: WindowBoundsKeeper = new WindowBoundsKeeper(this.window, new FakeDisplayHost(), 1, new FakeMainProcessLog(), false);
   public readonly full: PageFullScreen;
+  public readonly cover: FakeWindowCover = new FakeWindowCover(this.window.calls);
 
   public constructor(platform: string, isCovered: boolean = false) {
     this.window.isShown = true;
-    this.full = new PageFullScreen(this.window, this.bounds, platform, isCovered ? new FakeWindowCover(this.window.calls) : null);
+    this.full = new PageFullScreen(this.window, this.bounds, platform, isCovered ? this.cover : null);
   }
 }
 
@@ -46,6 +47,7 @@ class FullScreenWindow {
 export class PageFullScreenTests {
   private static readonly ANSWER_LIMIT: number = 3_000;
   private static readonly COVER_LIMIT: number = 2_000;
+  private static readonly COVER_SHOW_LIMIT: number = 500;
 
   @TestMethod
   @TestData("linux")
@@ -341,10 +343,47 @@ export class PageFullScreenTests {
     const { window, full } = new FullScreenWindow("darwin", true);
 
     full.enter(() => undefined);
+    await setImmediate();
     window.change("enter-full-screen");
     await setImmediate();
 
     Assert.areEqual("show|setFullScreen true|hide", window.calls.join("|"));
+  }
+
+  @TestMethod
+  @TestData("paint", "show|setFullScreen true")
+  @TestData("fail", "show|setFullScreen true")
+  @TestData("limit", "show|setFullScreen true")
+  @TestData("close", "show")
+  @TestData("refuse", "show|hide")
+  public async changesTheWindowOnMacosOnceTheCoverHasPaintedOrCantAsync(way: string, expected: string): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full, cover } = new FullScreenWindow("darwin", true);
+      const painted = Promise.withResolvers<void>();
+      cover.shown = painted.promise;
+
+      full.enter(() => undefined);
+      await setImmediate();
+      Assert.areEqual("show", window.calls.join("|"));
+      if (way === "fail")
+        painted.reject(new Error("The cover has gone."));
+      else if (way === "limit")
+        mock.timers.tick(PageFullScreenTests.COVER_SHOW_LIMIT);
+      else {
+        if (way === "close")
+          window.destroy();
+        else if (way === "refuse")
+          window.change("will-move");
+        painted.resolve();
+      }
+      await setImmediate();
+
+      Assert.areEqual(expected, window.calls.filter(t => t !== "destroy").join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod

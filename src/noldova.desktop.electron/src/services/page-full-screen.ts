@@ -24,6 +24,7 @@ export class PageFullScreen {
   private wasMaximized: boolean = false;
   private timer: NodeJS.Timeout | undefined;
   private coverTimer: NodeJS.Timeout | undefined;
+  private turn: Promise<void> = Promise.resolve();
   private whenPaintedAsync: () => Promise<unknown> = PageFullScreen.answerAtOnceAsync;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string, cover: IWindowCover | null = null) {
@@ -87,8 +88,18 @@ export class PageFullScreen {
     if (this.isMac) {
       this.moves.push(isFilled);
       this.awaitAnswer();
-      this.coverPage();
+      if (!Object.isNull(this.cover)) {
+        const shown = this.coverPageAsync(this.cover);
+        this.turn = this.turn.then(() => shown).then(() => this.fillCovered(isFilled));
+        return;
+      }
     }
+    this.window.setFullScreen(isFilled);
+  }
+
+  private fillCovered(isFilled: boolean): void {
+    if (this.window.isDestroyed() || this.moves.length === 0)
+      return;
     this.window.setFullScreen(isFilled);
   }
 
@@ -161,10 +172,13 @@ export class PageFullScreen {
       this.finish();
   }
 
-  private coverPage(): void {
+  private async coverPageAsync(cover: IWindowCover): Promise<void> {
     clearTimeout(this.coverTimer);
     this.coverTimer = setTimeout(() => this.uncoverPage(), Resources.fullScreenCoverTimeout).unref();
-    this.cover?.show();
+    const limit = Promise.withResolvers<void>();
+    const timer = setTimeout(() => limit.resolve(), Resources.fullScreenCoverShowTimeout);
+    await Promise.race([cover.showAsync(), limit.promise]).catch(() => undefined);
+    clearTimeout(timer);
   }
 
   private uncoverPage(): void {

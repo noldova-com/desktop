@@ -7,6 +7,6 @@
  */
 
 export interface IWindowCover {
-  show(): void;
+  showAsync(): Promise<void>;
   hide(): void;
 }
