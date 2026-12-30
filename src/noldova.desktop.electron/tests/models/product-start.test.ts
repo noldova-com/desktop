@@ -23,13 +23,13 @@ export class ProductStartTests {
   @TestData("linux", true)
   public async handsTheProductsChoicesToTheMainProcessInItsOrder(platform: string, isTrayIconOnByDefault: boolean): Promise<void> {
     const chosen = ProductStart.argumentsOf(await ProductStartTests.readAsync({
-      tray: [{ item: "open", text: "Open Studio" }], manyWindows: true, permissionsModule: "studio", windowOpacity: true
+      tray: [{ item: "open", text: "Open Studio" }], manyWindows: true, permissionsModule: "studio", windowOpacity: true, shownSettings: []
     }), platform);
     const silent = ProductStart.argumentsOf(await ProductStartTests.readAsync({}), platform);
 
     Assert.areEqual("open", chosen[0]?.map(t => t.item).join());
-    Assert.areEqual(JSON.stringify([true, true, isTrayIconOnByDefault, true]), JSON.stringify(chosen.slice(1)));
-    Assert.areEqual(JSON.stringify([null, false, false, isTrayIconOnByDefault, false]), JSON.stringify(silent));
+    Assert.areEqual(JSON.stringify([true, true, isTrayIconOnByDefault, true, true]), JSON.stringify(chosen.slice(1)));
+    Assert.areEqual(JSON.stringify([null, false, false, isTrayIconOnByDefault, false, false]), JSON.stringify(silent));
   }
 
   @TestMethod

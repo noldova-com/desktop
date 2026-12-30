@@ -10,7 +10,8 @@ import { type ProductInfo, type ProductTrayItem, ShellSettings } from "@noldova/
 
 export class ProductStart {
   public static argumentsOf(product: ProductInfo, platform: string): readonly [tray: readonly ProductTrayItem[] | null, isManyWindows: boolean, offersAgentControl: boolean,
-    isTrayIconOnByDefault: boolean, offersWindowOpacity: boolean] {
-    return [product.tray, product.isManyWindows, !Object.isNull(product.permissionsModule), ShellSettings.isTrayIconOnByDefault(platform, product), product.hasWindowOpacity];
+    isTrayIconOnByDefault: boolean, offersWindowOpacity: boolean, isTrayIconFixed: boolean] {
+    return [product.tray, product.isManyWindows, !Object.isNull(product.permissionsModule), ShellSettings.isTrayIconOnByDefault(platform, product), product.hasWindowOpacity,
+      product.isFixed(ShellSettings.trayIcon)];
   }
 }

@@ -179,6 +179,24 @@ describe("SettingsService", () => {
     expect(service.read("notes.last")).toBe("Close");
   });
 
+  it("shows a setting that goes with a switch only while the switch is on", async () => {
+    const check = QualifiedName.parse("notes.check");
+    const words = QualifiedName.parse("notes.words");
+    const toggle = new SettingDefinition(check, "Check", "Checks words.", SettingType.boolean(), true, SettingLocality.Shared, [], "Notes", "Words");
+    const shown = new SettingDefinition(words, "Words", "The words it knows.", SettingType.text(10), "", SettingLocality.Shared, [], "Notes", "Words", null,
+      new SettingMatch(check, true), ["windows", "macos", "linux"]);
+    bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([toggle, shown], [new SettingEntry(check, true, false)]).toJson() });
+    const names = (): string[] => service.definitions().map(t => t.name.text);
+
+    await service.loadAsync();
+    const on = [names(), service.definitions()[1]?.platforms];
+    bridge.publishEvent("desktop.settingsChanged", new SettingChange(new SettingKey(check), false, true).toJson());
+    const off = names();
+    bridge.publishEvent("desktop.settingsChanged", new SettingChange(new SettingKey(check), true, false).toJson());
+
+    expect([on, off, names()]).toEqual([[["notes.check", "notes.words"], ["windows", "macos", "linux"]], ["notes.check"], ["notes.check", "notes.words"]]);
+  });
+
   it("asks the runtime to set and reset a value, for the application or a scope", async () => {
     const scope = new SettingScope(QualifiedName.parse("chat.conversation"), "c1");
 

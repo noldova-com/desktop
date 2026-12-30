@@ -32,6 +32,8 @@ export class BuildProduct {
     const manifest = await RootManifest.readAsync(this.root);
     const product = await ProductIdentity.readAsync(this.root);
     const settingDefaults = await RootManifest.readSettingDefaultsAsync(this.root);
+    const fixedSettings = await RootManifest.readFixedSettingsAsync(this.root);
+    const shownSettings = await RootManifest.readShownSettingsAsync(this.root);
     const document = {
       name: product.name,
       slug: product.slug,
@@ -50,6 +52,8 @@ export class BuildProduct {
       ...product.hasWindowOpacity ? { [Resources.productWindowOpacityField]: true } : {},
       ...Object.isNull(product.about.website) ? {} : { website: product.about.website },
       ...settingDefaults.size === 0 ? {} : { [Resources.settingDefaultsField]: Object.fromEntries(settingDefaults) },
+      ...fixedSettings.size === 0 ? {} : { [Resources.fixedSettingsField]: Object.fromEntries(fixedSettings) },
+      ...Object.isNull(shownSettings) ? {} : { [Resources.shownSettingsField]: shownSettings },
       ...Object.isNull(product.tray) ? {} : { tray: await Promise.all(product.tray.map((t, index) => this.formatTrayItemAsync(t, index))) },
       updateFeed: Object.isNull(outputFolder) ? null : variant.isPackaged ? variant.updateFeed ?? product.updateFeed : variant.updateFeed,
       version: manifest.productVersion,

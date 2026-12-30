@@ -323,7 +323,8 @@ export class MainProcess {
     isManyWindows: boolean = false,
     offersAgentControl: boolean = true,
     isTrayIconOnByDefault: boolean = process.platform !== Resources.macPlatform,
-    offersWindowOpacity: boolean = false): Promise<void> {
+    offersWindowOpacity: boolean = false,
+    isTrayIconFixed: boolean = false): Promise<void> {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
@@ -453,6 +454,7 @@ export class MainProcess {
       tray,
       offersAgentControl,
       isTrayIconOnByDefault,
+      isTrayIconFixed,
       readDeviceAsync,
       createDeviceFile,
       createPathCommand,

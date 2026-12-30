@@ -55,6 +55,7 @@ export interface IMainProcessOptions {
   readonly tray: readonly ProductTrayItem[] | null;
   readonly offersAgentControl: boolean;
   readonly isTrayIconOnByDefault: boolean;
+  readonly isTrayIconFixed: boolean;
 
   readDeviceAsync(folder: string): Promise<string>;
   createDeviceFile(folder: string, fileName: string): IDeviceFileStore;

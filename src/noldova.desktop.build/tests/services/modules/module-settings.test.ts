@@ -322,7 +322,7 @@ export class ModuleSettingsTests {
     const messages = await ModuleSettingsTests.failEachAsync([1, "notes.enabled", null, withoutGroup, ModuleSettingsTests.define({ hint: "On" }), { ...withoutGroup, shownWith: "PermissionsModule" }]);
 
     Assert.areEqual(
-      ModuleSettingsTests.repeat(6, `${ModuleSettingsTests.FIRST}exactly the fields name, title, description, type, default, locality, scopes, page, group, and optionally shownWith and shownWhile.`).join("\n"), messages.join("\n"));
+      ModuleSettingsTests.repeat(6, `${ModuleSettingsTests.FIRST}exactly the fields name, title, description, type, default, locality, scopes, page, group, and optionally shownWith, shownWhile, platforms.`).join("\n"), messages.join("\n"));
   }
 
   @TestMethod
@@ -379,14 +379,29 @@ export class ModuleSettingsTests {
     };
     const refused = [
       null, "notes.start", { setting: "notes.start" }, { ...match, not: true }, { ...match, value: "Other" }, { setting: "notes.start", title: "Chosen" }, { ...match, setting: "notes.gone" },
-      { ...match, setting: ModuleSettingsTests.NAME }, { ...match, setting: "notes.chained" }, { ...match, setting: "notes.dynamic" }, { ...match, setting: "notes.wraps" }
+      { ...match, setting: ModuleSettingsTests.NAME }, { ...match, setting: "notes.chained" }, { ...match, setting: "notes.dynamic" }, { ...match, setting: "notes.wraps" },
+      { setting: "notes.wraps" }, { setting: "notes.wraps", value: "true" }, { setting: "notes.start", value: true }
     ];
 
     const messages = await Promise.all(refused.map(t => read(t)));
 
-    Assert.areEqual(JSON.stringify(ModuleSettingsTests.define({ shownWhile: match })), await read(match));
+    for (const shownWhile of [match, { setting: "notes.wraps", value: true }, { setting: "notes.wraps", value: false }])
+      Assert.areEqual(JSON.stringify(ModuleSettingsTests.define({ shownWhile })), await read(shownWhile));
     Assert.isTrue(messages.every(t => t.endsWith(`${ModuleSettingsTests.FIRST}no shownWhile, or one with exactly setting and value, `
-      + "which names an option of another choice in this file that has no shownWhile itself.")), messages.join("\n"));
+      + "which names an option of another choice in this file, or true or false for another switch, that has no shownWhile itself.")), messages.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsThePlatformsASettingShowsOnAndRefusesAnUnknownOrRepeatedOneAndAnEmptyList(): Promise<void> {
+    const settings = [ModuleSettingsTests.define({ platforms: ["windows", "linux"] })];
+    await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings }) });
+
+    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME]));
+    const messages = await ModuleSettingsTests.failEachAsync([[], ["win32"], ["linux", "linux"], [1], "linux", null].map(t => ModuleSettingsTests.define({ platforms: t })));
+
+    Assert.areEqual(JSON.stringify(settings), JSON.stringify(read.settings));
+    Assert.areEqual(ModuleSettingsTests.repeat(6,
+      `${ModuleSettingsTests.FIRST}no platforms, or a list of at least one of windows, macos or linux, each once.`).join("\n"), messages.join("\n"));
   }
 
   @TestMethod

@@ -129,12 +129,56 @@ export class RootManifestTests {
   }
 
   @TestMethod
-  public async refusesSettingDefaultsWhenTheManifestCannotBeReadAsync(): Promise<void> {
+  public async refusesTheAppsSettingListsWhenTheManifestCannotBeReadAsync(): Promise<void> {
     await using folder = await RootManifestTests.createFolderAsync("{");
 
-    const error = await Assert.throwsAsync(() => RootManifest.readSettingDefaultsAsync(folder.path), BuildException);
+    const defaults = await Assert.throwsAsync(() => RootManifest.readSettingDefaultsAsync(folder.path), BuildException);
+    const fixed = await Assert.throwsAsync(() => RootManifest.readFixedSettingsAsync(folder.path), BuildException);
+    const shown = await Assert.throwsAsync(() => RootManifest.readShownSettingsAsync(folder.path), BuildException);
 
-    Assert.areEqual(Resources.rootSettingDefaultsInvalid, error.message);
+    Assert.areEqual(Resources.rootSettingDefaultsInvalid, defaults.message);
+    Assert.areEqual("The root package.json's desktop.fixedSettings must be an object that maps a module's setting name to its value in this app.", fixed.message);
+    Assert.areEqual("The root package.json's desktop.shownSettings must be a list of the names of Noldova Desktop's settings the app shows, each once.", shown.message);
+  }
+
+  @TestMethod
+  public async readsTheValuesAnAppFixesAndTheSettingsItShowsAsync(): Promise<void> {
+    await using naming = await RootManifestTests.createFolderAsync(JSON.stringify({ desktop: { fixedSettings: { "clock.keep": true }, shownSettings: ["desktop.codeSize", "desktop.spellCheck"] } }));
+    await using empty = await RootManifestTests.createFolderAsync(JSON.stringify({ desktop: { shownSettings: [] } }));
+    await using none = await RootManifestTests.createFolderAsync("{}");
+
+    const read = await Promise.all([naming, empty, none].map(async t =>
+      [[...await RootManifest.readFixedSettingsAsync(t.path)], await RootManifest.readShownSettingsAsync(t.path)]));
+
+    Assert.areEqual(JSON.stringify([[[["clock.keep", true]], ["desktop.codeSize", "desktop.spellCheck"]], [[], []], [[], null]]), JSON.stringify(read));
+  }
+
+  @TestMethod
+  @TestData("{\"desktop.codeSize\":true}")
+  @TestData("null")
+  @TestData("[1]")
+  @TestData("[\"desktop.codeSize\",\"desktop.codeSize\"]")
+  public async refusesShownSettingsThatAreNotAListOfDistinctNamesAsync(value: string): Promise<void> {
+    await using folder = await RootManifestTests.createFolderAsync(`{"desktop":{"shownSettings":${value}}}`);
+
+    const error = await Assert.throwsAsync(() => RootManifest.readShownSettingsAsync(folder.path), BuildException);
+
+    Assert.areEqual(Resources.rootShownSettingsInvalid, error.message);
+  }
+
+  @TestMethod
+  @TestData("desktop.fontSize")
+  @TestData("desktop.mode")
+  @TestData("desktop.windowOpacity")
+  @TestData("notes.width")
+  public async refusesAShownSettingAnAppDoesNotChooseAndListsTheOnesItDoesAsync(name: string): Promise<void> {
+    await using folder = await RootManifestTests.createFolderAsync(JSON.stringify({ desktop: { shownSettings: ["desktop.codeSize", name] } }));
+
+    const error = await Assert.throwsAsync(() => RootManifest.readShownSettingsAsync(folder.path), BuildException);
+
+    Assert.areEqual(`The root package.json's desktop.shownSettings names ${name}, which isn't a setting of Noldova Desktop that an app chooses. It can name desktop.messageSize, desktop.codeSize, `
+      + "desktop.tabsSide, desktop.leftDockStyle, desktop.rightDockStyle, desktop.menuBar, desktop.viewPanels, desktop.previewTabs, desktop.recentCommandCount, desktop.spellCheck, "
+      + "desktop.spellCheckLanguages, desktop.mutedModules, desktop.trayIcon, desktop.hideDockWithoutWindows, desktop.keepTerminalsOnQuit; every app shows Noldova Desktop's other settings.", error.message);
   }
 
   @TestMethod

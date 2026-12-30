@@ -34,11 +34,13 @@ export class MainProcessTray {
   private readonly refresher: TrayRefresher;
   private readonly deviceState: DeviceState;
   private readonly offersAgentControl: boolean;
+  private readonly isIconFixed: boolean;
 
   public constructor(options: IMainProcessOptions, parts: IMainProcessTrayParts) {
     const { electron, process, icons, log } = options;
     this.deviceState = parts.deviceState;
     this.offersAgentControl = options.offersAgentControl;
+    this.isIconFixed = options.isTrayIconFixed;
     this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
     this.tray = new TrayController(electron.tray, electron.menu, icons, process.platform,
       { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t),
@@ -61,7 +63,7 @@ export class MainProcessTray {
 
   public start(state: JsonObject): void {
     const trayIcon = state[Resources.trayIconStateKey];
-    if (Object.isBoolean(trayIcon))
+    if (Object.isBoolean(trayIcon) && !this.isIconFixed)
       this.icon.startFrom(trayIcon);
     this.tray.setHostAvailable(this.hosts.isAvailable);
     this.tray.setEnabled(this.icon.value === true);

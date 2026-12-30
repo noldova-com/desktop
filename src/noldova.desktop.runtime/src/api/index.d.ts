@@ -13138,6 +13138,18 @@ export declare class ProductInfo {
   public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
 
   /**
+   * The values the app fixes for its modules' settings, by setting name, from `desktop.fixedSettings`; empty when the
+   * app fixes none.
+   */
+  public readonly fixedSettings: ReadonlyMap<string, JsonValue>;
+
+  /**
+   * The settings of Noldova Desktop's own that the app shows beside the ones every app shows, by name, from
+   * `desktop.shownSettings`, or `null` when the app names none and shows them all.
+   */
+  public readonly shownSettings: readonly string[] | null;
+
+  /**
    * The product version.
    */
   public readonly version: string;
@@ -13194,12 +13206,14 @@ export declare class ProductInfo {
   public static read(file: string): ProductInfo;
 
   /**
-   * A module's setting with the app's default in place of its own, when
-   * {@link ProductInfo.settingDefaults} names it.
+   * A module's setting with the app's value in place of its own default, when
+   * {@link ProductInfo.fixedSettings} or {@link ProductInfo.settingDefaults}
+   * names it. A setting that shows while another has the value the app fixes
+   * for that one always shows.
    *
    * @param definition The setting as its module's `settings.json` defines it.
-   * @returns The same setting with the app's default, or `definition` itself
-   * when the app gives none for it.
+   * @returns The same setting with what the app gives, or `definition` itself
+   * when the app gives nothing for it.
    * @example
    * ```ts
    * import type { SettingDefinition } from "@noldova/desktop.protocol";
@@ -13239,14 +13253,16 @@ export declare class ProductInfo {
   public get localAddressModule(): string | null;
 
   /**
-   * The settings this app hides from the person, since it lacks what they
-   * show with: those that show with a permissions module, while
+   * The settings this app hides from the person: those it fixes, as
+   * {@link ProductInfo.isFixed} says, those that don't show on the platform,
+   * and those it lacks what they show with: those that show with a permissions module, while
    * {@link ProductInfo.permissionsModule} is `null`, those that show only
    * with or only without a browser module, by {@link ProductInfo.browserModule},
    * and those that show only in an app that names them, while
    * {@link ProductInfo.settingDefaults} doesn't.
    *
-   * @param definitions The settings of the app's modules.
+   * @param definitions The settings, of the app's modules and of Noldova Desktop.
+   * @param platform The runtime's platform, as `process.platform` names it, which is the default.
    * @returns The names of the hidden ones.
    * @example
    * ```ts
@@ -13258,7 +13274,25 @@ export declare class ProductInfo {
    * }
    * ```
    */
-  public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[];
+  public hiddenSettings(definitions: readonly SettingDefinition[], platform?: string): readonly QualifiedName[];
+
+  /**
+   * Whether this app decides a setting's value, whatever the person chose: a
+   * module's setting that {@link ProductInfo.fixedSettings} names, or one of
+   * Noldova Desktop's own that {@link ProductInfo.shownSettings} leaves out,
+   * apart from those every app shows.
+   *
+   * @param setting The setting's name.
+   * @returns Whether its value is fixed.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import { ProductInfo } from "@noldova/desktop.runtime";
+   *
+   * export const isFixed: boolean = ProductInfo.current.isFixed(QualifiedName.parse("desktop.previewTabs"));
+   * ```
+   */
+  public isFixed(setting: QualifiedName): boolean;
 }
 
 /**
@@ -16457,6 +16491,9 @@ export declare class SettingsService {
    * @param diagnostics Where an ignored stored value is reported.
    * @param hidden The settings the snapshot marks as hidden from the person;
    * none by default.
+   * @param fixed The settings that always have their default: a stored value
+   * stays stored and isn't read, and a write or a reset changes nothing and
+   * tells no listener; none by default.
    * @example
    * ```ts
    * import type { ShellDatabase } from "@noldova/desktop.runtime";
@@ -16467,7 +16504,12 @@ export declare class SettingsService {
    * }
    * ```
    */
-  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable, hidden?: readonly QualifiedName[]);
+  public constructor(
+    database: ShellDatabase,
+    definitions: readonly SettingDefinition[],
+    diagnostics: Writable,
+    hidden?: readonly QualifiedName[],
+    fixed?: readonly QualifiedName[]);
 
   /**
    * The device this runtime serves, which a module's read of a device

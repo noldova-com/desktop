@@ -69,7 +69,7 @@ export class SettingDefinitionTests {
     const shared = SettingLocality.Shared;
     const create = (build: () => SettingDefinition): ArgumentException => Assert.throws(build, ArgumentException);
 
-    Assert.areEqual("title,description,page,group,default,scopes,scopes,shownWhile", [
+    Assert.areEqual("title,description,page,group,default,scopes,scopes,shownWhile,platforms,platforms,platforms", [
       create(() => new SettingDefinition(name, " ", "Sends.", type, true, shared, [], "Chat", "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", String.empty, type, true, shared, [], "Chat", "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [], String.empty, "Composer")).parameterName,
@@ -77,7 +77,8 @@ export class SettingDefinitionTests {
       create(() => new SettingDefinition(name, "Send", "Sends.", type, "yes", shared, [], "Chat", "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [SettingDefinitionTests.CONVERSATION, QualifiedName.parse("chat.conversation")], "Chat", "Composer")).parameterName,
       create(() => new SettingDefinition(name, "Send", "Sends.", type, true, SettingLocality.Device, [SettingDefinitionTests.CONVERSATION], "Chat", "Composer")).parameterName,
-      create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [], "Chat", "Composer", null, new SettingMatch(QualifiedName.parse("chat.sendWithEnter"), "On"))).parameterName
+      create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [], "Chat", "Composer", null, new SettingMatch(QualifiedName.parse("chat.sendWithEnter"), "On"))).parameterName,
+      ...[[], ["linux", "linux"], ["win32"]].map(t => create(() => new SettingDefinition(name, "Send", "Sends.", type, true, shared, [], "Chat", "Composer", null, null, t)).parameterName)
     ].join(","));
   }
 
@@ -91,11 +92,25 @@ export class SettingDefinitionTests {
   @TestData("shownWhile", "null", "$.shownWhile")
   @TestData("shownWhile", "{\"setting\":\"keys\",\"value\":\"Own\"}", "$.shownWhile.setting")
   @TestData("shownWhile", "{\"setting\":\"chat.sendWithEnter\",\"value\":\"Own\"}", "$.shownWhile")
+  @TestData("platforms", "null", "$.platforms")
+  @TestData("platforms", "[]", "$.platforms")
+  @TestData("platforms", "[\"win32\"]", "$.platforms")
   @TestData("extra", "1", "$.extra")
   public rejectsAWireDefinitionThatIsNotOne(field: string, value: string, path: string): void {
     const json = { ...JsonReader.parse(SettingDefinitionTests.TEXT).toJson(), [field]: JSON.parse(value) };
 
     Assert.areEqual(path, Assert.throws(() => SettingDefinition.fromJson(json), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsThePlatformsItShowsOnInItsWireForm(): void {
+    const json = { ...SettingDefinitionTests.create().toJson(), platforms: ["windows", "macos"] };
+
+    const definition = SettingDefinition.fromJson(json);
+
+    Assert.areEqual("windows,macos", definition.platforms?.join());
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(definition.toJson()));
+    Assert.isNull(SettingDefinitionTests.create().platforms);
   }
 
   private static create(): SettingDefinition {

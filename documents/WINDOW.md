@@ -586,6 +586,36 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When either fails from Help, the shell posts a `desktop.support` warning that stays until dismissed, offering to try again, the log folder's also Copy details and the details' also Open log folder, since details too long to copy fail again; runs of one command go one at a time, a run asked for while another waits joins it, and a later success takes the warning back, and copied details show a passing "Details copied".
   The window sends the platform and module lines; the main process takes them only from the window's own page, puts the build and the data folder before them and, in all but the build's line, redacts them as the logs are redacted: the home folder becomes `~`, and the user name, email addresses, accounts in addresses and tokens become `[redacted]`.
 
+### The settings an app shows
+
+- Every app shows these settings of Noldova Desktop's own, the base: Mode, Theme, Interface font, Code font, Interface text size, Keyboard shortcuts, Check for updates, the time format, the date and time format, and Do not disturb.
+  Window opacity and Blur show in an app whose `product.windowOpacity` is `true`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
+- An app chooses the others by name in its root `package.json`'s `desktop.shownSettings`:
+
+  | Name | Setting |
+  |---|---|
+  | `desktop.messageSize` | Message text size |
+  | `desktop.codeSize` | Code text size |
+  | `desktop.tabsSide` | Tabs |
+  | `desktop.leftDockStyle` | Left dock |
+  | `desktop.rightDockStyle` | Right dock |
+  | `desktop.menuBar` | Menus, on Windows and Linux only, since it does nothing on macOS |
+  | `desktop.viewPanels` | Panels in the View menu |
+  | `desktop.previewTabs` | Preview tabs |
+  | `desktop.recentCommandCount` | Recent commands |
+  | `desktop.spellCheck` | Check spelling |
+  | `desktop.spellCheckLanguages` | Spelling languages |
+  | `desktop.mutedModules` | Notifications from modules |
+  | `desktop.trayIcon` | The tray icon |
+  | `desktop.hideDockWithoutWindows` | Hide from the Dock while no window is open, on macOS only |
+  | `desktop.keepTerminalsOnQuit` | Keep terminals on quit |
+
+- An app without the list shows them all, so an app that takes a new version loses none.
+- A setting the app doesn't name is left out of Settings, its search and the window's search, and what it controls follows its default, the app's in `desktop.settingDefaults` where it gives one, also when the person once chose another value.
+  That choice stays stored, and holds again once the app names the setting.
+- Spelling languages shows only while Check spelling is on; an app that names it without Check spelling, which is then always on, always shows it.
+- A new setting of Noldova Desktop joins this table, so it shows only in an app that names it or has no list; one that every app needs joins the base.
+
 ## When the runtime starts again
 
 - While the runtime copies data, checks the copy or applies a migration, the startup card names the operation, shows its elapsed time and says it can take several minutes.
@@ -812,7 +842,7 @@ A web view needs no layer: it is a part of the page.
 ## Tray
 
 - The main process shows the app's icon in the Windows notification area, the macOS menu bar or the Linux tray while the device setting `desktop.trayIcon` is on: on by default on Windows and Linux, off on macOS.
-  An app may give its own default for every system in its `desktop.settingDefaults`, as [BUILD.md](BUILD.md) says, such as an app that ends with its last window; a choice the person made wins over it.
+  An app may give its own default for every system in its `desktop.settingDefaults`, as [BUILD.md](BUILD.md) says, such as an app that ends with its last window; a choice the person made wins over it, unless the app leaves the setting out of its `desktop.shownSettings`, as [The settings an app shows](#the-settings-an-app-shows) says.
   The device state keeps only that choice, for the next start until the runtime answers, and a reset clears it, so the start then follows the app's default, also after an update changed it.
   A value an earlier version kept doesn't say whether it was a choice, so it counts as one until the runtime answers for the first time.
   On Linux the icon shows only while a tray host is registered on the session bus.

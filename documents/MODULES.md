@@ -605,12 +605,17 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
   It can't have `"SettingDefault"`, which the build refuses there, since an app names a whole setting, not an option.
   The build refuses such an option as the setting's `default`; an app that shows it may name it in `desktop.settingDefaults`.
 - A setting may also have `shownWhile`, the option of another setting it shows with, such as `{ "setting": "notes.start", "value": "Chosen" }` for a field that means something only with that option.
-  It names a `Choice` with `options` in the same file, which has no `shownWhile` itself, and one of its options; the build refuses any other.
+  It names a `Choice` with `options` in the same file and one of its options, or a `Boolean` in the same file and `true` or `false`, such as `{ "setting": "notes.check", "value": true }` for a field that means something only while a switch is on; that setting has no `shownWhile` itself, and the build refuses any other.
   The setting comes and goes in Settings, its search and the window's search as the person chooses, and it keeps its value while it is hidden; the module's parts read it as for any other.
-  It is hidden too while the app hides the setting it names.
+  It is hidden too while the app hides the setting it names, unless the app fixes that setting at the value it shows with, below, and it then always shows.
+- A setting may also have `platforms`, the platforms it shows on, at least one of `windows`, `macos` and `linux`, each once, such as `["windows", "linux"]` for one that does nothing on macOS; without it, the setting shows on every platform.
+  On another platform it is hidden as `shownWith` hides a setting: Settings, its search and the window's search leave it out, and it keeps its value, which the module's parts read as for any other.
 - The build refuses a file whose settings differ from those `module.json` declares, and an action whose command the module doesn't declare.
 - An app may give its own default for any of its modules' settings in its root `package.json`'s `desktop.settingDefaults`, by the setting's name, as [BUILD.md](BUILD.md) says, such as an app that shows a module's work in a part of its own and starts that module's restore setting off.
   That default takes the place of the module's own in that app: a part that reads the setting gets it until the person sets a value, the value the person set wins over it, a reset returns to it, and Settings shows it as the setting's default.
+- An app may also fix the value of any of its modules' settings in its root `package.json`'s `desktop.fixedSettings`, by the setting's name, such as `{ "notes.restoreAtStart": true }` for an app that always restores.
+  The setting is hidden there as `shownWith` hides a setting, and every part that reads it gets the app's value, in every scope and on every device, also when the person once chose another.
+  What the person chose stays stored and holds again once the app no longer fixes the setting; meanwhile a part's write or reset of the setting changes nothing and tells no listener.
 - A setting's `title` and `description`, and a `Choice` option's `title`, may name a key by a token, `{key:<key>}`, with the key written as [Commands and keys](#commands-and-keys) says, such as `Send with {key:Mod+Enter}`.
   Settings shows each token in words, on Windows and Linux as menus show the key, and on macOS with `Control`, `Option`, `Shift` and `Cmd` in that order, joined by `+` to the key, where menus show symbols: `{key:Mod+Enter}` shows as `Ctrl+Enter` on Windows and Linux and `Cmd+Enter` on macOS, and `{key:Alt+Enter}` as `Alt+Enter` and `Option+Enter`.
   On macOS only the modifiers take the system's names, and the key keeps its own, so `{key:Mod+Backspace}` shows as `Cmd+Backspace` and `{key:Shift+Escape}` as `Shift+Esc`.

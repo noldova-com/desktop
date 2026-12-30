@@ -815,6 +815,8 @@ export class Resources {
   public static readonly windowOpacityField: string = "windowOpacity";
   public static readonly websiteField: string = "website";
   public static readonly settingDefaultsField: string = "settingDefaults";
+  public static readonly fixedSettingsField: string = "fixedSettings";
+  public static readonly shownSettingsField: string = "shownSettings";
   public static readonly trayField: string = "tray";
   public static readonly trayItemField: string = "item";
   public static readonly traySeparatorField: string = "separator";
@@ -967,6 +969,12 @@ export class Resources {
   public static readonly dateTimeFormatSetting: string = "dateTimeFormat";
   public static readonly windowOpacitySetting: string = "windowOpacity";
   public static readonly windowBlurSetting: string = "windowBlur";
+  public static readonly choosableSettings: readonly string[] = [
+    "desktop.messageSize", "desktop.codeSize", "desktop.tabsSide", "desktop.leftDockStyle", "desktop.rightDockStyle", "desktop.menuBar", "desktop.viewPanels", "desktop.previewTabs",
+    "desktop.recentCommandCount", "desktop.spellCheck", "desktop.spellCheckLanguages", "desktop.mutedModules", "desktop.trayIcon", "desktop.hideDockWithoutWindows",
+    "desktop.keepTerminalsOnQuit"
+  ];
+  public static readonly menuBarPlatforms: readonly string[] = ["windows", "linux"];
   public static readonly generalPage: string = "General";
   public static readonly appearancePage: string = "Appearance";
   public static readonly notificationsPage: string = "Notifications";
