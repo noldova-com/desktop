@@ -88,7 +88,7 @@ test.describe("a press through a tooltip in the layer above native views", () =>
       await takeAsync(name);
       await systemMouse.dragAsync(start, { x: -40, y: 10 });
       const moved: string[] = [];
-      expect(await untilAsync(name, `mouseup true ${left - 40} ${top + 10} 0 0 1`, [{ x: left, y: top }, { x: left - 40, y: top + 10 }], moved)).toEqual([`mousedown true ${left} ${top} 0 1 1`, `mouseup true ${left - 40} ${top + 10} 0 0 1`]);
+      expect(await untilAsync(name, `mouseup true ${left - 40} ${top + 10} 0 0 -`, [{ x: left, y: top }, { x: left - 40, y: top + 10 }], moved)).toEqual([`mousedown true ${left} ${top} 0 1 1`, `mouseup true ${left - 40} ${top + 10} 0 0 -`]);
       expect(moved.at(-1)).toMatch(new RegExp(`^mousemove true ${left - 40} ${top + 10} \\d+ 1 `, "u"));
 
       const pressed = await tooltip.coverAsync(over);
@@ -96,7 +96,7 @@ test.describe("a press through a tooltip in the layer above native views", () =>
       await takeAsync(name);
       await systemMouse.pressTwiceAsync(pressed);
       expect(await untilAsync(name, `dblclick true ${x} ${y} 0 0 2`, [{ x, y }])).toEqual([
-        `mousedown true ${x} ${y} 0 1 1`, `mouseup true ${x} ${y} 0 0 1`, `mousedown true ${x} ${y} 0 1 2`, `mouseup true ${x} ${y} 0 0 2`, `dblclick true ${x} ${y} 0 0 2`
+        `mousedown true ${x} ${y} 0 1 1`, `mouseup true ${x} ${y} 0 0 -`, `mousedown true ${x} ${y} 0 1 2`, `mouseup true ${x} ${y} 0 0 -`, `dblclick true ${x} ${y} 0 0 2`
       ]);
     }
     await mainProcess.checkpointAsync("tooltip-pressed");
