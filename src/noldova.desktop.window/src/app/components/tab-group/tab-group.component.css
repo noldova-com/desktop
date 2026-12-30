@@ -220,6 +220,10 @@
   max-width: min(var(--nol-tab-max-width), calc(100cqi - var(--nol-tab-group-actions-width, 0px)));
 }
 
+.nol-tab-group-scroller:has(> .nol-tab-group-actions) > .nol-tab-group-strip > nol-tab {
+  scroll-margin-inline: var(--nol-tab-group-scroller-start) var(--nol-tab-group-actions-width, 0px);
+}
+
 .nol-tab-group-end {
   flex: 1;
 }
