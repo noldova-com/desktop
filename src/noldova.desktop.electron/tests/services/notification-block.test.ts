@@ -153,6 +153,8 @@ export class NotificationBlockTests {
     fixture.electron.notifications.readStatusAsync = () => Promise.resolve(NotificationBlockTests.DENIED);
     fixture.connection.answers.set("desktop.notifications", Response.success("r", { notifications: [], isDoNotDisturb: false, mutedModules: [], sequence: 0 }));
     await fixture.startAsync();
+    await MainProcessStartFixture.showAsync(fixture.electron, "darwin", MainProcessStartFixture.firstWindow(fixture.electron));
+    await fixture.electron.ipcMain.invoke("desktop:request", MainProcessStartFixture.trustedEvent("darwin"), "desktop.notifications", {});
 
     fixture.send("notifications", { notifications: [TrayFixture.notification(1, "Posted")], quietDevices: [], mutedModules: [], sequence: 1 });
     await Condition.waitAsync(() => fixture.files.state.kept?.["notificationSent"] === true);
