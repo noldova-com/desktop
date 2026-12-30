@@ -16,6 +16,10 @@ import {
 
 import { NotesState } from "./notes-state";
 
+declare global {
+  var waitForNote: ((instance: string | undefined) => Promise<void>) | undefined;
+}
+
 export class NotesWindowPart implements IWindowPart {
   private static readonly SORTINGS: readonly [string, string, string][] = [["notes.sortByTitle", "Sort by title", "title"], ["notes.sortByWeek", "Sort by week", "week"]];
   private static readonly SHOWN_IN_DIALOG: readonly [string, string, string, IViewDialogOptions][] = [
@@ -73,8 +77,9 @@ export class NotesWindowPart implements IWindowPart {
       () => import("./components/notes-list/notes-list.component").then(t => t.NotesListComponent)));
     context.registerView(new ViewContribution("notes.outline", "Outline", "toc", DockSide.Left, true,
       () => import("./components/notes-outline/notes-outline.component").then(t => t.NotesOutlineComponent), ContentPadding.None));
+    const optionsForNotes = { tabRowPlace: "notes.tabRow", whenReady: (instance: string | undefined) => globalThis.waitForNote?.(instance) };
     context.registerDocument(new DocumentContribution("notes.note",
-      () => import("./components/note/note.component").then(t => t.NoteComponent), undefined, { tabRowPlace: "notes.tabRow" }));
+      () => import("./components/note/note.component").then(t => t.NoteComponent), undefined, optionsForNotes));
     context.registerSave(() => NotesWindowPart.saveAsync());
     context.openDocument("notes.note", "1", "Note 1", { breadcrumb: ["Notes", "Drafts"] });
     context.openDocument("notes.note", "2", "Note 2", { breadcrumb: ["Notes"] });

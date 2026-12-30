@@ -297,6 +297,105 @@ describe("LiveViewService", () => {
     expect([...stateOf(planned, plan), loading.isLoaded(), textOf(loading)]).toEqual([false, false, true, "first"]);
   });
 
+  it("asks once for each restored document's instance and shows a ready page in the selecting render", async () => {
+    const restored = TestBed.inject(LayoutService).layout().documents.tabs;
+    const first = DomFixture.present(restored.find(t => t.equals(firstNote)));
+    const second = DomFixture.present(restored.find(t => t.equals(secondNote)));
+    const asked: (string | undefined)[] = [];
+    const match = new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default, instance => {
+      asked.push(instance);
+    });
+    for (const tab of [first, second])
+      host.contributions.set(tab.key, match);
+    await showAsync(first, 0);
+    views.hide(first, slot(0));
+    const next = views.show(second, slot(0), false);
+    application.tick();
+    expect([next.isLoaded(), textOf(next)]).toEqual([true, "first"]);
+    views.hide(second, slot(0));
+    await showAsync(first, 0);
+    expect(asked).toEqual(["1", "2"]);
+  });
+
+  it("shows the first page without waiting when there is no page to keep", async () => {
+    const gate = new TestGate();
+    host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default,
+      () => gate.loaded.then(() => undefined)));
+    const first = await showAsync(firstNote, 0);
+    expect([first.isLoaded(), textOf(first)]).toEqual([true, "first"]);
+    gate.release();
+  });
+
+  for (const failure of ["throw", "reject"])
+    it(`shows the page when its readiness check fails by ${failure}`, async () => {
+      host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default, () => {
+        const error = new Error("Read failed");
+        if (failure === "throw")
+          throw error;
+        return Promise.reject(error);
+      }));
+      const previous = await showAsync(plan, 0);
+      views.hide(plan, slot(0));
+      const next = await showAsync(firstNote, 0);
+      expect([...stateOf(previous, plan), next.isLoaded(), textOf(next)]).toEqual([false, false, true, "first"]);
+    });
+
+  it("gives a page one second to become ready even when its component is cached", async () => {
+    const gate = new TestGate();
+    const load = (): Promise<typeof TestPageComponent> => Promise.resolve(TestPageComponent);
+    host.contributions.set(plan.key, new ContributionMatch(load, null, ContentPadding.Default));
+    host.contributions.set(firstNote.key, new ContributionMatch(load, null, ContentPadding.Default, () => gate.loaded.then(() => undefined)));
+    const previous = await showAsync(plan, 0);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    views.hide(plan, slot(0));
+    const next = views.show(firstNote, slot(0), false);
+    application.tick();
+    vi.advanceTimersByTime(999);
+    expect([...stateOf(previous, plan), next.isLoaded(), textOf(next)]).toEqual([true, true, false, undefined]);
+    vi.advanceTimersByTime(1);
+    application.tick();
+    expect([...stateOf(previous, plan), next.isLoaded(), textOf(next)]).toEqual([false, false, true, "first"]);
+    gate.release();
+  });
+
+  it("ignores the answer for a page replaced by another that is still waiting", async () => {
+    const first = new TestGate();
+    const second = new TestGate();
+    const match = new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default,
+      instance => (instance === "1" ? first : second).loaded.then(() => undefined));
+    host.contributions.set(firstNote.key, match);
+    host.contributions.set(secondNote.key, match);
+    const previous = await showAsync(plan, 0);
+    views.hide(plan, slot(0));
+    await showAsync(firstNote, 0);
+    views.hide(firstNote, slot(0));
+    const next = await showAsync(secondNote, 0);
+    first.release();
+    await first.loaded;
+    await application.whenStable();
+    expect([...stateOf(previous, plan), next.isLoaded()]).toEqual([true, true, false]);
+    second.release();
+    await vi.waitFor(() => expect(textOf(next)).toBe("first"));
+    expect(stateOf(previous, plan)).toEqual([false, false]);
+  });
+
+  it("ignores a late answer after its document closes", async () => {
+    const gate = new TestGate();
+    host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default,
+      () => gate.loaded.then(() => undefined)));
+    const previous = await showAsync(plan, 0);
+    views.hide(plan, slot(0));
+    const waiting = await showAsync(firstNote, 0);
+    expect(stateOf(previous, plan)).toEqual([true, true]);
+    TestBed.inject(LayoutService).close(firstNote);
+    views.hide(firstNote, slot(0));
+    await showAsync(plan, 0);
+    gate.release();
+    await gate.loaded;
+    await application.whenStable();
+    expect([waiting.element.isConnected, textOf(previous), ...stateOf(previous, plan)]).toEqual([false, "first", false, true]);
+  });
+
   it("shows a view whose component an earlier one has loaded in the render that shows it, and hides the one it replaces with it", async () => {
     const loadAsync = (): Promise<typeof TestPageComponent> => Promise.resolve(TestPageComponent);
     for (const tab of [plan, firstNote])

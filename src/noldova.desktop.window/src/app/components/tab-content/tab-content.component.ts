@@ -73,6 +73,7 @@ export class TabContentComponent {
   private isRetrying: boolean = false;
   private readonly changes: MutationObserver = new MutationObserver(() => this.retry());
   private readonly failedModule: WritableSignal<string | null> = signal(null);
+  private readonly isWaitingForPage: WritableSignal<boolean> = signal(false);
   private readonly ready: Signal<TabContent | null> = computed(() => {
     const tab = this.stableTab();
     this.revision();
@@ -92,7 +93,7 @@ export class TabContentComponent {
   });
 
   protected readonly owner: Signal<string> = computed(() => this.tab().name.slice(0, this.tab().name.indexOf(Resources.contributionSeparator)));
-  protected readonly content: Signal<TabContent | null | undefined> = computed(() => this.ready() ?? this.pageFailure() ?? this.loaded.value());
+  protected readonly content: Signal<TabContent | null | undefined> = computed(() => this.isWaitingForPage() ? null : this.ready() ?? this.pageFailure() ?? this.loaded.value());
   protected readonly isPadded: Signal<boolean> = computed(() => {
     const value = this.content();
     return !Object.isNullOrUndefined(value) && (value.pagePadding.value() ?? value.padding) === ContentPadding.Default;
@@ -102,7 +103,7 @@ export class TabContentComponent {
   public readonly tab: InputSignal<Tab> = input.required<Tab>();
   public readonly isDocked: InputSignal<boolean> = input<boolean>(false);
   public readonly isShown: InputSignal<boolean> = input<boolean>(true);
-  public readonly isLoaded: Signal<boolean> = computed(() => !Object.isNull(this.ready()) || this.loaded.hasValue());
+  public readonly isLoaded: Signal<boolean> = computed(() => !this.isWaitingForPage() && (!Object.isNull(this.ready()) || this.loaded.hasValue()));
 
   public constructor() {
     afterRenderEffect({
@@ -125,6 +126,28 @@ export class TabContentComponent {
       this.changes.disconnect();
       this.tabFocus.forgetPage(this.element);
     });
+  }
+
+  public preparePage(tab: Tab, canWait: boolean): void {
+    const whenReady = this.host.findContribution(tab)?.whenReady;
+    if (Object.isNullOrUndefined(whenReady))
+      return;
+    try {
+      const answer = whenReady(tab.instance);
+      if (!Object.isUndefined(answer)) {
+        const waiting = this.isWaitingForPage;
+        waiting.set(canWait);
+        const done = (): void => waiting.set(false);
+        void Promise.resolve(answer).then(done, done);
+      }
+    }
+    catch {
+      this.releasePage();
+    }
+  }
+
+  public releasePage(): void {
+    this.isWaitingForPage.set(false);
   }
 
   protected remember(event: FocusEvent): void {

@@ -81,7 +81,7 @@ export class LiveViewService {
     const known = this.views.get(tab.key);
     if (!Object.isUndefined(known) && this.closed.has(known) && this.layout.layout().isOpen(tab))
       this.remove(known);
-    const view = this.views.get(tab.key) ?? this.create(tab);
+    const view = this.views.get(tab.key) ?? this.create(tab, this.left.has(slot));
     view.ref.setInput(Resources.tabInput, tab);
     view.ref.setInput(Resources.dockedInput, isDocked);
     if (view.slot === slot && !view.isConcealed)
@@ -120,6 +120,7 @@ export class LiveViewService {
     if (Object.isUndefined(view) || view.slot !== slot || view.isConcealed)
       return;
     view.conceal();
+    view.ref.instance.releasePage();
     this.cover(slot);
     this.mark(tab.key, false);
     view.ref.setInput(Resources.shownInput, false);
@@ -186,9 +187,10 @@ export class LiveViewService {
       this.destroyedValue.update(t => t + 1);
   }
 
-  private create(tab: Tab): LiveView {
+  private create(tab: Tab, canWait: boolean): LiveView {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
     this.views.set(tab.key, view);
+    untracked(() => view.ref.instance.preparePage(tab, canWait));
     this.application.attachView(view.ref.hostView);
     const load = afterRenderEffect({
       write: () => {
@@ -210,7 +212,10 @@ export class LiveViewService {
       const kept = before ?? left;
       clearTimeout(this.limits.get(slot));
       this.held.set(slot, kept);
-      this.limits.set(slot, setTimeout(() => this.drop(slot, kept), LiveViewService.holdLimit()));
+      this.limits.set(slot, setTimeout(() => {
+        view.ref.instance.releasePage();
+        this.drop(slot, kept);
+      }, LiveViewService.holdLimit()));
       this.mark(kept.tab.key, true);
     }
     else if (!Object.isUndefined(before))

@@ -956,6 +956,17 @@ export interface IDocumentContributionOptions {
   readonly preferredWidth?: number;
 
   /**
+   * Called when the window first shows each document tab, including a restored
+   * tab, with its instance or undefined for a document without one. Return
+   * immediately for a ready page or return a promise for its initial data.
+   * The new tab is selected at once. The window keeps the previous page for
+   * up to one second while loading the component and waiting for the data.
+   * A throw or rejection ends the data wait. Without a previous page the
+   * window shows the component as soon as it loads.
+   */
+  readonly whenReady?: (instance: string | undefined) => void | Promise<void>;
+
+  /**
    * Loads the component the empty document group shows while none of the
    * window's documents is open, in the place of a
    * {@link PlaceholderContribution}, such as "No tab is open" with a button
@@ -5720,6 +5731,12 @@ export declare class DocumentContribution {
    * null.
    */
   public readonly preferredWidth: number | null;
+
+  /**
+   * The check for each tab's initial data, as
+   * {@link IDocumentContributionOptions.whenReady} describes it, or null.
+   */
+  public readonly whenReady: ((instance: string | undefined) => void | Promise<void>) | null;
 
   /**
    * Loads the component the empty document group shows while no document is
