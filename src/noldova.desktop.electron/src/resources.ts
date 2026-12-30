@@ -1063,6 +1063,10 @@ export class Resources {
   public static readonly pointTolerance: number = 1;
   public static readonly gestureScrollUpdateType: string = "gestureScrollUpdate";
   public static readonly noMouseButton: string = "none";
+  public static readonly mouseLeaveType: string = "mouseLeave";
+  public static readonly doubleClickSetting: string = "com.apple.mouse.doubleClickThreshold";
+  public static readonly doubleSettingType: "double" = "double";
+  public static readonly doubleClickTime: number = 500;
   public static readonly middleMouseButton: string = "middle";
   public static readonly mainMouseButton: NonNullable<MouseInputEvent["button"]> = "left";
   public static readonly heldButtonModifiers: Readonly<Record<NonNullable<MouseInputEvent["button"]>, NonNullable<MouseInputEvent["modifiers"]>[number]>> = {

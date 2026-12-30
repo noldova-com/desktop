@@ -21,6 +21,7 @@ export class LayerPresses {
   private held: readonly LayerPress[] = [];
 
   public hasPassedLast: boolean = false;
+  public releasedAt: number = 0;
 
   public constructor(findUnder: (x: number, y: number) => ILayerPressTarget | null) {
     this.findUnder = findUnder;
@@ -51,8 +52,10 @@ export class LayerPresses {
     const press = type === Resources.mouseUpType ? this.held.find(t => t.button === button) : this.held.at(-1);
     press?.add(event);
     this.held = this.held.filter(t => t.isHeld);
-    if (type === Resources.mouseUpType)
+    if (type === Resources.mouseUpType) {
       this.hasPassedLast = press?.isPassed === true;
+      this.releasedAt = Date.now();
+    }
   }
 
   public answer(value: unknown): void {

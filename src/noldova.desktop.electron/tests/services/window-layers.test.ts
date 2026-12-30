@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { SenderPolicy } from "../../src/services/sender-policy.js";
@@ -181,6 +183,56 @@ export class WindowLayersTests {
     layer.mouse("mouseMove", 70, 30, "none");
 
     Assert.areEqual("show 10 5 200 100", whileHeld);
+    Assert.areEqual("show 10 5 200 100,hide", layer.calls.join(","));
+  }
+
+  @TestMethod
+  @TestData(false, "wait", "show 10 5 200 100", "show 10 5 200 100,hide")
+  @TestData(false, "leave", "show 10 5 200 100,hide", "show 10 5 200 100,hide")
+  @TestData(false, "second", "show 10 5 200 100", "show 10 5 200 100")
+  @TestData(false, "open", "show 10 5 200 100,show 20 5 200 100", "show 10 5 200 100,show 20 5 200 100")
+  @TestData(false, "end", "show 10 5 200 100,close", "show 10 5 200 100,close")
+  @TestData(true, "wait", "show 10 5 200 100,focus,hide", "show 10 5 200 100,focus,hide")
+  public keepsALayerAfterAPressForTheSecondOneTheSystemTellsOnlyToIt(hasKeyboard: boolean, step: string, atOnce: string, afterwards: string): void {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+    try {
+      const layer = this.openMenus();
+      layer.secondPressTime = 500;
+      this.window.isFocusedNow = true;
+      this.place(hasKeyboard);
+
+      layer.mouse("mouseDown", 40, 30);
+      this.layers.place(WindowLayersTests.MENUS, null);
+      layer.mouse("mouseUp", 40, 30);
+      mock.timers.tick(300);
+      layer.mouse("mouseMove", 41, 30, "none");
+      if (step === "leave")
+        layer.mouse("mouseLeave", 41, 30, "none");
+      else if (step === "second")
+        layer.mouse("mouseDown", 41, 30, "left", 2);
+      else if (step === "open")
+        this.place(false, 20);
+      else if (step === "end")
+        this.window.webContents.goAway("crashed");
+      const calls = layer.calls.join(",");
+      mock.timers.tick(200);
+
+      Assert.areEqual(atOnce, calls);
+      Assert.areEqual(afterwards, layer.calls.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public hidesALayerAtOnceWhenItsLastPressIsLongOver(): void {
+    const layer = this.openMenus();
+    layer.secondPressTime = 500;
+    this.place(false);
+
+    this.layers.place(WindowLayersTests.MENUS, null);
+
     Assert.areEqual("show 10 5 200 100,hide", layer.calls.join(","));
   }
 

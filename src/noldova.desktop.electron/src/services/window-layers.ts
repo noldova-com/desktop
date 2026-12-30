@@ -13,22 +13,19 @@ import { JsonException } from "@noldova/context.json";
 
 import type { IElectron } from "../interfaces/i-electron.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
-import type { IWindowLayer } from "../interfaces/i-window-layer.js";
 import type { IWindowLayerRequest } from "../interfaces/i-window-layer-request.js";
 import { CaughtFailure } from "../models/caught-failure.js";
 import { LayerPlace } from "../models/layer-place.js";
 import { Resources } from "../resources.js";
-import { LayerPresses } from "./layer-presses.js";
+import { OpenLayer } from "./open-layer.js";
 import type { SenderPolicy } from "./sender-policy.js";
 
 export class WindowLayers {
   private readonly electron: IElectron;
   private readonly window: IMainProcessWindow;
   private readonly log: (text: string) => void;
-  private readonly layers: Map<string, IWindowLayer> = new Map<string, IWindowLayer>();
-  private readonly presses: Map<string, LayerPresses> = new Map<string, LayerPresses>();
+  private readonly layers: Map<string, OpenLayer> = new Map<string, OpenLayer>();
   private readonly withKeyboard: Set<string> = new Set<string>();
-  private readonly leaving: Set<string> = new Set<string>();
   private isFocusOwed: boolean = false;
 
   public constructor(electron: IElectron, window: IMainProcessWindow, policy: SenderPolicy, log: (text: string) => void) {
@@ -54,17 +51,14 @@ export class WindowLayers {
     if (!Object.isString(name) || Object.isUndefined(layer))
       return;
     if (Object.isNull(place)) {
+      const hadKeyboard = this.withKeyboard.has(name);
       this.release(name);
-      if (this.presses.get(name)?.isHeld === true)
-        this.leaving.add(name);
-      else
-        layer.hide();
+      layer.leave(hadKeyboard);
       return;
     }
     const read = this.read(place);
     if (Object.isNull(read))
       return;
-    this.leaving.delete(name);
     layer.show(read.bounds);
     if (!read.hasKeyboard)
       this.release(name);
@@ -75,9 +69,9 @@ export class WindowLayers {
   }
 
   public passPress(name: unknown, press: unknown): void {
-    const presses = Object.isString(name) ? this.presses.get(name) : undefined;
+    const layer = Object.isString(name) ? this.layers.get(name) : undefined;
     try {
-      presses?.answer(press);
+      layer?.presses.answer(press);
     }
     catch (error) {
       this.log(Resources.formatLayerPressInvalid(this.window.id, CaughtFailure.expect(error, JsonException).message));
@@ -99,16 +93,10 @@ export class WindowLayers {
     if (url !== Resources.blankPage || frameName !== Resources.layerName || this.layers.has(frameName))
       return { action: Resources.denyWindowOpen };
     const layer = this.electron.createLayer(this.window);
-    const presses = new LayerPresses((x, y) => layer.findUnder(x, y));
-    this.layers.set(frameName, layer);
-    this.presses.set(frameName, presses);
-    layer.onMouse(t => {
-      presses.note(t);
-      if (!presses.isHeld && this.leaving.delete(frameName))
-        layer.hide();
-    });
+    const opened = new OpenLayer(layer);
+    this.layers.set(frameName, opened);
     layer.onReleased(() => {
-      if (this.layers.get(frameName) === layer && !this.withKeyboard.has(frameName) && !presses.hasPassedLast)
+      if (this.layers.get(frameName) === opened && !this.withKeyboard.has(frameName) && !opened.presses.hasPassedLast)
         this.passKeyboard();
     });
     return layer.opening;
@@ -131,9 +119,7 @@ export class WindowLayers {
     for (const layer of this.layers.values())
       layer.close();
     this.layers.clear();
-    this.presses.clear();
     this.withKeyboard.clear();
-    this.leaving.clear();
     this.isFocusOwed = false;
   }
 }

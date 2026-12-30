@@ -832,6 +832,7 @@ A web view needs no layer: it is a part of the page.
 - A press in the layer that meets nothing there, such as one on a tooltip or in a list's shadow, goes on once to what lies under it, at the same point, with the same button and held keys: the page, a web page in it or the native view.
   The whole press goes on, the button's going down, its moves and its coming up, so a drag and a double click that start there work too.
   The layer stays above, empty, until the button is up, even when the press closed what it showed: macOS tells a hidden view nothing of a button it still holds.
+  There it also stays for the system's double-click time after the press, or until the pointer leaves it, since macOS tells the second press of a double click only to the view that got the first.
   Only a press the main process heard in the layer goes on, so nothing a page or a module makes there counts; the main process looks up what lies under it at that moment, and gives it the keyboard as a press there does.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserWindow, type BrowserWindowConstructorOptions, type Rectangle, type WebContents, WebContentsView, type WindowOpenHandlerResponse } from "electron";
+import { BrowserWindow, type BrowserWindowConstructorOptions, type Rectangle, type WebContents, WebContentsView, type WindowOpenHandlerResponse, systemPreferences } from "electron";
 
 import "@noldova/context.core";
 
@@ -23,9 +23,11 @@ export class ElectronWindowLayer implements IWindowLayer {
   private moused: (input: IWebViewPointerEvent) => void = () => undefined;
 
   public readonly opening: WindowOpenHandlerResponse;
+  public readonly secondPressTime: number;
 
   public constructor(windowId: number) {
     this.window = BrowserWindow.fromId(windowId);
+    this.secondPressTime = process.platform === Resources.macPlatform ? ElectronWindowLayer.readDoubleClickTime() : 0;
     this.opening = {
       action: Resources.allowWindowOpen,
       outlivesOpener: false,
@@ -82,6 +84,11 @@ export class ElectronWindowLayer implements IWindowLayer {
       this.window.contentView.removeChildView(view);
     if (!view.webContents.isDestroyed())
       view.webContents.close();
+  }
+
+  private static readDoubleClickTime(): number {
+    const seconds = systemPreferences.getUserDefault(Resources.doubleClickSetting, Resources.doubleSettingType);
+    return seconds > 0 ? seconds * 1000 : Resources.doubleClickTime;
   }
 
   private create(options: BrowserWindowConstructorOptions): WebContents {

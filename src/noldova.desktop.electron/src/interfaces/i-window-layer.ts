@@ -13,6 +13,7 @@ import type { IWebViewPointerEvent } from "./i-web-view-pointer-event.js";
 
 export interface IWindowLayer {
   readonly opening: WindowOpenHandlerResponse;
+  readonly secondPressTime: number;
 
   onMouse(listener: (input: IWebViewPointerEvent) => void): void;
   onReleased(listener: () => void): void;

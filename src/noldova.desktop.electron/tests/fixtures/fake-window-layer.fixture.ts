@@ -18,6 +18,7 @@ export class FakeWindowLayer implements IWindowLayer {
   public readonly calls: string[] = [];
   public readonly under: string[] = [];
   public hasUnder: boolean = true;
+  public secondPressTime: number = 0;
 
   public onMouse(listener: (input: IWebViewPointerEvent) => void): void {
     this.moused = listener;

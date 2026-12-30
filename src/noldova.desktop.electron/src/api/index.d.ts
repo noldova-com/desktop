@@ -7558,6 +7558,12 @@ export interface IWindowLayer {
   readonly opening: WindowOpenHandlerResponse;
 
   /**
+   * How long after a press in the layer the system may tell a second one only to
+   * the view that got the first, in milliseconds, or 0 when it tells each to the view under it.
+   */
+  readonly secondPressTime: number;
+
+  /**
    * Listens for each mouse event in the layer.
    *
    * @param listener Called with the event at its place in the window's content area, before the layer's document gets it.
