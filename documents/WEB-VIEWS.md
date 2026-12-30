@@ -278,6 +278,7 @@ Which views sleep, and when, is the module's decision; the main process decides 
   One that comes while the main process writes the other window's layout waits for that write; after it, it reaches the moved tabs' sessions as any others.
 - The copy never replaces a session the other window has, and it stays while the other window hasn't told that it shows the pane, whatever other panes it tells.
   When the tabs don't move, the main process removes the copies the other window hasn't told of, so a session that window made itself for the same pane meanwhile stays, and the first window's sessions were never touched.
+  A session of either window that a move could not remove isn't read again while the app runs: the main process tries once more when a view asks for it or the tabs move again, and spares what a view saved in its place.
   Once the other window has the tabs, the main process drops the first window's sessions of them, and the web views the move started with save none again, so the tabs can come back.
   A web view that opened for the same pane since then isn't one of them, and keeps saving.
 - Where the system protects no secrets, the copy stays in memory, so it is there for this move and not after a restart.

@@ -705,6 +705,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Only after that write does the other window open the tabs, each once and beside what the person changed there meanwhile, so a refusal has nothing to undo: its tabs, groups, active split and maximized dock stay as they are.
   They come to the front, unless the person brought another tab, split or dock to the front meanwhile, which then stays there.
   One of them that something else opens in the other window waits for the decision, from the moment that window says it can take them, so no view there reads a copy of a session that may go again.
+  When its module closes or forgets it meanwhile, it isn't opened after a refused move.
   Before that write the tabs are the first window's, and after it they are the other window's, so at every moment the saved layouts hold each tab in exactly one window, whenever the app ends.
   The first window lets go of its tabs, their pages and their sessions only after that write, and only once the copies of the sessions, each flushed to the disk where the system protects secrets, and the other window's place in `window-list.json` were saved before it.
   What each step waits for, and what happens when it fails or the app ends right after it:

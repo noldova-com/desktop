@@ -19,6 +19,7 @@ import { TabSaveTimeoutException } from "../../../src/app/exceptions/tab-save-ti
 import { TabSetColor } from "../../../src/app/enums/tab-set-color";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import type { Confirmation } from "../../../src/app/models/confirmation";
+import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentLook } from "../../../src/app/models/document-look";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -31,6 +32,7 @@ import { WindowPoint } from "../../../src/app/models/window-point";
 import { CommandService } from "../../../src/app/services/command.service";
 import { ConfirmationService } from "../../../src/app/services/confirmation.service";
 import { DocumentInstancesService } from "../../../src/app/services/document-instances.service";
+import { DocumentOpenerService } from "../../../src/app/services/document-opener.service";
 import { LayoutReader } from "../../../src/app/services/layout.reader";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { MenuService } from "../../../src/app/services/menu.service";
@@ -643,6 +645,41 @@ describe("TabMoveService", () => {
 
     expect(waiting).toEqual([plan, settings]);
     expect([order[0], layout.holdsOpen(todo)]).toEqual([time === "before the offer ends" ? "opened" : "answered", false]);
+  });
+
+  it.each([
+    ["the offer ended before its copy", false, false], ["the write failed", true, false], ["the write went through", true, true]
+  ] as const)("opens no waiting document that its module closed meanwhile, and one it asked for again after that, when %s", async (_, isClaimed, isTaken) => {
+    await startAsync([plan]);
+    const opener = TestBed.inject(DocumentOpenerService);
+    const open = (instance: string): void => opener.open("notes", "notes.note", instance, new DocumentHeading(`Note ${instance}`), instance !== "gone");
+    const ask = (): void => {
+      for (const instance of ["gone", "again", "other"])
+        open(instance);
+      opener.keep("notes", "notes.note", "other");
+      opener.update("notes", "notes.note", "other", "Renamed", null);
+      for (const instance of ["gone", "again"])
+        opener.close("notes", "notes.note", instance);
+      open("again");
+    };
+    vi.spyOn(bridge, "claimTabsArrived").mockImplementation(() => {
+      if (!isClaimed)
+        ask();
+      return Promise.resolve(isClaimed);
+    });
+    const answer = vi.spyOn(bridge, "answerTabsArrived").mockImplementation(() => {
+      if (isClaimed)
+        ask();
+      return Promise.resolve(isTaken);
+    });
+    const [gone, again, other] = [new DocumentTab("notes.note", "gone"), new DocumentTab("notes.note", "again"), new DocumentTab("notes.note", "other")];
+    bridge.bringTabs(arrival([gone, again, other]));
+    await vi.waitFor(() => expect(layout.layout().isOpen(again) && !layout.holdsOpen(again)).toBe(true));
+
+    expect(answer.mock.calls.length > 0).toBe(isClaimed);
+    expect([gone, other].map(t => layout.layout().isOpen(t))).toEqual([isTaken, true]);
+    expect(layout.layout().documents.preview).toEqual(isTaken ? null : again);
+    expect(TestBed.inject(TabLabelService).of(other).title).toBe("Renamed");
   });
 
   it("refuses tabs that wait for another move's decision already", async () => {

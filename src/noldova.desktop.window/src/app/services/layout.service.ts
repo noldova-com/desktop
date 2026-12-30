@@ -73,7 +73,7 @@ export class LayoutService {
   private deciding: ILayoutDecision | null = null;
   private isRehearsing: boolean = false;
   private isArriving: boolean = false;
-  private readonly held: (() => void)[] = [];
+  private held: readonly (readonly [Tab, () => void])[] = [];
   private readonly reserved: Set<readonly Tab[]> = new Set();
   private readonly hiddenState: WritableSignal<Tab | null> = signal(null);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -228,9 +228,15 @@ export class LayoutService {
     this.reserved.add(tabs);
     return () => {
       this.reserved.delete(tabs);
-      for (const open of this.held.splice(0))
+      const held = this.held;
+      this.held = [];
+      for (const [, open] of held)
         open();
     };
+  }
+
+  public dropHeldOpens(tab: Tab): void {
+    this.held = this.held.filter(([t]) => !t.equals(tab));
   }
 
   public holdsOpen(tab: Tab): boolean {
@@ -306,6 +312,8 @@ export class LayoutService {
   }
 
   public keep(tab: Tab): void {
+    if (this.holds(tab, () => this.keep(tab)))
+      return;
     this.update(this.layoutState().keep(tab));
   }
 
@@ -562,7 +570,7 @@ export class LayoutService {
   private holds(tab: Tab, open: () => void): boolean {
     const isHeld = !this.isRehearsing && !this.isArriving && this.holdsOpen(tab);
     if (isHeld)
-      this.held.push(open);
+      this.held = [...this.held, [tab, open]];
     return isHeld;
   }
 
