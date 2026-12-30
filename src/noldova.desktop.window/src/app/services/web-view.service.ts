@@ -85,6 +85,7 @@ export class WebViewService {
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
   private isDragging: boolean = false;
+  private isResizing: boolean = false;
   private lastEntered: EventTarget | null = null;
   private readonly fullScreenPageValue: WritableSignal<FullScreenPage | null> = signal(null);
 
@@ -117,6 +118,11 @@ export class WebViewService {
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
+    const hold = (event: PointerEvent): void => this.keepResizing(event.target instanceof Element && !Object.isNull(event.target.closest(Resources.sashSelector)));
+    const letGo = (): void => this.keepResizing(false);
+    this.document.addEventListener(Resources.pointerDownEvent, hold, true);
+    for (const type of Resources.pointerEndEvents)
+      this.document.addEventListener(type, letGo, true);
     const change = (): void => {
       this.applyFullScreen();
       this.keepCovering();
@@ -138,6 +144,9 @@ export class WebViewService {
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(Resources.mouseDownEvent, start, true);
       this.document.removeEventListener(Resources.mouseUpEvent, release, true);
+      this.document.removeEventListener(Resources.pointerDownEvent, hold, true);
+      for (const type of Resources.pointerEndEvents)
+        this.document.removeEventListener(type, letGo, true);
       this.document.removeEventListener(Resources.fullScreenChangeEvent, change);
       root.removeEventListener(Resources.mouseUpEvent, releaseHistory);
       root.removeEventListener(Resources.keyDownEvent, pressHistory);
@@ -965,8 +974,16 @@ export class WebViewService {
       this.applyPointerEvents(handle);
   }
 
+  private keepResizing(isResizing: boolean): void {
+    if (isResizing === this.isResizing)
+      return;
+    this.isResizing = isResizing;
+    for (const handle of this.handles.values())
+      this.applyPointerEvents(handle);
+  }
+
   private applyPointerEvents(handle: WebViewHandle): void {
-    if (this.isDragging || (handle.isControlled && !handle.isShown))
+    if (this.isDragging || this.isResizing || (handle.isControlled && !handle.isShown))
       handle.guest.style.setProperty(Resources.pointerEventsProperty, Resources.noPointerEvents);
     else
       handle.guest.style.removeProperty(Resources.pointerEventsProperty);
