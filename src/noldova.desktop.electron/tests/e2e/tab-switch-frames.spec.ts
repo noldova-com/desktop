@@ -105,6 +105,32 @@ test.describe("tab switch frames", () => {
   test.describe("with documents of two kinds", () => {
     test.use({ mainProcessDataFiles: { "modules/notes/feed": String.empty } });
 
+    test("each note keeps the preceding page in view until its own data arrives", async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      await expect(window.locator(`[data-tab-content="${feedKey}"] nol-notes-feed`)).toBeVisible();
+      await window.evaluate(() => {
+        globalThis.requestedNotes = [];
+        globalThis.waitForNote = instance => new Promise(resolve => {
+          globalThis.requestedNotes?.push(instance);
+          globalThis.releaseNote = resolve;
+        });
+      });
+      const recorder = await ShownPageRecorderFixture.startAsync(window, feedKey);
+      const frames = [`${feedKey} shows ${feedKey}`];
+      await expect.poll(() => recorder.readAsync()).toEqual(frames);
+      for (const [key, previous] of [[lazyKey, feedKey], [noteKey, lazyKey]] as const) {
+        await TabDragFixture.tab(window, key).click();
+        frames.push(`${key} shows ${previous}`);
+        await expect.poll(() => recorder.readAsync()).toEqual(frames);
+        await expect.poll(() => window.evaluate(() => globalThis.requestedNotes?.at(-1))).toBe(key.split("/").at(-1));
+        await window.evaluate(() => globalThis.releaseNote?.());
+        frames.push(`${key} shows ${key}`);
+        await expect.poll(() => recorder.readAsync()).toEqual(frames);
+      }
+      expect(await window.evaluate(() => globalThis.requestedNotes)).toEqual(["1", "2"]);
+      await mainProcess.checkpointAsync("tab-switch-frames-ready");
+    });
+
     test("a document's first tab keeps the page that was left until its own renders, and its second shows its page in the frame that selects it", async ({ mainProcess }) => {
       const window = mainProcess.window;
       await expect(window.locator(`[data-tab-content="${feedKey}"] nol-notes-feed`)).toBeVisible();

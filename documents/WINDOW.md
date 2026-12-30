@@ -168,7 +168,15 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A part may call it as it hears that its last document closed.
 - Each open tab has one live view, made the first time the tab shows and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.
   A view behind another tab of its group stays in the page, hidden by `visibility` and `opacity` and inert, so it takes no pointer or focus and a module's web view keeps its page; a view with a web view whose tab moves to another group or a dock never leaves the page, so its web view keeps its page there too; any other view that moves, and one that goes into a dialog or whose dock collapses, leaves the page until it shows in its new place, where a web view gets a new page, which after a dialog restores its form fields and scroll but not its script's state, as [WEB-VIEWS.md](WEB-VIEWS.md#the-window-bridge) says, and after a collapse loads its address again.
-  A tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
+  A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
+  A module can give `DocumentContribution` a `whenReady` function in its options to read a document's initial data.
+  The window calls it on the first showing of each tab, including a restored tab, with the document's instance or `undefined` for a document without one.
+  Return immediately if the data is ready, or return a promise that settles when the data arrives.
+  The new tab and its title show at once while the previous page stays in view for up to one second in total for the component and the data.
+  A throw or rejection ends the data wait and the window reports the error with the module's name and the original cause.
+  Leaving the tab or losing the previous page ends the wait, and a late answer cannot switch the page back.
+  If the module restarts, the window asks again when the document's registration returns.
+  With no previous page the window shows the component as soon as it loads.
   A tab left for one whose component still has to load, such as the first of its kind, stays in sight, its web view included, until that content renders, and goes in the frame that draws it, so a switch never shows an empty group; after a second without that content, it goes and the group shows the new tab as it loads.
   That is so too for a tab that closes as it's left, such as a preview that the next one replaces: its view, and the web view in it, go for good only once the next tab's content renders, or after that second.
   A closed tab that opens again in that time gets a new view.

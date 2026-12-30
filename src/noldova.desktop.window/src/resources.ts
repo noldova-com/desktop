@@ -734,6 +734,7 @@ export class Resources {
   public static readonly settingsPageLoading: string = "Loading the page";
   public static readonly settingsPageLoadFailed: string = "Its settings page could not be loaded.";
   public static readonly pageLoadFailed: string = "Its page could not be loaded.";
+  public static readonly pageReadinessFailed: string = "The check for the page’s initial data failed.";
   public static readonly openSettingsPageLabel: string = "Open page";
   public static readonly viewOrDocumentKind: string = "view or document";
   public static readonly instanceViewKind: string = "view with instances";

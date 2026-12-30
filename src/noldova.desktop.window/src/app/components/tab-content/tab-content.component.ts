@@ -18,6 +18,7 @@ import { ModuleState } from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../enums/content-padding.js";
 import { PageNotLoadedException } from "../../exceptions/page-not-loaded.exception.js";
+import { PageReadinessFailedException } from "../../exceptions/page-readiness-failed.exception.js";
 import { ContentPaddingRef } from "../../models/content-padding-ref.js";
 import type { ContributionMatch } from "../../models/contribution-match.js";
 import { Bounds } from "../../models/layout/bounds.js";
@@ -73,6 +74,7 @@ export class TabContentComponent {
   private isRetrying: boolean = false;
   private readonly changes: MutationObserver = new MutationObserver(() => this.retry());
   private readonly failedModule: WritableSignal<string | null> = signal(null);
+  private readonly isWaitingForPage: WritableSignal<boolean> = signal(false);
   private readonly ready: Signal<TabContent | null> = computed(() => {
     const tab = this.stableTab();
     this.revision();
@@ -92,7 +94,7 @@ export class TabContentComponent {
   });
 
   protected readonly owner: Signal<string> = computed(() => this.tab().name.slice(0, this.tab().name.indexOf(Resources.contributionSeparator)));
-  protected readonly content: Signal<TabContent | null | undefined> = computed(() => this.ready() ?? this.pageFailure() ?? this.loaded.value());
+  protected readonly content: Signal<TabContent | null | undefined> = computed(() => this.isWaitingForPage() ? null : this.ready() ?? this.pageFailure() ?? this.loaded.value());
   protected readonly isPadded: Signal<boolean> = computed(() => {
     const value = this.content();
     return !Object.isNullOrUndefined(value) && (value.pagePadding.value() ?? value.padding) === ContentPadding.Default;
@@ -102,7 +104,7 @@ export class TabContentComponent {
   public readonly tab: InputSignal<Tab> = input.required<Tab>();
   public readonly isDocked: InputSignal<boolean> = input<boolean>(false);
   public readonly isShown: InputSignal<boolean> = input<boolean>(true);
-  public readonly isLoaded: Signal<boolean> = computed(() => !Object.isNull(this.ready()) || this.loaded.hasValue());
+  public readonly isLoaded: Signal<boolean> = computed(() => !this.isWaitingForPage() && (!Object.isNull(this.ready()) || this.loaded.hasValue()));
 
   public constructor() {
     afterRenderEffect({
@@ -125,6 +127,36 @@ export class TabContentComponent {
       this.changes.disconnect();
       this.tabFocus.forgetPage(this.element);
     });
+  }
+
+  public preparePage(tab: Tab, canWait: boolean): boolean {
+    const match = this.host.findContribution(tab);
+    if (Object.isNull(match))
+      return false;
+    if (Object.isNull(match.whenReady))
+      return true;
+    const waiting = this.isWaitingForPage;
+    const errors = this.errors;
+    const moduleId = match.context?.moduleId ?? tab.name.slice(0, tab.name.indexOf(Resources.contributionSeparator));
+    const failed = (error: unknown): void => {
+      waiting.set(false);
+      errors.handleError(new PageReadinessFailedException(moduleId, error));
+    };
+    try {
+      const answer = match.whenReady(tab.instance);
+      if (!Object.isUndefined(answer)) {
+        waiting.set(canWait);
+        void Promise.resolve(answer).then(() => waiting.set(false), failed);
+      }
+    }
+    catch (error) {
+      failed(error);
+    }
+    return true;
+  }
+
+  public releasePage(): void {
+    this.isWaitingForPage.set(false);
   }
 
   protected remember(event: FocusEvent): void {
