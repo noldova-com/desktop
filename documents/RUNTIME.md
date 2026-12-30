@@ -358,6 +358,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   On Windows node-pty reports the exit when the program's output closes, and that close can come before node-pty has the program's exit code, so the exit it reports may have none.
   The runtime keeps a handle to the program's process with the program's job, until the job closes, so it then waits for that process to end, up to five seconds, and reads its exit code from Windows, as the signed number node-pty gives; `exited` resolves with that code.
   When the process still runs at that limit or Windows gives no code, `exited` resolves without a code and the runtime's diagnostics say why.
+  On macOS, a program that exits before the first read can lose its output when the last descriptor on its side of the terminal closes.
+  The runtime and the terminal host each keep a read-only descriptor on that side of the terminals they start until the program reports its exit.
+  If the library supplies no device name or the device cannot be opened, the terminal still runs without that protection.
   On macOS and Linux node-pty reports a program's exit only once the program's output closes, and that close may never come, as when the output was paused as the program ended, so the runtime also checks the program's process: every second while it runs, and every 50 ms while it is being ended.
   These checks stay timed: node-pty doesn't expose the exit its native side already has, and Node.js gives no exit event for a process it didn't start through `child_process`, nor a way to wait on one, so the process can only be asked again.
   Once the process is found gone, the runtime waits for node-pty's report: a second, then one more turn of the event loop, so a report node-pty queued while the loop was busy still arrives first.

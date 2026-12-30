@@ -1898,6 +1898,8 @@ export class Resources {
   public static readonly cursorPositionAnswer: string = "\u001b[1;1R";
   public static readonly deviceAttributesQueries: readonly string[] = ["\u001b[c", "\u001b[0c"];
   public static readonly deviceAttributesAnswer: string = "\u001b[?1;2c";
+  public static readonly pseudoTerminalDevice: "_pty" = "_pty";
+  public static readonly macTerminalDevicePattern: RegExp = /^\/dev\/ttys[0-9]+$/u;
   public static readonly pseudoTerminalAgent: "_agent" = "_agent";
   public static readonly pseudoTerminalOutputWorker: "_conoutSocketWorker" = "_conoutSocketWorker";
   public static readonly pseudoTerminalWorker: "_worker" = "_worker";
