@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DeviceState } from "@noldova/desktop.electron";
 import { Response } from "@noldova/desktop.protocol";
 
+import { DeviceState } from "../../src/services/device-state.js";
 import { NotificationBlock } from "../../src/services/notification-block.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
