@@ -240,6 +240,8 @@ Declarations without types runs last: for each of the build, command-line, Elect
 The end-to-end job installs `python3-gi`, with `gdbus` and `dbus-daemon`, and `libnotify4`, which Electron's notifications load on Linux, on a Linux runner that lacks them.
 `npm test` doesn't run them.
 The harness starts the app with its [startup timings](documents/RUNTIME.md) on, so `main.log`, which a failed workflow attaches with the app's other logs, tells when the start reached each step; it attaches them too when only a line in the app's output fails the workflow.
+On Windows, each run, and so each shard, first starts the app once, in `first-start.setup.ts`, and waits up to 2 minutes until its window has painted, however late: on GitHub's machines another program sometimes keeps the system disk busy, and the machine's first start of the app then waits for Windows' own files, which later starts find in memory.
+The specs after it hold every start to the usual limits.
 After a failed one on Linux and macOS the harness first prints and attaches `machine.txt`: the load averages, the free memory, the swap and the ten busiest programs, each with its processor share and time, its age, its memory and its name, without its arguments or folder; on Linux only the first word of the name, since npm puts its arguments into it.
 So a spec that failed on a machine that became slow shows what took the machine, and a program's age tells one an earlier spec left running from one of the machine's own.
 macOS gives a program's processor share over the last minute at most, and Linux over the program's whole life.

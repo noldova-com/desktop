@@ -10,7 +10,9 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "**/*.spec.ts",
+  projects: process.platform === "win32"
+    ? [{ name: "first start", testMatch: "first-start.setup.ts" }, { name: "", testMatch: "**/*.spec.ts", dependencies: ["first start"] }]
+    : [{ testMatch: "**/*.spec.ts" }],
   outputDir: "../../../../_build/ui/results",
   timeout: 60000,
   expect: {
