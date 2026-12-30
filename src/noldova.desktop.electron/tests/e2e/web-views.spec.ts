@@ -4641,7 +4641,8 @@ test.describe("web views", () => {
       await noteCoverAsync(mainProcess);
       const before = await readWindowFillAsync(mainProcess);
 
-      await fillFromFirstViewAsync(mainProcess);
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
       await expect.poll(() => readCoverNotesAsync(mainProcess), { timeout: 10_000 }).toEqual({ atChange: ["covers"], hasGrown: true, whileShown: "covers", now: "hidden" });
       await pressInFirstViewAsync(mainProcess, "Escape");
 
