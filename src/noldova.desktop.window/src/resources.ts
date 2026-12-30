@@ -39,6 +39,7 @@ export class Resources {
   public static readonly layoutEmptyDocksExpandedVersion: number = 1;
   public static readonly middlePreferredSize: number = 30;
   public static readonly dockReopenMargin: number = 2;
+  public static readonly sashPageShare: number = 0.25;
   public static readonly panelGapLook: string = "panel-card-gap";
   public static readonly panelMarginLook: string = "panel-card-margin";
   public static readonly dockMinimumLook: string = "dock-min-size";

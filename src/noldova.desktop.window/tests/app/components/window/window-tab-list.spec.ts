@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Component, ErrorHandler, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import { QualifiedName, SettingChange, SettingEntry, SettingKey, SettingsSnapshot } from "@noldova/desktop.protocol";
 import { AppearanceService, DefaultTheme, ModePreference, ThemeMode, Typography } from "@noldova/ui.components.angular";
@@ -43,6 +44,7 @@ import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
+import { MediaFixture } from "../../../fixtures/media.fixture";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
 import { SettingsFixture } from "../../../fixtures/settings.fixture";
 import { WindowPartHostFixture } from "../../../fixtures/window-part-host.fixture";
@@ -195,6 +197,78 @@ describe("The document tabs of a window with browser-style tabs", () => {
         expect(tabs[0]?.top).toBeGreaterThanOrEqual(DomFixture.one(root, "nol-window-row").getBoundingClientRect().bottom);
         expect(errors).toEqual([]);
       });
+
+  function linesOf(target: HTMLElement): readonly string[] {
+    const style = getComputedStyle(target);
+    return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
+  }
+
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+    for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
+      for (const isFolded of [false, true])
+        it(`sets the ${isFolded ? "folded" : "open"} panel at ${side} apart from the page by its color alone, with no line and no strip between them, in ${mode} mode`, async () => {
+          const opened = inPanel(notes(2), side, 16);
+          await renderAsync(isFolded ? opened.toggleDock(side) : opened, "win32", "Panel", mode);
+          const panel = DomFixture.one(root, isFolded ? ".nol-dock-strip" : "nol-tab-group[data-side] .nol-tab-group-card");
+          const page = DomFixture.one(root, "nol-tab-group:not([data-side]) .nol-tab-group-card");
+          const [area, held, shown] = [DomFixture.one(root, "nol-workspace"), panel, page].map(t => t.getBoundingClientRect());
+          const [around, dock, beside] = [DomFixture.present(area), DomFixture.present(held), DomFixture.present(shown)];
+          const meeting = { [DockSide.Left]: beside.left - dock.right, [DockSide.Right]: dock.left - beside.right, [DockSide.Bottom]: dock.top - beside.bottom }[side];
+          const outer = { [DockSide.Left]: dock.left - around.left, [DockSide.Right]: dock.right - around.right, [DockSide.Bottom]: dock.bottom - around.bottom }[side];
+
+          expect(Math.abs(meeting)).toBeLessThan(0.05);
+          expect(Math.abs(outer)).toBeLessThan(0.05);
+          expect(linesOf(panel)).toEqual(["0px", "0px", "0px", "0px"]);
+          expect(linesOf(page).slice(1)).toEqual(["0px", "0px", "0px"]);
+          expect(getComputedStyle(panel).backgroundColor).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "window"));
+          expect(getComputedStyle(page).backgroundColor).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "panel"));
+          await MediaFixture.forceColorsAsync("active");
+          const forced = linesOf(panel);
+          await MediaFixture.forceColorsAsync("none");
+          expect(forced[{ [DockSide.Left]: 1, [DockSide.Right]: 3, [DockSide.Bottom]: 0 }[side]]).toBe("1px");
+        });
+
+  for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
+    it(`lays the sash of the panel at ${side} over its edge with the page, as wide as the gap between two pages and three quarters of it on the panel, where its dots stand whole, takes the pointer there and no further, and has none while the panel is maximized`, async () => {
+      await renderAsync(inPanel(notes(2), side, 16));
+      const sash = DomFixture.one(root, "nol-sash");
+      const box = sash.getBoundingClientRect();
+      const page = DomFixture.one(root, "nol-tab-group:not([data-side])").getBoundingClientRect();
+      const isUpright = side !== DockSide.Bottom;
+      const edge = { [DockSide.Left]: page.left, [DockSide.Right]: page.right, [DockSide.Bottom]: page.bottom }[side];
+      const [start, thickness] = isUpright ? [box.left, box.width] : [box.top, box.height];
+      const isTaken = (offset: number): boolean =>
+        sash.contains(isUpright ? document.elementFromPoint(edge + offset, box.top + box.height / 3) : document.elementFromPoint(box.left + box.width / 3, edge + offset));
+      const inward = side === DockSide.Left ? -1 : 1;
+      const taken = [thickness * 0.75 + 1.5, 2, -0.5, thickness * -0.25 - 1.5].map(t => isTaken(t * inward));
+      const dots = DomFixture.all(sash, ".nol-sash-dot").map(t => t.getBoundingClientRect()).map(t => isUpright ? [t.left - edge, t.right - edge] : [t.top - edge, t.bottom - edge]);
+      layout.toggleMaximized(side);
+      await settleAsync();
+
+      AppearanceFixture.expectPixels(thickness, pixels(0.25));
+      AppearanceFixture.expectPixels(start + thickness / 2, edge + inward * thickness / 4);
+      expect(dots).toHaveLength(3);
+      expect(dots.flat().every(t => t * inward > -0.05)).toBe(true);
+      expect(taken).toEqual([false, true, true, false]);
+      expect(root.querySelector("nol-sash")).toBeNull();
+    });
+
+  it("shows the dots of the panel's sash only while it is in use, and moves nothing for them", async () => {
+    await renderAsync(inPanel(notes(2)));
+    const sash = DomFixture.one(root, "nol-sash");
+    const grip = DomFixture.one(sash, ".nol-sash-grip");
+    const readPlaces = (): readonly number[] => ["nol-sash", "nol-tab-group[data-side]", "nol-tab-group:not([data-side])"].map(box).flatMap(t => [t.left, t.top, t.width, t.height]);
+    const places = readPlaces();
+    await vi.waitFor(() => expect(getComputedStyle(grip).opacity).toBe("0"));
+    await userEvent.keyboard("{Shift}");
+    sash.focus();
+    await vi.waitFor(() => expect(getComputedStyle(grip).opacity).toBe("1"));
+    const used = readPlaces();
+    sash.blur();
+
+    await vi.waitFor(() => expect(getComputedStyle(grip).opacity).toBe("0"));
+    expect(used).toEqual(places);
+  });
 
   it("leaves a page that draws the window's row the whole height and tells it how much of the row the window's buttons take, and starts another page below the row", async () => {
     const page = new DocumentTab("browser.page", "1");

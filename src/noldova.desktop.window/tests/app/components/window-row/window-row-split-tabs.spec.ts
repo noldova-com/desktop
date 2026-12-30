@@ -544,7 +544,7 @@ describe("The tab rows of a split window with browser-style document tabs", () =
     expect(read(plan)).toEqual(["1px", "0px", "0px", radius, "0px", "0px", "0px"]);
   });
 
-  it("takes a dock and its icons to the window's edge too", async () => {
+  it("takes a dock and its icons to the window's edge too, with no line toward the pages", async () => {
     const views = new ViewRegistry(LayoutFixture.createRegistry().views, ["notes.note"], rows);
     await renderAsync("win32", Layout.createDefault(views).openDocument(first), "browser", false, views);
     const area = box("nol-workspace");
@@ -557,7 +557,7 @@ describe("The tab rows of a split window with browser-style document tabs", () =
     expect([boxOf(strip).left, boxOf(strip).bottom]).toEqual([area.left, area.bottom]);
     expect(strip.getAttribute("data-edges")).toBe("Left Bottom");
     const style = getComputedStyle(strip);
-    expect([style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth]).toEqual(["0px", "1px", "0px"]);
+    expect([style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth]).toEqual(["0px", "0px", "0px"]);
   });
 
   it("clears a translucent window's ground up to the window's edges behind a page that touches them", async () => {

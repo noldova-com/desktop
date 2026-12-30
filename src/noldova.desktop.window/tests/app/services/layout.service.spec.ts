@@ -107,7 +107,7 @@ describe("LayoutService", () => {
     service.resizeDock(DockSide.Bottom, 4);
     const standard = [service.geometry().dock(DockSide.Left).width, service.geometry().dock(DockSide.Right).width, service.layout().dock(DockSide.Bottom).size];
 
-    service.setMetrics(new LayoutMetrics(0.5, 0.5, 8, 3, 12, { [SplitAxis.Horizontal]: 9, [SplitAxis.Vertical]: 5 }, { [DockSide.Left]: 20, [DockSide.Right]: 18, [DockSide.Bottom]: 12 }));
+    service.setMetrics(new LayoutMetrics(0.5, 0.5, 0.5, 8, 3, 12, { [SplitAxis.Horizontal]: 9, [SplitAxis.Vertical]: 5 }, { [DockSide.Left]: 20, [DockSide.Right]: 18, [DockSide.Bottom]: 12 }));
     service.resizeDock(DockSide.Bottom, 4);
 
     expect(standard).toEqual([26, 25, 10]);

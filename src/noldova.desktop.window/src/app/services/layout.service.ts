@@ -455,7 +455,7 @@ export class LayoutService {
     const geometry = this.geometry();
     const other = side === DockSide.Left ? DockSide.Right : DockSide.Left;
     const shown = geometry.dock(other).width;
-    const held = geometry.isCollapsed(other) || layout.dock(other).preferredTrack(geometry.metrics, geometry.width) <= shown + geometry.metrics.gap ? layout : layout.resizeDock(other, shown);
+    const held = geometry.isCollapsed(other) || layout.dock(other).preferredTrack(geometry.metrics, geometry.width) <= shown + geometry.metrics.dockGap ? layout : layout.resizeDock(other, shown);
     const middle = Math.max(0, geometry.middle.width + geometry.dock(side).width - size);
     this.update(held.withMiddleSize(middle < Resources.middlePreferredSize ? middle : null));
     return middle;
