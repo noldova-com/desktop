@@ -528,7 +528,7 @@ describe("ShellCommandsService", () => {
     const layer = frame.contentDocument;
     if (layer === null)
       throw new Error("The frame has no document.");
-    layer.body.innerHTML = "<p>Weekly <strong>plan</strong></p>";
+    layer.body.innerHTML = "<div class=\"nol-markdown-blocks\"><p>Weekly <strong>plan</strong></p></div>";
     const copy = vi.spyOn(layer, "execCommand").mockReturnValue(true);
     TestBed.inject(WindowDocumentsService).add(layer);
     layer.getSelection()?.selectAllChildren(layer.body);
