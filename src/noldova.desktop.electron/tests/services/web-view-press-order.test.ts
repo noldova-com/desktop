@@ -387,11 +387,12 @@ export class WebViewPressOrderTests {
 
   @TestMethod
   public async sendsAMoveTheWindowSentOnAtOnceButAfterThePressItFollows(): Promise<void> {
-    this.relay("mouseMove", 0);
+    const move = { ...WebViewPressOrderTests.press("mouseMove", 0), globalX: 510, globalY: 620 };
+    this.order.relay(this.view, move);
     const atOnce = this.sent.length;
     this.window("mouseDown");
     this.hold("mouseUp");
-    this.relay("mouseMove", 0);
+    this.order.relay(this.view, move);
     const waiting = this.sent.length;
     this.relay("mouseDown");
     await this.settleAsync();
