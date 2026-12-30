@@ -8,17 +8,17 @@
 
 import "@noldova/context.core";
 import { type Notification, type NotificationBroadcast, NotificationPost } from "@noldova/desktop.protocol";
-import type { NotificationConstructorOptions } from "electron";
 
 import type { IMainProcessLog } from "../interfaces/i-main-process-log.js";
 import type { INotificationHost } from "../interfaces/i-notification-host.js";
 import { ShownNotification } from "../models/shown-notification.js";
 import { Resources } from "../resources.js";
+import { AppIcons } from "./app-icons.js";
 
 export class SystemNotifier {
   private readonly host: INotificationHost;
   private readonly log: IMainProcessLog;
-  private readonly readIcon: () => Pick<NotificationConstructorOptions, "icon">;
+  private readonly readIcon: () => string | null;
   private readonly isAnyWindowFocused: () => boolean;
   private readonly open: (notification: Notification) => void;
   private readonly shown: Map<string, ShownNotification> = new Map();
@@ -29,7 +29,7 @@ export class SystemNotifier {
   private connectionValue: number = 0;
   private hasFailed: boolean = false;
 
-  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => Pick<NotificationConstructorOptions, "icon">, isAnyWindowFocused: () => boolean,
+  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string | null, isAnyWindowFocused: () => boolean,
     open: (notification: Notification) => void) {
     this.host = host;
     this.log = log;
@@ -113,7 +113,7 @@ export class SystemNotifier {
   }
 
   private show(notification: Notification): void {
-    const shown = this.host.create({ title: notification.post.title, body: notification.post.text ?? String.empty, ...this.readIcon() });
+    const shown = this.host.create({ title: notification.post.title, body: notification.post.text ?? String.empty, ...AppIcons.describe(this.readIcon()) });
     const entry = new ShownNotification(notification, shown);
     shown.on(Resources.clickEvent, () => {
       if (this.shown.get(notification.id) !== entry)

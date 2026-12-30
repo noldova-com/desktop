@@ -12977,7 +12977,7 @@ export declare class SystemNotifier {
    *
    * @param host The operating system's notification service.
    * @param log Where the first failure to show a notification is written.
-   * @param readIcon Gives each notification's options the application icon's path, or none on macOS, which shows the application's icon by itself.
+   * @param readIcon Gives the application icon's path for each notification, or null for none, as on macOS, which shows the application's icon by itself.
    * @param isAnyWindowFocused Tells whether a Noldova Desktop Sample window has the focus.
    * @param open Brings Noldova Desktop Sample forward and opens a clicked notification, as the runtime last sent it.
    * @example
@@ -12986,11 +12986,11 @@ export declare class SystemNotifier {
    * import { SystemNotifier } from "@noldova/desktop.electron";
    *
    * export function create(host: INotificationHost, log: IMainProcessLog): SystemNotifier {
-   *   return new SystemNotifier(host, log, () => ({ icon: "/noldova-desktop/icon.png" }), () => false, t => console.log(t.id));
+   *   return new SystemNotifier(host, log, () => "/noldova-desktop/icon.png", () => false, t => console.log(t.id));
    * }
    * ```
    */
-  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => Pick<NotificationConstructorOptions, "icon">, isAnyWindowFocused: () => boolean, open: (notification: Notification) => void);
+  public constructor(host: INotificationHost, log: IMainProcessLog, readIcon: () => string | null, isAnyWindowFocused: () => boolean, open: (notification: Notification) => void);
 
   /**
    * Whether broadcasts wait for a read of the notifications, as they do until the first {@link begin} after a start, a reset or a hold.

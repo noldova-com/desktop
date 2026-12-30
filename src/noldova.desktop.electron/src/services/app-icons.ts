@@ -41,8 +41,8 @@ export class AppIcons {
     return this.themed(this.window, join(this.folder, this.platform === Resources.windowsPlatform ? Resources.lightWindowsIcon : Resources.lightWindowIcon));
   }
 
-  public get notification(): Pick<NotificationConstructorOptions, "icon"> {
-    return this.platform === Resources.macPlatform ? {} : { icon: this.window };
+  public get notification(): string | null {
+    return this.platform === Resources.macPlatform ? null : this.window;
   }
 
   public get dock(): string {
@@ -52,6 +52,10 @@ export class AppIcons {
   public static async locateAsync(folder: string, platform: string, theme: IThemeHost): Promise<AppIcons> {
     const lists = await Promise.all([folder, join(folder, Resources.trayFolder)].map(async t => (await readdir(t).catch(() => [])).map(u => join(t, u))));
     return new AppIcons(folder, platform, theme, new Set(lists.flat()));
+  }
+
+  public static describe(icon: string | null): Pick<NotificationConstructorOptions, "icon"> {
+    return Object.isNull(icon) ? {} : { icon };
   }
 
   public tray(state: TrayIconState): string {
