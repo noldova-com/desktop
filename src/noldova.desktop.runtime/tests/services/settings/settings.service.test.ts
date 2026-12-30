@@ -187,6 +187,36 @@ export class SettingsServiceTests {
   }
 
   @TestMethod
+  public async readsAFixedSettingAsItsDefaultWhateverIsStoredAndKeepsWhatIsStored(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceTests.DEFINITIONS);
+    const scope = new SettingScope(SettingsServiceTests.CONVERSATION, "c1");
+    const send = new SettingKey(SettingsServiceTests.SEND);
+    const scoped = new SettingKey(SettingsServiceTests.SEND, scope);
+    const quiet = new SettingKey(SettingsServiceTests.QUIET, null, "d1");
+    for (const write of [new SettingValue(send, false), new SettingValue(scoped, false), new SettingValue(quiet, true)])
+      await settings.service.write(write);
+    const fixed = new SettingsService(settings.database, SettingsServiceTests.DEFINITIONS, settings.diagnostics, [], [SettingsServiceTests.SEND, SettingsServiceTests.QUIET]);
+    const changes: SettingChange[] = [];
+    fixed.onChanged(t => changes.push(t));
+
+    fixed.useDevice("d1");
+    const failures = [await fixed.write(new SettingValue(send, false)), await fixed.write(new SettingValue(quiet, true)), await fixed.reset(send), await fixed.reset(quiet)];
+    const read = [send, scoped, quiet].map(t => fixed.read(t));
+    const entries = [send, scoped, quiet].map(t => fixed.readEntry(t).isSet);
+    const snapshot = fixed.snapshot("d1").entries.map(t => `${String(t.value)} ${t.isSet}`);
+    const devices = fixed.readDevices(SettingsServiceTests.QUIET).size;
+    const free = new SettingsService(settings.database, SettingsServiceTests.DEFINITIONS, settings.diagnostics);
+
+    Assert.areEqual("true,true,false", read.join());
+    Assert.areEqual("false,false,false", entries.join());
+    Assert.areEqual("true false,false false", snapshot.join());
+    Assert.areEqual("0 0", `${devices} ${changes.length}`);
+    Assert.isTrue(failures.every(t => Object.isNull(t)));
+    Assert.throws(() => fixed.write(new SettingValue(send, "no")), SettingValueInvalidException);
+    Assert.areEqual("false,false,true", [send, scoped, quiet].map(t => free.read(t)).join());
+  }
+
+  @TestMethod
   public async resolvesAScopeThroughItsEnclosingScopesThenTheApplication(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(SettingsServiceTests.DEFINITIONS);
     const conversation = new SettingScope(SettingsServiceTests.CONVERSATION, "c1");

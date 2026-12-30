@@ -8,20 +8,26 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { JsonReader } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { QualifiedName, Request, SettingKey, SettingValue, SettingsQuery, SettingsSnapshot, ShellMethods } from "@noldova/desktop.protocol";
-import { ProductInfo, RuntimeBuild, ShellSettings } from "@noldova/desktop.runtime";
+import { ProductInfo, RuntimeBuild, SettingsService, ShellSettings } from "@noldova/desktop.runtime";
 
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
 import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
+import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
 @TestClass
 export class ShellSettingsTests {
   private static readonly UPDATES: string = "When this device looks for a newer version. It downloads by itself, and you choose when to install it.";
+  private static readonly BASE: readonly string[] = [
+    "desktop.timeFormat", "desktop.dateTimeFormat", "desktop.theme", "desktop.mode", "desktop.interfaceFont", "desktop.codeFont", "desktop.panelSize", "desktop.doNotDisturb",
+    "desktop.windowOpacity", "desktop.windowBlur", "desktop.keyBindings", "desktop.updateChecks"
+  ];
   private static readonly PART: string = "export class RuntimePart { async activateAsync() {} async deactivateAsync() {} }";
 
   @TestMethod
@@ -44,6 +50,7 @@ export class ShellSettingsTests {
           "Used where the date shows too. Same letters.",
         snapshot.definitions.filter(t => t.name.text.endsWith("Format")).map(t => t.description).join("|"));
       Assert.areEqual("Boolean Spelling,Languages Spelling", snapshot.definitions.filter(t => t.name.text.startsWith("desktop.spellCheck")).map(t => `${t.type.kind} ${t.group}`).join(","));
+      Assert.areEqual(process.platform === "darwin" ? "desktop.menuBar" : String.empty, snapshot.hidden.map(t => t.text).join(","));
       Assert.areEqual("About Updates", snapshot.definitions.filter(t => t.name.text === "desktop.updateChecks").map(t => `${t.page} ${t.group}`).join(","));
       Assert.areEqual("Top On top,Panel In a panel", snapshot.definitions.find(t => t.name.text === "desktop.tabsSide")?.type.options.map(t => `${t.value} ${t.title}`).join(","));
       Assert.areEqual("System,Light,Dark", snapshot.definitions.find(t => t.name.text === "desktop.mode")?.type.options.map(t => t.value).join(","));
@@ -145,6 +152,80 @@ export class ShellSettingsTests {
       [hide?.title, String(hide?.defaultValue), hide?.type.kind, hide?.locality, hide?.page, hide?.group].join(" "));
     Assert.areEqual(`Takes ${product} out of the Dock and the app switcher once its last window closes, while its menu bar icon shows; opening a window brings it back.`,
       hide?.description);
+  }
+
+  @TestMethod
+  @TestData("null")
+  @TestData("[]")
+  @TestData("[\"desktop.codeSize\",\"desktop.trayIcon\"]")
+  @TestData("[\"desktop.spellCheckLanguages\"]")
+  public async showsTheBaseAndTheSettingsTheAppNamesAndFixesTheOthersAtTheirDefaultsOverWhatThePersonChose(text: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "product.json");
+    const shown: readonly string[] | null = JSON.parse(text);
+    const lists = { settingDefaults: { "desktop.trayIcon": false }, windowOpacity: true, ...Object.isNull(shown) ? {} : { shownSettings: shown } };
+    await writeFile(file, JSON.stringify({ ...JsonReader.parse(await readFile(ProductInfo.file, "utf8")).toJson(), ...lists }));
+    const info = ProductInfo.read(file);
+    const chosen: readonly (readonly [QualifiedName, JsonValue])[] = [[ShellSettings.previewTabs, false], [ShellSettings.codeSize, 16], [ShellSettings.trayIcon, true], [ShellSettings.mode, "Dark"]];
+
+    for (const platform of ["win32", "darwin", "linux"]) {
+      const definitions = ShellSettings.definitionsFor(platform, info);
+      const names = definitions.map(t => t.name.text);
+      const hidden = info.hiddenSettings(definitions, platform).map(t => t.text);
+      const fixed = definitions.map(t => t.name).filter(t => info.isFixed(t));
+      await using settings = await SettingsFixture.createAsync(definitions);
+      for (const [name, value] of chosen)
+        await settings.service.write(new SettingValue(new SettingKey(name, null, "d1"), value));
+      const service = new SettingsService(settings.database, definitions, settings.diagnostics, [], fixed);
+
+      const choosable = names.filter(t => !ShellSettingsTests.BASE.includes(t));
+      const isShown = (name: string): boolean => (Object.isNull(shown) || shown.includes(name)) && (name !== "desktop.menuBar" || platform !== "darwin");
+      Assert.areEqual(choosable.filter(t => !isShown(t)).join(), hidden.join());
+      Assert.areEqual(Object.isNull(shown) ? String.empty : choosable.filter(t => !shown.includes(t)).join(), fixed.map(t => t.text).join());
+      Assert.areEqual(
+        [!Object.isNull(shown), isShown("desktop.codeSize") ? 16 : 12, isShown("desktop.trayIcon"), "Dark"].join(),
+        chosen.map(([name]) => service.read(new SettingKey(name, null, "d1"))).join());
+    }
+  }
+
+  @TestMethod
+  public async showsTheSpellingLanguagesWhileCheckSpellingIsOnAndAlwaysInAnAppThatShowsThemAlone(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "product.json");
+    const read = async (lists: Readonly<Record<string, unknown>>): Promise<string> => {
+      await writeFile(file, JSON.stringify({ ...JsonReader.parse(await readFile(ProductInfo.file, "utf8")).toJson(), ...lists }));
+      return JSON.stringify(ShellSettings.definitionsFor("linux", ProductInfo.read(file)).find(t => t.name.text === ShellSettings.spellCheckLanguages.text)?.shownWhile?.toJson() ?? null);
+    };
+    const match = JSON.stringify({ setting: "desktop.spellCheck", value: true });
+
+    Assert.areEqual([match, match, "null"].join("|"),
+      [await read({}), await read({ shownSettings: ["desktop.spellCheck", "desktop.spellCheckLanguages"] }), await read({ shownSettings: ["desktop.spellCheckLanguages"] })].join("|"));
+  }
+
+  @TestMethod
+  public async hidesTheSettingsTheAppDoesNotNameAndKeepsTheirDefaultsThroughTheRuntime(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "product.json");
+    await writeFile(file, JSON.stringify({ ...JsonReader.parse(await readFile(ProductInfo.file, "utf8")).toJson(), shownSettings: ["desktop.codeSize"] }));
+    const info = ProductInfo.read(file);
+    const current = mock.getter(ProductInfo, "current", () => info);
+    try {
+      await RuntimeHostFixture.runAsync(async fixture => {
+        await fixture.startAsync(30_000, await fixture.writeModulesAsync([]));
+        const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+
+        await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.setSetting, new SettingValue(new SettingKey(ShellSettings.previewTabs), false).toJson());
+        const read = await RuntimeHostFixture.callAsync(connection, "main:2", ShellMethods.readSetting, new SettingKey(ShellSettings.previewTabs).toJson());
+        const snapshot = SettingsSnapshot.fromJson((await RuntimeHostFixture.callAsync(connection, "main:3", ShellMethods.settings, new SettingsQuery("d1").toJson())).payload);
+
+        const hidden = snapshot.hidden.map(t => t.text);
+        Assert.areEqual(JSON.stringify({ name: "desktop.previewTabs", value: true, isSet: false }), JSON.stringify(read.payload));
+        Assert.areEqual(snapshot.definitions.map(t => t.name.text).filter(t => t !== "desktop.codeSize" && !ShellSettingsTests.BASE.includes(t)).join(), hidden.join());
+      });
+    }
+    finally {
+      current.mock.restore();
+    }
   }
 
   private static async describeUpdateChecksAsync(fixture: RuntimeHostFixture): Promise<string | undefined> {

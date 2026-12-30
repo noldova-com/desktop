@@ -39,16 +39,24 @@ export class SettingsService {
   private readonly diagnostics: Writable;
   private readonly definitions: ReadonlyMap<string, SettingDefinition>;
   private readonly hidden: readonly QualifiedName[];
+  private readonly fixed: ReadonlySet<string>;
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
   private readonly deviceListeners: Set<() => void> = new Set();
   private readonly reported: Set<string> = new Set();
   private ownDevice: string | null = null;
 
-  public constructor(database: ShellDatabase, definitions: readonly SettingDefinition[], diagnostics: Writable, hidden: readonly QualifiedName[] = []) {
+  public constructor(
+    database: ShellDatabase,
+    definitions: readonly SettingDefinition[],
+    diagnostics: Writable,
+    hidden: readonly QualifiedName[] = [],
+    fixed: readonly QualifiedName[] = []
+  ) {
     this.table = new SettingsTable(database, diagnostics);
     this.diagnostics = diagnostics;
     this.definitions = new Map(definitions.map(t => [t.name.text, t]));
     this.hidden = [...hidden];
+    this.fixed = new Set(fixed.map(t => t.text));
   }
 
   public get device(): string | null {
@@ -88,6 +96,8 @@ export class SettingsService {
 
   public readDevices(name: QualifiedName): ReadonlyMap<string, JsonValue> {
     const definition = this.define(name);
+    if (this.fixed.has(name.text))
+      return new Map();
     return new Map(this.table.readDevices(name.text).flatMap(t => {
       const device = t.columns.device;
       const value = Object.isNull(t.text) ? undefined : this.accept(definition, t.text, Resources.applicationScope, device);
@@ -108,6 +118,8 @@ export class SettingsService {
     const key = this.normalize(definition, write.key);
     if (!definition.type.accepts(write.value))
       throw new SettingValueInvalidException(key.name.text);
+    if (this.fixed.has(key.name.text))
+      return Promise.resolve(null);
 
     if (isDeepStrictEqual(write.value, definition.defaultValue) && isDeepStrictEqual(SettingsService.valueOf(definition, this.resolve(definition, key, true)), write.value))
       return this.reset(key);
@@ -119,6 +131,8 @@ export class SettingsService {
   public reset(key: SettingKey): Promise<string | null> {
     const definition = this.define(key.name);
     const normalized = this.normalize(definition, key);
+    if (this.fixed.has(key.name.text))
+      return Promise.resolve(null);
     const saving = this.saveAsync(definition, normalized, null);
     this.notify(new SettingChange(normalized, this.read(normalized), false));
     return saving;
@@ -187,7 +201,7 @@ export class SettingsService {
 
   private resolve(definition: SettingDefinition, key: SettingKey, inherited: boolean = false): StoredSetting | undefined {
     const device = definition.locality === SettingLocality.Device ? key.device : null;
-    if (definition.locality === SettingLocality.Device && Object.isNull(device))
+    if (this.fixed.has(definition.name.text) || (definition.locality === SettingLocality.Device && Object.isNull(device)))
       return undefined;
     for (const [index, scope] of this.chain(definition.locality === SettingLocality.Device ? null : key.scope).slice(inherited ? 1 : 0).entries()) {
       if (!Object.isNull(scope) && !definition.isScopedBy(scope.name))

@@ -670,6 +670,20 @@ describe("ModulesComponent", () => {
     }
   });
 
+  it("leaves the switch of a module out while the app hides its setting", async () => {
+    modules.set([new ModuleStatus("sleep", "0.0.1", "Sleep", "Dims the screen.", [], new Map(), ModuleState.Off, null, null, [], "sleep.enabled")]);
+    values.set(new Map([["sleep.enabled", false]]));
+    hiddenNames.set(new Set(["sleep.enabled"]));
+    TestBed.inject(ModuleSelectionService).select("sleep");
+    const host = await renderAsync(ThemeMode.Light);
+
+    expect([texts(".nol-modules-facts dt").includes("Switch"), host.querySelector("nol-module-switch")]).toEqual([false, null]);
+    expect(texts(".nol-modules-fact-state .nol-modules-state-label")).toEqual(["Off"]);
+    hiddenNames.set(new Set());
+    fixture.detectChanges();
+    expect(texts(".nol-modules-facts dt")).toContain("Switch");
+  });
+
   it("shows an off module as off with a muted icon and no actions, and the switch of every module that has one, on or off, lined up with the other facts", async () => {
     const sleep = new ModuleStatus("sleep", "0.0.1", "Sleep", "Dims the screen.", [], new Map(), ModuleState.Off, null, null, [], "sleep.enabled");
     const timer = new ModuleStatus("timer", "0.0.1", "Timer", "Counts down.", [], new Map(), ModuleState.Active, null, null, [], "timer.enabled");

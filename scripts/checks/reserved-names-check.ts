@@ -25,15 +25,17 @@ export class ReservedNamesCheck implements ICheck {
       [Resources.reservedNamesCliFile, Resources.reservedNamesCommandsField, cli.readList(Resources.reservedNamesCommandsField)],
       [Resources.reservedNamesCliFile, Resources.reservedNamesValueOptionsField, cli.readList(Resources.reservedNamesValueOptionsField)],
       [Resources.reservedNamesCliFile, Resources.reservedNamesSwitchesField, cli.readList(Resources.reservedNamesSwitchesField)],
-      [Resources.reservedNamesRuntimeFile, Resources.reservedNamesDeviceNamesField, runtime.readList(Resources.reservedNamesDeviceNamesField)]
+      [Resources.reservedNamesRuntimeFile, Resources.reservedNamesDeviceNamesField, runtime.readList(Resources.reservedNamesDeviceNamesField)],
+      [Resources.reservedNamesRuntimeFile, Resources.reservedNamesChoosableSettingsField, runtime.readList(Resources.reservedNamesChoosableSettingsField)]
     ] as const;
     const unreadable = lists.filter(([, , list]) => Object.isNull(list))
       .map(([file, name]) => Resources.formatReservedNamesUnreadable(file, name));
-    const [commands, valueOptions, switches, deviceNames] = lists.map(([, , list]) => list);
+    const [commands, valueOptions, switches, deviceNames, choosableSettings] = lists.map(([, , list]) => list);
     const pairs = [
       [Resources.reservedNamesReservedCommandsField, BuildResources.reservedCommands, Resources.reservedNamesCommandsOwner, commands ?? []],
       [Resources.reservedNamesReservedOptionsField, BuildResources.reservedOptions, Resources.reservedNamesOptionsOwner, [...valueOptions ?? [], ...switches ?? []]],
-      [Resources.reservedNamesDeviceNamesField, BuildResources.windowsDeviceNames, Resources.reservedNamesDeviceNamesOwner, deviceNames ?? []]
+      [Resources.reservedNamesDeviceNamesField, BuildResources.windowsDeviceNames, Resources.reservedNamesDeviceNamesOwner, deviceNames ?? []],
+      [Resources.reservedNamesChoosableSettingsField, BuildResources.choosableSettings, Resources.reservedNamesChoosableSettingsOwner, choosableSettings ?? []]
     ] as const;
     const findings = [...unreadable, ...pairs.filter(([, copy, , owned]) => copy.join(Resources.reservedNamesComparedSeparator) !== owned.join(Resources.reservedNamesComparedSeparator))
       .map(([name, copy, owner, owned]) => Resources.formatReservedNamesMismatch(name, copy, owner, owned))];

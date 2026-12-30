@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { mock } from "node:test";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { RuntimeException } from "@noldova/desktop.runtime";
@@ -15,6 +19,43 @@ import { PseudoTerminalHandleFixture } from "../fixtures/pseudo-terminal-handle.
 
 @TestClass
 export class PseudoTerminalConsoleTests {
+  @TestMethod
+  public async keepsOnlyTheMacTerminalOpenUntilExitAndLeavesUnavailableDevicesAlone(): Promise<void> {
+    const handle = new PseudoTerminalHandleFixture();
+    const exit = Promise.withResolvers<void>();
+    const opened: string[] = [];
+    const closed: number[] = [];
+    const open = mock.method(fs, "openSync", (file: string) => {
+      opened.push(file);
+      if (file === "/dev/ttys002")
+        throw new Error("The terminal has gone.");
+      return 87;
+    });
+    const close = mock.method(fs, "close", (descriptor: number, done: () => void) => {
+      closed.push(descriptor);
+      done();
+    });
+    syncBuiltinESMExports();
+    try {
+      PseudoTerminalConsole.keepOutputUntilExit(handle, "darwin", exit.promise);
+      for (const device of [false, "/dev/ttys001/other", "/dev/ttys002", "/dev/ttys001"]) {
+        Object.assign(handle, { _pty: device });
+        PseudoTerminalConsole.keepOutputUntilExit(handle, "linux", exit.promise);
+        PseudoTerminalConsole.keepOutputUntilExit(handle, "darwin", exit.promise);
+      }
+      Assert.areEqual("/dev/ttys002,/dev/ttys001", opened.join(","));
+      Assert.areEqual(0, closed.length);
+      exit.resolve();
+      await exit.promise;
+      Assert.areEqual("87", closed.join(","));
+    }
+    finally {
+      open.mock.restore();
+      close.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+
   @TestMethod
   public closesTheConsoleOnceHoweverOftenItIsAsked(): void {
     const handle = new PseudoTerminalHandleFixture();

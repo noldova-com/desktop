@@ -28,6 +28,8 @@ import {
 
 import { CrashingRuntimeFixture } from "../../fixtures/crashing-runtime.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
+import { HeldTerminal } from "../../../src/services/terminal-host/held-terminal.js";
+import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessKillFixture } from "../../fixtures/process-kill.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
@@ -680,6 +682,36 @@ export class NodePtyTerminalsTests {
     Assert.isTrue(printed.isClean, `The printing program exited with ${printed.code} ${printed.signal}.`);
     Assert.areEqual("3 null", `${failed.code} ${failed.signal}`);
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async keepsTheOutputWhenMacClosesTheProgramsTerminalBeforeTheFirstRead(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const request = new PseudoTerminalRequest(pty, "/usr/bin/printf", ["printed"], folder.path, 80, 24, NodePtyTerminalsTests.ENVIRONMENT);
+    const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request);
+    const writer = pty.spawn("/usr/bin/printf", ["held"], { cwd: folder.path });
+    const held = new HeldTerminal(new HeldTerminalName(ProcessSupervisorFixture.MODULE, "short"), "/usr/bin/printf", writer, 80, 24, folder.path,
+      process.platform, 1, new Date(), () => true);
+    const control = pty.spawn("/usr/bin/printf", ["control"], { cwd: folder.path });
+    execFileSync(process.execPath, ["-e", `
+      const check = setInterval(() => {
+        try { process.kill(Number(process.argv[1]), 0); }
+        catch { clearInterval(check); }
+      }, 10);
+    `, String(control.pid)], { timeout: ProgramFixture.LAUNCH_MILLISECONDS });
+
+    const exit = await terminal.exited;
+    const output = NodePtyTerminalsTests.collect(terminal);
+
+    Assert.isTrue(exit.isClean);
+    Assert.areEqual("printed", output());
+    await held.exited;
+    Assert.isTrue(held.isClean);
+    Assert.areEqual("held", held.attach(1).replay.text);
+    await ProcessSupervisorFixture.programsLeftAsync(processes);
   }
 
   @TestMethod

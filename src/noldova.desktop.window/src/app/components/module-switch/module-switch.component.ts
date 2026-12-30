@@ -16,7 +16,10 @@ import { SettingsService } from "../../services/settings.service.js";
 @Component({
   selector: "nol-module-switch",
   imports: [CheckboxComponent],
-  templateUrl: "./module-switch.component.html"
+  templateUrl: "./module-switch.component.html",
+  host: {
+    "[hidden]": "isHidden()"
+  }
 })
 export class ModuleSwitchComponent {
   private readonly settings: SettingsService = inject(SettingsService);
@@ -26,6 +29,7 @@ export class ModuleSwitchComponent {
   private readonly pending: WritableSignal<{ readonly isOn: boolean } | null> = signal(null);
 
   protected readonly isOn: Signal<boolean> = computed(() => this.pending()?.isOn ?? this.settings.values().get(this.setting()) !== false);
+  protected readonly isHidden: Signal<boolean> = computed(() => this.settings.hiddenNames().has(this.setting()));
   protected readonly label: Signal<string> = computed(() => this.settings.knownDefinitions().find(t => t.name.text === this.setting())?.description ?? this.setting());
 
   public readonly setting: InputSignal<string> = input.required<string>();

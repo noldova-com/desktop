@@ -956,6 +956,17 @@ export interface IDocumentContributionOptions {
   readonly preferredWidth?: number;
 
   /**
+   * Called when the window first shows each document tab, including a restored
+   * tab, with its instance or undefined for a document without one. Return
+   * immediately for a ready page or return a promise for its initial data.
+   * The new tab is selected at once. The window keeps the previous page for
+   * up to one second while loading the component and waiting for the data.
+   * A throw or rejection ends the data wait. Without a previous page the
+   * window shows the component as soon as it loads.
+   */
+  readonly whenReady?: (instance: string | undefined) => void | Promise<void>;
+
+  /**
    * Loads the component the empty document group shows while none of the
    * window's documents is open, in the place of a
    * {@link PlaceholderContribution}, such as "No tab is open" with a button
@@ -4955,7 +4966,8 @@ export interface IWindowPartContext {
    * object, else for each enclosing object, else for the application, else
    * the default. A change at an enclosing scope or the application reaches
    * `onSettingChanged` with that scope, not with the object's, so a part
-   * that shows the object reads it again.
+   * that shows the object reads it again. A setting the app fixes has the
+   * app's value, and none counts as stored, also while one is.
    *
    * @param name The setting's name.
    * @param scope The scope object; the application when left out or null.
@@ -4981,11 +4993,16 @@ export interface IWindowPartContext {
    * Changes a setting of the module. A value equal to the setting's default
    * resets it when it would otherwise take its default.
    *
+   * While the app fixes the setting, in its `desktop.fixedSettings`, a valid
+   * write succeeds and changes nothing: the app's value stays in effect,
+   * what was stored stays stored, and `onSettingChanged` tells of nothing.
+   *
    * @param name The setting's name.
    * @param value The value, which the setting's type accepts.
    * @param scope The setting scope to set it in; the application scope when
    * left out or null.
-   * @returns A promise that settles once the runtime has stored it; it
+   * @returns A promise that settles once the runtime has stored it, or, for
+   * a setting the app fixes, once it has taken the call; it
    * rejects when the setting belongs to another module or the runtime
    * refuses the value.
    * @example
@@ -5003,10 +5020,15 @@ export interface IWindowPartContext {
    * Removes the stored value of a setting of the module, so it follows its
    * enclosing scopes and its default again.
    *
+   * While the app fixes the setting, it succeeds and changes nothing: a
+   * stored value stays stored, and is in effect again once the app no longer
+   * fixes the setting.
+   *
    * @param name The setting's name.
    * @param scope The setting scope to reset it in; the application scope
    * when left out or null.
-   * @returns A promise that settles once the runtime has removed it; it
+   * @returns A promise that settles once the runtime has removed it, or, for
+   * a setting the app fixes, once it has taken the call; it
    * rejects when the setting belongs to another module or the runtime
    * refuses the request.
    * @example
@@ -5753,6 +5775,12 @@ export declare class DocumentContribution {
    * null.
    */
   public readonly preferredWidth: number | null;
+
+  /**
+   * The check for each tab's initial data, as
+   * {@link IDocumentContributionOptions.whenReady} describes it, or null.
+   */
+  public readonly whenReady: ((instance: string | undefined) => void | Promise<void>) | null;
 
   /**
    * Loads the component the empty document group shows while no document is

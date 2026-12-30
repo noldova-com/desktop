@@ -3819,9 +3819,11 @@ export class WebViewHostTests {
     ];
     const beforeAnswer = sent();
     WebViewHostTests.answer(electron, platform, window, 1, false);
+    const beforeReport = sent();
+    const isReplayPassed = !press({ ...newPage, code: "KeyQ", modifiers: contents.inputs[0]?.modifiers ?? [] });
+    await setImmediate();
     const replayed = sent();
     const passed = [
-      press({ ...newPage, code: "KeyQ" }),
       press({ ...newPage, isAutoRepeat: true }),
       press(WebViewHostTests.input("a", "KeyA", false, platform, "keyDown", true)),
       press({ ...newPage, type: "keyUp" }),
@@ -3837,8 +3839,10 @@ export class WebViewHostTests {
 
     Assert.areEqual("true,true,true,true,true", held.join(","));
     Assert.areEqual(String.empty, beforeAnswer);
-    Assert.areEqual(`keyDown t ${mod},keyDown t ${mod}+isautorepeat,keyUp t ${mod},keyDown a ,char a ,keyUp a `, replayed);
-    Assert.areEqual("false,false,false,false,false,false,false,true,true,true", passed.join(","));
+    Assert.areEqual(`keyDown t ${mod}+leftbuttondown+middlebuttondown`, beforeReport);
+    Assert.isTrue(isReplayPassed);
+    Assert.areEqual(`keyDown t ${mod}+leftbuttondown+middlebuttondown,keyDown t ${mod}+isautorepeat,keyUp t ${mod},keyDown a ,char a ,keyUp a `, replayed);
+    Assert.areEqual("false,false,false,false,false,false,true,true,true", passed.join(","));
     Assert.areEqual(`keyDown t ${mod}+isautorepeat,keyDown b ,char b `, sent());
     Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify(WebViewHostTests.shortcuts(window).map(t => t["press"])));
   }
@@ -3856,10 +3860,12 @@ export class WebViewHostTests {
     contents.onInput = () => prevented.push(contents.prevent("before-input-event", reload));
 
     prevented.push(contents.prevent("before-input-event", WebViewHostTests.input("j", "KeyJ", true, "linux")));
-    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+    const answering = this.commandAsync(launcher, connection, WebViewAction.Send, "1",
       { method: "Input.dispatchKeyEvent", params: { type: "keyDown", key: "r", code: "KeyR", modifiers: 2 }, timeoutMilliseconds: 1000 });
+    await Condition.waitAsync(() => contents.inputs.length > 0);
     contents.inputs.splice(0);
     WebViewHostTests.answer(electron, "linux", window, 1, true);
+    await answering;
     const passedOn = contents.inputs.map(t => `${t.type} ${t.keyCode} ${t.modifiers.join("+")}`).join(",");
     contents.emit("input-event", {}, { type: "keyDown" });
     void contents.openWindow("https://example.com/relayed");
@@ -3869,7 +3875,7 @@ export class WebViewHostTests {
     await Condition.waitAsync(() => WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).length === 2);
 
     Assert.areEqual("true,true,false,false", prevented.join(","));
-    Assert.areEqual("keyDown r control", passedOn);
+    Assert.areEqual("keyDown r control+middlebuttondown+rightbuttondown", passedOn);
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
     Assert.areEqual("false,true", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => String(t["hadRecentInput"])).join(","));
   }
@@ -3886,10 +3892,12 @@ export class WebViewHostTests {
     contents.onInput = () => prevented.push(contents.prevent("before-input-event", { ...reload, type: "keyUp" }));
 
     contents.prevent("before-input-event", WebViewHostTests.input("j", "KeyJ", true, "linux"));
-    await this.commandAsync(launcher, connection, WebViewAction.Send, "1",
+    const answering = this.commandAsync(launcher, connection, WebViewAction.Send, "1",
       { method: "Input.dispatchKeyEvent", params: { type: "keyUp", key: "r", code: "KeyR", modifiers: 2 }, timeoutMilliseconds: 1000 });
+    await Condition.waitAsync(() => contents.inputs.length > 0);
     contents.inputs.splice(0);
     WebViewHostTests.answer(electron, "linux", window, 1, true);
+    await answering;
     prevented.push(contents.prevent("before-input-event", reload));
 
     Assert.areEqual("true,false,true", prevented.join(","));
@@ -3938,7 +3946,7 @@ export class WebViewHostTests {
     WebViewHostTests.answer(electron, "linux", window, 1, false);
 
     Assert.areEqual(0, beforeAnswer);
-    Assert.areEqual("keyDown t control", contents.inputs.map(t => `${t.type} ${t.keyCode} ${t.modifiers.join("+")}`).join(","));
+    Assert.areEqual("keyDown t control+leftbuttondown+middlebuttondown", contents.inputs.map(t => `${t.type} ${t.keyCode} ${t.modifiers.join("+")}`).join(","));
   }
 
   @TestMethod
@@ -5872,6 +5880,8 @@ export class WebViewHostTests {
     const isFound = press("f");
     const before = popUps.map(t => t.closes);
     const isTaken = press("w");
+    Assert.areEqual("0,0", popUps.map(t => t.closes).join(","));
+    await setImmediate();
 
     Assert.areEqual("true 0,0 true 0,1", [isFound, before.join(","), isTaken, popUps.map(t => t.closes).join(",")].join(" "));
     Assert.areEqual("1 f 1 in a pop-up", harness.presses.join(","));
@@ -5903,6 +5913,7 @@ export class WebViewHostTests {
     const byKey = open(808);
     byKey.contents.prevent("before-input-event", WebViewHostTests.input("f", "KeyF", true, "darwin"));
     byKey.contents.prevent("before-input-event", WebViewHostTests.input("w", "KeyW", true, "darwin"));
+    await setImmediate();
     const byMenu = open(809);
     MainProcessStartFixture.click(file[0]);
     const whileElsewhere = byMenu.closes;

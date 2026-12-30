@@ -88,7 +88,7 @@ export class LiveViewService {
     const known = this.views.get(tab.key);
     if (!Object.isUndefined(known) && this.closed.has(known) && this.layout.layout().isOpen(tab))
       this.remove(known);
-    const view = this.views.get(tab.key) ?? this.create(tab);
+    const view = this.views.get(tab.key) ?? this.create(tab, this.left.has(slot));
     view.ref.setInput(Resources.tabInput, tab);
     view.ref.setInput(Resources.dockedInput, isDocked);
     if (view.slot === slot && !view.isConcealed)
@@ -127,6 +127,7 @@ export class LiveViewService {
     if (Object.isUndefined(view) || view.slot !== slot || view.isConcealed)
       return;
     view.conceal();
+    view.ref.instance.releasePage();
     this.cover(slot);
     this.mark(tab.key, false);
     view.ref.setInput(Resources.shownInput, false);
@@ -193,15 +194,18 @@ export class LiveViewService {
       this.destroyedValue.update(t => t + 1);
   }
 
-  private create(tab: Tab): LiveView {
+  private create(tab: Tab, canWait: boolean): LiveView {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
     view.freeze(untracked(this.layout.frozen).has(tab.key));
     this.views.set(tab.key, view);
+    let isPrepared = untracked(() => view.ref.instance.preparePage(tab, canWait));
     this.application.attachView(view.ref.hostView);
     const load = afterRenderEffect({
       write: () => {
         if (view.ref.instance.isLoaded())
           untracked(() => {
+            if (!isPrepared)
+              isPrepared = view.ref.instance.preparePage(tab, false);
             for (const [slot, kept] of [...this.held])
               this.settle(slot, kept);
           });
@@ -221,8 +225,11 @@ export class LiveViewService {
       this.limits.set(slot, setTimeout(() => this.drop(slot, kept), LiveViewService.holdLimit()));
       this.mark(kept.tab.key, true);
     }
-    else if (!Object.isUndefined(before))
-      this.settle(slot, before);
+    else {
+      view.ref.instance.releasePage();
+      if (!Object.isUndefined(before))
+        this.settle(slot, before);
+    }
     this.cover(slot);
   }
 
@@ -249,6 +256,9 @@ export class LiveViewService {
     clearTimeout(this.limits.get(slot));
     this.limits.delete(slot);
     this.held.delete(slot);
+    for (const view of this.views.values())
+      if (view.slot === slot && !view.isConcealed)
+        view.ref.instance.releasePage();
     this.mark(kept.tab.key, false);
     this.cover(slot);
   }
@@ -290,7 +300,7 @@ export class LiveViewService {
     const kept = this.held.get(slot);
     for (const view of views) {
       view.element.classList.toggle(Resources.paintedTabContentClass, view.isConcealed && (this.painted.has(view.tab.key) || view === kept));
-      view.element.classList.toggle(Resources.coveringTabContentClass, !view.isConcealed && isPainting);
+      view.element.classList.toggle(Resources.coveringTabContentClass, isPainting && (Object.isUndefined(kept) ? !view.isConcealed : view === kept));
     }
   }
 

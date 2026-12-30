@@ -1259,6 +1259,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private static match(contribution: ViewContribution | DocumentContribution, context: WindowPartContext | null, modulePadding?: ContentPadding): ContributionMatch {
-    return new ContributionMatch(contribution.loadComponent, context, contribution.padding ?? modulePadding ?? ContentPadding.Default);
+    return new ContributionMatch(contribution.loadComponent, context, contribution.padding ?? modulePadding ?? ContentPadding.Default,
+      "whenReady" in contribution ? contribution.whenReady : null);
   }
 }

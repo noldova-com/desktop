@@ -168,7 +168,15 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A part may call it as it hears that its last document closed.
 - Each open tab has one live view, made the first time the tab shows and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.
   A view behind another tab of its group stays in the page, hidden by `visibility` and `opacity` and inert, so it takes no pointer or focus and a module's web view keeps its page; a view with a web view whose tab moves to another group or a dock never leaves the page, so its web view keeps its page there too; any other view that moves, and one that goes into a dialog or whose dock collapses, leaves the page until it shows in its new place, where a web view gets a new page, which after a dialog restores its form fields and scroll but not its script's state, as [WEB-VIEWS.md](WEB-VIEWS.md#the-window-bridge) says, and after a collapse loads its address again.
-  A tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
+  A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
+  A module can give `DocumentContribution` a `whenReady` function in its options to read a document's initial data.
+  The window calls it on the first showing of each tab, including a restored tab, with the document's instance or `undefined` for a document without one.
+  Return immediately if the data is ready, or return a promise that settles when the data arrives.
+  The new tab and its title show at once while the previous page stays in view for up to one second in total for the component and the data.
+  A throw or rejection ends the data wait and the window reports the error with the module's name and the original cause.
+  Leaving the tab or losing the previous page ends the wait, and a late answer cannot switch the page back.
+  If the module restarts, the window asks again when the document's registration returns.
+  With no previous page the window shows the component as soon as it loads.
   A tab left for one whose component still has to load, such as the first of its kind, stays in sight, its web view included, until that content renders, and goes in the frame that draws it, so a switch never shows an empty group; after a second without that content, it goes and the group shows the new tab as it loads.
   That is so too for a tab that closes as it's left, such as a preview that the next one replaces: its view, and the web view in it, go for good only once the next tab's content renders, or after that second.
   A closed tab that opens again in that time gets a new view.
@@ -504,7 +512,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
   A setting the app hides, since it isn't what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
-  The same holds for one whose `shownWhile` names an option of another setting that isn't chosen, until it is.
+  The same holds for one whose `shownWhile` names an option that isn't chosen, or a switch that isn't as it asks, until it is.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.
   Where the page list gives way to a select, a page's rows start at the margin too.
@@ -585,6 +593,39 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Copy details copies the product's version and build, the data folder, the platform and processor, and each module's id, version, state and cause; the card's copy names only its module.
   When either fails from Help, the shell posts a `desktop.support` warning that stays until dismissed, offering to try again, the log folder's also Copy details and the details' also Open log folder, since details too long to copy fail again; runs of one command go one at a time, a run asked for while another waits joins it, and a later success takes the warning back, and copied details show a passing "Details copied".
   The window sends the platform and module lines; the main process takes them only from the window's own page, puts the build and the data folder before them and, in all but the build's line, redacts them as the logs are redacted: the home folder becomes `~`, and the user name, email addresses, accounts in addresses and tokens become `[redacted]`.
+
+### The settings an app shows
+
+- Every app offers these settings of Noldova Desktop's own, the base: Mode, Theme, Interface font, Code font, Interface text size, Keyboard shortcuts, Check for updates, the time format, the date and time format, and Do not disturb.
+  Window opacity and Blur join them in an app whose `product.windowOpacity` is `true`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
+- A setting an app offers still shows only under its usual conditions: Check for updates while the app can update itself, Window opacity where the window can be translucent, and Blur there too, on macOS and Windows, while Window opacity is below its maximum.
+- An app chooses the others by name in its root `package.json`'s `desktop.shownSettings`:
+
+  | Name | Setting |
+  |---|---|
+  | `desktop.messageSize` | Message text size |
+  | `desktop.codeSize` | Code text size |
+  | `desktop.tabsSide` | Tabs, only in an app whose title bar holds its document tabs in the browser style |
+  | `desktop.leftDockStyle` | Left dock |
+  | `desktop.rightDockStyle` | Right dock |
+  | `desktop.menuBar` | Menus, on Windows and Linux only, since it does nothing on macOS |
+  | `desktop.viewPanels` | Panels in the View menu |
+  | `desktop.previewTabs` | Preview tabs |
+  | `desktop.recentCommandCount` | Recent commands |
+  | `desktop.spellCheck` | Check spelling |
+  | `desktop.spellCheckLanguages` | Spelling languages |
+  | `desktop.mutedModules` | Notifications from modules |
+  | `desktop.trayIcon` | The tray icon |
+  | `desktop.hideDockWithoutWindows` | Hide from the Dock while no window is open, on macOS only and while the tray icon is on |
+  | `desktop.keepTerminalsOnQuit` | Keep terminals on quit |
+
+- An app that leaves the list out offers them all, so an app that takes a new version loses none.
+  An empty list, `[]`, names none, so only the base is left.
+- A setting the app doesn't name is left out of Settings, its search and the window's search, and what it controls follows its default, the app's in `desktop.settingDefaults` where it gives one, also when the person once chose another value.
+  That choice stays stored, and holds again once the app names the setting.
+  A window follows the default from its first paint, before the runtime answers.
+- Spelling languages shows only while Check spelling is on; an app that names it without Check spelling, which is then always on, always shows it.
+- A new setting of Noldova Desktop joins this table, so it shows only in an app that names it or has no list; one that every app needs joins the base.
 
 ## When the runtime starts again
 
@@ -840,7 +881,7 @@ A web view needs no layer: it is a part of the page.
 ## Tray
 
 - The main process shows the app's icon in the Windows notification area, the macOS menu bar or the Linux tray while the device setting `desktop.trayIcon` is on: on by default on Windows and Linux, off on macOS.
-  An app may give its own default for every system in its `desktop.settingDefaults`, as [BUILD.md](BUILD.md) says, such as an app that ends with its last window; a choice the person made wins over it.
+  An app may give its own default for every system in its `desktop.settingDefaults`, as [BUILD.md](BUILD.md) says, such as an app that ends with its last window; a choice the person made wins over it, unless the app leaves the setting out of its `desktop.shownSettings`, as [The settings an app shows](#the-settings-an-app-shows) says.
   The device state keeps only that choice, for the next start until the runtime answers, and a reset clears it, so the start then follows the app's default, also after an update changed it.
   A value an earlier version kept doesn't say whether it was a choice, so it counts as one until the runtime answers for the first time.
   On Linux the icon shows only while a tray host is registered on the session bus.
