@@ -4860,6 +4860,7 @@ export class WebViewHostTests {
       const views = harness.host.holdForMove(1, [{ pane, accepted: new Set() }]);
       const isSaved = await views.saveAsync();
       const files = [await harness.filesAsync()];
+      const required = views.filesWithPage.length;
 
       harness.host.holdForMove(2, [{ pane, accepted: new Set() }]).release();
       harness.host.holdForMove(1, [{ pane: WebViewPane.fromJson({ name: "browser.other" }), accepted: new Set() }]).release();
@@ -4869,7 +4870,7 @@ export class WebViewHostTests {
       harness.host.close(1, "browser", "1", true);
       await Condition.waitAsync(async () => await harness.filesAsync() === 0);
 
-      Assert.areEqual("true,1,1", [isSaved, ...files].join(","));
+      Assert.areEqual("true,1,1,0", [isSaved, ...files, required].join(","));
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
@@ -4879,6 +4880,7 @@ export class WebViewHostTests {
   @TestMethod
   @TestData("stays", true)
   @TestData("moves on to another page", false)
+  @TestData("changes its address itself", false)
   @TestData("is scrolled", false)
   @TestData("closes", false)
   @TestData("is replaced by another of its pane", false)
@@ -4899,6 +4901,8 @@ export class WebViewHostTests {
         await harness.host.navigateAsync(1, "browser", "1", "https://example.com/b");
         guest.contents.show("https://example.com/b");
       }
+      else if (way === "changes its address itself")
+        guest.contents.showInPage("https://example.com/a#part");
       else if (way === "is scrolled")
         guest.contents.emit("input-event", {}, { type: "mouseWheel" });
       else if (way === "closes" || way === "is replaced by another of its pane")

@@ -105,6 +105,7 @@ test.describe("a tab that moves to another window", () => {
     await window.getByRole("menuitem", { name: "Move to window" }).click();
     await window.locator("nol-menu").last().getByRole("menuitem").last().click();
     await expect.poll(() => isLeavingAsync(window)).toBe(true);
+    await expect.poll(() => mainProcess.application.evaluate(() => Reflect.has(globalThis, "refuseHeldClaim"))).toBe(true);
   };
 
   const refuseAsync = (mainProcess: MainProcessFixture): Promise<void> => mainProcess.application.evaluate(() => void Reflect.get(globalThis, "refuseHeldClaim")());

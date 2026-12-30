@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
 
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
@@ -510,7 +510,7 @@ describe("TabMoveService", () => {
     const saving = layout.saveAsync();
     window.dispatchEvent(new Event("pagehide"));
     const during = [[...layout.frozen()], service.canCarry([todo]), documents(), write.mock.calls.map(t => [...t])];
-    const without = [layout.layout().close(todo).toJson(), layout.layout().close(todo).close(list).toJson()].map(t => expect.objectContaining(t));
+    const without = [...[layout.layout().close(todo).toJson(), layout.layout().close(todo).close(list).toJson()].map(t => expect.objectContaining(t)), "7"];
     decide(true);
     await vi.waitFor(() => expect(layout.frozen().size).toBe(0));
     await saving;
@@ -555,11 +555,12 @@ describe("TabMoveService", () => {
     window.dispatchEvent(new Event("pagehide"));
     const told = write.mock.calls.map(t => [...t]);
     const shown = layout.layout();
+    const id = JsonReader.fromValue(move.mock.calls[0]?.[0]).readString("id");
     decide(true);
     await moving;
 
-    expect(move.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ rest: expect.objectContaining(rest) }));
-    expect(told).toEqual([[expect.objectContaining(shown.close(plan).toJson()), expect.objectContaining(shown.toJson())]]);
+    expect(move.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ id: expect.stringMatching(/./), rest: expect.objectContaining(rest) }));
+    expect(told).toEqual([[expect.objectContaining(shown.close(plan).toJson()), expect.objectContaining(shown.toJson()), id]]);
     expect(documents()).toEqual([list, settings]);
   });
 

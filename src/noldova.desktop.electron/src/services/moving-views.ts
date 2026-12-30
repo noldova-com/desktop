@@ -25,6 +25,10 @@ export class MovingViews {
     return open.length === this.views.length && this.views.every(t => open.includes(t) && t.isAsSavedForMove);
   }
 
+  public get filesWithPage(): readonly string[] {
+    return this.views.map(t => t.fileWithPage).filter(t => !Object.isNull(t));
+  }
+
   public async saveAsync(): Promise<boolean> {
     const saved = await Promise.all(this.views.map(t => t.saveForMoveAsync(new Set(this.panes.filter(({ pane }) => t.info.pane.equals(pane)).flatMap(({ accepted }) => [...accepted])))));
     return !saved.includes(false);

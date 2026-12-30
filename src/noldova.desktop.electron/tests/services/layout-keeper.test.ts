@@ -8,11 +8,21 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, PreShellData, Response, ShellMethods } from "@noldova/desktop.protocol";
 import { CallUnansweredException, ConnectionClosedException, PreShellDataFoundException } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
+import { KnownDevice } from "../../src/models/known-device.js";
+import { WindowRegistry } from "../../src/models/window-registry.js";
+import { LayoutKeeper } from "../../src/services/layout-keeper.js";
+import { RuntimeCaller } from "../../src/services/runtime-caller.js";
+import { SenderPolicy } from "../../src/services/sender-policy.js";
+import { OpenWindow } from "../../src/services/open-window.js";
+import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
+import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
+import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
+import { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
@@ -174,6 +184,97 @@ export class LayoutKeeperTests {
     Assert.areEqual(JSON.stringify({ code: "Unavailable", message: "The runtime did not answer desktop.writeWindowLayout in time." }), JSON.stringify(written["failure"]));
     Assert.areEqual(JSON.stringify({ payload: null }), JSON.stringify(read));
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The window's layout was read after its last write failed or went unanswered").length);
+  }
+
+  @TestMethod
+  @TestData("as the crash left them", "5", "4", "5")
+  @TestData("the first window saved its layout again", "4,5,6", "4", "4,5,6")
+  @TestData("the note can't be read", "4,5", "4", "4,5")
+  @TestData("the other window's layout can't be read", "4,5", "", "4,5")
+  public async leavesTabsThatTwoLayoutsHoldAfterACrashToTheWindowThatTookThem(way: string, first: string, second: string, kept: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const [main, other] = [LayoutKeeperTests.nameOf("main"), LayoutKeeperTests.nameOf("window-2")];
+    connection.states.set(main, LayoutKeeperTests.layoutOf("4", "5"));
+    await LayoutKeeperTests.create(connection).seedAsync("window-2", LayoutKeeperTests.layoutOf("4"), { window: "main", rest: LayoutKeeperTests.layoutOf("5"), decision: Promise.resolve(true) });
+    const left = connection.states.get(other);
+    if (way === "the first window saved its layout again")
+      connection.states.set(main, LayoutKeeperTests.layoutOf("4", "5", "6"));
+    else if (way === "the note can't be read")
+      connection.states.set(other, { ...LayoutKeeperTests.layoutOf("4"), handovers: "main" });
+    else if (way === "the other window's layout can't be read")
+      connection.deferred.set(ShellMethods.readWindowLayout.text, () => Promise.resolve(JSON.stringify(connection.payloads.at(-1)).includes("window-2")
+        ? Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")) : Response.success("r", { value: connection.states.get(main) ?? null })));
+
+    const keeper = LayoutKeeperTests.create(connection);
+    const read = [await keeper.readAsync(MainProcessStartFixture.trustedEvent("linux", 1)), await keeper.readAsync(MainProcessStartFixture.trustedEvent("linux", 2))];
+
+    Assert.isTrue(Object.hasOwn(left ?? {}, "handovers"));
+    Assert.areEqual([first, second].join("|"), read.map(t => LayoutKeeperTests.tabsOf(Object.isPlainObject(t["payload"]) ? JsonReader.fromValue(t["payload"]).toJson() : undefined)).join("|"));
+    Assert.isFalse(JSON.stringify(read).includes("handovers"));
+    Assert.areEqual(kept, LayoutKeeperTests.tabsOf(connection.states.get(main)));
+  }
+
+  @TestMethod
+  @TestData("stays", "7")
+  @TestData("is forgotten", "")
+  @TestData("stays without the window the tabs came from", "7")
+  public async putsALayoutBackThatWasSavedForAMoveThatIsThenRefused(way: string, expected: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const other = LayoutKeeperTests.nameOf("window-2");
+    connection.states.set(other, LayoutKeeperTests.layoutOf("7"));
+    const keeper = LayoutKeeperTests.create(connection);
+    const decided = Promise.withResolvers<boolean>();
+
+    const isSeeded = await keeper.seedAsync("window-2", LayoutKeeperTests.layoutOf("4"), { window: "main", rest: LayoutKeeperTests.layoutOf(), decision: decided.promise });
+    const seeded = LayoutKeeperTests.tabsOf(connection.states.get(other));
+    const forgetting = way === "stays" ? Promise.resolve() : keeper.forgetAsync(way === "is forgotten" ? "window-2" : "main");
+    const written = connection.calls.length;
+    decided.resolve(false);
+    await forgetting;
+    await keeper.readAsync(MainProcessStartFixture.trustedEvent("linux", 2));
+
+    Assert.areEqual("true,4", [isSeeded, seeded].join(","));
+    Assert.areEqual(way !== "is forgotten", connection.calls.slice(written).includes(ShellMethods.writeWindowLayout.text));
+    Assert.areEqual(expected, LayoutKeeperTests.tabsOf(connection.states.get(other)));
+  }
+
+  @TestMethod
+  @TestData("the device isn't known", "false,")
+  @TestData("the layouts can't be read", "false,")
+  @TestData("the last tabs are still in both", "false,4")
+  public async handsNothingOverWhenItCantTellWhatIsKept(way: string, expected: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const keeper = LayoutKeeperTests.create(connection, way !== "the device isn't known");
+    const giver = { window: "main", rest: LayoutKeeperTests.layoutOf(), decision: Promise.resolve(way === "the last tabs are still in both") };
+    if (way === "the last tabs are still in both")
+      await keeper.seedAsync("window-2", LayoutKeeperTests.layoutOf("4"), giver);
+    connection.isFailing = way === "the layouts can't be read";
+
+    const isSeeded = await keeper.seedAsync("window-2", LayoutKeeperTests.layoutOf("4", "5"), giver);
+
+    Assert.areEqual(expected, [isSeeded, LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("window-2")))].join(","));
+  }
+
+  private static create(connection: FakeRuntimeConnection, isKnown: boolean = true): LayoutKeeper {
+    const registry = new WindowRegistry(new SenderPolicy(MainProcessStartFixture.settings("linux").windowUrl));
+    for (const [index, key] of ["main", "window-2"].entries())
+      registry.add(index + 1, new OpenWindow(new FakeMainProcessWindow({}, index + 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", false, key));
+    const device = new KnownDevice();
+    if (isKnown)
+      device.begin(Promise.resolve(FakeDeviceIdentity.ID), () => undefined);
+    return new LayoutKeeper(registry, new RuntimeCaller(() => connection), device, () => undefined);
+  }
+
+  private static nameOf(window: string): string {
+    return `writeWindowLayout:${FakeDeviceIdentity.ID}:${window}`;
+  }
+
+  private static layoutOf(...tabs: readonly string[]): JsonObject {
+    return { version: 3, middle: { tabs: [...tabs] } };
+  }
+
+  private static tabsOf(layout: JsonObject | undefined): string {
+    return layout === undefined ? String.empty : JsonReader.fromValue(layout).readObject("middle").readStringArray("tabs").join(",");
   }
 
   private static async invokeAsync(electron: FakeElectron, channel: string, event: IIpcEvent, ...values: unknown[]): Promise<JsonObject> {

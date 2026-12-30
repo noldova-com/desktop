@@ -409,11 +409,11 @@ describe("PreloadBridgeService", () => {
     await service.writeLayoutAsync({ version: 1 });
     const after = await service.readLayoutAsync();
     const write = vi.spyOn(bridge, "writeLayout");
-    await service.writeLayoutAsync({ version: 1 }, { version: 2 });
+    await service.writeLayoutAsync({ version: 1 }, { version: 2 }, "move-1");
 
     expect(before).toBeNull();
     expect(after).toEqual({ version: 1 });
-    expect(write.mock.calls).toEqual([[{ version: 1 }, { version: 2 }]]);
+    expect(write.mock.calls).toEqual([[{ version: 1 }, { version: 2 }, "move-1"]]);
   });
 
   it("reads each scheme independently and discards malformed replies to browser requests", async () => {

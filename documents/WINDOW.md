@@ -663,11 +663,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The main process then writes that layout itself, and this write decides: once it is done, the tabs are the other window's, also when that window loads again or crashes meanwhile, and it finds them in its layout.
   When the write fails or the time is over, the first window keeps the tabs, and the other one closes them again, also when it hung and goes on later.
   A move holds the page and the web views it started with, and right before that write, or before a new window opens, the main process checks that they are still the same.
-  When the page of either window loaded again or crashed, a web view of the tabs closed, came or changed, or kept history was removed, nothing moves and the tabs stay where they were.
+  When the page of either window loaded again or crashed, a web view of the tabs closed, came or changed, its page's own changes of its address and history included, or kept history was removed, nothing moves and the tabs stay where they were.
   Only when the first window closed after the copy does the move go on, since the tabs would be gone with it.
   The first window sends its layout without the tabs along with the move, and the main process writes it right behind the other window's, or behind the new window's opening, so a first page that loads again doesn't show the tabs once more.
-  Only an app that ends between these two writes, or a second write that fails, can bring the tabs back in both windows at the next start.
-  Neither window saves its layout while its move is decided; one whose page leaves meanwhile sends its layout for both ends, and the main process keeps the one that came true, so what the person opened or closed beside the tabs stays.
+  The other window's saved layout carries a note until the first window's is written: which window the tabs came from, a digest of the layout that window had, and its layout without them.
+  When the app ends between these two writes, or the second one fails, both saved layouts hold the tabs, and then the window that took them keeps them: a first window whose saved layout is still the one of the note gets the layout without them.
+  A new window counts as having the tabs only once the list of open windows holds it, so the tabs are always in the layout of at least one window that opens again.
+  When a move is refused after the other window's layout was written, that window gets its layout from before back.
+  Neither window saves its layout while its move is decided; one whose page leaves meanwhile sends its layout for both ends with the move it belongs to, and the main process keeps the one that came true for that move, whatever other tabs the window refused meanwhile, so what the person opened or closed beside the tabs stays.
   A window decides one move at a time: tabs that arrive meanwhile wait, and it takes none while its own leave.
   Until the main process has decided, the tabs take no input in either window, a preview among them stays open when another one opens, and a close of one waits.
   When the tabs stay in the first window, that window then closes the ones it was asked to close; when they move, they stay open in the other one, and only a close asked there is done.

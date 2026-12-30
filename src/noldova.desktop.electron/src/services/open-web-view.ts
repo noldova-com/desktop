@@ -269,7 +269,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private loadedAsk: number = 0;
   private askedLoad: WebViewAskedLoad | null = null;
   private inputCount: number = 0;
-  private savedForMove: readonly [IWebViewContents | null, string] = [null, String.empty];
+  private inPageCount: number = 0;
+  private isSameAsSaved: () => boolean = () => false;
+  private fileWithPageValue: string | null = null;
   private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
   private replacing: PromiseWithResolvers<void> | null = null;
@@ -563,21 +565,47 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public get isAsSavedForMove(): boolean {
-    const [guest, uses] = this.savedForMove;
-    return this.guest === guest && this.countUses() === uses;
+    return this.isSameAsSaved();
+  }
+
+  public get fileWithPage(): string | null {
+    return this.fileWithPageValue;
   }
 
   public async saveForMoveAsync(accepted: ReadonlySet<string>): Promise<boolean> {
     const guest = this.guest;
-    this.savedForMove = [guest, this.countUses()];
+    this.fileWithPageValue = null;
+    this.holdForMove(guest, null);
     if (Object.isNull(guest) || guest.isDestroyed())
       return true;
     const read = await this.readForMoveAsync(guest);
-    this.savedForMove = [guest, this.countUses()];
+    this.holdForMove(guest, read);
     const isAccepted = (!Object.isNull(read) || !this.hasHistoryToKeep(guest)) && (await this.findLossesAsync(guest, read)).every(t => accepted.has(t));
     if (!isAccepted)
       this.log(Resources.formatWebViewNotMoved(this.info.module, this.info.id));
-    return isAccepted && (Object.isNull(read) || await this.keeper.saveNowAsync(read.session, read.holdsPage));
+    const isSaved = isAccepted && (Object.isNull(read) || await this.keeper.saveNowAsync(read.session, read.holdsPage));
+    this.noteSessionChange();
+    this.fileWithPageValue = isSaved && read?.holdsPage === true ? this.keeper.file : null;
+    return isSaved;
+  }
+
+  private holdForMove(guest: IWebViewContents | null, read: IWebViewSessionRead | null): void {
+    const mark = read?.mark ?? this.markHistory(null);
+    this.isSameAsSaved = () => this.guest === guest && this.readMark(Object.isNull(read) ? null : guest) === mark;
+  }
+
+  private readMark(guest: IWebViewContents | null): string | null {
+    try {
+      return this.markHistory(Object.isNull(guest) || guest.isDestroyed() ? null : guest.readHistory());
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));
+      return null;
+    }
+  }
+
+  private markHistory(history: WebViewHistory | null): string {
+    return [this.countUses(), this.inPageCount, history?.index, history?.entries.length].join();
   }
 
   private async findLossesAsync(guest: IWebViewContents, read: IWebViewSessionRead | null): Promise<readonly WebViewSleepAnswer[]> {
@@ -604,7 +632,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     for (let reads = 0; reads < Resources.webViewMoveReadLimit; reads++) {
       const read = await this.readPageStateAsync();
       if (!Object.isNull(read))
-        return { session: read.session, holdsPage: isSettled && read.holdsPage && this.keeper.keepsPage(read.session) };
+        return { ...read, holdsPage: isSettled && read.holdsPage && this.keeper.keepsPage(read.session) };
     }
     return null;
   }
@@ -2094,6 +2122,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     guest.on(Resources.didNavigateInPageEvent, (_event, url, isMainFrame, processId, routingId) => {
       if (!this.isBound(guest))
         return;
+      this.inPageCount += 1;
       if (isMainFrame && url === this.pressedLink)
         this.pressedLink = null;
       this.menu.noteNavigation(processId, routingId);
@@ -2285,11 +2314,12 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       const history = this.guest === guest ? this.readCommittedHistory() : null;
       if (Object.isNull(history))
         return null;
+      const mark = this.markHistory(history);
       const judged = await this.formGuard.judgeAsync(guest, history);
       if (Object.isNull(judged))
         this.noteSessionChange();
       return Object.isNull(judged) ? null
-        : { session: new WebViewSavedSession(judged, scroll), holdsPage: judged.entries[judged.index]?.pageState === history.entries[history.index]?.pageState };
+        : { session: new WebViewSavedSession(judged, scroll), mark, holdsPage: judged.entries[judged.index]?.pageState === history.entries[history.index]?.pageState };
     }
     catch (error) {
       this.log(Resources.formatWebViewSessionNotRead(this.info.module, this.info.id, String(error)));

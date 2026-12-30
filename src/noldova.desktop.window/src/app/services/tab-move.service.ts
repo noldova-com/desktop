@@ -142,7 +142,8 @@ export class TabMoveService implements ITabCarrier {
       const documents = tabs.filter(t => t instanceof DocumentTab);
       const losses = await this.findLossesAsync(documents);
       const isAskedOfDownloads = TabMoveService.isAllOf(this.layout.layout(), documents) && await this.bridge.hasActiveDownloadsAsync();
-      if (!await this.canLoseAsync(losses, isAskedOfDownloads) || !this.areOpen(documents))
+      const isAccepted = await this.canLoseAsync(losses, isAskedOfDownloads);
+      if (!isAccepted || !this.areOpen(documents))
         return;
       const isMoved = await this.handOverAsync(documents, losses, setId, place);
       if (isMoved)
@@ -164,7 +165,9 @@ export class TabMoveService implements ITabCarrier {
         if (!this.areAsked(asked) || !this.areOpen(tabs) || tabs.some(t => this.layout.isCloseAsked(t)))
           return false;
         const move = this.describe(tabs, losses, Object.isNull(setId) ? null : this.layout.tabSets().find(setId), place);
-        const isTaken = await this.layout.decideAsync({ goneIfTaken: tabs, goneIfRefused: [] }, rest => this.bridge.moveTabsAsync({ ...move, [Resources.restField]: rest }));
+        const id = crypto.randomUUID();
+        const isTaken = await this.layout.decideAsync({ move: id, goneIfTaken: tabs, goneIfRefused: [] },
+          rest => this.bridge.moveTabsAsync({ ...move, [Resources.idField]: id, [Resources.restField]: rest }));
         if (isTaken)
           this.letGo(tabs);
         return isTaken;
@@ -287,7 +290,7 @@ export class TabMoveService implements ITabCarrier {
       const arriving = this.read(arrival);
       const tabs = arriving.map(t => t.tab);
       this.freeze(tabs);
-      const isTaken = this.open(arrival, arriving) && await this.layout.decideAsync({ goneIfTaken: [], goneIfRefused: tabs }, answerAsync).catch((error: unknown) => {
+      const isTaken = this.open(arrival, arriving) && await this.layout.decideAsync({ move: arrival.readString(Resources.idField), goneIfTaken: [], goneIfRefused: tabs }, answerAsync).catch((error: unknown) => {
         this.errors.handleError(error);
         return true;
       });

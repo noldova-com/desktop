@@ -27,6 +27,7 @@ export class WebViewSessionKeeper {
   private shown: WebViewSavedSession | null;
   private isWaiting: boolean = false;
   private isChangedAgain: boolean = false;
+  private saveCount: number = 0;
 
   private initial: WebViewSavedSession | null;
   public readonly fileBinding: string | null;
@@ -51,6 +52,10 @@ export class WebViewSessionKeeper {
     return Object.isNull(this.record) ? null : this.record.name;
   }
 
+  public get file(): string | null {
+    return Object.isNull(this.record) ? null : this.record.file;
+  }
+
   public noteChange(readAsync: () => Promise<WebViewSavedSession | null>): void {
     if (!this.readsAhead || this.abort.signal.aborted)
       return;
@@ -65,7 +70,10 @@ export class WebViewSessionKeeper {
       this.isChangedAgain = false;
       if (!isDue)
         return;
-      this.save(await readAsync());
+      const saves = this.saveCount;
+      const read = await readAsync();
+      if (saves === this.saveCount)
+        this.save(read);
       if (isChangedAgain)
         this.noteChange(readAsync);
     });
@@ -86,11 +94,13 @@ export class WebViewSessionKeeper {
   public async saveNowAsync(read: WebViewSavedSession, needsPage: boolean = false): Promise<boolean> {
     if (Object.isNull(this.record) || this.abort.signal.aborted)
       return !needsPage;
+    this.saveCount += 1;
+    this.last = String.empty;
     const kept = this.withKnownScroll(read).after(this.cleared, this.revisited, this.search);
     if (Object.isNull(kept))
       this.record.drop();
     else
-      await this.record.writeAsleepAsync(kept, needsPage);
+      await this.record.writeAsleepAsync(kept);
     return !needsPage || kept?.holdsPage === true;
   }
 

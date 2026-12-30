@@ -244,6 +244,28 @@ export class WebViewSessionKeeperTests {
   }
 
   @TestMethod
+  public async writesNoReadThatStartedBeforeASaveOverIt(): Promise<void> {
+    const { keeper, record, clock } = new KeeperHarness();
+    const reading = Promise.withResolvers<WebViewSavedSession | null>();
+    keeper.noteChange(() => Promise.resolve(WebViewSessionKeeperTests.session(["older"])));
+    clock.advance(2000);
+    await setImmediate();
+    keeper.noteChange(() => reading.promise);
+    clock.advance(2000);
+    await setImmediate();
+
+    await keeper.saveNowAsync(WebViewSessionKeeperTests.session(["newer"]));
+    reading.resolve(WebViewSessionKeeperTests.session(["old"]));
+    await setImmediate();
+    const written = record.writes.length;
+    keeper.noteChange(() => Promise.resolve(WebViewSessionKeeperTests.session(["older"])));
+    clock.advance(2000);
+    await setImmediate();
+
+    Assert.areEqual("1,newer,2,older", [written, record.asleep[0]?.history.currentUrl, record.writes.length, record.writes.at(-1)?.history.currentUrl].join(","));
+  }
+
+  @TestMethod
   public async readsNothingWhenItStopsBeforeASaveIsDue(): Promise<void> {
     const { keeper, record, clock } = new KeeperHarness();
     let reads = 0;
@@ -274,6 +296,7 @@ export class WebViewSessionKeeperTests {
     keeper.drop();
 
     Assert.isNull(keeper.name);
+    Assert.isNull(keeper.file);
     Assert.isNull(keeper.saved);
     Assert.areEqual(0, reads);
     Assert.areEqual(0, clock.waits.length);

@@ -644,7 +644,7 @@ export class LayoutService {
     this.clearSaveTimer();
     const decision = this.deciding;
     const saving = Object.isNull(decision) ? this.writeLatestAsync()
-      : this.store.writeAsync(this.jsonWithout([...decision.goneIfTaken, ...this.postponed.values()]), this.jsonWithout([...decision.goneIfRefused, ...this.postponed.values()]));
+      : this.store.writeAsync(this.jsonWithout([...decision.goneIfTaken, ...this.postponed.values()]), this.jsonWithout([...decision.goneIfRefused, ...this.postponed.values()]), decision.move);
     void saving.catch((error: unknown) => this.errors.handleError(error));
   }
 

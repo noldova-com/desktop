@@ -27,7 +27,7 @@ export class TabMoves {
   private readonly options: ITabMovesOptions;
   private readonly waiting: Map<string, IWaitingTabs> = new Map();
   private readonly pages: WeakMap<OpenWindow, number> = new WeakMap();
-  private readonly decisions: WeakMap<OpenWindow, Promise<boolean>> = new WeakMap();
+  private readonly decisions: WeakMap<OpenWindow, Map<string, Promise<boolean>>> = new WeakMap();
   private hovered: OpenWindow | null = null;
 
   public constructor(options: ITabMovesOptions) {
@@ -63,13 +63,11 @@ export class TabMoves {
   public async moveAsync(source: OpenWindow | null, move: unknown): Promise<boolean> {
     if (Object.isNull(source))
       return false;
-    const moving = this.moveNowAsync(source, move);
-    this.decisions.set(source, moving);
-    return await moving;
+    return await this.noteDecision(source, Object.isPlainObject(move) ? Reflect.get(move, Resources.idField) : null, this.moveNowAsync(source, move));
   }
 
-  public lastDecisionOf(window: OpenWindow | null): Promise<boolean> {
-    return (Object.isNull(window) ? undefined : this.decisions.get(window)) ?? Promise.resolve(false);
+  public decisionOf(window: OpenWindow | null, id: unknown): Promise<boolean> {
+    return (Object.isNull(window) ? undefined : this.decisions.get(window)?.get(String(id))) ?? Promise.resolve(false);
   }
 
   public moveWindow(source: OpenWindow | null, x: unknown, y: unknown): boolean {
@@ -87,9 +85,7 @@ export class TabMoves {
 
   public async answerAsync(target: OpenWindow | null, id: unknown, layout: unknown): Promise<boolean> {
     const answering = this.waitingFor(target, id)?.answerAsync(Object.isPlainObject(layout) ? JsonReader.fromValue(layout).toJson() : null) ?? Promise.resolve(false);
-    if (!Object.isNull(target))
-      this.decisions.set(target, answering);
-    return await answering;
+    return await (Object.isNull(target) ? answering : this.noteDecision(target, id, answering));
   }
 
   public endPage(window: OpenWindow): void {
@@ -135,24 +131,36 @@ export class TabMoves {
     }
   }
 
+  private noteDecision(window: OpenWindow, id: unknown, decision: Promise<boolean>): Promise<boolean> {
+    const decisions = this.decisions.get(window) ?? new Map<string, Promise<boolean>>();
+    this.decisions.set(window, decisions);
+    if (Object.isString(id) && !decisions.has(id))
+      decisions.set(id, decision);
+    return decision;
+  }
+
   private leave(source: OpenWindow, panes: readonly ICarriedPane[], rest: JsonObject): ILeavingTabs {
     return { source, page: this.pageOf(source), clears: this.options.clears.mark, panes: panes.map(t => t.pane), views: this.options.hold(source, panes), rest };
   }
 
   private async moveToNewAsync(leaving: ILeavingTabs, x: number, y: number, layout: JsonObject): Promise<boolean> {
     const key = WindowList.createKey();
+    const decided = Promise.withResolvers<boolean>();
     let isCopied = false;
     let isOpened = false;
     try {
-      isCopied = await this.options.layout.seedAsync(key, layout) && await this.copyAsync(leaving, key);
+      const seeding = this.seedAsync(leaving, key, layout, decided.promise);
+      isCopied = await seeding && await this.copyAsync(leaving, key);
       isOpened = isCopied && this.isUnchanged(leaving) && this.options.openAt(leaving.source, key, x, y);
       if (isOpened) {
-        void this.options.layout.leaveAsync(leaving.source.key, Promise.resolve(true), leaving.rest);
+        await this.options.settleWindowsAsync();
+        decided.resolve(true);
         await this.letGoAsync(leaving);
       }
       return isOpened;
     }
     finally {
+      decided.resolve(isOpened);
       if (!isOpened)
         await Promise.all([isCopied ? this.dropCopiesAsync(key, leaving.panes) : null, this.options.layout.forgetAsync(key)]);
     }
@@ -205,8 +213,7 @@ export class TabMoves {
         if (!isWriting && isCopied && !Object.isNull(layout) && this.isUnchanged(leaving)) {
           clearTimeout(timer);
           isWriting = true;
-          void this.options.layout.leaveAsync(leaving.source.key, decided.promise, leaving.rest);
-          const isKept = await this.options.clears.holdAsync(() => this.options.layout.seedAsync(target.key, layout).catch(() => false));
+          const isKept = await this.options.clears.holdAsync(() => this.seedAsync(leaving, target.key, layout, decided.promise).catch(() => false));
           isWriting = false;
           decide(isKept && !target.window.isDestroyed());
         }
@@ -230,6 +237,12 @@ export class TabMoves {
     }
   }
 
+  private seedAsync({ source, rest }: ILeavingTabs, to: string, layout: JsonObject, decision: Promise<boolean>): Promise<boolean> {
+    const seeding = this.options.layout.seedAsync(to, layout, { window: source.key, rest, decision });
+    void this.options.layout.leaveAsync(source.key, decision, rest);
+    return seeding;
+  }
+
   private pageOf(window: OpenWindow): number {
     return this.pages.get(window) ?? 0;
   }
@@ -248,7 +261,7 @@ export class TabMoves {
 
   private async copyAsync({ source, panes, views }: ILeavingTabs, to: string): Promise<boolean> {
     try {
-      return await views.saveAsync() && !source.window.isDestroyed() && await this.options.sessions.copyPanesAsync(source.key, to, panes);
+      return await views.saveAsync() && !source.window.isDestroyed() && await this.options.sessions.copyPanesAsync(source.key, to, panes, views.filesWithPage);
     }
     catch (error) {
       this.options.log(Resources.formatTabsNotMoved(String(error)));

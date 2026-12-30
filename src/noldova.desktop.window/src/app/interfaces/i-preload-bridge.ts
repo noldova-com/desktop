@@ -34,7 +34,7 @@ export interface IPreloadBridge {
   onStartup(listener: (state: unknown) => void): () => void;
   actOnStartup(action: string): Promise<boolean>;
   readLayout(): Promise<unknown>;
-  writeLayout(layout: JsonObject, otherwise?: JsonObject): Promise<unknown>;
+  writeLayout(layout: JsonObject, otherwise?: JsonObject, move?: string): Promise<unknown>;
   request(method: string, payload: JsonValue, id: number): Promise<unknown>;
   cancelRequest(id: number): void;
   onEvent(listener: (name: string, payload: unknown) => void): () => void;

@@ -11,4 +11,5 @@ import type { WebViewSavedSession } from "../models/web-view-saved-session.js";
 export interface IWebViewSessionRead {
   readonly session: WebViewSavedSession;
   readonly holdsPage: boolean;
+  readonly mark: string;
 }

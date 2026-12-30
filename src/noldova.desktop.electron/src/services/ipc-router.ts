@@ -84,8 +84,8 @@ export class IpcRouter {
     ipc.on(Resources.pageChannel, (event, page) => this.answerPage(event, page));
     ipc.handle(Resources.requestChannel, (event, method, payload, page, id) => owners.requests.requestAsync(event, method, payload, page, id));
     ipc.on(Resources.cancelRequestChannel, (event, page, id) => owners.requests.cancel(event, page, id));
-    ipc.handle(Resources.writeLayoutChannel, (event, layout, otherwise) => Object.isUndefined(otherwise) ? owners.layout.writeAsync(event, layout)
-      : owners.layout.writeByDecisionAsync(event, owners.tabMoves.lastDecisionOf(this.findTrusted(event)), layout, otherwise));
+    ipc.handle(Resources.writeLayoutChannel, (event, layout, otherwise, move) => Object.isUndefined(otherwise) ? owners.layout.writeAsync(event, layout)
+      : owners.layout.writeByDecisionAsync(event, owners.tabMoves.decisionOf(this.findTrusted(event), move), layout, otherwise));
     ipc.handle(Resources.readBuildChannel, event => Object.isNull(this.findTrusted(event)) ? null : RuntimeBuild.identity.toJson());
     ipc.handle(Resources.copyTextChannel, (event, text) => owners.clipboard.copyTextFrom(this.findTrusted(event), text));
     ipc.handle(Resources.copyImageChannel, (event, bytes) => owners.clipboard.copyImageAsync(this.findTrusted(event), bytes));

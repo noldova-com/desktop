@@ -65,6 +65,10 @@ export class WindowList {
     this.keep(this.keys.filter(t => t !== key));
   }
 
+  public settleAsync(): Promise<void> {
+    return this.writing;
+  }
+
   private keep(keys: string[]): void {
     this.keys = keys;
     if (!this.isKept)

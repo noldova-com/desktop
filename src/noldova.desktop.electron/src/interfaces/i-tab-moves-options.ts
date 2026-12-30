@@ -21,6 +21,7 @@ export interface ITabMovesOptions {
   readonly clears: WebViewHistoryClears;
   readonly hold: (source: OpenWindow, panes: readonly ICarriedPane[]) => MovingViews;
   readonly openAt: (source: OpenWindow, key: string, x: number, y: number) => boolean;
+  readonly settleWindowsAsync: () => Promise<void>;
   readonly knowsPlaces: () => boolean;
   readonly log: (text: string) => void;
 }

@@ -287,7 +287,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve({ payload: this.layout });
   }
 
-  public writeLayout(layout: JsonObject): Promise<unknown> {
+  public writeLayout(layout: JsonObject, _otherwise?: JsonObject, _move?: string): Promise<unknown> {
     this.layout = layout;
     return Promise.resolve({ payload: null });
   }

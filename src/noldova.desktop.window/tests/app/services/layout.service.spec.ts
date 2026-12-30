@@ -885,7 +885,7 @@ describe("LayoutService", () => {
     const write = vi.spyOn(store, "writeAsync");
     const asked: JsonObject[] = [];
     let decide: (isTaken: boolean) => void = () => undefined;
-    const deciding = service.holdSavesAsync(() => service.decideAsync({ goneIfTaken: [plan], goneIfRefused: [todo] }, layout => {
+    const deciding = service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [plan], goneIfRefused: [todo] }, layout => {
       asked.push(layout);
       return new Promise(resolve => {
         decide = resolve;
@@ -903,7 +903,7 @@ describe("LayoutService", () => {
     const answers = [await deciding, await saving];
 
     expect(asked).toEqual([before.close(plan).toJson()]);
-    expect(during).toEqual([[before.close(terminal).close(plan).close(todo).toJson(), before.close(terminal).close(todo).toJson()]]);
+    expect(during).toEqual([[before.close(terminal).close(plan).close(todo).toJson(), before.close(terminal).close(todo).toJson(), "move-1"]]);
     expect(answers).toEqual([true, true]);
     expect(await store.readAsync()).toEqual(service.layout().toJson());
   });
@@ -911,7 +911,7 @@ describe("LayoutService", () => {
   it("saves what changed before a move that failed", async () => {
     await loadAsync(prepared());
     service.close(LayoutFixture.plan);
-    const refused = await service.holdSavesAsync(() => service.decideAsync({ goneIfTaken: [], goneIfRefused: [] }, () => Promise.resolve(false)));
+    const refused = await service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [], goneIfRefused: [] }, () => Promise.resolve(false)));
     const write = vi.spyOn(store, "writeAsync");
     await vi.advanceTimersByTimeAsync(500);
 
@@ -921,7 +921,7 @@ describe("LayoutService", () => {
   it("decides nothing before a layout was loaded", async () => {
     const ask = vi.fn(() => Promise.resolve(true));
 
-    expect(await service.decideAsync({ goneIfTaken: [], goneIfRefused: [] }, ask)).toBe(false);
+    expect(await service.decideAsync({ move: "move-1", goneIfTaken: [], goneIfRefused: [] }, ask)).toBe(false);
     expect(ask).not.toHaveBeenCalled();
   });
 

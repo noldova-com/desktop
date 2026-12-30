@@ -8,7 +8,7 @@
 
 import type { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import type { WebViewSessionKey } from "../models/web-view-session-key.js";
-import type { WebViewSessionStore } from "./web-view-session-store.js";
+import { WebViewSessionStore } from "./web-view-session-store.js";
 
 export class WebViewSessionRecord {
   private readonly store: WebViewSessionStore;
@@ -25,6 +25,10 @@ export class WebViewSessionRecord {
     return this.key.name;
   }
 
+  public get file(): string {
+    return WebViewSessionStore.locate(this.profileFolder, this.key);
+  }
+
   public readAsync(): Promise<WebViewSavedSession | null> {
     return this.store.readAsync(this.profileFolder, this.key);
   }
@@ -33,8 +37,8 @@ export class WebViewSessionRecord {
     void this.store.writeAsync(this.profileFolder, this.key, session);
   }
 
-  public writeAsleepAsync(session: WebViewSavedSession, needsPage: boolean): Promise<void> {
-    return this.store.writeAsleepAsync(this.profileFolder, this.key, session, needsPage);
+  public writeAsleepAsync(session: WebViewSavedSession): Promise<void> {
+    return this.store.writeAsleepAsync(this.profileFolder, this.key, session);
   }
 
   public drop(): void {

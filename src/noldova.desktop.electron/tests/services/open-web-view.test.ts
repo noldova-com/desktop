@@ -11612,6 +11612,105 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("nothing", "after", true)
+  @TestData("an address is added", "after", false)
+  @TestData("an address is added", "while its history is judged", false)
+  @TestData("the fragment changes", "after", false)
+  @TestData("the fragment changes", "while its history is judged", false)
+  @TestData("the address is replaced", "after", false)
+  @TestData("the address is replaced", "while its history is judged", false)
+  @TestData("the state is replaced", "after", false)
+  @TestData("a frame changes its address", "after", false)
+  @TestData("another entry is shown", "after", false)
+  @TestData("an entry goes", "after", false)
+  @TestData("its history can't be read", "after", false)
+  @TestData("it is gone", "after", false)
+  public async knowsWhetherAPageIsStillAsAMoveSavedIt(way: string, time: string, isSame: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    const [first, last] = [{ url: "https://example.com/first", title: "First" }, { url: "https://example.com/a", title: "A" }];
+    let history = new WebViewHistory([first, last], 1);
+    contents.readHistory = () => history;
+    const goTo = (url: string, isAdded: boolean): void => {
+      history = isAdded ? new WebViewHistory([first, last, { url, title: "A" }], 2) : new WebViewHistory([first, { url, title: "A" }], 1);
+      contents.showInPage(url);
+    };
+    const changes = new Map<string, () => void>([
+      ["nothing", () => undefined],
+      ["an address is added", () => goTo("https://example.com/added", true)],
+      ["the fragment changes", () => goTo("https://example.com/a#part", true)],
+      ["the address is replaced", () => goTo("https://example.com/replaced", false)],
+      ["the state is replaced", () => goTo("https://example.com/a", false)],
+      ["a frame changes its address", () => contents.emit("did-navigate-in-page", {}, "https://example.com/frame#part", false, 1, 2)],
+      ["another entry is shown", () => {
+        history = new WebViewHistory([first, last], 0);
+      }],
+      ["an entry goes", () => {
+        history = new WebViewHistory([last], 1);
+      }],
+      ["its history can't be read", () => {
+        contents.readHistory = () => {
+          throw new Error("The page is gone.");
+        };
+      }],
+      ["it is gone", () => {
+        contents.destroyed = true;
+      }]
+    ]);
+    const change = changes.get(way);
+    Assert.isDefined(change);
+    if (time !== "after")
+      page.onRead = () => {
+        page.onRead = () => undefined;
+        change();
+      };
+
+    const isSaved = await open.saveForMoveAsync(new Set());
+    const isSavedSame = open.isAsSavedForMove;
+    if (time === "after")
+      change();
+
+    Assert.areEqual(`true,${time === "after"},${isSame}`, [isSaved, isSavedSame, open.isAsSavedForMove].join(","));
+  }
+
+  @TestMethod
+  public async savesAPageThatStaysAfterAMoveReadItAsItIsThen(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    await OpenWebViewTests.showFormAsync(harness);
+    let state = "read by the move";
+    harness.contents.readHistory = () => new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: state }], 0);
+    harness.waits.elapse(2000);
+    await Condition.waitAsync(() => harness.record.writes.length === 1);
+
+    await harness.open.saveForMoveAsync(new Set());
+    state = "after the move";
+    harness.waits.elapse(2000);
+    await Condition.waitAsync(() => harness.record.writes.length === 2);
+
+    Assert.areEqual("read by the move,after the move", [harness.record.asleep.at(-1), harness.record.writes.at(-1)].map(t => t?.history.entries[0]?.pageState).join(","));
+  }
+
+  @TestMethod
+  public async asksForAPageInAMoveOnlyWhenThatMovesOwnSaveHoldsIt(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    page.main.isUnsent = true;
+    harness.contents.readHistory = () => new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "typed" }], 0);
+
+    const files = [harness.open.fileWithPage];
+    const isSaved = harness.open.isAsSavedForMove;
+    await harness.open.saveForMoveAsync(new Set());
+    files.push(harness.open.fileWithPage);
+    harness.open.removeKept(null);
+    await harness.open.saveForMoveAsync(new Set(["TypedText"]));
+    files.push(harness.open.fileWithPage);
+
+    Assert.isFalse(isSaved);
+    Assert.areEqual(["none", harness.record.file, "none"].join(","), files.map(t => t ?? "none").join(","));
+  }
+
+  @TestMethod
   public async readsAPageForAMoveOnlyOnceTheEngineHasNotedWhatWasTypedLast(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const page = await OpenWebViewTests.showFormAsync(harness);
@@ -11689,8 +11788,10 @@ export class OpenWebViewTests {
     gone.contents.destroyed = true;
 
     const answers = [await plain.open.saveForMoveAsync(new Set()), await unbound.open.saveForMoveAsync(new Set()), await gone.open.saveForMoveAsync(new Set())];
+    const areSame = [plain, unbound, gone].map(t => t.open.isAsSavedForMove);
 
     Assert.areEqual("true,true,true", answers.join(","));
+    Assert.areEqual("true,true,true", areSame.join(","));
     Assert.areEqual(0, gone.record.asleep.length);
   }
 

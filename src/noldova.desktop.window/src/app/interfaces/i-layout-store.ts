@@ -10,5 +10,5 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 export interface ILayoutStore {
   readAsync(): Promise<JsonValue | null>;
-  writeAsync(layout: JsonObject, otherwise?: JsonObject): Promise<boolean>;
+  writeAsync(layout: JsonObject, otherwise?: JsonObject, move?: string): Promise<boolean>;
 }

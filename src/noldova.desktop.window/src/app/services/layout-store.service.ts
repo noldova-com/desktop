@@ -22,9 +22,9 @@ export class LayoutStoreService implements ILayoutStore {
     return this.bridge.readLayoutAsync();
   }
 
-  public async writeAsync(layout: JsonObject, otherwise?: JsonObject): Promise<boolean> {
+  public async writeAsync(layout: JsonObject, otherwise?: JsonObject, move?: string): Promise<boolean> {
     try {
-      await this.bridge.writeLayoutAsync(layout, otherwise);
+      await this.bridge.writeLayoutAsync(layout, otherwise, move);
       return true;
     }
     catch (error) {

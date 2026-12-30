@@ -61,6 +61,8 @@ export class Resources {
   public static readonly readLayoutChannel: string = "desktop:readLayout";
   public static readonly writeLayoutChannel: string = "desktop:writeLayout";
   public static readonly layoutMiddleField: string = "middle";
+  public static readonly handoversField: string = "handovers";
+  public static readonly beforeField: string = "before";
   public static readonly layoutDocksField: string = "docks";
   public static readonly layoutDocumentField: string = "document";
   public static readonly requestChannel: string = "desktop:request";
@@ -1678,6 +1680,7 @@ export class Resources {
   public static readonly deviceRequestPayloadNotObject: string = "A request that belongs to this device must have a JSON object as its payload.";
   public static readonly methodNotText: string = "The method must be a qualified name such as notes.open.";
   public static readonly payloadNotJson: string = "The payload must be a JSON value.";
+  public static readonly layoutNotHandedOver: string = "The window's layout or the layout of the window its tabs come from can't be read or saved now.";
   public static readonly layoutNotObject: string = "The layout must be a JSON object.";
   public static readonly clientName: string = ShellClients.mainProcess;
   public static readonly handoffRole: string = "handoff";
