@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
 import type { IFolderProtector } from "../../interfaces/i-folder-protector.js";
@@ -22,6 +22,8 @@ export class DataFolder {
     try {
       if (isMade)
         mkdirSync(folder, { recursive: true, mode: Resources.privateFolderMode });
+      if (!statSync(folder).isDirectory())
+        return false;
       chmodSync(folder, Resources.privateFolderMode);
       return true;
     }

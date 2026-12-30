@@ -213,6 +213,7 @@ export class RuntimeApiTests {
       "RuntimeLauncher",
       "RuntimeException",
       "RuntimeLog",
+      "StartExplanation",
       "StartProgress",
       "RuntimeOptions",
       "RunningProgram",

@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readdir, stat } from "node:fs/promises";
+import { chmod, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -89,6 +89,21 @@ export class DataFolderTests {
       return;
     Assert.areEqual(0o700, (await stat(open)).mode & 0o777);
     Assert.isTrue(!isMade || ((await stat(missing)).mode & 0o777) === 0o700);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async leavesAnOrdinaryFileWithItsRights(isMade: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "data");
+    await writeFile(file, "text");
+    await chmod(file, 0o644);
+    const { mode } = await stat(file);
+
+    Assert.isFalse(DataFolder.close(file, "linux", isMade));
+
+    Assert.areEqual(mode, (await stat(file)).mode);
   }
 
   @TestMethod

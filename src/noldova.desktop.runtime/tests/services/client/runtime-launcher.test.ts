@@ -54,6 +54,7 @@ import {
   ServerSettings,
   ShellDatabase,
   ShellMigrations,
+  StartExplanation,
   StartProgress,
   StopRefusedException,
   StopTimedOutException,
@@ -80,6 +81,7 @@ import { RuntimeLaunchFixture } from "../../fixtures/runtime-launch.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
+import { StartActivity } from "../../../src/models/start-activity.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
@@ -1183,6 +1185,56 @@ export class RuntimeLauncherTests {
 
     Assert.areEqual("Restoring your backup", [...new Set(texts)].filter(t => t.length > 0).join());
     Assert.areEqual(0, starter.starts);
+  }
+
+  @TestMethod
+  public explainsOnlyAnUpdateAfterThreeSeconds(): void {
+    const activity = new StartActivity("Updating your data");
+    const text = "Your files are kept.";
+    Assert.isTrue(Object.isUndefined(activity.explanation(null, 3000)));
+    Assert.isTrue(Object.isUndefined(StartActivity.none.explanation(text, 3000)));
+    Assert.areEqual(text, activity.explanation(text, 2999)?.text);
+    Assert.areEqual(false, activity.explanation(text, 2999)?.visible);
+    Assert.areEqual(true, activity.explanation(text, 3000)?.visible);
+  }
+
+  @TestMethod
+  @TestData("migrate", 60_000)
+  @TestData("migrate", -60_000)
+  @TestData("verify", -60_000)
+  public async reportsTheAppsExplanationOnlyDuringMigrationFromTheTimeOfTheProgressFile(operation: string, offset: number): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    const file = fake.dataDirectory.startProgressFile;
+    const step = operation === "verify" ? "verify c3994db9-7889-4859-b422-6dd2c2e32025" : "migrate";
+    await writeFile(file, `${process.pid} 1 ${step}`);
+    const modified = new Date(Date.now() + offset);
+    await utimes(file, modified, modified);
+    const text = "Your files are kept.";
+    const settings = new LaunchSettings(fake.dataDirectory, process.execPath, RuntimeEntry.entryPath, {}, process.platform,
+      30_000, 5_000, undefined, 5_000, 5_000, null, text);
+    const starter = new RejoiningStarterFixture(fake);
+    const launcher = UpdateBarrierFixture.createLauncher(settings, RuntimeServerFixture.IDENTITY, starter);
+    const reports: (StartExplanation | undefined)[] = [];
+    const listener = Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (description: string, _elapsed: string, _cancel?: () => void, explanation?: StartExplanation) => {
+        if (starter.starts === 0) {
+          Assert.areEqual(operation === "verify" ? "Checking the copy of your data" : "Updating your data", description);
+          reports.push(explanation);
+          fake.release();
+        }
+      }
+    });
+    const client = await launcher.attachAsync("second", listener);
+    client.close();
+    Assert.areEqual(1, reports.length);
+    if (operation === "verify")
+      Assert.isTrue(Object.isUndefined(reports[0]));
+    else {
+      Assert.isTrue(reports[0] instanceof StartExplanation);
+      Assert.areEqual(text, reports[0]?.text);
+      Assert.areEqual(offset < 0, reports[0]?.visible);
+    }
   }
 
   @TestMethod

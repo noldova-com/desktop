@@ -235,7 +235,8 @@ export class RuntimeLauncher {
         const elapsed = activity === String.empty ? String.empty : Resources.formatStartDuration(now - since);
         if (changed || elapsed !== duration) {
           duration = elapsed;
-          listener.onStartProgress?.(activity, elapsed, Object.isNull(currentPermit) ? undefined : () => this.cancelBackup(currentPermit));
+          const cancel = Object.isNull(currentPermit) ? undefined : () => this.cancelBackup(currentPermit);
+          listener.onStartProgress?.(activity, elapsed, cancel, current.explanation(this.settings.updateExplanation, now - since));
         }
         const checking = activity === Resources.checkingBackup && !Object.isNull(permit) && (existsSync(permit) || existsSync(`${permit}${Resources.quitSuffix}`));
         if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory))

@@ -630,6 +630,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## When the runtime starts again
 
 - While the runtime copies data, checks the copy or applies a migration, the startup card names the operation, shows its elapsed time and says it can take several minutes.
+  If the app sets `desktop.product.updateExplanation`, the card reserves space for it as soon as a migration starts and shows it in place of “This can take several minutes.” after three seconds of updating.
+  Other operations and apps without that text keep the standard message.
   The time measures the wait, without estimating how much of the check is complete.
   A screen reader announces the operation without repeating it each time the elapsed time changes.
   After the person chooses Wait, the first operation replaces the list of work that was keeping the older runtime busy.

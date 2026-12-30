@@ -1886,6 +1886,11 @@ On macOS and Linux the engine shows nothing and waits, so the module tells the p
 - The handle's `answerSecurityKeyAsync(request, null)` cancels: the page gets the standard's own `NotAllowedError` and can offer its other ways to sign in.
   After it, the view refuses each further request at once until the person presses in the page or in its pop-up.
 - When the key holds several accounts for the site, `SecurityKeyRequested` comes again with the same `id` and the `accounts`; `answerSecurityKeyAsync(request, account)` signs in with the one the person picks.
+  The engine can offer the accounts just before it tells of the request; the host then holds them for up to one second, and refuses them when no request comes.
+  It offers accounts only to a request of the same view or pop-up whose frame has the origin of the frame that asked the key, so a frame of another site never gets them.
+  Held accounts are refused once the top page goes to another document.
+  A frame inside the page that goes to another document of the same origin within that second still matches; the person's choice then goes to the engine's original request, never to the new document.
+  When the app's own `IWebViewSession` offers accounts, it gives `onKeyAccounts`'s listener, as the fourth value, the `origin` of the frame that asked; without it, or with `null` for a page without a site, the host refuses them all, a single one included.
 - A [pop-up](#pop-ups)'s request comes as its view's.
   When the key holds several accounts, the pop-up itself asks which one, in the system's message box over its own window, since a list in the app's window would stand behind it.
   The box names the site, lists four numbered accounts at a time with their names cut to 80 characters, and has a button for each number and Cancel; `SecurityKeyRequested` doesn't come again.
