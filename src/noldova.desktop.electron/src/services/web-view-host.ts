@@ -1073,7 +1073,7 @@ export class WebViewHost {
       return known;
     const session = this.engine.readSession(partition);
     const folder = session.locateFolder();
-    const cache = new WebViewCacheGuard(session, this.check, this.log, Object.isNull(folder) ? null : new WebViewCacheSign(folder));
+    const cache = new WebViewCacheGuard(session, this.check.limited(), this.log, Object.isNull(folder) ? null : new WebViewCacheSign(folder));
     this.followSpelling(session);
     if (!Object.isNull(this.localModule))
       session.serveSavedPages?.(async request => {
@@ -1091,6 +1091,10 @@ export class WebViewHost {
       const open = this.findByContents(contents?.id);
       if (open?.showsFile) {
         callback(false);
+        return;
+      }
+      if (this.reachesNetwork(permission)) {
+        callback(true);
         return;
       }
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
@@ -1112,6 +1116,8 @@ export class WebViewHost {
     });
     session.setPermissionCheckHandler((contents, permission, request) => {
       const open = this.findByContents(contents?.id);
+      if (this.reachesNetwork(permission))
+        return open?.showsFile !== true;
       return !Object.isNull(open) && !open.showsFile && (permission === Resources.copyPermission || open.permissions.allows(WebViewPermissionNames.read(permission, request.mediaTypes ?? []), request));
     });
     session.setDevicePermissionHandler(() => false);
@@ -1272,6 +1278,10 @@ export class WebViewHost {
 
   private allowsIconRequest(partition: string, request: IWebViewRequest): boolean {
     return Object.isUndefined(request.webContentsId) && [...this.views.values()].some(t => t.partition === partition && t.allowsIconRequest(request));
+  }
+
+  private reachesNetwork(permission: string): boolean {
+    return this.check.isUnlimited && Resources.localNetworkPermissions.includes(permission);
   }
 
   private findPopUp(contentsId: number | null | undefined): WebViewPopUp | null {

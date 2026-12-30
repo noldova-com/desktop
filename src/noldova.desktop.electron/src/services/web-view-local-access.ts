@@ -156,7 +156,7 @@ export class WebViewLocalAccess {
   }
 
   private findOffered(url: string, policy: WebViewNavigationPolicy, opensNames: boolean): string | null {
-    const origin = this.isOffered && !Object.isNull(policy.permission) ? this.check.findLocalOrigin(url) : null;
+    const origin = this.isOffered && !this.check.isUnlimited && !Object.isNull(policy.permission) ? this.check.findLocalOrigin(url) : null;
     return !Object.isNull(origin) && (opensNames || !WebViewLocalNames.covers(new URL(url))) ? origin : null;
   }
 

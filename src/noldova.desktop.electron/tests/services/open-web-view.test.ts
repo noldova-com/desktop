@@ -121,6 +121,7 @@ class OpenWebViewHarness {
   public onBoxAnswer: () => unknown = () => undefined;
   public time: number = 0;
   public ports: readonly number[] = [];
+  public arePortsKnown: boolean = true;
   public windowTop: number | undefined = undefined;
   public privacy: WebViewPrivacy | null = null;
   public isLost: boolean = false;
@@ -139,7 +140,7 @@ class OpenWebViewHarness {
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
-    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false) {
+    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false, waitForPortsAsync: (() => Promise<void>) | null = null) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -148,7 +149,7 @@ class OpenWebViewHarness {
       };
     });
     this.open = new OpenWebView(new WebViewInfo("1", "browser", WebViewPane.fromJson({ name: "browser.pane" }), "workspace-1"), 3, OpenWebViewHarness.PARTITION, this.session,
-      new WebViewOriginCheck([], () => new Set(this.ports)), declaration, t => this.report(t), t => this.shortcuts.includes(t.key), (t, answer) => this.press(t.key, answer), platform,
+      new WebViewOriginCheck([], () => this.arePortsKnown ? new Set(this.ports) : null, true, !Object.isNull(waitForPortsAsync), waitForPortsAsync ?? undefined), declaration, t => this.report(t), t => this.shortcuts.includes(t.key), (t, answer) => this.press(t.key, answer), platform,
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), (t, details) => {
         this.inputs.push(t);
         if (t === "Box" || t === "BoxEnded")
@@ -284,6 +285,10 @@ class MouseCrossing {
 
 @TestClass
 export class OpenWebViewTests {
+  private static readonly LOCAL_ADDRESSES: ReadonlyMap<string, readonly string[]> = new Map([
+    ["example.com", ["93.184.216.34"]], ["intranet.example.com", ["192.168.1.21"]], ["here.example.com", ["127.0.0.1"]], ["link.example.com", ["169.254.1.1"]],
+    ["both.example.com", ["93.184.216.34", "127.0.0.1"]], ["nas", ["192.168.1.20"]], ["printer.local", ["93.184.216.35"]], ["desk.local", ["::1"]]
+  ]);
   private static readonly ROUTER: string = "http://192.168.1.1/";
   private static readonly CUT_PAGE: IWebViewRequest = { id: 1, url: "https://example.com/?a=1", resourceType: "mainFrame", method: "GET" };
   private static readonly FILE: string = "https://example.com/report.pdf";
@@ -2741,6 +2746,137 @@ export class OpenWebViewTests {
     const module = await harness.open.navigateAsync(OpenWebViewTests.ROUTER);
 
     Assert.areEqual(expected, [byHistory, isLinkPrevented, byLink, byRedirect, picture, module?.["kind"] === "Started"].join(","));
+  }
+
+  @TestMethod
+  @TestData("a public name that leads to the local network", "https://intranet.example.com/")
+  @TestData("a public name that leads to this computer", "https://here.example.com:1455/")
+  @TestData("a public name that leads to a link-local address", "http://link.example.com/")
+  @TestData("a name of the local network", "http://nas/")
+  @TestData("a name of the local network that leads elsewhere", "http://printer.local/")
+  @TestData("an address of the local network", "http://192.168.1.1/")
+  @TestData("this computer", "http://localhost:1455/")
+  @TestData("a link-local address", "http://169.254.1.1/")
+  @TestData("the unspecified address", "http://0.0.0.0:1455/")
+  @TestData("a name that isn't found", "https://missing.example/")
+  @TestData("another computer on a port of the app's", "http://192.168.1.1:4600/")
+  public async opensEveryAddressInAnAppWithoutAgentsWhoeverAsksAndLeavesTheRestToTheEngine(_name: string, url: string): Promise<void> {
+    const harness = await OpenWebViewTests.createUnlimitedHarness().startAsync();
+    harness.ports = [4600];
+    const { origin, host } = new URL(url);
+    const ip = OpenWebViewTests.LOCAL_ADDRESSES.get(new URL(url).hostname)?.[0] ?? "192.168.1.29";
+    const person = await harness.open.navigateAsync(url, false, undefined, true, false, true);
+    const program = await harness.open.navigateAsync(url, false, undefined, false, true, true);
+    const module = await harness.open.navigateAsync(url);
+    harness.contents.show("https://example.com/");
+
+    const isPrevented = harness.contents.navigateFrame(url, true, new FakeWebViewFrame(1, "https://example.com"));
+    const page = { id: 1, url, resourceType: "mainFrame", initiatorOrigin: "https://example.com" };
+    const isOpened = await OpenWebViewTests.allowsAsync(harness.open, page) && await harness.open.allowsResponseAsync({ ...page, ip, statusCode: 200 });
+    harness.contents.show("https://example.com/");
+    const parts: boolean[] = [];
+    for (const [index, resourceType] of ["subFrame", "image", "xhr", "script", "webSocket"].entries()) {
+      const part = { id: index + 2, url: resourceType === "webSocket" ? `ws://${host}/` : url, resourceType, initiatorOrigin: "https://example.com" };
+      parts.push(await OpenWebViewTests.allowsAsync(harness.open, part) && await harness.open.allowsResponseAsync({ ...part, ip: resourceType === "webSocket" ? String.empty : ip }));
+    }
+    harness.open.noteRedirect({ id: 9, webContentsId: 7, url: "https://example.com/on", redirectURL: url });
+    parts.push(await OpenWebViewTests.allowsAsync(harness.open, { id: 9, url, resourceType: "image", initiatorOrigin: "https://example.com" }));
+
+    Assert.areEqual("Started,Started,Started", [person, program, module].map(t => String(t?.["kind"])).join(","), origin);
+    Assert.areEqual("false,true", [isPrevented, isOpened].join(","));
+    Assert.areEqual("true,true,true,true,true,true", parts.join(","));
+    Assert.areEqual(0, harness.session.lookedUp.length);
+  }
+
+  @TestMethod
+  @TestData("its number", "http://127.0.0.1:4600/")
+  @TestData("localhost", "http://localhost:4600/")
+  @TestData("the unspecified address", "http://0.0.0.0:4600/")
+  @TestData("a public name that leads there", "http://here.example.com:4600/")
+  @TestData("a public name that leads elsewhere now", "http://example.com:4600/")
+  @TestData("a name of the local network", "http://desk.local:4600/")
+  @TestData("a name that isn't found", "http://missing.example:4600/")
+  public async keepsTheAppsOwnEndpointsClosedInAnAppWithoutAgentsWhateverTheAnswerSays(_name: string, url: string): Promise<void> {
+    const harness = await OpenWebViewTests.createUnlimitedHarness().startAsync();
+    const { hostname, origin } = new URL(url);
+    harness.ports = [4600];
+    harness.session.proxies.set(hostname, "PROXY 10.0.0.1:8080");
+    harness.contents.show("https://example.com/");
+    const refusal = JSON.stringify({ kind: "Refused", origin, isAppPort: true });
+    const asked = [await harness.open.navigateAsync(url, false, undefined, true, false, true), await harness.open.navigateAsync(url)];
+    const reached: boolean[] = [];
+
+    for (const [index, resourceType] of ["mainFrame", "subFrame", "image", "xhr", "webSocket"].entries()) {
+      const target = resourceType === "webSocket" ? url.replace("http:", "ws:") : url;
+      reached.push(await OpenWebViewTests.allowsAsync(harness.open, { id: index, url: target, resourceType, initiatorOrigin: "https://example.com" }));
+      const led = { id: index + 10, url: "https://example.com/on", resourceType, initiatorOrigin: "https://example.com" };
+      await OpenWebViewTests.allowsAsync(harness.open, led);
+      harness.open.noteRedirect({ id: led.id, webContentsId: 7, url: led.url, redirectURL: target });
+      reached.push(await OpenWebViewTests.allowsAsync(harness.open, { ...led, url: target }));
+      for (const answer of [{}, { ip: "93.184.216.34" }, { ip: "10.0.0.1", fromCache: true }])
+        reached.push(await harness.open.allowsResponseAsync({ ...led, id: index + 20, url: target, statusCode: 200, ...answer }));
+    }
+
+    const refusals = harness.events.filter(t => t.kind === WebViewEventKind.NavigationRefused).map(t => t.details);
+    Assert.areEqual([refusal, refusal].join(), asked.map(t => JSON.stringify(t)).join());
+    Assert.areEqual(Array.from({ length: 25 }, () => false).join(","), reached.join(","));
+    Assert.isTrue(refusals.length > 0 && refusals.every(t => t["isAppPort"] === true && !Object.hasOwn(t, "isUnreachable")), JSON.stringify(refusals));
+    Assert.areEqual(0, harness.session.lookedUp.length);
+  }
+
+  @TestMethod
+  public async holdsARequestUntilTheAppsPortsAreKnownAndJudgesItByTheNewestOnes(): Promise<void> {
+    const read = Promise.withResolvers<void>();
+    const harness = await OpenWebViewTests.createUnlimitedHarness(() => read.promise).startAsync();
+    harness.arePortsKnown = false;
+    harness.contents.show("https://example.com/");
+    const image = (id: number, url: string): IWebViewRequest => ({ id, url, resourceType: "image", initiatorOrigin: "https://example.com" });
+    const answers: string[] = [];
+    const askAsync = async (name: string, url: string, id: number): Promise<unknown> => answers.push(`${name} ${await OpenWebViewTests.allowsAsync(harness.open, image(id, url))}`);
+
+    const asked = [askAsync("site", "https://example.com/a.png", 1), askAsync("endpoint", "https://example.com:4600/a.png", 2)];
+    const typed = harness.open.navigateAsync("https://example.com/next");
+    await OpenWebViewTests.drainAsync();
+    const early = answers.length;
+    harness.ports = [4600];
+    harness.arePortsKnown = true;
+    read.resolve();
+    await Promise.all(asked);
+    const opened = await typed;
+
+    Assert.areEqual(0, early);
+    Assert.areEqual("endpoint false,site true", answers.toSorted((a, b) => a.localeCompare(b)).join(","));
+    Assert.areEqual("Started", String(opened?.["kind"]));
+  }
+
+  @TestMethod
+  @TestData("the app opens an endpoint on its port", true, "https://example.com:4600/")
+  @TestData("the runtime is lost", false, "https://example.com/")
+  public async refusesARequestWhoseAddressBecomesTheAppsOwnWhileItIsJudged(_name: string, areKnown: boolean, url: string): Promise<void> {
+    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }), "linux", null, true, false, new SiteGate(), true, () => Promise.resolve());
+    harness.open.setAllowedOrigins([], true);
+    await harness.startAsync();
+    harness.contents.show("https://example.com/");
+    const judged = Promise.withResolvers<void>();
+    harness.filterCaller.answered = judged.promise;
+
+    const asked = OpenWebViewTests.allowsAsync(harness.open, { id: 1, url, resourceType: "image", initiatorOrigin: "https://example.com" });
+    await OpenWebViewTests.drainAsync();
+    harness.ports = [4600];
+    harness.arePortsKnown = areKnown;
+    judged.resolve();
+
+    Assert.isFalse(await asked);
+  }
+
+  @TestMethod
+  public async keepsAViewOfAnAppWithoutAgentsToItsOwnListOfSites(): Promise<void> {
+    const harness = await OpenWebViewTests.createUnlimitedHarness().startAsync();
+    harness.open.setAllowedOrigins(["https://intranet.example.com"], false);
+
+    const answers = [await harness.open.navigateAsync("https://intranet.example.com/"), await harness.open.navigateAsync("http://192.168.1.1/", false, undefined, true, false, true)];
+
+    Assert.areEqual("Started,Refused", answers.map(t => String(t?.["kind"])).join(","));
   }
 
   @TestMethod
@@ -10551,6 +10687,14 @@ export class OpenWebViewTests {
     if (way === "back")
       await harness.open.actAsync(WebViewAction.Back, harness.open.personPolicy, true);
     return site;
+  }
+
+  private static createUnlimitedHarness(waitForPortsAsync: () => Promise<void> = () => Promise.resolve()): OpenWebViewHarness {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(), true, waitForPortsAsync);
+    harness.open.setAllowedOrigins([], true);
+    for (const [name, addresses] of OpenWebViewTests.LOCAL_ADDRESSES)
+      harness.session.addresses.set(name, [...addresses]);
+    return harness;
   }
 
   private static createLocalHarness(saved: WebViewSavedSession | null = null): OpenWebViewHarness {

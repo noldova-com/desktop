@@ -2213,6 +2213,102 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("an app without agents", false, "Started")
+  @TestData("an app with agents", true, "Refused")
+  public async opensALocalAddressWhoeverAsksOnlyInAnAppWithoutAgents(_name: string, hasAgents: boolean, kind: string): Promise<void> {
+    const [electron, launcher, connection] = await this.startWithoutAgentsAsync(hasAgents);
+    const navigate = (url: string, ...options: readonly unknown[]): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", MainProcessStartFixture.trustedEvent("linux"), "browser", "1", url, ...options));
+
+    const answers = [await navigate("http://192.168.1.1/", false, true, false, true), await navigate("http://nas/", false, true, false)];
+    const byRuntime = await this.commandAsync(launcher, connection, WebViewAction.Navigate, "1", "https://intranet.example.com/");
+
+    Assert.areEqual(`${kind},${kind}`, answers.map(t => JsonReader.fromValue(t).readString("kind")).join(","));
+    Assert.isTrue(JSON.stringify(byRuntime).includes(kind), JSON.stringify(byRuntime));
+  }
+
+  @TestMethod
+  public async holdsNamesInAnAppWithoutAgentsUntilTheRuntimeSaysItsPortsAndRefusesThemOnceItIsGone(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const read = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.readWebViewBlockedPorts", () => read.promise);
+    const [electron, launcher] = await this.startWithoutAgentsAsync(false, connection);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const webContentsId = WebViewHostTests.view(electron, 0).contents.id;
+    const urls = ["http://127.0.0.1:4600/", "http://127.0.0.1:4700/", "http://example.com:4600/", "http://example.com:4700/", "http://192.168.1.1:4600/"];
+    const answers: string[] = [];
+    const askAsync = async (round: string): Promise<unknown> =>
+      Promise.all(urls.map(async (url, id) => answers.push(`${round} ${id} ${await session.requestAsync({ id: id + 1, url, webContentsId, resourceType: "image" })}`)));
+    const listOf = (round: string): string => answers.filter(t => t.startsWith(round)).sort((a, b) => a.localeCompare(b)).map(t => t.slice(round.length + 1)).join(",");
+
+    const first = askAsync("first");
+    await setImmediate();
+    const held = listOf("first");
+    read.resolve(Response.success("r", { serial: 1, ports: [4600] }));
+    await first;
+    await askAsync("second");
+    launcher.listener?.onEvent(new Event(ShellEvents.webViewBlockedPorts, { serial: 2, ports: [4700] }));
+    await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(connection).length === 2);
+    await askAsync("third");
+
+    Assert.areEqual("0 false,1 false,4 true", held);
+    Assert.areEqual("0 false,1 false,2 false,3 true,4 true", listOf("first"));
+    Assert.areEqual("0 false,1 true,2 false,3 true,4 true", listOf("second"));
+    Assert.areEqual("0 true,1 false,2 true,3 false,4 true", listOf("third"));
+  }
+
+  @TestMethod
+  @TestData("the ports can't be read", "failed")
+  @TestData("the runtime sends none that are valid", "invalid")
+  public async refusesNamesInAnAppWithoutAgentsWhenItsPortsStayUnknown(_name: string, way: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("desktop.readWebViewBlockedPorts", way === "failed" ? Response.failure("r", new Failure(FailureCode.Internal, "The runtime is busy."))
+      : Response.success("r", { serial: 1, ports: [0] }));
+    const [electron] = await this.startWithoutAgentsAsync(false, connection);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const webContentsId = WebViewHostTests.view(electron, 0).contents.id;
+
+    const passes = await Promise.all(["https://example.com/a.png", "http://127.0.0.1:4700/a.png", "http://192.168.1.1/a.png"]
+      .map((url, id) => session.requestAsync({ id, url, webContentsId, resourceType: "image" })));
+
+    Assert.areEqual("false,false,true", passes.join(","));
+  }
+
+  @TestMethod
+  @TestData("an app without agents", false, "true,true,true,false,true,true,true,false,true")
+  @TestData("an app with agents", true, "false,false,false,false,false,false,false,false,false")
+  public async letsPagesReachTheNetworkWithoutAQuestionOnlyInAnAppWithoutAgents(_name: string, hasAgents: boolean, expected: string): Promise<void> {
+    const [electron] = await this.startWithoutAgentsAsync(hasAgents);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const permissions = ["local-network", "loopback-network", "local-network-access", "usb"];
+
+    const asked = await Promise.all(permissions.map(t => session.askPermissionAsync(contents.id, t)));
+    const page = { requestingUrl: "https://example.com/", isMainFrame: true };
+    const checked = permissions.map(t => session.checkHandler?.(contents, t, page));
+    const checkedForNoView = session.checkHandler?.(null, "local-network", page);
+
+    Assert.areEqual(expected, [...asked, ...checked, checkedForNoView].join(","));
+  }
+
+  @TestMethod
+  public async storesNoAnswerOfALocalAddressInAnAppWithoutAgents(): Promise<void> {
+    const [electron] = await this.startWithoutAgentsAsync(false);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("intranet.example.com", ["192.168.1.21"]);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const marks: boolean[] = [];
+
+    for (const [id, name] of ["intranet.example.com", "example.com"].entries()) {
+      const request = { id, url: `https://${name}/a.js`, webContentsId: WebViewHostTests.view(electron, 0).contents.id, resourceType: "script", requestHeaders: { Accept: "*/*" } };
+      Assert.isTrue(await session.requestAsync(request), name);
+      marks.push(Object.keys((await session.answerHeadersAsync(request))?.requestHeaders ?? {}).some(t => t.toLowerCase() === "if-unmodified-since"));
+    }
+
+    Assert.areEqual("true,false", marks.join(","));
+  }
+
+  @TestMethod
   public async sendsAPagesFormFromAnotherViewAsThatPagesRequest(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
@@ -6372,6 +6468,17 @@ export class WebViewHostTests {
     process.webViews = new Map(Object.entries(declarations));
     const electron = await MainProcessStartFixture.startReadyAsync(platform, launcher, fake, new FakeDeviceIdentity(), process);
     return [electron, launcher, connection, process];
+  }
+
+  private async startWithoutAgentsAsync(hasAgents: boolean, connection: FakeRuntimeConnection = new FakeRuntimeConnection()): Promise<[FakeElectron, FakeRuntimeLauncher, FakeRuntimeConnection]> {
+    const launcher = new FakeRuntimeLauncher(connection);
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewHostTests.DECLARATION]]);
+    process.agents = hasAgents;
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
+    await WebViewHostTests.openAsync(electron);
+    await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", []);
+    return [electron, launcher, connection];
   }
 
   private static async startWithAsync(launcher: FakeRuntimeLauncher): Promise<[FakeElectron, FakeMainProcessEnvironment]> {

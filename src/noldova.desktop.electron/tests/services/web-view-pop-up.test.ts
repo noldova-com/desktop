@@ -55,9 +55,11 @@ class PopUpHarness {
   public popUp: WebViewPopUp | null = null;
   public ports: readonly number[] = [];
   private readonly offersLocal: boolean;
+  private readonly isUnlimited: boolean;
 
-  public constructor(offersLocal: boolean = false) {
+  public constructor(offersLocal: boolean = false, isUnlimited: boolean = false) {
     this.offersLocal = offersLocal;
+    this.isUnlimited = isUnlimited;
     this.session.addresses.set("example.com", ["93.184.215.14"]);
     this.session.addresses.set("example.net", ["93.184.215.15"]);
     this.session.addresses.set("intranet.example.org", ["10.0.0.5"]);
@@ -72,7 +74,7 @@ class PopUpHarness {
       signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
     });
     const log = (text: string): number => this.logs.push(text);
-    this.popUp = new WebViewPopUp("4", this.window, this.session, new WebViewOriginCheck([], this.ports), () => this.policy, t => this.shortcuts.includes(t.key),
+    this.popUp = new WebViewPopUp("4", this.window, this.session, new WebViewOriginCheck([], this.ports, true, this.isUnlimited), () => this.policy, t => this.shortcuts.includes(t.key),
       (t, answer) => {
         this.presses.push(t.key);
         this.answers.push(answer);
@@ -286,6 +288,47 @@ export class WebViewPopUpTests {
     Assert.areEqual("true,true,false,false", parts.join(","));
     Assert.areEqual("false,true", [isFramePrevented, menu].join(","));
     Assert.areEqual("false,false,1", [...listed, harness.window.closes].join(","));
+  }
+
+  @TestMethod
+  public async opensEveryAddressInAnAppWithoutAgentsButTheAppsOwnEndpointsAndStaysOpenAtThose(): Promise<void> {
+    const harness = new PopUpHarness(true, true);
+    harness.policy = new WebViewNavigationPolicy([], Symbol());
+    harness.ports = [4600];
+    const popUp = harness.start();
+    const opensAsync = async (url: string, id: number, resourceType: string, ip: string = "127.0.0.1"): Promise<boolean> => {
+      const request: IWebViewRequest = { ...PopUpHarness.page(url, id), resourceType };
+      return !(await popUp.judgeRequestAsync(request)).cancel && !(await popUp.judgeResponseAsync({ ...request, ip })).cancel;
+    };
+
+    const opened = [
+      await opensAsync("http://intranet.example.org/", 1, "mainFrame", "192.168.1.21"), await opensAsync("http://here.example.org/", 2, "mainFrame"), await opensAsync("http://192.168.1.1/a.png", 3, "image", "192.168.1.1"),
+      await opensAsync("ws://nas/", 4, "webSocket", String.empty), await opensAsync("http://missing.example.org/", 5, "subFrame", "192.168.1.26"),
+      await opensAsync("http://192.168.1.1:4600/", 12, "mainFrame", "192.168.1.1")
+    ];
+    const closed = [
+      await opensAsync("http://127.0.0.1:4600/", 6, "mainFrame"), await opensAsync("http://here.example.org:4600/", 7, "mainFrame"), await opensAsync("http://here.example.org:4600/", 8, "subFrame"),
+      await opensAsync("ws://here.example.org:4600/", 9, "webSocket"), await opensAsync("http://missing.example.org:4600/", 10, "image"), await opensAsync("http://example.com:4600/", 11, "xhr")
+    ];
+    const late = [];
+    for (const ip of ["127.0.0.1", "93.184.216.34", String.empty])
+      late.push((await popUp.judgeResponseAsync({ ...PopUpHarness.page("http://example.com:4600/", 13), ip })).cancel);
+
+    Assert.areEqual("true,true,true,true,true,true", opened.join(","));
+    Assert.areEqual("false,false,false,false,false,false", closed.join(","));
+    Assert.areEqual("true,true,true", late.join(","));
+    Assert.areEqual(0, harness.session.lookedUp.length);
+    Assert.areEqual("0,0", [harness.window.closes, harness.refusals.length].join(","));
+  }
+
+  @TestMethod
+  public async closesInAnAppWithoutAgentsAtASiteItsViewsOwnListLeavesOut(): Promise<void> {
+    const harness = new PopUpHarness(true, true);
+    const popUp = harness.start();
+
+    const answer = await popUp.judgeRequestAsync(PopUpHarness.page("http://192.168.1.1/"));
+
+    Assert.areEqual("true,1", [answer.cancel, harness.window.closes].join(","));
   }
 
   @TestMethod

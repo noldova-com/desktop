@@ -1317,7 +1317,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest, request), t => this.frameCommits.isShownAsync(t.frameTreeNodeId, request)),
       isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request, isRedirect) : undefined
     ]);
-    if (!answer.cancel && this.guest === guest && (isAdmitted || this.admits(request, isPage ? policy : this.policy, local)))
+    if (!answer.cancel && this.guest === guest && !this.check.isOwnEndpoint(request.url) && (isAdmitted || this.admits(request, isPage ? policy : this.policy, local)))
       return answer;
     this.endRequest(request.id);
     this.endRefusedLoad(request.id);
@@ -1449,6 +1449,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private async reachesPublicAsync(request: IWebViewRequest, ip: string, local: string | null): Promise<boolean> {
+    if (this.check.isUnlimited)
+      return !this.check.isOwnEndpoint(request.url);
     return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, [...this.policy.origins, ...WebViewLocalAccess.listed(local)], ip)
       || await this.session.resolveProxyAsync(request.url).catch(() => Resources.directProxy) !== Resources.directProxy;
   }
@@ -2996,7 +2998,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private answerRefusal(url: string, policy: WebViewNavigationPolicy, reach: WebViewReach): JsonObject {
     const isUnreachable = reach !== WebViewReach.Reached && this.mayReach(url, policy, this.local.offers(url, policy));
-    return new WebViewNavigation(WebViewNavigationKind.Refused, OpenWebView.originOf(url), isUnreachable, isUnreachable && reach === WebViewReach.Proxied).toJson();
+    return new WebViewNavigation(WebViewNavigationKind.Refused, OpenWebView.originOf(url), isUnreachable, isUnreachable && reach === WebViewReach.Proxied, null,
+      this.check.usesPort(url)).toJson();
   }
 
   private mayReach(url: string, policy: WebViewNavigationPolicy, local: string | null): boolean {
@@ -3004,7 +3007,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private mayLookUp(url: string, policy: WebViewNavigationPolicy, local: string | null): boolean {
-    return [policy, this.policy].every(t => this.check.allowsLookup(url, [...t.origins, ...WebViewLocalAccess.listed(local)]));
+    return !this.check.isUnlimited && [policy, this.policy].every(t => this.check.allowsLookup(url, [...t.origins, ...WebViewLocalAccess.listed(local)]));
   }
 
   private async connectAsync(url: string, policy: WebViewNavigationPolicy, isDocument: boolean, local: string | null,
@@ -3019,6 +3022,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private async connectsAsync(parsed: URL, policy: WebViewNavigationPolicy, isDocument: boolean, opened: readonly string[]): Promise<boolean> {
     const url = parsed.href;
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
+    if (this.check.isUnlimited)
+      return this.check.isPastEndpointsAsync(url);
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
     if (addresses.length === 0 && !Object.isNull(policy.permission)
       && !(isDocument ? this.check.allowsNavigation(url, [...policy.origins, ...opened], false) : this.check.allowsRequest(url, [...policy.origins, ...opened])))
@@ -4061,7 +4066,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.emit(WebViewEventKind.NavigationRefused, {
       [Resources.addressField]: url, [Resources.originField]: OpenWebView.originOf(url), [Resources.isRedirectField]: isRedirect, [Resources.fromPressField]: isFromPress,
       ...isUnreachable ? { [Resources.isUnreachableField]: true } : {},
-      ...isUnreachable && isProxied ? { [Resources.isProxiedField]: true } : {}
+      ...isUnreachable && isProxied ? { [Resources.isProxiedField]: true } : {},
+      ...this.check.usesPort(url) ? { [Resources.isAppPortField]: true } : {}
     });
   }
 

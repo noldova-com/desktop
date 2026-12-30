@@ -40,7 +40,7 @@ export class WebViewFavicon {
     if (this.fetch?.url !== url)
       return false;
     const allowed = this.readAllowed();
-    return this.check.allowsRequest(url, allowed) && (Object.isUndefined(address) || this.check.allowsConnection(url, allowed, address));
+    return !this.check.isOwnEndpoint(url) && this.check.allowsRequest(url, allowed) && (Object.isUndefined(address) || this.check.allowsConnection(url, allowed, address));
   }
 
   public noteNavigation(): void {

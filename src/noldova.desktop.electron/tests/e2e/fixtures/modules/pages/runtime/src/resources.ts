@@ -10,6 +10,7 @@ export class Resources {
   public static readonly publicOriginsField: string = "publicOrigins";
   public static readonly linkPressedKind: string = "LinkPressed";
   public static readonly allowMethod: string = "pages.allow";
+  public static readonly openEndpointMethod: string = "pages.openEndpoint";
   public static readonly navigateMethod: string = "pages.navigate";
   public static readonly clearMethod: string = "pages.clear";
   public static readonly clearFilesMethod: string = "pages.clearFiles";

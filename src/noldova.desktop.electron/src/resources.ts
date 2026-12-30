@@ -184,6 +184,7 @@ export class Resources {
   public static readonly fullScreenPermission: string = "fullscreen";
   public static readonly copyPermission: string = "clipboard-sanitized-write";
   public static readonly quietPermissions: readonly string[] = ["persistent-storage"];
+  public static readonly localNetworkPermissions: readonly string[] = ["local-network", "loopback-network", "local-network-access"];
   public static readonly clipboardReadPermission: string = "clipboard-read";
   public static readonly mediaPermission: string = "media";
   public static readonly videoMedia: string = "video";
@@ -1145,6 +1146,7 @@ export class Resources {
   public static readonly fromPressField: string = "fromPress";
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
+  public static readonly isAppPortField: string = "isAppPort";
   public static readonly loadField: string = "load";
   public static readonly permissionsField: string = "permissions";
   public static readonly canRememberField: string = "canRemember";

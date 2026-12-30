@@ -137,7 +137,7 @@ export class WebViewPopUp {
     const [answer] = allows
       ? await Promise.all([this.filter.judgeAsync(request), isPage ? this.privacyGuard.prepareAsync(contents, request.url, false, this.redirects.has(request.id)) : undefined])
       : [{ cancel: true }];
-    if (!answer.cancel && !this.isClosed && this.allows(request, this.readPolicy(), local))
+    if (!answer.cancel && !this.isClosed && !this.check.isOwnEndpoint(request.url) && this.allows(request, this.readPolicy(), local))
       return answer;
     this.redirects.delete(request.id);
     this.noteRequestEnd(request.id);
@@ -201,7 +201,7 @@ export class WebViewPopUp {
     this.log(Resources.formatWebViewPopUpPageRefused(this.name));
     const { origin, protocol } = new URL(url);
     const policy = this.readPolicy();
-    if (!Resources.webViewSchemes.includes(protocol) || !Object.isNull(this.local.offersPage(url, policy))
+    if (!Resources.webViewSchemes.includes(protocol) || (this.check.isUnlimited && !Object.isNull(policy.permission)) || !Object.isNull(this.local.offersPage(url, policy))
       || this.check.allowsNavigation(origin, WebViewPopUp.join(policy, local), false, !Object.isNull(policy.permission)))
       return;
     this.close();
@@ -221,6 +221,8 @@ export class WebViewPopUp {
     if (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol))
       return true;
     const host = parsed.hostname.replace(Resources.webViewBracketsPattern, String.empty);
+    if (this.check.isUnlimited)
+      return this.check.isPastEndpointsAsync(url);
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host).catch(() => []);
     if (addresses.length === 0 && isPublic
       && !(isDocument ? this.check.allowsNavigation(url, origins, false) : this.check.allowsRequest(url, origins)))
@@ -229,6 +231,8 @@ export class WebViewPopUp {
   }
 
   private async reachesAsync(request: IWebViewRequest): Promise<boolean> {
+    if (this.check.isUnlimited)
+      return !this.check.isOwnEndpoint(request.url);
     const ip = request.ip ?? String.empty;
     return String.isNullOrWhitespace(ip) || this.check.allowsConnection(request.url, WebViewPopUp.join(this.readPolicy(), WebViewLocalAccess.listed(this.local.find(request))), ip)
       || await this.session.resolveProxyAsync(request.url).catch(() => Resources.directProxy) !== Resources.directProxy;

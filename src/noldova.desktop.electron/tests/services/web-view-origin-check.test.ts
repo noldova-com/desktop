@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
+import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebAddressKind, WebViewOriginCheck } from "@noldova/desktop.electron";
@@ -29,6 +32,15 @@ export class WebViewOriginCheckTests {
   @TestData("not an address", null)
   public findsTheOriginOfALocalAddressOnly(url: string, origin: string | null): void {
     Assert.areEqual(origin, new WebViewOriginCheck().findLocalOrigin(url));
+  }
+
+  @TestMethod
+  @TestData("http://169.254.169.254/", "http://169.254.169.254")
+  @TestData("http://0.0.0.0/", "http://0.0.0.0")
+  @TestData("http://192.168.1.1/", "http://192.168.1.1")
+  @TestData("https://example.com/", null)
+  public findsTheOriginOfEveryLocalAddressInAnAppWithoutAgents(url: string, origin: string | null): void {
+    Assert.areEqual(origin, new WebViewOriginCheck([], [], true, true).findLocalOrigin(url));
   }
 
   @TestMethod
@@ -294,7 +306,103 @@ export class WebViewOriginCheckTests {
   }
 
   @TestMethod
+  @TestData("http://192.168.1.1/a", true)
+  @TestData("http://169.254.169.254/latest", true)
+  @TestData("http://[fe80::1]/", true)
+  @TestData("http://nas:8080/", true)
+  @TestData("wss://printer.local/live", true)
+  @TestData("ws://example.com:8080/live", true)
+  @TestData("https://example.com/", true)
+  @TestData("http://localhost:4700/", true)
+  @TestData("http://0.0.0.0:4700/", true)
+  @TestData("http://192.168.1.1:4600/", true)
+  @TestData("https://93.184.216.34:4600/", true)
+  @TestData("https://[2606:4700::1111]:4600/", true)
+  @TestData("https://example.com:4600/", false)
+  @TestData("https://EXAMPLE.com.:4600/", false)
+  @TestData("wss://example.com:4600/", false)
+  @TestData("http://nas:4600/", false)
+  @TestData("http://localhost:4600/", false)
+  @TestData("http://app.localhost:4600/", false)
+  @TestData("http://LOCALHOST.:4600/", false)
+  @TestData("http://127.0.0.1:4600/", false)
+  @TestData("http://127.1:4600/", false)
+  @TestData("http://2130706433:4600/", false)
+  @TestData("http://[::1]:4600/", false)
+  @TestData("http://[::ffff:127.0.0.1]:4600/", false)
+  @TestData("http://0.0.0.0:4600/", false)
+  @TestData("http://[::]:4600/", false)
+  @TestData("ws://127.0.0.1:4600/", false)
+  @TestData("http://localhost/", false)
+  @TestData("http://example.com/", false)
+  @TestData("http://192.168.1.1/", true)
+  public async refusesInAnAppWithoutAgentsOnlyItsOwnEndpointsAndEveryNameOnTheirPorts(url: string, isAllowed: boolean): Promise<void> {
+    const check = WebViewOriginCheckTests.unlimited([80, 4600]);
+    const isPage = !url.startsWith("ws");
+    const allowed = [new URL(url).origin, "http://127.0.0.1:4600"];
+
+    const requests = [check.allowsRequest(url, [], true), check.allowsRequest(url, allowed, true), await check.isPastEndpointsAsync(url), !check.isOwnEndpoint(url), !check.usesPort(url)];
+    const connections = ["93.184.216.34", "127.0.0.1", "192.168.1.21", null].map(t => check.allowsConnection(url, [], t));
+    const pages = [check.allowsNavigation(url, [], false, true), check.allowsNavigation(url, [], true, true)];
+
+    Assert.isTrue([...requests, ...connections].every(t => t === isAllowed), `${requests.join(",")} ${connections.join(",")}`);
+    Assert.areEqual(`${isPage && isAllowed},${isPage && isAllowed}`, pages.join(","));
+  }
+
+  @TestMethod
+  public async holdsANameUntilTheAppsPortsAreKnownAndRefusesItWhenTheyAreNotRead(): Promise<void> {
+    const urls = ["https://example.com/", "https://example.com:4600/", "http://nas/", "http://127.0.0.1:4700/", "http://192.168.1.1:4600/"];
+    let ports: ReadonlySet<number> | null = null;
+    const read = Promise.withResolvers<void>();
+    const check = new WebViewOriginCheck([], () => ports, true, true, () => read.promise);
+    const answers: string[] = [];
+
+    const early = urls.map(t => check.allowsRequest(t, [], true));
+    const strict = urls.map(t => !check.isOwnEndpoint(t));
+    const reasons = urls.map(t => check.usesPort(t));
+    const judged = Promise.all(urls.map(async t => answers.push(`${t} ${await check.isPastEndpointsAsync(t)}`)));
+    await setImmediate();
+    const before = answers.splice(0).join(",");
+    ports = new Set([4600]);
+    read.resolve();
+    await judged;
+    const unread = await Promise.all(urls.map(t => WebViewOriginCheckTests.unlimited(null).isPastEndpointsAsync(t)));
+
+    Assert.areEqual("true,true,true,false,true|false,false,false,false,true|false,false,false,false,false|http://192.168.1.1:4600/ true", [early, strict, reasons, before].join("|"));
+    Assert.areEqual(urls.slice(0, 4).map((t, index) => `${t} ${index !== 1}`).join(","), answers.join(","));
+    Assert.areEqual("false,false,false,false,true", unread.join(","));
+  }
+
+  @TestMethod
+  public leavesAnAppWithoutAgentsTheRulesThatLookAtNoAddress(): void {
+    const check = WebViewOriginCheckTests.unlimited([]);
+
+    const refused = ["https://user:secret@example.com/", "file:///etc/hosts", "chrome://settings", "ws://192.168.1.2/"].map(t => check.allowsRequest(t, []));
+    const listed = ["http://192.168.1.2/", "http://nas/"].map(t => check.allowsNavigation(t, ["http://nas"], false));
+    const socket = check.allowsRequest("ws://192.168.1.2/", ["http://192.168.1.2"]);
+    const others = ["not an address", "about:blank", "data:text/html,page"].map(t => check.isOwnEndpoint(t));
+
+    Assert.areEqual("false,false,false,false|false,true|true|false,false,false", [refused, listed, socket, others].join("|"));
+    Assert.isFalse(new WebViewOriginCheck([], [], false, true).allowsRequest("http://192.168.1.2/", [], true));
+  }
+
+  @TestMethod
+  public givesTheCheckWithEveryRuleForWhatAsksAboutTheAddress(): void {
+    const limited = new WebViewOriginCheck(["https://local.test"], [4600], false, true).limited();
+    const plain = new WebViewOriginCheck();
+
+    Assert.areEqual("false,false,false", [limited.isUnlimited, limited.allowsConnection("https://example.com/", [], "192.168.1.21"), limited.isOwnEndpoint("http://127.0.0.1:4600/")].join(","));
+    Assert.areEqual("true,false", ["192.168.1.21", "127.0.0.1"].map((t, index) => limited.allowsConnection(index === 0 ? "https://local.test/" : "https://local.test:4600/", ["https://local.test"], t)).join(","));
+    Assert.isFalse(limited.allowsRequest("https://example.com/", []));
+    Assert.isTrue(plain.limited() === plain);
+  }
+
+  @TestMethod
   public refusesARequestWhoseAddressIsUnknown(): void {
     Assert.isFalse(new WebViewOriginCheck().allowsConnection("https://example.com/", WebViewOriginCheckTests.ALLOWED, null));
+  }
+
+  private static unlimited(ports: readonly number[] | null): WebViewOriginCheck {
+    return new WebViewOriginCheck([], () => Object.isNull(ports) ? null : new Set(ports), true, true);
   }
 }

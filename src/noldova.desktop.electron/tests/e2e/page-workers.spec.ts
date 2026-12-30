@@ -15,6 +15,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect, test } from "@playwright/test";
 
+import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { UnattendedApp } from "./fixtures/unattended-app.fixture.ts";
 
 const register: string = `
@@ -87,6 +88,7 @@ test("a page's workers run in the page and in a frame of another site, also when
   }
   const port = readPort(server);
   try {
+    await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), permissionsModule: "notes" }));
     await new UnattendedApp(root, `http://127.0.0.1:${port}`, `http://localhost:${port}`).runAsync(register, async () => {
       const told = ["data", "file", "held", "inner", "module"].map(t => `${t} loads blocked same name`);
       const expected = [...told, "itself loads blocked", "no service workers"];
@@ -96,6 +98,7 @@ test("a page's workers run in the page and in a frame of another site, also when
     });
   }
   finally {
+    await BuildVariantFixture.restoreAsync();
     for (const each of [server, kept]) {
       each.closeAllConnections();
       each.close();
