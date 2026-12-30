@@ -585,6 +585,62 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
+  @TestData("stays", false, true)
+  @TestData("stays", true, true)
+  @TestData("is saved without its page", false, false)
+  @TestData("is removed", false, false)
+  @TestData("is removed", true, false)
+  @TestData("is saved for no move", false, true)
+  public async copiesOnlySessionsThatStillHoldThePageTheyWereSavedFor(way: string, isInMemory: boolean, expected: boolean): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.hasFixedKey = isInMemory;
+      const store = harness.create();
+      const main = harness.profile("main");
+      const [first, second] = [WebViewSessionStoreTests.tab("1"), WebViewSessionStoreTests.tab("2")];
+      const typed = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/2", title: "Page", pageState: "typed" }], 0), null);
+      const without = WebViewSessionStoreTests.session("https://example.com/2");
+      await store.writeAsleepAsync(main, first, WebViewSessionStoreTests.session("https://example.com/1"));
+      await store.writeAsleepAsync(main, second, typed, true);
+      if (way === "is saved without its page")
+        await store.writeAsync(main, second, without);
+      else if (way === "is removed")
+        store.drop(main, second);
+      else if (way === "is saved for no move")
+        await store.writeAsleepAsync(main, second, without);
+
+      const isCopied = await store.copyPanesAsync("main", "window-2", [first.pane, second.pane]);
+      const left = await WebViewSessionStoreTests.describeAsync(store, main, new WebViewSessionKey("window-2", first.pane, first.name));
+
+      Assert.areEqual(expected, isCopied);
+      Assert.areEqual(expected ? "https://example.com/1 0" : "none", left);
+    });
+  }
+
+  @TestMethod
+  @TestData("before", false)
+  @TestData("before", true)
+  @TestData("after", false)
+  @TestData("after", true)
+  public async bringsNoCopyBackWhenKeptHistoryIsRemovedAsAMoveIsUndone(time: string, isInMemory: boolean): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      harness.storage.hasFixedKey = isInMemory;
+      const store = harness.create();
+      const main = harness.profile("main");
+      const own = WebViewSessionStoreTests.key();
+      await store.writeAsleepAsync(main, own, WebViewSessionStoreTests.session("https://example.com/own"));
+      const isCopied = await store.copyPanesAsync("main", "window-2", [own.pane]);
+
+      const undo = (): Promise<boolean> => store.dropCopiesAsync("window-2", [own.pane]);
+      const remove = (): Promise<boolean> => store.removeAsync(main, own.module, new WebViewSessionRemoval(["example.com"], []));
+      const done = await Promise.all(time === "before" ? [remove(), undo()] : [undo(), remove()]);
+      const left = [await WebViewSessionStoreTests.describeAsync(store, main, own), await WebViewSessionStoreTests.describeAsync(store, main, WebViewSessionStoreTests.key("tab-1", "window-2"))];
+
+      Assert.areEqual("true,true,true", [isCopied, ...done].join(","));
+      Assert.areEqual("none,none", left.join(","));
+    });
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async keepsACopyUntilItsWindowShowsThePaneAlsoWhenTheWindowTellsOthersMeanwhile(isInMemory: boolean): Promise<void> {

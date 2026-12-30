@@ -662,9 +662,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The other window opens the tabs and answers with its layout that holds them, and has 5 seconds for that too.
   The main process then writes that layout itself, and this write decides: once it is done, the tabs are the other window's, also when that window loads again or crashes meanwhile, and it finds them in its layout.
   When the write fails or the time is over, the first window keeps the tabs, and the other one closes them again, also when it hung and goes on later.
-  Until the decision, the other window leaves the tabs out of every layout it saves itself, so no restart finds them in both windows.
-  Until the main process has decided, the tabs take no input in either window, and a close of one waits; it is done where the tab then stays.
-  Only after that decision, or once a new window opened with them, do they close in the first one, which saves its layout without them at once and closes when no tab is left in it at that moment.
+  A move holds the page and the web views it started with, and right before that write, or before a new window opens, the main process checks that they are still the same.
+  When the page of either window loaded again or crashed, a web view of the tabs closed, came or changed, or kept history was removed, nothing moves and the tabs stay where they were.
+  Only when the first window closed after the copy does the move go on, since the tabs would be gone with it.
+  The first window sends its layout without the tabs along with the move, and the main process writes it right behind the other window's, or behind the new window's opening, so a first page that loads again doesn't show the tabs once more.
+  Only an app that ends between these two writes, or a second write that fails, can bring the tabs back in both windows at the next start.
+  Neither window saves its layout while its move is decided; one whose page leaves meanwhile sends its layout for both ends, and the main process keeps the one that came true, so what the person opened or closed beside the tabs stays.
+  A window decides one move at a time: tabs that arrive meanwhile wait, and it takes none while its own leave.
+  Until the main process has decided, the tabs take no input in either window, a preview among them stays open when another one opens, and a close of one waits.
+  When the tabs stay in the first window, that window then closes the ones it was asked to close; when they move, they stay open in the other one, and only a close asked there is done.
+  Only after that decision, or once a new window opened with them, do they close in the first one, which closes too when no tab is left in it at that moment.
 - The tabs keep their titles, pictures and group in the other window.
 
 ## Run as administrator

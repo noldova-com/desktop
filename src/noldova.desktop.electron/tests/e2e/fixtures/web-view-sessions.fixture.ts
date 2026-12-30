@@ -181,6 +181,17 @@ export class WebViewSessionsFixture {
     return WebViewSessionsFixture.listAsync(this.mainProcess);
   }
 
+  public async readFileAsync(): Promise<string> {
+    const [file] = await this.listAsync();
+    if (Object.isUndefined(file))
+      return String.empty;
+    return this.mainProcess.application.evaluate(async ({ app, safeStorage }, name) => {
+      const { readFileSync } = process.getBuiltinModule("node:fs");
+      const { join } = process.getBuiltinModule("node:path");
+      return (await safeStorage.decryptStringAsync(readFileSync(join(app.getPath("sessionData"), "Partitions", name)))).result;
+    }, file).catch(() => String.empty);
+  }
+
   public static async listAsync(mainProcess: MainProcessFixture): Promise<readonly string[]> {
     const folder = await mainProcess.application.evaluate(({ app }) => app.getPath("sessionData"));
     const partitions = path.join(folder, "Partitions");

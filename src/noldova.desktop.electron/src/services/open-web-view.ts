@@ -269,6 +269,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private loadedAsk: number = 0;
   private askedLoad: WebViewAskedLoad | null = null;
   private inputCount: number = 0;
+  private savedForMove: readonly [IWebViewContents | null, string] = [null, String.empty];
   private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
   private replacing: PromiseWithResolvers<void> | null = null;
@@ -561,17 +562,22 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.findLossesAsync(guest, await this.readForMoveAsync(guest));
   }
 
+  public get isAsSavedForMove(): boolean {
+    const [guest, uses] = this.savedForMove;
+    return this.guest === guest && this.countUses() === uses;
+  }
+
   public async saveForMoveAsync(accepted: ReadonlySet<string>): Promise<boolean> {
     const guest = this.guest;
+    this.savedForMove = [guest, this.countUses()];
     if (Object.isNull(guest) || guest.isDestroyed())
       return true;
     const read = await this.readForMoveAsync(guest);
+    this.savedForMove = [guest, this.countUses()];
     const isAccepted = (!Object.isNull(read) || !this.hasHistoryToKeep(guest)) && (await this.findLossesAsync(guest, read)).every(t => accepted.has(t));
     if (!isAccepted)
       this.log(Resources.formatWebViewNotMoved(this.info.module, this.info.id));
-    else if (!Object.isNull(read))
-      await this.keeper.saveNowAsync(read.session);
-    return isAccepted;
+    return isAccepted && (Object.isNull(read) || await this.keeper.saveNowAsync(read.session, read.holdsPage));
   }
 
   private async findLossesAsync(guest: IWebViewContents, read: IWebViewSessionRead | null): Promise<readonly WebViewSleepAnswer[]> {

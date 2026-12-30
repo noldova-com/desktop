@@ -83,19 +83,19 @@ export class WebViewSessionKeeper {
     await saving;
   }
 
-  public async saveNowAsync(read: WebViewSavedSession): Promise<void> {
+  public async saveNowAsync(read: WebViewSavedSession, needsPage: boolean = false): Promise<boolean> {
     if (Object.isNull(this.record) || this.abort.signal.aborted)
-      return;
+      return !needsPage;
     const kept = this.withKnownScroll(read).after(this.cleared, this.revisited, this.search);
     if (Object.isNull(kept))
       this.record.drop();
     else
-      await this.record.writeAsleepAsync(kept);
+      await this.record.writeAsleepAsync(kept, needsPage);
+    return !needsPage || kept?.holdsPage === true;
   }
 
   public keepsPage(read: WebViewSavedSession): boolean {
-    const kept = read.after(this.cleared, this.revisited, this.search)?.limit().cut();
-    return !String.isNullOrWhitespace(kept?.history.entries[kept.history.index]?.pageState);
+    return read.after(this.cleared, this.revisited, this.search)?.limit().cut().holdsPage === true;
   }
 
   public copy(session: WebViewSavedSession): WebViewSavedSession | null {

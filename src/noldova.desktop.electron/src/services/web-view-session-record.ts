@@ -33,8 +33,8 @@ export class WebViewSessionRecord {
     void this.store.writeAsync(this.profileFolder, this.key, session);
   }
 
-  public writeAsleepAsync(session: WebViewSavedSession): Promise<void> {
-    return this.store.writeAsleepAsync(this.profileFolder, this.key, session);
+  public writeAsleepAsync(session: WebViewSavedSession, needsPage: boolean): Promise<void> {
+    return this.store.writeAsleepAsync(this.profileFolder, this.key, session, needsPage);
   }
 
   public drop(): void {

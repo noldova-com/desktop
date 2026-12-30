@@ -130,7 +130,7 @@ class Preload {
       onStartup: (listener: (state: unknown) => void): (() => void) => this.listen("startupState", listener),
       actOnStartup: (action: string): Promise<boolean> => this.askAsync("startupAction", action),
       readLayout: (): Promise<unknown> => this.invokeAsync("readLayout"),
-      writeLayout: (layout: unknown): Promise<unknown> => this.invokeAsync("writeLayout", layout),
+      writeLayout: (layout: unknown, otherwise?: unknown): Promise<unknown> => this.invokeAsync("writeLayout", ...otherwise === undefined ? [layout] : [layout, otherwise]),
       request: (method: string, payload: unknown, id?: number): Promise<unknown> => this.invokeAsync("request", method, payload, this.page, id),
       cancelRequest: (id: number): void => this.send("cancelRequest", this.page, id),
       onEvent: (listener: (name: string, payload: unknown) => void): (() => void) => this.listen("runtimeEvent", listener),

@@ -11590,6 +11590,28 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("all", 0)
+  @TestData("its site", 0)
+  @TestData("what its form names", 1)
+  public async keepsAViewWhereItIsWhenItsHistoryIsRemovedAfterItsTextWasCountedAsKept(way: string, saves: number): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const page = await OpenWebViewTests.showFormAsync(harness);
+    const state = Buffer.from("typed about https://secret.example/").toString("base64");
+    harness.contents.readHistory = () => new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: state }], 0);
+    page.main.isUnsent = true;
+    let reads = 0;
+    page.onRead = () => {
+      reads += 1;
+      if (reads === 2)
+        harness.open.removeKept(way === "all" ? null : way === "its site" ? new WebViewSessionRemoval(["example.com"], []) : WebViewSessionRemoval.ofAll(["https://secret.example/"]));
+    };
+
+    const isSaved = await harness.open.saveForMoveAsync(new Set());
+
+    Assert.areEqual(`false,2,${saves}`, [isSaved, reads, harness.record.asleep.length].join(","));
+  }
+
+  @TestMethod
   public async readsAPageForAMoveOnlyOnceTheEngineHasNotedWhatWasTypedLast(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const page = await OpenWebViewTests.showFormAsync(harness);

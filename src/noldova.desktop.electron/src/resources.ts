@@ -350,12 +350,16 @@ export class Resources {
   public static readonly lossesField: string = "losses";
   public static readonly isSetField: string = "isSet";
   public static readonly movedCopiesLeft: string = "The tabs stayed in their window, but copies of their pages' sessions for the other window could not be removed.";
+  public static readonly webViewCopyWithoutPage: string = "The tabs stayed in their window, since the copy of a page's session didn't hold the page.";
+  public static readonly tabsNotMovedForChange: string = "The tabs stayed in their window, since its page or one of their web views changed meanwhile.";
+  public static readonly tabsNotMovedForClear: string = "The tabs stayed in their window, since kept history was removed meanwhile.";
   public static readonly tabMoveAnswerLimit: number = 5000;
   public static readonly tabsField: string = "tabs";
   public static readonly instanceField: string = "instance";
   public static readonly tabSetField: string = "set";
   public static readonly isNewWindowField: string = "isNewWindow";
   public static readonly layoutField: string = "layout";
+  public static readonly restField: string = "rest";
   public static readonly pointField: string = "point";
   public static readonly tabWindowOffsetX: number = 120;
   public static readonly tabWindowOffsetY: number = 20;

@@ -184,8 +184,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(layout) ? null : JsonReader.fromValue(layout).toJson();
   }
 
-  public async writeLayoutAsync(layout: JsonObject): Promise<void> {
-    PreloadBridgeService.readAnswer(await this.bridge.writeLayout(layout));
+  public async writeLayoutAsync(layout: JsonObject, otherwise?: JsonObject): Promise<void> {
+    PreloadBridgeService.readAnswer(await (Object.isUndefined(otherwise) ? this.bridge.writeLayout(layout) : this.bridge.writeLayout(layout, otherwise)));
   }
 
   public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {

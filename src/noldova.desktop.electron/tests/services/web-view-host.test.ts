@@ -4857,18 +4857,62 @@ export class WebViewHostTests {
       await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
       const pane = WebViewPane.fromJson({ name: "browser.pane" });
-      const isSaved = await harness.host.saveForMoveAsync(1, pane, new Set());
+      const views = harness.host.holdForMove(1, [{ pane, accepted: new Set() }]);
+      const isSaved = await views.saveAsync();
       const files = [await harness.filesAsync()];
 
-      harness.host.releaseMoved(2, pane);
-      harness.host.releaseMoved(1, WebViewPane.fromJson({ name: "browser.other" }));
+      harness.host.holdForMove(2, [{ pane, accepted: new Set() }]).release();
+      harness.host.holdForMove(1, [{ pane: WebViewPane.fromJson({ name: "browser.other" }), accepted: new Set() }]).release();
       files.push(await harness.filesAsync());
-      harness.host.releaseMoved(1, pane);
+      views.release();
       harness.host.saveSessions(1);
       harness.host.close(1, "browser", "1", true);
       await Condition.waitAsync(async () => await harness.filesAsync() === 0);
 
       Assert.areEqual("true,1,1", [isSaved, ...files].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  @TestMethod
+  @TestData("stays", true)
+  @TestData("moves on to another page", false)
+  @TestData("is scrolled", false)
+  @TestData("closes", false)
+  @TestData("is replaced by another of its pane", false)
+  @TestData("gets another beside it", false)
+  public async knowsWhetherTheViewsAMoveSavedAreStillTheSameAndLetsOnlyThoseGo(way: string, isUnchanged: boolean): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads());
+      const guest = await harness.openAsync("tab-1");
+      new FakeFormPage(guest.contents).main.isUnsent = false;
+      await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
+      guest.contents.show("https://example.com/a");
+      const views = harness.host.holdForMove(1, [{ pane: WebViewPane.fromJson({ name: "browser.pane" }), accepted: new Set() }]);
+      await views.saveAsync();
+      const before = views.isUnchanged;
+
+      if (way === "moves on to another page") {
+        await harness.host.navigateAsync(1, "browser", "1", "https://example.com/b");
+        guest.contents.show("https://example.com/b");
+      }
+      else if (way === "is scrolled")
+        guest.contents.emit("input-event", {}, { type: "mouseWheel" });
+      else if (way === "closes" || way === "is replaced by another of its pane")
+        harness.host.close(1, "browser", "1", true);
+      if (way === "is replaced by another of its pane" || way === "gets another beside it")
+        await harness.openAsync("tab-2");
+      await harness.settleAsync();
+      const now = views.isUnchanged;
+      const files = await harness.filesAsync();
+      views.release();
+      await harness.settleAsync();
+
+      Assert.areEqual(`true,${isUnchanged}`, [before, now].join(","));
+      Assert.areEqual(way === "closes" || way === "is replaced by another of its pane" ? files : files - 1, await harness.filesAsync());
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
@@ -4888,8 +4932,8 @@ export class WebViewHostTests {
       const losses = [await harness.host.findMoveLossesAsync(1, "browser", "1"), await harness.host.findMoveLossesAsync(2, "browser", "1"), await harness.host.findMoveLossesAsync(1, "browser", "9")];
       const pane = WebViewPane.fromJson({ name: "browser.pane" });
       const saved = [
-        await harness.host.saveForMoveAsync(1, pane, new Set()), await harness.host.saveForMoveAsync(1, pane, new Set(["TypedText"])),
-        await harness.host.saveForMoveAsync(2, pane, new Set()), await harness.host.saveForMoveAsync(1, WebViewPane.fromJson({ name: "browser.other" }), new Set())
+        await harness.host.holdForMove(1, [{ pane, accepted: new Set() }]).saveAsync(), await harness.host.holdForMove(1, [{ pane, accepted: new Set(["TypedText"]) }]).saveAsync(),
+        await harness.host.holdForMove(2, [{ pane, accepted: new Set() }]).saveAsync(), await harness.host.holdForMove(1, [{ pane: WebViewPane.fromJson({ name: "browser.other" }), accepted: new Set() }]).saveAsync()
       ];
 
       Assert.areEqual('[["TypedText"],null,null]', JSON.stringify(losses));

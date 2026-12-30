@@ -25,6 +25,7 @@ export class LayoutKeeper {
   private readonly written: Map<string, Promise<void>> = new Map();
   private readonly failures: Map<string, string> = new Map();
   private readonly withoutDocuments: Set<string> = new Set();
+  private readonly forgotten: Set<string> = new Set();
 
   public constructor(windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, log: (text: string) => void) {
     this.windows = windows;
@@ -70,13 +71,38 @@ export class LayoutKeeper {
     return this.write(open.key, value);
   }
 
+  public writeByDecisionAsync(event: IIpcEvent, decision: Promise<boolean>, taken: unknown, refused: unknown): Promise<JsonObject> {
+    const open = this.windows.findTrusted(event);
+    if (Object.isNull(open))
+      return Promise.resolve(RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest));
+    const [ifTaken, ifRefused] = [LayoutKeeper.readLayout(taken), LayoutKeeper.readLayout(refused)];
+    if (Object.isUndefined(ifTaken) || Object.isUndefined(ifRefused))
+      return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
+    return this.decide(open.key, decision, ifTaken, ifRefused);
+  }
+
+  public leaveAsync(window: string, decision: Promise<boolean>, rest: JsonObject): Promise<JsonObject> {
+    return this.decide(window, decision, rest, null);
+  }
+
   public async seedAsync(window: string, layout: JsonObject): Promise<boolean> {
     return Object.hasOwn(await this.write(window, layout), Resources.payloadField);
   }
 
   private write(window: string, value: JsonObject): Promise<JsonObject> {
     this.noteDocuments(window, value);
-    const write = this.afterWrites(window).then(() => this.keepAsync(window, value));
+    return this.queue(window, () => this.keepAsync(window, value));
+  }
+
+  private decide(window: string, decision: Promise<boolean>, taken: JsonObject, refused: JsonObject | null): Promise<JsonObject> {
+    return this.queue(window, async () => {
+      const value = await decision ? taken : refused;
+      return Object.isNull(value) || this.forgotten.has(window) ? { [Resources.payloadField]: null } : await this.keepAsync(window, value);
+    });
+  }
+
+  private queue(window: string, keepAsync: () => Promise<JsonObject>): Promise<JsonObject> {
+    const write = this.afterWrites(window).then(keepAsync);
     this.written.set(window, write.then(() => undefined, (error: unknown) => {
       this.failures.set(window, String(error));
     }));
@@ -85,6 +111,7 @@ export class LayoutKeeper {
 
   public forgetAsync(window: string): Promise<void> {
     this.withoutDocuments.delete(window);
+    this.forgotten.add(window);
     const forget = this.afterWrites(window).then(() => this.forgetNowAsync(window));
     this.written.set(window, forget);
     return forget;

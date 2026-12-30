@@ -92,36 +92,84 @@ test.describe("a tab that moves to another window", () => {
     await mainProcess.checkpointAsync("tab-in-its-own-window");
   });
 
-  test("takes no click and no key in its page while it leaves", async ({ mainProcess }) => {
+  const isLeavingAsync = (window: Page): Promise<boolean> => window.locator("webview").first().evaluate(t => t.closest("[inert]") !== null);
+
+  const holdMoveAsync = async (mainProcess: MainProcessFixture, window: Page): Promise<void> => {
+    await mainProcess.application.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("desktop:tabsArrivedClaim");
+      ipcMain.handle("desktop:tabsArrivedClaim", () => new Promise(resolve => {
+        Object.assign(globalThis, { refuseHeldClaim: () => resolve(false) });
+      }));
+    });
+    await TabDragFixture.tab(window, pageKey).click({ button: "right" });
+    await window.getByRole("menuitem", { name: "Move to window" }).click();
+    await window.locator("nol-menu").last().getByRole("menuitem").last().click();
+    await expect.poll(() => isLeavingAsync(window)).toBe(true);
+  };
+
+  const refuseAsync = (mainProcess: MainProcessFixture): Promise<void> => mainProcess.application.evaluate(() => void Reflect.get(globalThis, "refuseHeldClaim")());
+
+  test("takes no click and no key in its page while a move is decided, and the first of each once it stays", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await sessions.showTwoPagesAsync();
-    const guest = window.locator("webview").first();
+    const second = await openSecondAsync(mainProcess);
     const place = await sessions.runAsync<IPoint>("(() => { const box = document.getElementById('note').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()");
-    const box = await guest.boundingBox() ?? { x: 0, y: 0 };
+    const box = await window.locator("webview").first().boundingBox() ?? { x: 0, y: 0 };
+    const point: IPoint = { x: box.x + place.x, y: box.y + place.y };
     const typeAsync = async (text: string): Promise<void> => {
-      await window.mouse.click(box.x + place.x, box.y + place.y);
+      await window.mouse.click(point.x, point.y);
       await window.keyboard.type(text);
-    };
-    const setLeavingAsync = async (isLeaving: boolean): Promise<void> => {
-      await guest.evaluate(async (t, isInert) => {
-        if (t.parentElement !== null)
-          t.parentElement.inert = isInert;
-        for (let frame = 0; frame < 2; frame++)
-          await new Promise(resolve => requestAnimationFrame(resolve));
-      }, isLeaving);
     };
 
     await typeAsync("a");
     await expect.poll(async () => (await sessions.readStateAsync()).text).toBe("a");
-    await setLeavingAsync(true);
+    await holdMoveAsync(mainProcess, window);
     await typeAsync("b");
-    await setLeavingAsync(false);
+    expect(await isLeavingAsync(window)).toBe(true);
+    await expect.poll(() => isLeavingAsync(window), { timeout: 15_000 }).toBe(false);
+    await refuseAsync(mainProcess);
+    await expect.poll(async () => {
+      await window.mouse.move(point.x + 40, point.y);
+      await window.mouse.move(point.x, point.y);
+      return await sessions.runAsync<boolean>("document.getElementById('note').matches(':hover')");
+    }).toBe(true);
+    await typeAsync("c");
 
-    await expect(async () => {
-      await typeAsync("c");
-      await expect.poll(async () => (await sessions.readStateAsync()).text, { timeout: 1000 }).toContain("c");
-    }).toPass({ timeout: 15_000 });
-    expect((await sessions.readStateAsync()).text).not.toContain("b");
+    await expect.poll(async () => (await sessions.readStateAsync()).text).toBe("ac");
+    await expect(TabDragFixture.tab(window, pageKey)).toBeVisible();
+    await expect(TabDragFixture.tab(second, pageKey)).toHaveCount(0);
+  });
+
+  test("stays with its page when its window loads again while a move is decided, and is still saved from then on", async ({ mainProcess }) => {
+    await sessions.standInAsync();
+    await mainProcess.reopenAsync();
+    const window = mainProcess.window;
+    await sessions.showTwoPagesAsync();
+    const second = await openSecondAsync(mainProcess);
+    await fillAsync(window);
+    await holdMoveAsync(mainProcess, window);
+
+    await window.reload();
+    await refuseAsync(mainProcess);
+
+    await expect(TabDragFixture.tab(window, pageKey)).toBeVisible();
+    await expect(TabDragFixture.tab(second, pageKey)).toHaveCount(0);
+    await expectHistoryAsync(window);
+    await expect.poll(() => sessions.readStateAsync()).toEqual(filled);
+    await sessions.runAsync<null>("scrollTo(0, 300), null");
+    await expect.poll(() => sessions.readStateAsync()).toEqual({ ...filled, scroll: 300 });
+    await window.locator("webview").first().click();
+    await expect.poll(async () => JSON.parse(await sessions.readFileAsync() || "{}").scroll?.y).toBe(300);
+
+    await mainProcess.reopenAsync();
+    const findAsync = async (): Promise<Page | undefined> => {
+      const shown = mainProcess.application.windows().filter(t => t.url() === mainProcess.window.url());
+      const counts = await Promise.all(shown.map(t => TabDragFixture.tab(t, pageKey).count()));
+      return shown[counts.indexOf(1)];
+    };
+    await expect.poll(async () => await findAsync() !== undefined).toBe(true);
+    await expectHistoryAsync(await findAsync() ?? window);
+    await expect.poll(() => sessions.readStateAsync()).toEqual({ ...filled, scroll: 300 });
   });
 
   test("lands between two tabs of the window it is dropped on, which shows that place first, goes back by its menu, and is there after a restart", async ({ mainProcess }) => {

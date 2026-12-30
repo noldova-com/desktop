@@ -905,6 +905,7 @@ export class Resources {
   public static readonly windowArgument: string = "window";
   public static readonly isNewWindowField: string = "isNewWindow";
   public static readonly layoutField: string = "layout";
+  public static readonly restField: string = "rest";
   public static readonly tabSetField: string = "set";
   public static readonly lossesField: string = "losses";
   public static readonly isSetField: string = "isSet";

@@ -18,6 +18,7 @@ import { DockSide } from "../enums/dock-side.js";
 import { DockStyle } from "../enums/dock-style.js";
 import { StartupStateKind } from "../enums/startup-state-kind.js";
 import type { IHeldOpen } from "../interfaces/i-held-open.js";
+import type { ILayoutDecision } from "../interfaces/i-layout-decision.js";
 import type { ILayoutStore } from "../interfaces/i-layout-store.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import { DocumentLook } from "../models/document-look.js";
@@ -69,8 +70,7 @@ export class LayoutService {
   private readonly tabSetsState: WritableSignal<TabSets> = signal(TabSets.empty);
   private readonly frozenState: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly postponed: Map<string, Tab> = new Map();
-  private undecided: readonly Tab[] = [];
-  private isDeciding: boolean = false;
+  private deciding: ILayoutDecision | null = null;
   private readonly hiddenState: WritableSignal<Tab | null> = signal(null);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saved: Layout | null = null;
@@ -196,15 +196,20 @@ export class LayoutService {
     return this.queueSave(() => this.writeLatestAsync());
   }
 
-  public saveUndecidedAsync(writeAsync: (layout: JsonObject) => Promise<boolean>): Promise<boolean> {
-    return this.queueSave(async () => {
-      if (Object.isNull(this.saved) || !this.startup.state().canSave)
-        return false;
-      this.isDeciding = true;
-      return await this.writeAsync(this.layoutState(), this.tabSetsState(), writeAsync).finally(() => {
-        this.isDeciding = false;
-      });
-    });
+  public holdSavesAsync<T>(actAsync: () => Promise<T>): Promise<T> {
+    return this.queueSave(() => actAsync().finally(() => this.scheduleSave()));
+  }
+
+  public async decideAsync(decision: ILayoutDecision, decideAsync: (layout: JsonObject) => Promise<boolean>): Promise<boolean> {
+    if (Object.isNull(this.saved) || !this.startup.state().canSave)
+      return false;
+    this.deciding = decision;
+    try {
+      return await decideAsync(this.jsonWithout(decision.goneIfTaken));
+    }
+    finally {
+      this.deciding = null;
+    }
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): void {
@@ -212,7 +217,7 @@ export class LayoutService {
     this.postponed.delete(tab.key);
     const sets = this.tabSetsState();
     const joined = this.layoutState().isOpen(tab) ? null : sets.of(after);
-    this.update(this.layoutState().openDocument(tab, isPreview && this.previewTabs(), after, activate), Object.isNull(joined) ? sets : sets.assign([tab], joined.id));
+    this.update(this.withFrozen(t => t.openDocument(tab, isPreview && this.previewTabs(), after, activate)), Object.isNull(joined) ? sets : sets.assign([tab], joined.id));
     if (activate)
       this.reveal(tab);
   }
@@ -264,7 +269,7 @@ export class LayoutService {
   }
 
   public restoreDocument(tab: DocumentTab, isPreview: boolean): void {
-    this.update(this.layoutState().restoreDocument(tab, isPreview && this.previewTabs()));
+    this.update(this.withFrozen(t => t.restoreDocument(tab, isPreview && this.previewTabs())));
   }
 
   public keep(tab: Tab): void {
@@ -381,9 +386,7 @@ export class LayoutService {
       listener(closing);
   }
 
-  public freeze(tabs: readonly Tab[], isUndecided: boolean = false): void {
-    if (isUndecided)
-      this.undecided = [...this.undecided, ...tabs];
+  public freeze(tabs: readonly Tab[]): void {
     this.frozenState.update(t => new Set([...t, ...tabs.map(u => u.key)]));
   }
 
@@ -393,7 +396,6 @@ export class LayoutService {
 
   public thaw(tabs: readonly Tab[], closesPostponed: boolean): void {
     const keys = new Set(tabs.map(t => t.key));
-    this.undecided = this.undecided.filter(t => !keys.has(t.key));
     this.frozenState.update(t => new Set([...t].filter(u => !keys.has(u))));
     const asked = [...this.postponed.values()].filter(t => keys.has(t.key));
     for (const tab of asked)
@@ -521,7 +523,14 @@ export class LayoutService {
     this.revealedState.set(new TabReveal(tab, (this.revealedState()?.sequence ?? 0) + 1));
   }
 
-  private queueSave(saveAsync: () => Promise<boolean>): Promise<boolean> {
+  private withFrozen(change: (layout: Layout) => Layout): Layout {
+    const layout = this.layoutState();
+    const changed = change(layout);
+    const lost = layout.groups.flatMap(t => t.tabs).filter(t => this.frozenState().has(t.key) && !changed.isOpen(t));
+    return lost.length === 0 ? changed : change(lost.reduce((from, t) => from.keep(t), layout));
+  }
+
+  private queueSave<T>(saveAsync: () => Promise<T>): Promise<T> {
     this.clearSaveTimer();
     const saving = this.writing.then(saveAsync);
     this.writing = saving.then(() => undefined, () => undefined);
@@ -537,21 +546,23 @@ export class LayoutService {
       return true;
     if (!this.startup.state().canSave)
       return false;
-    return await this.writeAsync(layout, tabSets, t => this.store.writeAsync(t), this.undecided);
-  }
-
-  private async writeAsync(layout: Layout, tabSets: TabSets, writeAsync: (layout: JsonObject) => Promise<boolean>, without: readonly Tab[] = []): Promise<boolean> {
     const titles = this.titles();
-    const [keptLayout, keptSets] = without.length === 0 ? [layout, tabSets] : tabSets.settle(layout, without.reduce((from, t) => from.close(t), layout));
-    const titlesPart = titles.size === 0 ? {} : { [Resources.titlesField]: Object.fromEntries(titles) };
-    const tabSetsPart = keptSets.sets.length === 0 ? {} : { [Resources.tabSetsField]: keptSets.toJson() };
-    if (!await writeAsync({ ...keptLayout.toJson(), ...titlesPart, ...tabSetsPart }))
+    if (!await this.store.writeAsync(this.jsonWithout([])))
       return false;
     this.saved = layout;
     this.savedTabSets = tabSets;
     this.savedTitles = titles;
     this.isLoadedState.set(true);
     return true;
+  }
+
+  private jsonWithout(gone: readonly Tab[]): JsonObject {
+    const layout = this.layoutState();
+    const [keptLayout, keptSets] = gone.length === 0 ? [layout, this.tabSetsState()] : this.tabSetsState().settle(layout, gone.reduce((from, t) => from.close(t), layout));
+    const titles = new Map([...this.titles()].filter(([key]) => !gone.some(t => t.key === key)));
+    const titlesPart = titles.size === 0 ? {} : { [Resources.titlesField]: Object.fromEntries(titles) };
+    const tabSetsPart = keptSets.sets.length === 0 ? {} : { [Resources.tabSetsField]: keptSets.toJson() };
+    return { ...keptLayout.toJson(), ...titlesPart, ...tabSetsPart };
   }
 
   private restoreTitles(layout: Layout, titles: ReadonlyMap<string, string>): void {
@@ -631,9 +642,10 @@ export class LayoutService {
 
   private sendOnHide(): void {
     this.clearSaveTimer();
-    if (this.isDeciding)
-      return;
-    void this.writeLatestAsync().catch((error: unknown) => this.errors.handleError(error));
+    const decision = this.deciding;
+    const saving = Object.isNull(decision) ? this.writeLatestAsync()
+      : this.store.writeAsync(this.jsonWithout([...decision.goneIfTaken, ...this.postponed.values()]), this.jsonWithout([...decision.goneIfRefused, ...this.postponed.values()]));
+    void saving.catch((error: unknown) => this.errors.handleError(error));
   }
 
   private startSave(): void {

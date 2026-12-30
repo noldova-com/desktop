@@ -860,35 +860,69 @@ describe("LayoutService", () => {
     expect([service.isCloseAsked(plan), service.layout().isOpen(plan), service.layout().isOpen(terminal), closed]).toEqual([false, false, true, [plan]]);
   });
 
-  it("leaves undecided tabs out of what it saves, until they stay", async () => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])("keeps a frozen preview when another one opens in its place: right beside it %s, behind it %s", async (isBeside, isBehind) => {
     await loadAsync(prepared());
     const { plan, todo } = LayoutFixture;
-    service.close(todo);
-    const without = service.layout().toJson();
-    service.openDocument(todo);
-    service.freeze([todo], true);
-    await service.saveAsync();
-    const undecided = await store.readAsync();
-    service.thaw([todo], true);
-    service.activate(plan);
-    await service.saveAsync();
+    const [first, second] = [new DocumentTab("notes.note", "first"), new DocumentTab("notes.note", "second")];
+    const closed: Tab[] = [];
+    service.onClosed(tabs => closed.push(...tabs));
+    service.openDocument(first, true);
+    service.freeze([first]);
+    service.openDocument(second, true, isBeside ? first : null, !isBehind);
+    const during = [first, second].map(t => service.layout().isOpen(t));
+    service.restoreDocument(new DocumentTab("notes.note", "third"), true);
+    const later = service.layout().isOpen(first);
+    service.thaw([first], true);
+    service.openDocument(first);
 
-    expect(undecided).toEqual(without);
+    expect([during, later, closed]).toEqual([[true, true], true, []]);
+    expect([plan, todo, first].map(t => service.layout().isOpen(t))).toEqual([true, true, true]);
+  });
+
+  it("lets nobody save while a move is decided, asks with the layout it has if the move is taken, and tells both as its page hides", async () => {
+    await loadAsync(prepared());
+    const { plan, todo, terminal } = LayoutFixture;
+    const write = vi.spyOn(store, "writeAsync");
+    const asked: JsonObject[] = [];
+    let decide: (isTaken: boolean) => void = () => undefined;
+    const deciding = service.holdSavesAsync(() => service.decideAsync({ goneIfTaken: [plan], goneIfRefused: [todo] }, layout => {
+      asked.push(layout);
+      return new Promise(resolve => {
+        decide = resolve;
+      });
+    }));
+    const saving = service.saveAsync();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    const before = service.layout();
+    service.freeze([todo]);
+    service.close(terminal);
+    service.close(todo);
+    window.dispatchEvent(new Event("pagehide"));
+    const during = write.mock.calls.map(t => [...t]);
+    decide(true);
+    const answers = [await deciding, await saving];
+
+    expect(asked).toEqual([before.close(plan).toJson()]);
+    expect(during).toEqual([[before.close(terminal).close(plan).close(todo).toJson(), before.close(terminal).close(todo).toJson()]]);
+    expect(answers).toEqual([true, true]);
     expect(await store.readAsync()).toEqual(service.layout().toJson());
   });
 
-  it("says whether undecided tabs were kept, and gives none to keep before a layout was loaded", async () => {
-    const writes: JsonObject[] = [];
-    const writeAsync = (isKept: boolean) => (value: JsonObject): Promise<boolean> => {
-      writes.push(value);
-      return Promise.resolve(isKept);
-    };
-    const unloaded = await service.saveUndecidedAsync(writeAsync(true));
+  it("saves what changed before a move that failed", async () => {
     await loadAsync(prepared());
-    const answers = [unloaded, await service.saveUndecidedAsync(writeAsync(false)), await service.saveUndecidedAsync(writeAsync(true))];
+    service.close(LayoutFixture.plan);
+    const refused = await service.holdSavesAsync(() => service.decideAsync({ goneIfTaken: [], goneIfRefused: [] }, () => Promise.resolve(false)));
+    const write = vi.spyOn(store, "writeAsync");
+    await vi.advanceTimersByTimeAsync(500);
 
-    expect(answers).toEqual([false, false, true]);
-    expect(writes).toEqual([service.layout().toJson(), service.layout().toJson()]);
+    expect([refused, write.mock.calls]).toEqual([false, [[service.layout().toJson()]]]);
+  });
+
+  it("decides nothing before a layout was loaded", async () => {
+    const ask = vi.fn(() => Promise.resolve(true));
+
+    expect(await service.decideAsync({ goneIfTaken: [], goneIfRefused: [] }, ask)).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it("says whether its layout is kept", async () => {

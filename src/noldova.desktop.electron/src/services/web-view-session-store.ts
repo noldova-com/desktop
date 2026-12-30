@@ -30,6 +30,7 @@ export class WebViewSessionStore {
   private readonly asleep: Map<string, WebViewSavedSession> = new Map();
   private readonly open: Map<string, ReadonlySet<string> | null> = new Map();
   private readonly arriving: Set<string> = new Set();
+  private readonly needed: Set<string> = new Set();
   private hasWindows: boolean = false;
   private work: Promise<void> = Promise.resolve();
   private isRefusalLogged: boolean = false;
@@ -74,9 +75,13 @@ export class WebViewSessionStore {
     });
   }
 
-  public async writeAsleepAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<void> {
+  public async writeAsleepAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession, needsPage: boolean = false): Promise<void> {
     const file = WebViewSessionStore.locate(profileFolder, key);
     await this.run(key.module, async () => {
+      if (needsPage)
+        this.needed.add(file);
+      else
+        this.needed.delete(file);
       this.asleep.set(file, session.limit());
       if (await this.saveAsync(profileFolder, key, session))
         this.asleep.delete(file);
@@ -151,12 +156,12 @@ export class WebViewSessionStore {
     for (const pane of taken)
       this.arriving.add(pane);
     let isFree = false;
+    let isWhole = false;
     const isDone = await this.run(Resources.webViewSessionsFolder, async () => {
       isFree = !await this.hasSessionsAsync(t => taken.has(WebViewSessionKey.paneOf(t))) && [...taken].every(t => this.arriving.has(t));
-      if (isFree)
-        await this.copyAsync(places);
+      isWhole = isFree && await this.copyAsync(places);
     });
-    if (isDone && isFree)
+    if (isDone && isWhole)
       return true;
     if (isFree)
       await this.dropCopiesAsync(to, panes);
@@ -232,7 +237,7 @@ export class WebViewSessionStore {
     return [...this.asleep.keys()].some(t => test(basename(t))) || (await this.listAsync(test)).length > 0;
   }
 
-  private async copyAsync(places: ReadonlyMap<string, string>): Promise<void> {
+  private async copyAsync(places: ReadonlyMap<string, string>): Promise<boolean> {
     const isLeft = (name: string): boolean => places.has(WebViewSessionKey.paneOf(name)) && !name.endsWith(Resources.temporarySuffix);
     const placeOf = (file: string): string => {
       const pane = WebViewSessionKey.paneOf(basename(file));
@@ -242,6 +247,23 @@ export class WebViewSessionStore {
       this.asleep.set(placeOf(file), session);
     for (const file of await this.listAsync(isLeft))
       await copyFile(file, placeOf(file));
+    const needed = [...this.needed].filter(t => isLeft(basename(t)));
+    for (const file of needed)
+      this.needed.delete(file);
+    const held = await Promise.all(needed.map(t => this.holdsPageAsync(placeOf(t))));
+    if (held.includes(false))
+      this.log(Resources.webViewCopyWithoutPage);
+    return !held.includes(false);
+  }
+
+  private async holdsPageAsync(file: string): Promise<boolean> {
+    try {
+      const session = this.asleep.get(file) ?? WebViewSavedSession.parse(await this.storage.decryptAsync(await readFile(file)));
+      return session.holdsPage;
+    }
+    catch {
+      return false;
+    }
   }
 
   private dropWhere(test: (name: string) => boolean): Promise<boolean> {

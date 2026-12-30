@@ -49,13 +49,19 @@ export class LayoutKeeperTests {
     const answers = [
       await LayoutKeeperTests.invokeAsync(electron, "desktop:readLayout", untrusted),
       await LayoutKeeperTests.invokeAsync(electron, "desktop:writeLayout", untrusted, { version: 1 }),
-      await LayoutKeeperTests.invokeAsync(electron, "desktop:writeLayout", trusted, [1])
+      await LayoutKeeperTests.invokeAsync(electron, "desktop:writeLayout", trusted, [1]),
+      await LayoutKeeperTests.invokeAsync(electron, "desktop:writeLayout", untrusted, { version: 1 }, { version: 1 }),
+      await LayoutKeeperTests.invokeAsync(electron, "desktop:writeLayout", trusted, { version: 1 }, [1]),
+      await LayoutKeeperTests.invokeAsync(electron, "desktop:writeLayout", trusted, [1], { version: 1 })
     ];
 
     Assert.areEqual(
       JSON.stringify([
         { code: "Unauthorized", message: "Only Noldova Desktop Sample's own window may call the runtime." },
         { code: "Unauthorized", message: "Only Noldova Desktop Sample's own window may call the runtime." },
+        { code: "InvalidMessage", message: "The layout must be a JSON object." },
+        { code: "Unauthorized", message: "Only Noldova Desktop Sample's own window may call the runtime." },
+        { code: "InvalidMessage", message: "The layout must be a JSON object." },
         { code: "InvalidMessage", message: "The layout must be a JSON object." }
       ]),
       JSON.stringify(answers.map(t => t["failure"])));

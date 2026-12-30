@@ -13,6 +13,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
 
 import type { ICarriedPane } from "../interfaces/i-carried-pane.js";
+import type { ILeavingTabs } from "../interfaces/i-leaving-tabs.js";
 import type { IMainProcessWindow } from "../interfaces/i-main-process-window.js";
 import type { ITabMovesOptions } from "../interfaces/i-tab-moves-options.js";
 import type { IWaitingTabs } from "../interfaces/i-waiting-tabs.js";
@@ -25,6 +26,8 @@ import { WindowList } from "./window-list.js";
 export class TabMoves {
   private readonly options: ITabMovesOptions;
   private readonly waiting: Map<string, IWaitingTabs> = new Map();
+  private readonly pages: WeakMap<OpenWindow, number> = new WeakMap();
+  private readonly decisions: WeakMap<OpenWindow, Promise<boolean>> = new WeakMap();
   private hovered: OpenWindow | null = null;
 
   public constructor(options: ITabMovesOptions) {
@@ -60,30 +63,13 @@ export class TabMoves {
   public async moveAsync(source: OpenWindow | null, move: unknown): Promise<boolean> {
     if (Object.isNull(source))
       return false;
-    this.drag(source, null);
-    try {
-      const reader = JsonReader.fromValue(move);
-      const x = reader.readInteger(Resources.xField);
-      const y = reader.readInteger(Resources.yField);
-      const tabs = reader.readObjectArray(Resources.tabsField);
-      const panes = tabs.map((t): ICarriedPane => ({
-        pane: new WebViewPane(QualifiedName.parse(t.readString(Resources.nameField)), t.readString(Resources.instanceField)),
-        accepted: new Set(t.readStringArray(Resources.lossesField))
-      }));
-      const arrival = { [Resources.tabsField]: tabs.map(t => t.toJson()), [Resources.tabSetField]: reader.readNullableObject(Resources.tabSetField)?.toJson() ?? null };
-      const key = reader.readNullableString(Resources.windowField);
-      if (!Object.isNull(key)) {
-        const chosen = this.options.windows.all.find(t => t !== source && t.key === key && !t.window.isDestroyed());
-        return !Object.isUndefined(chosen) && await this.moveToOpenAsync(source, chosen, panes, { ...arrival, [Resources.pointField]: null });
-      }
-      const target = reader.readBoolean(Resources.isNewWindowField) ? null : this.windowAt(source, x, y);
-      return await (Object.isNull(target) ? this.moveToNewAsync(source, x, y, panes, reader.readObject(Resources.layoutField).toJson())
-        : this.moveToOpenAsync(source, target, panes, { ...arrival, [Resources.pointField]: TabMoves.pointIn(target, x, y) }));
-    }
-    catch (error) {
-      this.options.log(Resources.formatTabsNotMoved(String(error)));
-      return false;
-    }
+    const moving = this.moveNowAsync(source, move);
+    this.decisions.set(source, moving);
+    return await moving;
+  }
+
+  public lastDecisionOf(window: OpenWindow | null): Promise<boolean> {
+    return (Object.isNull(window) ? undefined : this.decisions.get(window)) ?? Promise.resolve(false);
   }
 
   public moveWindow(source: OpenWindow | null, x: unknown, y: unknown): boolean {
@@ -100,11 +86,15 @@ export class TabMoves {
   }
 
   public async answerAsync(target: OpenWindow | null, id: unknown, layout: unknown): Promise<boolean> {
-    return await this.waitingFor(target, id)?.answerAsync(Object.isPlainObject(layout) ? JsonReader.fromValue(layout).toJson() : null) ?? false;
+    const answering = this.waitingFor(target, id)?.answerAsync(Object.isPlainObject(layout) ? JsonReader.fromValue(layout).toJson() : null) ?? Promise.resolve(false);
+    if (!Object.isNull(target))
+      this.decisions.set(target, answering);
+    return await answering;
   }
 
-  public endPage(target: OpenWindow): void {
-    for (const waiting of [...this.waiting.values()].filter(t => t.target === target))
+  public endPage(window: OpenWindow): void {
+    this.pages.set(window, this.pageOf(window) + 1);
+    for (const waiting of [...this.waiting.values()].filter(t => t.target === window || !this.isSamePage(t.leaving)))
       waiting.end();
   }
 
@@ -117,25 +107,59 @@ export class TabMoves {
     return new WindowState(left, top, width, height, false);
   }
 
-  private async moveToNewAsync(source: OpenWindow, x: number, y: number, panes: readonly ICarriedPane[], layout: JsonObject): Promise<boolean> {
+  private async moveNowAsync(source: OpenWindow, move: unknown): Promise<boolean> {
+    this.drag(source, null);
+    try {
+      const reader = JsonReader.fromValue(move);
+      const x = reader.readInteger(Resources.xField);
+      const y = reader.readInteger(Resources.yField);
+      const tabs = reader.readObjectArray(Resources.tabsField);
+      const panes = tabs.map((t): ICarriedPane => ({
+        pane: new WebViewPane(QualifiedName.parse(t.readString(Resources.nameField)), t.readString(Resources.instanceField)),
+        accepted: new Set(t.readStringArray(Resources.lossesField))
+      }));
+      const leaving = this.leave(source, panes, reader.readObject(Resources.restField).toJson());
+      const arrival = { [Resources.tabsField]: tabs.map(t => t.toJson()), [Resources.tabSetField]: reader.readNullableObject(Resources.tabSetField)?.toJson() ?? null };
+      const key = reader.readNullableString(Resources.windowField);
+      if (!Object.isNull(key)) {
+        const chosen = this.options.windows.all.find(t => t !== source && t.key === key && !t.window.isDestroyed());
+        return !Object.isUndefined(chosen) && await this.moveToOpenAsync(leaving, chosen, { ...arrival, [Resources.pointField]: null });
+      }
+      const target = reader.readBoolean(Resources.isNewWindowField) ? null : this.windowAt(source, x, y);
+      return await (Object.isNull(target) ? this.moveToNewAsync(leaving, x, y, reader.readObject(Resources.layoutField).toJson())
+        : this.moveToOpenAsync(leaving, target, { ...arrival, [Resources.pointField]: TabMoves.pointIn(target, x, y) }));
+    }
+    catch (error) {
+      this.options.log(Resources.formatTabsNotMoved(String(error)));
+      return false;
+    }
+  }
+
+  private leave(source: OpenWindow, panes: readonly ICarriedPane[], rest: JsonObject): ILeavingTabs {
+    return { source, page: this.pageOf(source), clears: this.options.clears.mark, panes: panes.map(t => t.pane), views: this.options.hold(source, panes), rest };
+  }
+
+  private async moveToNewAsync(leaving: ILeavingTabs, x: number, y: number, layout: JsonObject): Promise<boolean> {
     const key = WindowList.createKey();
     let isCopied = false;
     let isOpened = false;
     try {
-      isCopied = await this.options.layout.seedAsync(key, layout) && await this.copyAsync(source, key, panes);
-      isOpened = isCopied && this.options.openAt(source, key, x, y);
-      if (isOpened)
-        await this.leaveAsync(source, panes);
+      isCopied = await this.options.layout.seedAsync(key, layout) && await this.copyAsync(leaving, key);
+      isOpened = isCopied && this.isUnchanged(leaving) && this.options.openAt(leaving.source, key, x, y);
+      if (isOpened) {
+        void this.options.layout.leaveAsync(leaving.source.key, Promise.resolve(true), leaving.rest);
+        await this.letGoAsync(leaving);
+      }
       return isOpened;
     }
     finally {
       if (!isOpened)
-        await Promise.all([isCopied ? this.dropCopiesAsync(key, panes) : null, this.options.layout.forgetAsync(key)]);
+        await Promise.all([isCopied ? this.dropCopiesAsync(key, leaving.panes) : null, this.options.layout.forgetAsync(key)]);
     }
   }
 
-  private async moveToOpenAsync(source: OpenWindow, target: OpenWindow, panes: readonly ICarriedPane[], arrival: JsonObject): Promise<boolean> {
-    if (!await this.handOverAsync(source, target, panes, arrival))
+  private async moveToOpenAsync(leaving: ILeavingTabs, target: OpenWindow, arrival: JsonObject): Promise<boolean> {
+    if (!await this.handOverAsync(leaving, target, arrival))
       return false;
     try {
       target.focus();
@@ -146,7 +170,7 @@ export class TabMoves {
     return true;
   }
 
-  private async handOverAsync(source: OpenWindow, target: OpenWindow, panes: readonly ICarriedPane[], arrival: JsonObject): Promise<boolean> {
+  private async handOverAsync(leaving: ILeavingTabs, target: OpenWindow, arrival: JsonObject): Promise<boolean> {
     const id = randomUUID();
     const decided = Promise.withResolvers<boolean>();
     const copies: Promise<boolean>[] = [];
@@ -161,12 +185,13 @@ export class TabMoves {
     const startLimit = (): ReturnType<typeof setTimeout> => setTimeout(() => decide(false), Resources.tabMoveAnswerLimit);
     let timer = startLimit();
     this.waiting.set(id, {
+      leaving,
       target,
       claimAsync: async () => {
         if (copies.length > 0)
           return false;
         clearTimeout(timer);
-        const copying = this.copyAsync(source, target.key, panes);
+        const copying = this.copyAsync(leaving, target.key);
         copies.push(copying);
         isCopied = await copying;
         if (!isCopied)
@@ -177,10 +202,11 @@ export class TabMoves {
         return true;
       },
       answerAsync: async layout => {
-        if (!isWriting && isCopied && !Object.isNull(layout)) {
+        if (!isWriting && isCopied && !Object.isNull(layout) && this.isUnchanged(leaving)) {
           clearTimeout(timer);
           isWriting = true;
-          const isKept = await this.options.layout.seedAsync(target.key, layout).catch(() => false);
+          void this.options.layout.leaveAsync(leaving.source.key, decided.promise, leaving.rest);
+          const isKept = await this.options.clears.holdAsync(() => this.options.layout.seedAsync(target.key, layout).catch(() => false));
           isWriting = false;
           decide(isKept && !target.window.isDestroyed());
         }
@@ -194,20 +220,35 @@ export class TabMoves {
       this.send(target, Resources.tabsArrivedChannel, { ...arrival, [Resources.idField]: id });
       const isTaken = await decided.promise;
       if (isTaken)
-        await this.leaveAsync(source, panes);
+        await this.letGoAsync(leaving);
       return isTaken;
     }
     finally {
       decide(false);
       if (!await decided.promise && (await Promise.all(copies)).includes(true))
-        await this.dropCopiesAsync(target.key, panes);
+        await this.dropCopiesAsync(target.key, leaving.panes);
     }
   }
 
-  private async copyAsync(source: OpenWindow, to: string, panes: readonly ICarriedPane[]): Promise<boolean> {
+  private pageOf(window: OpenWindow): number {
+    return this.pages.get(window) ?? 0;
+  }
+
+  private isSamePage({ source, page }: ILeavingTabs): boolean {
+    return source.window.isDestroyed() || this.pageOf(source) === page;
+  }
+
+  private isUnchanged(leaving: ILeavingTabs): boolean {
+    const isCleared = !this.options.clears.isUnchangedSince(leaving.clears);
+    const isSame = this.isSamePage(leaving) && (leaving.source.window.isDestroyed() || leaving.views.isUnchanged);
+    if (isCleared || !isSame)
+      this.options.log(isCleared ? Resources.tabsNotMovedForClear : Resources.tabsNotMovedForChange);
+    return !isCleared && isSame;
+  }
+
+  private async copyAsync({ source, panes, views }: ILeavingTabs, to: string): Promise<boolean> {
     try {
-      const saved = await Promise.all(panes.map(t => this.options.saveAsync(source, t.pane, t.accepted)));
-      return !saved.includes(false) && !source.window.isDestroyed() && await this.options.sessions.copyPanesAsync(source.key, to, panes.map(t => t.pane));
+      return await views.saveAsync() && !source.window.isDestroyed() && await this.options.sessions.copyPanesAsync(source.key, to, panes);
     }
     catch (error) {
       this.options.log(Resources.formatTabsNotMoved(String(error)));
@@ -215,16 +256,13 @@ export class TabMoves {
     }
   }
 
-  private async leaveAsync(source: OpenWindow, panes: readonly ICarriedPane[]): Promise<void> {
-    if (source.window.isDestroyed())
-      return;
-    for (const { pane } of panes)
-      this.options.release(source, pane);
-    await this.options.sessions.dropPanesAsync(source.key, panes.map(t => t.pane));
+  private async letGoAsync({ source, panes, views }: ILeavingTabs): Promise<void> {
+    views.release();
+    await this.options.sessions.dropPanesAsync(source.key, panes);
   }
 
-  private async dropCopiesAsync(window: string, panes: readonly ICarriedPane[]): Promise<void> {
-    if (!await this.options.sessions.dropCopiesAsync(window, panes.map(t => t.pane)))
+  private async dropCopiesAsync(window: string, panes: readonly WebViewPane[]): Promise<void> {
+    if (!await this.options.sessions.dropCopiesAsync(window, panes))
       this.options.log(Resources.movedCopiesLeft);
   }
 

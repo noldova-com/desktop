@@ -253,8 +253,8 @@ export class MainProcess {
       windows: this.windows,
       layout: this.layout,
       sessions: this.webViews.sessions,
-      saveAsync: (source, pane, accepted) => this.webViews.host.saveForMoveAsync(source.window.webContents.id, pane, accepted),
-      release: (source, pane) => this.webViews.host.releaseMoved(source.window.webContents.id, pane),
+      clears: this.webViews.host.clears,
+      hold: (source, panes) => this.webViews.host.holdForMove(source.window.webContents.id, panes),
       openAt: (source, key, x, y) => this.openWithTabs(source, key, x, y),
       knowsPlaces: () => !this.isWayland(),
       log: t => log.write(t)

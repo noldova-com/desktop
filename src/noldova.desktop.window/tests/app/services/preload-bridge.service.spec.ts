@@ -405,14 +405,18 @@ describe("PreloadBridgeService", () => {
   });
 
   it("keeps the window's layout through the main process and reads none before it is kept", async () => {
-    PreloadBridgeFixture.install();
+    const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
 
     const before = await service.readLayoutAsync();
     await service.writeLayoutAsync({ version: 1 });
+    const after = await service.readLayoutAsync();
+    const write = vi.spyOn(bridge, "writeLayout");
+    await service.writeLayoutAsync({ version: 1 }, { version: 2 });
 
     expect(before).toBeNull();
-    expect(await service.readLayoutAsync()).toEqual({ version: 1 });
+    expect(after).toEqual({ version: 1 });
+    expect(write.mock.calls).toEqual([[{ version: 1 }, { version: 2 }]]);
   });
 
   it("reads each scheme independently and discards malformed replies to browser requests", async () => {

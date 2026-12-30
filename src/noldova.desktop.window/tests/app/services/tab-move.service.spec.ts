@@ -509,20 +509,114 @@ describe("TabMoveService", () => {
     layout.close(todo);
     const saving = layout.saveAsync();
     window.dispatchEvent(new Event("pagehide"));
-    const during = [[...layout.frozen()], service.canCarry([todo]), documents(), write.mock.calls.length];
+    const during = [[...layout.frozen()], service.canCarry([todo]), documents(), write.mock.calls.map(t => [...t])];
+    const without = [layout.layout().close(todo).toJson(), layout.layout().close(todo).close(list).toJson()].map(t => expect.objectContaining(t));
     decide(true);
     await vi.waitFor(() => expect(layout.frozen().size).toBe(0));
     await saving;
 
     expect(sent).toEqual(expect.objectContaining(whole));
-    expect(during).toEqual([[todo.key, list.key], false, [plan, todo, list], 0]);
+    expect(during).toEqual([[todo.key, list.key], false, [plan, todo, list], [without]]);
     expect([documents(), answer.mock.calls.length, errors]).toEqual([[plan, list], 1, []]);
+  });
+
+  it("takes the tabs of a second window only once the first one's are decided", async () => {
+    await startAsync([plan]);
+    const decisions: ((isTaken: boolean) => void)[] = [];
+    const answer = vi.spyOn(bridge, "answerTabsArrived").mockImplementation((_, sent) => Object.isNull(sent) ? Promise.resolve(false) : new Promise(resolve => {
+      decisions.push(resolve);
+    }));
+    bridge.bringTabs(arrival([todo]));
+    bridge.bringTabs(arrival([list], { id: "8" }));
+    await vi.waitFor(() => expect(decisions).toHaveLength(1));
+    const during = documents();
+    decisions[0]?.(false);
+    await vi.waitFor(() => expect(decisions).toHaveLength(2));
+    const after = documents();
+    decisions[1]?.(true);
+    await vi.waitFor(() => expect(layout.frozen().size).toBe(0));
+
+    expect([during, after, documents()]).toEqual([[plan, todo], [plan, list], [plan, list]]);
+    expect(answer.mock.calls.flatMap(([id, sent]) => Object.isNull(sent) ? [] : [[id, sent["titles"]]])).toEqual([["7", { [todo.key]: "Title of todo" }], ["8", { [list.key]: "Title of list" }]]);
+  });
+
+  it("keeps what the person opens and closes beside the tabs while a move is decided, whichever way it ends", async () => {
+    await startAsync();
+    const write = vi.spyOn(bridge, "writeLayout");
+    let decide: (isTaken: boolean) => void = () => undefined;
+    const move = vi.spyOn(bridge, "moveTabs").mockReturnValue(new Promise(resolve => {
+      decide = resolve;
+    }));
+    const moving = moveAsync(plan, "w2");
+    await vi.waitFor(() => expect(move).toHaveBeenCalledTimes(1));
+    const rest = layout.layout().close(plan).toJson();
+    layout.openDocument(settings);
+    layout.close(todo);
+    window.dispatchEvent(new Event("pagehide"));
+    const told = write.mock.calls.map(t => [...t]);
+    const shown = layout.layout();
+    decide(true);
+    await moving;
+
+    expect(move.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ rest: expect.objectContaining(rest) }));
+    expect(told).toEqual([[expect.objectContaining(shown.close(plan).toJson()), expect.objectContaining(shown.toJson())]]);
+    expect(documents()).toEqual([list, settings]);
+  });
+
+  it.each([[true, false], [true, true], [false, false], [false, true]])("closes only the tab that moved when another preview opens while the move is decided: taken %s, behind it %s", async (isTaken, isBehind) => {
+    await startAsync([todo]);
+    layout.openDocument(plan, true);
+    const closed: Tab[] = [];
+    layout.onClosed(tabs => closed.push(...tabs));
+    const heard: string[] = [];
+    TestBed.inject(DocumentInstancesService).onClosed("notes.note", t => heard.push(t));
+    vi.spyOn(bridge, "moveTabs").mockImplementation(() => {
+      layout.openDocument(list, true, null, !isBehind);
+      layout.openDocument(plan);
+      TestBed.tick();
+      return Promise.resolve(isTaken);
+    });
+    await moveAsync(plan, "w2");
+    TestBed.tick();
+
+    expect([documents(), closed, heard]).toEqual([isTaken ? [todo, list] : [todo, plan, list], isTaken ? [plan] : [], []]);
+    expect(steps.filter(t => t.startsWith("views end"))).toEqual(isTaken ? ["views end plan"] : []);
+  });
+
+  it("keeps a tab whose module stops listening while the window still saves before the move", async () => {
+    await startAsync();
+    const stop = service.onLeaving("notes.note", () => Promise.resolve());
+    let written: (answer: unknown) => void = () => undefined;
+    vi.spyOn(bridge, "writeLayout").mockReturnValueOnce(new Promise(resolve => {
+      written = resolve;
+    }));
+    const held = vi.spyOn(layout, "holdSavesAsync");
+    layout.activate(todo);
+    const saving = layout.saveAsync();
+    const moving = moveAsync(plan, "w2");
+    await vi.waitFor(() => expect(held).toHaveBeenCalledOnce());
+    stop();
+    written({ payload: null });
+    await Promise.all([saving, moving]);
+
+    expect([bridge.tabMoves, documents(), errors]).toEqual([[], [plan, todo, list], []]);
+  });
+
+  it("takes no tabs while its own leave", async () => {
+    await startAsync([plan, todo]);
+    vi.spyOn(bridge, "moveTabs").mockImplementation(() => {
+      bridge.bringTabs(arrival([list]));
+      return Promise.resolve(false);
+    });
+    await moveAsync(plan, "w2");
+
+    expect([bridge.tabAnswers, bridge.tabClaims, documents()]).toEqual([[["7", false]], [], [plan, todo]]);
   });
 
   it("gives arriving tabs back with their group when their layout can't be saved", async () => {
     await startAsync([plan]);
     const before = documents();
-    vi.spyOn(layout, "saveUndecidedAsync").mockResolvedValue(false);
+    vi.spyOn(layout, "decideAsync").mockResolvedValue(false);
     bridge.bringTabs(arrival([todo, list], { set: { name: "Trip", color: TabSetColor.Red } }));
     await vi.waitFor(() => expect(bridge.tabAnswers).toEqual([["7", false]]));
 

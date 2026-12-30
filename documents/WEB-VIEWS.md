@@ -272,9 +272,13 @@ Which views sleep, and when, is the module's decision; the main process decides 
   The engine notes what a person types up to a second later, or five in a hidden page, and so it does with text it restores as a page loads.
   So the main process first waits until that time has passed since the page loaded and since the last change to a field; after that, it waits for nothing.
   When it can't read a page's history in 3 tries, or the move would now lose something the person wasn't asked about, no tab moves and the main process logs it.
+- Once the sessions are copied, the main process reads each copy that has to hold its page's text, and when one doesn't, since a later save or a removal took it out, no tab moves.
+- No tab moves either when `clearProfileAsync` or `removeKeptEntriesAsync` ran at any time between the start of the move and its decision, for whatever profile, since it may have taken out of the copies what a page's check still counted on.
+  One that comes while the main process writes the other window's layout waits for that write; after it, it reaches the moved tabs' sessions as any others.
 - The copy never replaces a session the other window has, and it stays while the other window hasn't told that it shows the pane, whatever other panes it tells.
   When the tabs don't move, the main process removes the copies the other window hasn't told of, so a session that window made itself for the same pane meanwhile stays, and the first window's sessions were never touched.
-  Once the other window has the tabs, the main process drops the first window's sessions of them and saves none again, so the tabs can come back.
+  Once the other window has the tabs, the main process drops the first window's sessions of them, and the web views the move started with save none again, so the tabs can come back.
+  A web view that opened for the same pane since then isn't one of them, and keeps saving.
 - Where the system protects no secrets, the copy stays in memory, so it is there for this move and not after a restart.
 - `findMoveLossesAsync` of the host answers everything the move would lose, with the reasons of [a sleeping view](#a-sleeping-view): `DevicesInUse`, `Sending`, `UnsavedPdf`, and `TypedText` or `Unclear`, and with `SavedPage`, which only a move has.
   The host waits and reads the page for that answer as it does before it copies, so it judges the session the move would take along.

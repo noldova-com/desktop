@@ -58,6 +58,7 @@ export class TabMoveService implements ITabCarrier {
   private readonly movable: Signal<ReadonlySet<string>> = computed(() => new Set(this.listeners().keys()));
   private readonly ending: AbortController = new AbortController();
   private isMoving: boolean = false;
+  private isHandingOver: boolean = false;
 
   public readonly commands: readonly CommandContribution[] = [
     new CommandContribution(Resources.moveTabToWindowCommand, Resources.moveTabToWindowTitle, Resources.newWindowGlyph, null, t => this.moveByCommandAsync(t), t => this.canMoveByCommand(t), null,
@@ -68,7 +69,7 @@ export class TabMoveService implements ITabCarrier {
     this.drags.follow(this);
     const releases = [
       this.bridge.onTabsOver((point, isSet) => void this.drags.showArriving(new DocumentTab(Resources.arrivingTab, Resources.arrivingTab), point, isSet)),
-      this.bridge.onTabsArrived(t => this.isFree(t), (t, answerAsync) => this.arriveAsync(t, answerAsync))
+      this.bridge.onTabsArrived(t => !this.isHandingOver && this.isFree(t), (t, answerAsync) => this.arriveAsync(t, answerAsync))
     ];
     inject(DestroyRef).onDestroy(() => {
       this.ending.abort();
@@ -153,41 +154,50 @@ export class TabMoveService implements ITabCarrier {
   }
 
   private async handOverAsync(tabs: readonly DocumentTab[], losses: ReadonlyMap<DocumentTab, readonly WebViewSleepAnswer[]>, setId: string | null, place: ITabMovePlace): Promise<boolean> {
+    this.isHandingOver = true;
     this.freeze(tabs);
     for (const tab of tabs)
       this.webViews.setLeaving(tab, true);
     try {
-      if (!await this.saveAsync(tabs) || !this.areOpen(tabs) || tabs.some(t => this.layout.isCloseAsked(t)))
-        return false;
-      const set = Object.isNull(setId) ? null : this.layout.tabSets().find(setId);
-      if (!await this.bridge.moveTabsAsync(this.describe(tabs, losses, set, place)))
-        return false;
-      this.letGo(tabs);
-      return true;
+      const asked = await this.saveAsync(tabs);
+      return !Object.isNull(asked) && await this.layout.holdSavesAsync(async () => {
+        if (!this.areAsked(asked) || !this.areOpen(tabs) || tabs.some(t => this.layout.isCloseAsked(t)))
+          return false;
+        const move = this.describe(tabs, losses, Object.isNull(setId) ? null : this.layout.tabSets().find(setId), place);
+        const isTaken = await this.layout.decideAsync({ goneIfTaken: tabs, goneIfRefused: [] }, rest => this.bridge.moveTabsAsync({ ...move, [Resources.restField]: rest }));
+        if (isTaken)
+          this.letGo(tabs);
+        return isTaken;
+      });
     }
     finally {
+      this.isHandingOver = false;
       for (const tab of tabs)
         this.webViews.setLeaving(tab, false);
       this.layout.thaw(tabs, true);
     }
   }
 
-  private async saveAsync(tabs: readonly DocumentTab[]): Promise<boolean> {
+  private async saveAsync(tabs: readonly DocumentTab[]): Promise<ReadonlyMap<string, (instance: string) => Promise<void>> | null> {
     const asked: Map<string, (instance: string) => Promise<void>> = new Map();
     for (const tab of tabs) {
       const listener = this.listeners().get(tab.name);
       if (Object.isUndefined(listener))
-        return false;
+        return null;
       asked.set(tab.name, listener);
       await TabMoveService.saveInTimeAsync(tab, listener(String(tab.instance)));
-      if ([...asked].some(([name, t]) => this.listeners().get(name) !== t))
-        return false;
+      if (!this.areAsked(asked))
+        return null;
     }
-    return true;
+    return asked;
   }
 
-  private freeze(tabs: readonly DocumentTab[], isUndecided: boolean = false): void {
-    this.layout.freeze(tabs, isUndecided);
+  private areAsked(asked: ReadonlyMap<string, (instance: string) => Promise<void>>): boolean {
+    return [...asked].every(([name, t]) => this.listeners().get(name) === t);
+  }
+
+  private freeze(tabs: readonly DocumentTab[]): void {
+    this.layout.freeze(tabs);
     this.views.applyFrozen();
   }
 
@@ -273,20 +283,22 @@ export class TabMoveService implements ITabCarrier {
   }
 
   private async arriveAsync(arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>): Promise<void> {
-    const arriving = this.read(arrival);
-    const tabs = arriving.map(t => t.tab);
-    this.freeze(tabs, true);
-    const isOpen = this.open(arrival, arriving);
-    const hasTabs = isOpen && await this.layout.saveUndecidedAsync(answerAsync).catch((error: unknown) => {
-      this.errors.handleError(error);
-      return isOpen;
+    const hasTabs = await this.layout.holdSavesAsync(async () => {
+      const arriving = this.read(arrival);
+      const tabs = arriving.map(t => t.tab);
+      this.freeze(tabs);
+      const isTaken = this.open(arrival, arriving) && await this.layout.decideAsync({ goneIfTaken: [], goneIfRefused: tabs }, answerAsync).catch((error: unknown) => {
+        this.errors.handleError(error);
+        return true;
+      });
+      if (isTaken)
+        this.layout.thaw(tabs, true);
+      else
+        this.letGo(tabs);
+      return isTaken;
     });
-    if (hasTabs) {
-      this.layout.thaw(tabs, true);
-      return;
-    }
-    this.letGo(tabs);
-    await answerAsync(null);
+    if (!hasTabs)
+      await answerAsync(null);
   }
 
   private read(arrival: JsonReader): readonly IArrivingTab[] {

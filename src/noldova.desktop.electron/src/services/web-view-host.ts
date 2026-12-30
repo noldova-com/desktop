@@ -44,6 +44,7 @@ import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IBrowserLink } from "../interfaces/i-browser-link.js";
+import type { ICarriedPane } from "../interfaces/i-carried-pane.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -77,12 +78,14 @@ import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { LaunchFile } from "./launch-file.js";
 import type { LocalWindowStateStore } from "./local-window-state-store.js";
+import { MovingViews } from "./moving-views.js";
 import { OpenWebView } from "./open-web-view.js";
 import { SavedPageBatch } from "./saved-page-batch.js";
 import type { SiteGate } from "./site-gate.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import { WebViewCacheSign } from "./web-view-cache-sign.js";
 import { WebViewClosedSessions } from "./web-view-closed-sessions.js";
+import { WebViewHistoryClears } from "./web-view-history-clears.js";
 import { WebViewDeveloperTools } from "./web-view-developer-tools.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
@@ -180,6 +183,8 @@ export class WebViewHost {
   private readonly workerRequests: WebViewWorkerRequests = new WebViewWorkerRequests();
   private readonly serviceWorkerScripts: WebViewServiceWorkerScripts = new WebViewServiceWorkerScripts();
   private readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => this.engine.now());
+
+  public readonly clears: WebViewHistoryClears = new WebViewHistoryClears();
 
   public constructor(
     engine: IWebViewEngine,
@@ -538,15 +543,8 @@ export class WebViewHost {
     return await this.find(windowId, module, view)?.findMoveLossesAsync() ?? null;
   }
 
-  public async saveForMoveAsync(windowId: number, pane: WebViewPane, accepted: ReadonlySet<string>): Promise<boolean> {
-    const saved = await Promise.all([...this.views.values()].filter(t => t.windowId === windowId && t.info.pane.equals(pane)).map(t => t.saveForMoveAsync(accepted)));
-    return !saved.includes(false);
-  }
-
-  public releaseMoved(windowId: number, pane: WebViewPane): void {
-    for (const open of this.views.values())
-      if (open.windowId === windowId && open.info.pane.equals(pane))
-        open.dropSession();
+  public holdForMove(windowId: number, panes: readonly ICarriedPane[]): MovingViews {
+    return new MovingViews(panes, () => [...this.views.values()].filter(t => t.windowId === windowId && panes.some(u => t.info.pane.equals(u.pane))));
   }
 
   public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean | number {
@@ -737,9 +735,9 @@ export class WebViewHost {
     if (command.action === WebViewAction.List)
       return this.list(command);
     if (command.action === WebViewAction.ClearProfile)
-      return this.clearProfileAsync(command);
+      return this.clears.clearAsync(() => this.clearProfileAsync(command));
     if (command.action === WebViewAction.RemoveKeptEntries)
-      return this.removeKeptAsync(command);
+      return this.clears.clearAsync(() => this.removeKeptAsync(command));
     if (command.action === WebViewAction.FindStoredSites)
       return this.findStoredSitesAsync(command);
     if (command.action === WebViewAction.SetPrivacy || command.action === WebViewAction.ClearSiteData)
