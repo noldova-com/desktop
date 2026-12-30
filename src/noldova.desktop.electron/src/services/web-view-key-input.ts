@@ -50,8 +50,7 @@ export class WebViewKeyInput {
   }
 
   public static readCopy(input: IWebViewInput): IWebViewKeyEvent["modifiers"] | null {
-    const copies = [Resources.firstDeclinedCopy, Resources.secondDeclinedCopy, Resources.relayedCopy];
-    return copies.find(t => Resources.copyButtons.every(u => t.includes(u) === (input.modifiers?.includes(u) === true))) ?? null;
+    return [...Resources.declinedCopies, Resources.relayedCopy].find(t => Resources.copyButtons.every(u => t.includes(u) === (input.modifiers?.includes(u) === true))) ?? null;
   }
 
   public static usesClipboard(event: IWebViewKeyEvent): boolean {

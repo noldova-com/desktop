@@ -5690,24 +5690,46 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async keepsWaitingForASecondCopyOfADeclinedShortcutWhenTheEngineTellsOfTheFirstLate(): Promise<void> {
+  @TestData(1, true)
+  @TestData(1, false)
+  @TestData(2, true)
+  @TestData(2, false)
+  @TestData(3, true)
+  @TestData(3, false)
+  @TestData(4, true)
+  @TestData(4, false)
+  @TestData(7, true)
+  @TestData(7, false)
+  public async neverTakesAnEarlierCopyOfADeclinedShortcutForTheOneItWaitsFor(missing: number, areToldOfLate: boolean): Promise<void> {
     const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
     const { contents } = harness;
-    const first = (): readonly string[] => contents.inputs.find(t => t.type === "keyDown" && t.keyCode === "k")?.modifiers ?? [];
+    const type = (key: string, code: string, isControl: boolean): boolean => contents.prevent("before-input-event", OpenWebViewTests.input(key, code, isControl));
+    const report = (modifiers: readonly string[]): boolean => contents.prevent("before-input-event", { ...OpenWebViewTests.input("k", "KeyK", true), modifiers });
+    const hasB = (): boolean => OpenWebViewTests.readKeysDown(contents).endsWith(",b");
+    for (let i = 0; i < missing; i += 1) {
+      harness.answers.splice(0).forEach(t => t(false));
+      harness.waits.elapse(1000);
+      await OpenWebViewTests.drainAsync();
+      type("k", "KeyK", true);
+    }
+    type("b", "KeyB", false);
     harness.answers.splice(0).forEach(t => t(false));
+    const copies = contents.inputs.filter(t => t.type === "keyDown" && t.keyCode === "k").map(t => t.modifiers);
+
+    const holds = areToldOfLate ? copies.slice(0, -1).map(report) : [];
+    await OpenWebViewTests.drainAsync();
+    const afterTheLateOnes = hasB();
+    holds.push(report(copies.at(-1) ?? []));
+    await OpenWebViewTests.drainAsync();
+    const afterItsOwn = hasB();
     harness.waits.elapse(1000);
     await OpenWebViewTests.drainAsync();
-    contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
-    contents.prevent("before-input-event", OpenWebViewTests.input("b", "KeyB", false));
-    harness.answers.forEach(t => t(false));
 
-    const isLateHeld = contents.prevent("before-input-event", { ...OpenWebViewTests.input("k", "KeyK", true), modifiers: first() });
-    await OpenWebViewTests.drainAsync();
-    const afterLate = OpenWebViewTests.readKeysDown(contents);
-    await OpenWebViewTests.reportDeclinedAsync(contents);
-
-    Assert.areEqual("false k,a,k k,a,k,b", `${isLateHeld} ${afterLate} ${OpenWebViewTests.readKeysDown(contents)}`);
-    Assert.areEqual("k,k", harness.presses.join(","));
+    Assert.areEqual(missing + 1, copies.length);
+    Assert.isFalse(holds.some(t => t));
+    Assert.areEqual(`false ${missing < 3} true`, `${afterTheLateOnes} ${afterItsOwn} ${hasB()}`);
+    Assert.areEqual(missing + 1, harness.presses.length);
+    Assert.areEqual(0, harness.waits.count(1000));
   }
 
   @TestMethod

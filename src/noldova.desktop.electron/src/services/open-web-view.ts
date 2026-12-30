@@ -182,7 +182,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private noteRelayKeySent: (() => void) | null = null;
   private accessKeyPress: IKeyStroke | null = null;
   private readonly enabledDomains: Map<string, EnabledDomain> = new Map();
-  private declinedCopy: IWebViewKeyEvent["modifiers"] = Resources.secondDeclinedCopy;
+  private declinedCopy: IWebViewKeyEvent["modifiers"] = Resources.firstDeclinedCopy;
+  private untoldCopies: readonly IWebViewKeyEvent["modifiers"][] = [];
+  private isCopyDoubtful: boolean = false;
   private followsDeadKey: boolean = false;
   private readonly finds: Map<number, (found: JsonObject | null) => void> = new Map();
   private readonly waiting: WebViewNavigationRequest[] = [];
@@ -3987,7 +3989,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private noteCopySeen(copy: IWebViewKeyEvent["modifiers"]): void {
-    if (Object.isNull(this.declinedWait) || copy !== this.declinedCopy)
+    this.untoldCopies = this.untoldCopies.slice(this.untoldCopies.indexOf(copy) + 1);
+    if (Object.isNull(this.declinedWait) || copy !== this.declinedCopy || this.isCopyDoubtful)
       return;
     this.endDeclinedWait();
     if (this.undeliveredInputs.length > 0)
@@ -4001,13 +4004,17 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private forgetDeclined(): void {
     this.endDeclinedWait();
+    this.untoldCopies = [];
     this.declinedKey = null;
     this.followsDeadKey = false;
   }
 
   private replay(guest: IWebViewContents, input: IWebViewInput): void {
     this.declinedKey = { key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta };
-    this.declinedCopy = this.declinedCopy === Resources.firstDeclinedCopy ? Resources.secondDeclinedCopy : Resources.firstDeclinedCopy;
+    const unused = Resources.declinedCopies.find(t => !this.untoldCopies.includes(t));
+    this.isCopyDoubtful = Object.isUndefined(unused);
+    this.declinedCopy = unused ?? Resources.firstDeclinedCopy;
+    this.untoldCopies = [...this.untoldCopies, this.declinedCopy];
     this.waitForDeclined();
     for (const event of WebViewKeyInput.fromInput(input, this.platform, this.declinedCopy))
       guest.sendInputEvent(event);

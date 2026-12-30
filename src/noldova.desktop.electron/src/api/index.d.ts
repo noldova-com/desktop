@@ -7418,8 +7418,8 @@ export interface IWebViewInput {
   readonly isComposing?: boolean;
 
   /**
-   * The modifiers the engine reports, by Electron's names. The host marks a key it sends again with a pair of mouse
-   * buttons here, and knows it by them.
+   * The modifiers the engine reports, by Electron's names. The host marks a key it sends again with two or three
+   * mouse buttons here, and knows it by them.
    */
   readonly modifiers?: readonly string[];
 

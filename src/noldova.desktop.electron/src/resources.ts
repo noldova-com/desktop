@@ -148,6 +148,8 @@ export class Resources {
   public static readonly copyButtons: IWebViewKeyEvent["modifiers"] = ["leftbuttondown", "middlebuttondown", "rightbuttondown"];
   public static readonly firstDeclinedCopy: IWebViewKeyEvent["modifiers"] = ["leftbuttondown", "middlebuttondown"];
   public static readonly secondDeclinedCopy: IWebViewKeyEvent["modifiers"] = ["leftbuttondown", "rightbuttondown"];
+  public static readonly thirdDeclinedCopy: IWebViewKeyEvent["modifiers"] = Resources.copyButtons;
+  public static readonly declinedCopies: readonly IWebViewKeyEvent["modifiers"][] = [Resources.firstDeclinedCopy, Resources.secondDeclinedCopy, Resources.thirdDeclinedCopy];
   public static readonly relayedCopy: IWebViewKeyEvent["modifiers"] = ["middlebuttondown", "rightbuttondown"];
   public static readonly deadKey: string = "Dead";
   public static readonly composedKey: string = "Process";
