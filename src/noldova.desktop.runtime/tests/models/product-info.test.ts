@@ -219,6 +219,31 @@ export class ProductInfoTests {
   }
 
   @TestMethod
+  public showsASettingWithTheAppsDefaultOnlyInAnAppThatNamesItInItsSettingDefaults(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.alarm": true } }));
+      const naming = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.bell": false } }));
+      const other = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify(ProductInfoTests.PRODUCT));
+      const plain = ProductInfo.read(file);
+      const alarm = new SettingDefinition(QualifiedName.parse("clock.alarm"), "Alarm", "Rings at a time.", SettingType.boolean(), false,
+        SettingLocality.Shared, [], "Clock", "Start", SettingCondition.SettingDefault);
+      const bell = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock", "Start");
+      const key = new SettingKey(alarm.name);
+
+      const results: string[] = [];
+      for (const product of [naming, other, plain]) {
+        const definitions = [alarm, bell].map(t => product.withAppDefault(t));
+        await using settings = await SettingsFixture.createAsync(definitions, SettingsFixture.PROCESS_LIMITS, product.hiddenSettings(definitions));
+        results.push(`${settings.service.snapshot(null).hidden.map(t => t.text).join()}=${String(settings.service.read(key))}`);
+      }
+
+      Assert.areEqual("=true;clock.alarm=false;clock.alarm=false", results.join(";"));
+    });
+  }
+
+  @TestMethod
   public marksTheOptionsThisAppHidesAndKeepsTheirStoredValue(): Promise<void> {
     return ProductInfoTests.runAsync(async file => {
       await writeFile(file, JSON.stringify(ProductInfoTests.PRODUCT));

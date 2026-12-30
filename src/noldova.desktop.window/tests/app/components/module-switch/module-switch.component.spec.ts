@@ -23,6 +23,7 @@ import { DomFixture } from "../../../fixtures/dom.fixture";
 describe("ModuleSwitchComponent", () => {
   let fixture: ComponentFixture<ModuleSwitchComponent>;
   let values: WritableSignal<ReadonlyMap<string, JsonValue>>;
+  let hiddenNames: WritableSignal<ReadonlySet<string>>;
   let switched: { promise: Promise<void>; resolve: () => void; reject: (error: unknown) => void };
   let calls: string[];
   let errors: unknown[];
@@ -32,12 +33,13 @@ describe("ModuleSwitchComponent", () => {
 
   beforeEach(() => {
     values = signal(new Map<string, JsonValue>([["clock.enabled", true]]));
+    hiddenNames = signal(new Set<string>());
     switched = defer();
     calls = [];
     errors = [];
     TestBed.configureTestingModule({
       providers: [
-        { provide: SettingsService, useValue: { knownDefinitions: signal([definition]), values } },
+        { provide: SettingsService, useValue: { knownDefinitions: signal([definition]), hiddenNames, values } },
         {
           provide: ModuleSwitchService, useValue: {
             setAsync: (name: string, value: JsonValue): Promise<void> => {
@@ -70,6 +72,19 @@ describe("ModuleSwitchComponent", () => {
     fixture.detectChanges();
     return DomFixture.oneOf(DomFixture.host(fixture), "input", HTMLInputElement);
   }
+
+  it("takes no place while the app hides its setting, and shows once it doesn't", () => {
+    hiddenNames.set(new Set(["clock.enabled"]));
+    const box = render("clock.enabled");
+    const host = DomFixture.host(fixture);
+    const hidden = [box.checkVisibility(), host.getBoundingClientRect().height];
+
+    hiddenNames.set(new Set(["clock.other"]));
+    fixture.detectChanges();
+
+    expect(hidden).toEqual([false, 0]);
+    expect(box.checkVisibility()).toBe(true);
+  });
 
   async function settleAsync(): Promise<void> {
     await fixture.whenStable();

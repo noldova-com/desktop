@@ -327,15 +327,16 @@ export class ModuleSettingsTests {
 
   @TestMethod
   public async keepsTheConditionASettingShowsWithAndRefusesAnUnknownOne(): Promise<void> {
-    const settings = [ModuleSettingsTests.define({ shownWith: "PermissionsModule" }), ModuleSettingsTests.define({ name: "notes.browser", shownWith: "NoBrowserModule" })];
+    const settings = [ModuleSettingsTests.define({ shownWith: "PermissionsModule" }), ModuleSettingsTests.define({ name: "notes.browser", shownWith: "NoBrowserModule" }),
+      ModuleSettingsTests.define({ name: "notes.trial", shownWith: "SettingDefault" })];
     await using tree = await SourceTreeFixture.createAsync({ [ModuleSettingsTests.FILE]: JSON.stringify({ settings }) });
 
-    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME, "notes.browser"]));
+    const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME, "notes.browser", "notes.trial"]));
     const messages = await ModuleSettingsTests.failEachAsync(["Always", null, true, ["PermissionsModule"]].map(t => ModuleSettingsTests.define({ shownWith: t })));
 
     Assert.areEqual(JSON.stringify(settings), JSON.stringify(read.settings));
     Assert.areEqual(ModuleSettingsTests.repeat(4,
-      `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule or BrowserModule.`).join("\n"), messages.join("\n"));
+      `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule or BrowserModule or SettingDefault.`).join("\n"), messages.join("\n"));
   }
 
   @TestMethod
@@ -349,12 +350,15 @@ export class ModuleSettingsTests {
     const read = await ModuleSettings.readAsync(tree.path, ModuleSettingsTests.FOLDER, [], ModuleSettingsTests.contribute([ModuleSettingsTests.NAME]));
     const unknown = await ModuleSettingsTests.failEachAsync(["Always", null, ["BrowserModule"]]
       .map(t => define([...options, { value: "Other", title: "Other", shownWith: t }], "Keep")));
+    const named = await ModuleSettingsTests.failEachAsync([define([...options, { value: "Other", title: "Other", shownWith: "SettingDefault" }], "Keep")]);
     const refused = await ModuleSettingsTests.failEachAsync([define(options, "Close")]);
     const marked = await ModuleSettingsTests.failEachAsync([define([...options, { value: "Other", title: "Other", hidden: true }], "Keep")]);
 
     Assert.areEqual(JSON.stringify(settings), JSON.stringify(read.settings));
     Assert.areEqual(ModuleSettingsTests.repeat(3,
-      `${ModuleSettingsTests.FIRST}no shownWith or PermissionsModule or NoBrowserModule or BrowserModule.`).join("\n"), unknown.join("\n"));
+      `${ModuleSettingsTests.FIRST}on each option no shownWith or PermissionsModule or NoBrowserModule or BrowserModule.`).join("\n"), unknown.join("\n"));
+    Assert.areEqual(`${ModuleSettingsTests.FIRST}no option with shownWith SettingDefault, since an app names a whole setting in its desktop.settingDefaults, not an option.`,
+      named.join("\n"));
     Assert.areEqual(`${ModuleSettingsTests.FIRST}a default other than an option with shownWith, which not every app shows.`, refused.join("\n"));
     Assert.areEqual(`${ModuleSettingsTests.FIRST}a choice type with options, each with a distinct value, empty or not blank, and a title that is not blank.`,
       marked.join("\n"));

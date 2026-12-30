@@ -13241,8 +13241,10 @@ export declare class ProductInfo {
   /**
    * The settings this app hides from the person, since it lacks what they
    * show with: those that show with a permissions module, while
-   * {@link ProductInfo.permissionsModule} is `null`, and those that show only
-   * with or only without a browser module, by {@link ProductInfo.browserModule}.
+   * {@link ProductInfo.permissionsModule} is `null`, those that show only
+   * with or only without a browser module, by {@link ProductInfo.browserModule},
+   * and those that show only in an app that names them, while
+   * {@link ProductInfo.settingDefaults} doesn't.
    *
    * @param definitions The settings of the app's modules.
    * @returns The names of the hidden ones.

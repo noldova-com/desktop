@@ -107,22 +107,22 @@ export class ProductInfo {
   }
 
   public withHiddenOptions(definition: SettingDefinition): SettingDefinition {
-    if (definition.type.options.every(t => this.shows(t.shownWith)))
+    if (definition.type.options.every(t => this.shows(t.shownWith, definition.name)))
       return definition;
-    const type = SettingType.choice(definition.type.options.map(t => new SettingOption(t.value, t.title, t.shownWith, !this.shows(t.shownWith))));
+    const type = SettingType.choice(definition.type.options.map(t => new SettingOption(t.value, t.title, t.shownWith, !this.shows(t.shownWith, definition.name))));
     return new SettingDefinition(definition.name, definition.title, definition.description, type, definition.defaultValue, definition.locality,
       definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile);
   }
 
   public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
-    return definitions.filter(t => !this.shows(t.shownWith)).map(t => t.name);
+    return definitions.filter(t => !this.shows(t.shownWith, t.name)).map(t => t.name);
   }
 
-  private shows(condition: SettingCondition | null): boolean {
-    return Object.isNull(condition) || this.meets(condition);
+  private shows(condition: SettingCondition | null, setting: QualifiedName): boolean {
+    return Object.isNull(condition) || this.meets(condition, setting);
   }
 
-  private meets(condition: SettingCondition): boolean {
+  private meets(condition: SettingCondition, setting: QualifiedName): boolean {
     switch (condition) {
       case SettingCondition.PermissionsModule:
         return !Object.isNull(this.permissionsModule);
@@ -130,6 +130,8 @@ export class ProductInfo {
         return Object.isNull(this.browserModule);
       case SettingCondition.BrowserModule:
         return !Object.isNull(this.browserModule);
+      case SettingCondition.SettingDefault:
+        return this.settingDefaults.has(setting.text);
     }
   }
 }
