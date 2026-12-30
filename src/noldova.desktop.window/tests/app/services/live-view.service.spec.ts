@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApplicationRef, Component, DestroyRef, ElementRef, EnvironmentInjector, type Signal, type Type, type WritableSignal, afterRenderEffect, createComponent, effect, inject, signal,
+import { ApplicationRef, Component, DestroyRef, ElementRef, EnvironmentInjector, ErrorHandler, type Signal, type Type, type WritableSignal, afterRenderEffect, createComponent, effect, inject, signal,
   untracked, viewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
@@ -326,18 +326,84 @@ describe("LiveViewService", () => {
     gate.release();
   });
 
-  for (const failure of ["throw", "reject"])
-    it(`shows the page when its readiness check fails by ${failure}`, async () => {
+  for (const failure of ["throw", "reject", "reject after leaving"])
+    it(`reports the module and cause once when the readiness check fails by ${failure}`, async () => {
+      const report = vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+      const error = new Error("Read failed");
+      const gate = new TestGate();
       host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default, () => {
-        const error = new Error("Read failed");
         if (failure === "throw")
           throw error;
-        return Promise.reject(error);
+        if (failure === "reject")
+          return Promise.reject(error);
+        return gate.loaded.then(() => Promise.reject(error));
       }));
       const previous = await showAsync(plan, 0);
       views.hide(plan, slot(0));
       const next = await showAsync(firstNote, 0);
-      expect([...stateOf(previous, plan), next.isLoaded(), textOf(next)]).toEqual([false, false, true, "first"]);
+      if (failure === "reject after leaving") {
+        views.hide(firstNote, slot(0));
+        await showAsync(plan, 0);
+        gate.release();
+        await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
+        expect(stateOf(previous, plan)).toEqual([false, true]);
+      }
+      else
+        expect([...stateOf(previous, plan), next.isLoaded(), textOf(next)]).toEqual([false, false, true, "first"]);
+      expect(report).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({ moduleId: "notes", cause: error }));
+    });
+
+  it("asks for the document once when its module registers after the view was created", async () => {
+    host.contributions.delete(firstNote.key);
+    const page = await showAsync(firstNote, 0);
+    const ready = vi.fn();
+    host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default, ready));
+    host.revisions.set(new Map([[firstNote.key, 1]]));
+    await application.whenStable();
+    expect(textOf(page)).toBe("first");
+    expect(ready).toHaveBeenCalledExactlyOnceWith("1");
+  });
+
+  for (const controlled of [plan, todo])
+    it(`keeps the preceding page above the controlled ${controlled.key} while the new page waits`, async () => {
+      const gate = new TestGate();
+      host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default,
+        () => gate.loaded.then(() => undefined)));
+      const other = await showAsync(todo, 0);
+      views.hide(todo, slot(0));
+      const previous = await showAsync(plan, 0);
+      views.paint(controlled.key, true);
+      views.hide(plan, slot(0));
+      const next = await showAsync(firstNote, 0);
+      const layers = (): boolean[][] => [other, previous, next].map(t => [
+        t.element.classList.contains("nol-tab-content-painted"), t.element.classList.contains("nol-tab-content-covering")
+      ]);
+      expect(layers()).toEqual([[controlled === todo, false], [true, true], [false, false]]);
+      expect(getComputedStyle(previous.element).zIndex).toBe("1");
+      gate.release();
+      await vi.waitFor(() => expect(textOf(next)).toBe("first"));
+      expect(layers()).toEqual([[controlled === todo, false], [controlled === plan, false], [false, true]]);
+    });
+
+  for (const reason of ["move", "stop module"])
+    it(`ends the page wait when nothing remains to cover the slot after a ${reason}`, async () => {
+      const gate = new TestGate();
+      host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default,
+        () => gate.loaded.then(() => undefined)));
+      await showAsync(plan, 0);
+      views.hide(plan, slot(0));
+      const next = await showAsync(firstNote, 0);
+      expect(next.isLoaded()).toBe(false);
+      if (reason === "move") {
+        views.show(firstNote, slot(1), false);
+        views.hide(firstNote, slot(0));
+        views.show(plan, slot(0), false);
+      }
+      else
+        views.destroy(t => t.equals(plan));
+      await application.whenStable();
+      expect([next.isLoaded(), textOf(next)]).toEqual([true, "first"]);
     });
 
   it("gives a page one second to become ready even when its component is cached", async () => {

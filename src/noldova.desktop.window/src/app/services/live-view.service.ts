@@ -190,12 +190,14 @@ export class LiveViewService {
   private create(tab: Tab, canWait: boolean): LiveView {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
     this.views.set(tab.key, view);
-    untracked(() => view.ref.instance.preparePage(tab, canWait));
+    let isPrepared = untracked(() => view.ref.instance.preparePage(tab, canWait));
     this.application.attachView(view.ref.hostView);
     const load = afterRenderEffect({
       write: () => {
         if (view.ref.instance.isLoaded())
           untracked(() => {
+            if (!isPrepared)
+              isPrepared = view.ref.instance.preparePage(tab, false);
             for (const [slot, kept] of [...this.held])
               this.settle(slot, kept);
           });
@@ -212,14 +214,14 @@ export class LiveViewService {
       const kept = before ?? left;
       clearTimeout(this.limits.get(slot));
       this.held.set(slot, kept);
-      this.limits.set(slot, setTimeout(() => {
-        view.ref.instance.releasePage();
-        this.drop(slot, kept);
-      }, LiveViewService.holdLimit()));
+      this.limits.set(slot, setTimeout(() => this.drop(slot, kept), LiveViewService.holdLimit()));
       this.mark(kept.tab.key, true);
     }
-    else if (!Object.isUndefined(before))
-      this.settle(slot, before);
+    else {
+      view.ref.instance.releasePage();
+      if (!Object.isUndefined(before))
+        this.settle(slot, before);
+    }
     this.cover(slot);
   }
 
@@ -246,6 +248,9 @@ export class LiveViewService {
     clearTimeout(this.limits.get(slot));
     this.limits.delete(slot);
     this.held.delete(slot);
+    for (const view of this.views.values())
+      if (view.slot === slot && !view.isConcealed)
+        view.ref.instance.releasePage();
     this.mark(kept.tab.key, false);
     this.cover(slot);
   }
@@ -287,7 +292,7 @@ export class LiveViewService {
     const kept = this.held.get(slot);
     for (const view of views) {
       view.element.classList.toggle(Resources.paintedTabContentClass, view.isConcealed && (this.painted.has(view.tab.key) || view === kept));
-      view.element.classList.toggle(Resources.coveringTabContentClass, !view.isConcealed && isPainting);
+      view.element.classList.toggle(Resources.coveringTabContentClass, isPainting && (Object.isUndefined(kept) ? !view.isConcealed : view === kept));
     }
   }
 

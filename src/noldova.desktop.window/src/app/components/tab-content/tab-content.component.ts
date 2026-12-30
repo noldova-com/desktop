@@ -18,6 +18,7 @@ import { ModuleState } from "@noldova/desktop.protocol";
 
 import { ContentPadding } from "../../enums/content-padding.js";
 import { PageNotLoadedException } from "../../exceptions/page-not-loaded.exception.js";
+import { PageReadinessFailedException } from "../../exceptions/page-readiness-failed.exception.js";
 import { ContentPaddingRef } from "../../models/content-padding-ref.js";
 import type { ContributionMatch } from "../../models/contribution-match.js";
 import { Bounds } from "../../models/layout/bounds.js";
@@ -128,22 +129,30 @@ export class TabContentComponent {
     });
   }
 
-  public preparePage(tab: Tab, canWait: boolean): void {
-    const whenReady = this.host.findContribution(tab)?.whenReady;
-    if (Object.isNullOrUndefined(whenReady))
-      return;
+  public preparePage(tab: Tab, canWait: boolean): boolean {
+    const match = this.host.findContribution(tab);
+    if (Object.isNull(match))
+      return false;
+    if (Object.isNull(match.whenReady))
+      return true;
+    const waiting = this.isWaitingForPage;
+    const errors = this.errors;
+    const moduleId = match.context?.moduleId ?? tab.name.slice(0, tab.name.indexOf(Resources.contributionSeparator));
+    const failed = (error: unknown): void => {
+      waiting.set(false);
+      errors.handleError(new PageReadinessFailedException(moduleId, error));
+    };
     try {
-      const answer = whenReady(tab.instance);
+      const answer = match.whenReady(tab.instance);
       if (!Object.isUndefined(answer)) {
-        const waiting = this.isWaitingForPage;
         waiting.set(canWait);
-        const done = (): void => waiting.set(false);
-        void Promise.resolve(answer).then(done, done);
+        void Promise.resolve(answer).then(() => waiting.set(false), failed);
       }
     }
-    catch {
-      this.releasePage();
+    catch (error) {
+      failed(error);
     }
+    return true;
   }
 
   public releasePage(): void {

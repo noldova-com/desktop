@@ -173,7 +173,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window calls it on the first showing of each tab, including a restored tab, with the document's instance or `undefined` for a document without one.
   Return immediately if the data is ready, or return a promise that settles when the data arrives.
   The new tab and its title show at once while the previous page stays in view for up to one second in total for the component and the data.
-  A throw or rejection ends the data wait, as does leaving the tab, and a late answer cannot switch the page back.
+  A throw or rejection ends the data wait and the window reports the error with the module's name and the original cause.
+  Leaving the tab or losing the previous page ends the wait, and a late answer cannot switch the page back.
+  If the module restarts, the window asks again when the document's registration returns.
   With no previous page the window shows the component as soon as it loads.
   A tab left for one whose component still has to load, such as the first of its kind, stays in sight, its web view included, until that content renders, and goes in the frame that draws it, so a switch never shows an empty group; after a second without that content, it goes and the group shows the new tab as it loads.
   That is so too for a tab that closes as it's left, such as a preview that the next one replaces: its view, and the web view in it, go for good only once the next tab's content renders, or after that second.
