@@ -3967,8 +3967,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const wait = new AbortController();
     this.declinedWait = wait;
     this.waitAsync(Resources.webViewDeclinedKeyTimeout, wait.signal).then(() => {
-      if (this.declinedWait !== wait)
-        return;
       this.declinedWait = null;
       this.deliverHeld();
     }, () => undefined);
