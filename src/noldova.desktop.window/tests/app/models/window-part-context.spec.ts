@@ -1537,7 +1537,8 @@ describe("WindowPartContext", () => {
     const beside = host.providers.get("notes.recent")?.({ tab: "a" });
     const alone = host.providers.get("notes.recent")?.({});
 
-    expect([beside, alone].map(t => t?.map(u => [u.command, u.note]))).toEqual([[[null, "Older ones are in the list"], ["notes.newNote", null]], [[null, "No notes yet"]]]);
+    expect(beside?.map(t => [t.command, t.note])).toEqual([[null, "Older ones are in the list"], ["notes.newNote", null]]);
+    expect(alone?.map(t => [t.command, t.note])).toEqual([[null, "No notes yet"]]);
   });
 
   it("supplies the count of its own menu place, given the menu's context, and stops supplying it when withdrawn", () => {

@@ -78,7 +78,10 @@ export class MenuBarTemplateTests {
       },
       {
         label: "Help",
-        submenu: [{ id: "desktop.help/notes.help/0", label: "Notes help", enabled: true, type: "normal", checked: false }, { label: "No other help", enabled: false }],
+        submenu: [
+          { id: "desktop.help/notes.help/0", label: "Notes help", enabled: true, type: "normal", checked: false },
+          { label: "No other help", enabled: false }
+        ],
         role: "help"
       }
     ]), JSON.stringify(template));
