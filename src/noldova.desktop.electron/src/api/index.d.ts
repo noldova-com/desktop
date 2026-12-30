@@ -7413,6 +7413,17 @@ export interface IWebViewInput {
   readonly isAutoRepeat: boolean;
 
   /**
+   * Whether an input method is composing text with the key.
+   */
+  readonly isComposing?: boolean;
+
+  /**
+   * The modifiers the engine reports, by Electron's names. The host marks a key it sends again with two or three
+   * mouse buttons here, and knows it by them.
+   */
+  readonly modifiers?: readonly string[];
+
+  /**
    * Whether Control is held.
    */
   readonly control: boolean;

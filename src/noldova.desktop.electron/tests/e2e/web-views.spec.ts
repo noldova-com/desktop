@@ -1199,6 +1199,87 @@ test.describe("web views", () => {
     }
   });
 
+  test("a shortcut pressed while its command is disabled and the key after it reach the page in order though the person goes to another window at once, and the next key after they come back follows", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const mod = process.platform === "darwin" ? "meta" : "control";
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/keys` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Keys");
+      const order = await KeyOrderFixture.startAsync(mainProcess);
+      await expect.poll(() => focusFirstViewAsync(mainProcess)).toBe(true);
+
+      const away = await mainProcess.application.evaluateHandle(async ({ BrowserWindow, ipcMain, webContents }, held) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        const [shell] = BrowserWindow.getAllWindows();
+        const channel = "desktop:webViewShortcutAnswer";
+        const listeners = ipcMain.listeners(channel);
+        const answers: unknown[][] = [];
+        const answered = Promise.withResolvers<boolean>();
+        const blurred = Promise.withResolvers<boolean>();
+        const limit = setTimeout(() => {
+          answered.resolve(false);
+          blurred.resolve(false);
+        }, 10_000);
+        ipcMain.removeAllListeners(channel);
+        ipcMain.on(channel, (...values) => {
+          answers.push(values);
+          answered.resolve(true);
+        });
+        const other = new BrowserWindow({ width: 300, height: 200, show: false });
+        for (const type of ["keyDown", "keyUp"] as const)
+          first?.sendInputEvent({ type, keyCode: "L", modifiers: [...held] });
+        for (const type of ["keyDown", "keyUp"] as const)
+          first?.sendInputEvent({ type, keyCode: "5" });
+        const isAnswered = await answered.promise;
+        shell?.once("blur", () => blurred.resolve(true));
+        other.show();
+        other.focus();
+        const isBlurred = await blurred.promise;
+        clearTimeout(limit);
+        return {
+          isAnswered,
+          isBlurred,
+          answer: () => {
+            ipcMain.removeAllListeners(channel);
+            for (const listener of listeners)
+              ipcMain.on(channel, (...values) => Reflect.apply(listener, ipcMain, values));
+            for (const values of answers)
+              for (const listener of listeners)
+                Reflect.apply(listener, ipcMain, values);
+          },
+          isAway: () => shell?.isFocused() === false,
+          close: () => {
+            other.destroy();
+            shell?.focus();
+          }
+        };
+      }, [mod, "shift"] as const);
+      try {
+        expect(await away.evaluate(t => [t.isAnswered, t.isBlurred])).toEqual([true, true]);
+        await expect(view(window, 0)).toHaveText("Keys");
+        await away.evaluate(t => t.answer());
+        await expect(view(window, 0), await order.readAsync()).toHaveText(/^Keys [Ll] 5$/);
+        expect(await away.evaluate(t => t.isAway())).toBe(true);
+      }
+      finally {
+        await away.evaluate(t => t.close());
+      }
+      await pressInFirstViewAsync(mainProcess, "7");
+      await expect(view(window, 0)).toHaveText(/^Keys [Ll] 5 7$/);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a key pressed in a module's web view runs the window's shortcut, reaches the window part as a key the module declares, or else reaches the page, and a key the runtime part sends through the relay is passed on, never taken for the person's", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const mod = process.platform === "darwin" ? "meta" : "control";
