@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { DockSide } from "../../../src/app/enums/dock-side";
 import "@noldova/context.core";
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
@@ -25,10 +26,12 @@ import type { Tab } from "../../../src/app/models/layout/tab";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
+import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-target";
 import { WindowPoint } from "../../../src/app/models/window-point";
 import { CommandService } from "../../../src/app/services/command.service";
 import { ConfirmationService } from "../../../src/app/services/confirmation.service";
 import { DocumentInstancesService } from "../../../src/app/services/document-instances.service";
+import { LayoutReader } from "../../../src/app/services/layout.reader";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { MenuService } from "../../../src/app/services/menu.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
@@ -106,6 +109,10 @@ describe("TabMoveService", () => {
     service.drop(tabs, setId, point, grab);
     await vi.waitFor(() => expect(bridge.tabMoves.length + bridge.windowMoves.length + errors.length).toBeGreaterThan(0));
     await vi.waitFor(() => expect(service.canCarry([list])).toBe(true));
+  }
+
+  function tabsOf(saved: unknown): readonly string[] {
+    return LayoutReader.read(saved, new Map()).documentGroups.flatMap(t => t.tabs).map(t => t.key);
   }
 
   function windowMenu(tab: Tab): readonly string[] {
@@ -495,7 +502,7 @@ describe("TabMoveService", () => {
     expect([TestBed.inject(TabLabelService).titleOf(list), bridge.tabAnswers]).toEqual(["Title of list", [["7", true]]]);
   });
 
-  it("answers with the layout that holds the arriving tabs, and saves nothing else, lets nobody close them and sends no tab on until the main process has decided", async () => {
+  it("answers with the layout that holds the arriving tabs, and shows and saves nothing of them until the main process has decided", async () => {
     await startAsync([plan]);
     let decide: (isTaken: boolean) => void = () => undefined;
     const answer = vi.spyOn(bridge, "answerTabsArrived").mockReturnValue(new Promise(resolve => {
@@ -505,19 +512,110 @@ describe("TabMoveService", () => {
     bridge.bringTabs(arrival([todo, list]));
     await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1));
     const sent = answer.mock.calls[0]?.[1];
-    const whole = layout.layout().toJson();
-    layout.close(todo);
+    layout.openDocument(settings);
     const saving = layout.saveAsync();
     window.dispatchEvent(new Event("pagehide"));
-    const during = [[...layout.frozen()], service.canCarry([todo]), documents(), write.mock.calls.map(t => [...t])];
-    const without = [...[layout.layout().close(todo).toJson(), layout.layout().close(todo).close(list).toJson()].map(t => expect.objectContaining(t)), "7"];
+    const during = [documents(), write.mock.calls.map(t => [tabsOf(t[0]), tabsOf(t[1]), t[2]])];
     decide(true);
-    await vi.waitFor(() => expect(layout.frozen().size).toBe(0));
     await saving;
 
-    expect(sent).toEqual(expect.objectContaining(whole));
-    expect(during).toEqual([[todo.key, list.key], false, [plan, todo, list], [without]]);
-    expect([documents(), answer.mock.calls.length, errors]).toEqual([[plan, list], 1, []]);
+    expect(tabsOf(sent)).toEqual([plan, todo, list].map(t => t.key));
+    expect(during).toEqual([[plan, settings], [[[plan, settings, todo, list].map(t => t.key), [plan, settings].map(t => t.key), "7"]]]);
+    expect([documents(), layout.layout().documents.active, answer.mock.calls.length, errors]).toEqual([[plan, settings, todo, list], settings, 1, []]);
+  });
+
+  it.each([
+    ["on the middle of a tab", true], ["on the middle of a tab", false], ["into the split that isn't active", true], ["into the split that isn't active", false],
+    ["beside a maximized dock", true], ["beside a maximized dock", false], ["as a group", true], ["as a group", false]
+  ] as const)("changes nothing in this window before the main process has decided, and nothing at all when it refuses: %s, taken %s", async (way, isTaken) => {
+    await startAsync([plan, settings]);
+    const split = layout.layout().documents.id;
+    if (way === "into the split that isn't active") {
+      layout.place(settings, new SplitDropTarget(split, PanelEdge.Right));
+      layout.activate(settings);
+    }
+    if (way === "beside a maximized dock") {
+      layout.openView(files);
+      layout.toggleMaximized(DockSide.Left);
+    }
+    const target = way === "beside a maximized dock" ? null : way === "on the middle of a tab" ? new TabPairDropTarget(split, 1, plan) : new TabDropTarget(split, 1, null);
+    vi.spyOn(TestBed.inject(TabDragService), "showArriving").mockReturnValue(target);
+    const changes = vi.fn();
+    layout.onChange(changes);
+    const shown = (): readonly unknown[] => [layout.layout(), layout.tabSets(), layout.currentGroup().id, layout.revealed(), changes.mock.calls.length];
+    const before = shown();
+    let during: readonly unknown[] = [];
+    vi.spyOn(bridge, "answerTabsArrived").mockImplementation((_, sent) => {
+      during = shown();
+      return Promise.resolve(!Object.isNull(sent) && isTaken);
+    });
+    const held = vi.spyOn(layout, "holdSavesAsync");
+    bridge.bringTabs(arrival([todo], way === "as a group" ? { set: { name: "Trip", color: TabSetColor.Red } } : {}));
+    await vi.waitFor(() => expect(held).toHaveBeenCalledOnce());
+    await held.mock.results[0]?.value;
+
+    expect(during).toEqual(before);
+    if (!isTaken) {
+      expect(shown()).toEqual(before);
+      expect(TestBed.inject(TabLabelService).lookOf(todo)).toBe(DocumentLook.none);
+      return;
+    }
+    expect([layout.layout().groupOf(todo)?.id, layout.layout().group(split)?.active, layout.layout().maximizedSide]).toEqual([split, todo, null]);
+    expect(layout.tabSets().sets.map(t => t.keys)).toEqual(way === "on the middle of a tab" ? [[plan.key, todo.key]] : way === "as a group" ? [[todo.key]] : []);
+  });
+
+  it.each([true, false])("keeps what the person did while the main process decided, the drop target closed and another split selected, on page hide too: taken %s", async isTaken => {
+    await startAsync([plan, settings]);
+    layout.place(settings, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+    layout.activate(plan);
+    vi.spyOn(TestBed.inject(TabDragService), "showArriving").mockReturnValue(new TabPairDropTarget(layout.layout().documents.id, 1, plan));
+    let decide: (isTaken: boolean) => void = () => undefined;
+    const answer = vi.spyOn(bridge, "answerTabsArrived").mockReturnValueOnce(new Promise(resolve => {
+      decide = resolve;
+    }));
+    const write = vi.spyOn(bridge, "writeLayout");
+    const held = vi.spyOn(layout, "holdSavesAsync");
+    bridge.bringTabs(arrival([todo, list]));
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    layout.close(plan);
+    layout.activate(settings);
+    const left = layout.layout();
+    window.dispatchEvent(new Event("pagehide"));
+    const [ifTaken, ifRefused] = write.mock.calls[0] ?? [];
+    decide(isTaken);
+    await held.mock.results[0]?.value;
+
+    expect(ifRefused).toEqual(expect.objectContaining(left.toJson()));
+    expect([tabsOf(ifTaken), LayoutReader.read(ifTaken).documents.active]).toEqual([[settings, todo, list].map(t => t.key), settings]);
+    expect([documents(), layout.layout().documents.active, layout.tabSets().sets]).toEqual([isTaken ? [settings, todo, list] : [settings], settings, []]);
+    if (!isTaken)
+      expect(layout.layout()).toBe(left);
+  });
+
+  it("leaves a dock maximized that the person maximized while the main process decided", async () => {
+    await startAsync([plan]);
+    layout.openView(files);
+    vi.spyOn(bridge, "answerTabsArrived").mockImplementation(() => {
+      layout.toggleMaximized(DockSide.Left);
+      return Promise.resolve(true);
+    });
+    bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(documents()).toEqual([plan, todo]));
+
+    expect([layout.layout().maximizedSide, layout.layout().documents.active]).toEqual([DockSide.Left, plan]);
+  });
+
+  it("opens the arriving tab beside the one it was dropped on, also when the tabs around it changed while the main process decided", async () => {
+    await startAsync([plan, settings, list]);
+    vi.spyOn(TestBed.inject(TabDragService), "showArriving").mockReturnValue(new TabDropTarget(layout.layout().documents.id, 2, null));
+    vi.spyOn(bridge, "answerTabsArrived").mockImplementation(() => {
+      layout.close(plan);
+      return Promise.resolve(true);
+    });
+    bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(documents()).toContainEqual(todo));
+
+    expect(documents()).toEqual([settings, todo, list]);
   });
 
   it("takes the tabs of a second window only once the first one's are decided", async () => {
@@ -534,9 +632,9 @@ describe("TabMoveService", () => {
     await vi.waitFor(() => expect(decisions).toHaveLength(2));
     const after = documents();
     decisions[1]?.(true);
-    await vi.waitFor(() => expect(layout.frozen().size).toBe(0));
+    await vi.waitFor(() => expect(documents()).toHaveLength(2));
 
-    expect([during, after, documents()]).toEqual([[plan, todo], [plan, list], [plan, list]]);
+    expect([during, after, documents()]).toEqual([[plan], [plan], [plan, list]]);
     expect(answer.mock.calls.flatMap(([id, sent]) => Object.isNull(sent) ? [] : [[id, sent["titles"]]])).toEqual([["7", { [todo.key]: "Title of todo" }], ["8", { [list.key]: "Title of list" }]]);
   });
 
@@ -622,10 +720,10 @@ describe("TabMoveService", () => {
     await vi.waitFor(() => expect(bridge.tabAnswers).toEqual([["7", false]]));
 
     expect([documents(), layout.tabSets().sets, [...layout.frozen()]]).toEqual([before, [], []]);
-    expect([steps, errors]).toEqual([["views end todo", "views end list"], []]);
+    expect([steps, errors]).toEqual([[], []]);
   });
 
-  it("closes arriving tabs again, without telling their module, when the main process says that they stay in the other window", async () => {
+  it("opens no arriving tab, and tells its module nothing, when the main process says that they stay in the other window", async () => {
     await startAsync([plan]);
     bridge.isAnswerInTime = false;
     const heard: string[] = [];
@@ -634,7 +732,7 @@ describe("TabMoveService", () => {
     await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(2));
     TestBed.tick();
 
-    expect(steps).toEqual(["views end todo"]);
+    expect(steps).toEqual([]);
     expect([bridge.tabAnswers, documents(), [...layout.frozen()], heard]).toEqual([[["7", true], ["7", false]], [plan], [], []]);
   });
 

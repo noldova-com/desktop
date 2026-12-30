@@ -126,7 +126,7 @@ export class LayoutKeeper {
     if (Object.isNull(device) || !await isReadyAsync() || !this.runtime.isConnected || !canStillMove())
       return false;
     const layouts = [[taker, layout] as const, ...this.forgotten.has(giver) ? [] : [[giver, rest] as const]];
-    const isTaken = await this.saveTogetherAsync(device, taker, layout, new WindowStateWrites(layouts.map(([window, value]) => new WindowStateWrite(new WindowStateKey(device, window), value))));
+    const isTaken = await this.saveTogetherAsync(new WindowStateWrites(layouts.map(([window, value]) => new WindowStateWrite(new WindowStateKey(device, window), value))));
     if (isTaken)
       for (const [window, value] of layouts) {
         this.failures.delete(window);
@@ -135,7 +135,7 @@ export class LayoutKeeper {
     return isTaken;
   }
 
-  private async saveTogetherAsync(device: string, taker: string, layout: JsonObject, writes: WindowStateWrites): Promise<boolean> {
+  private async saveTogetherAsync(writes: WindowStateWrites): Promise<boolean> {
     let isInDoubt = false;
     for (;;) {
       const response = await this.runtime.callAsync(ShellMethods.writeWindowLayouts, writes.toJson(), undefined, undefined, undefined, Resources.layoutWriteTimeout);
@@ -143,16 +143,21 @@ export class LayoutKeeper {
       if (Object.isUndefined(failure))
         return true;
       const isAnswered = !Resources.unansweredCodes.includes(failure.code);
-      const stored = isAnswered && isInDoubt ? await this.runtime.callAsync(ShellMethods.readWindowLayout, new WindowStateKey(device, taker).toJson()) : undefined;
-      if (stored?.hasFailed === false && JSON.stringify(WindowStateValue.fromJson(stored.payload).value) === JSON.stringify(layout))
+      const isStored = isAnswered && (isInDoubt ? await this.areStoredAsync(writes) : false);
+      if (isStored === true)
         return true;
-      if (stored?.hasFailed === false || isAnswered && !isInDoubt) {
+      if (isAnswered && isStored === false) {
         this.log(Resources.formatLayoutsNotHandedOver(failure.message));
         return false;
       }
       isInDoubt = true;
       await new Promise(resolve => setTimeout(resolve, Resources.layoutAskPause));
     }
+  }
+
+  private async areStoredAsync({ writes }: WindowStateWrites): Promise<boolean | null> {
+    const stored = await Promise.all(writes.map(t => this.runtime.callAsync(ShellMethods.readWindowLayout, t.key.toJson())));
+    return stored.some(t => t.hasFailed) ? null : stored.every((t, index) => JSON.stringify(WindowStateValue.fromJson(t.payload).value) === JSON.stringify(writes[index]?.value));
   }
 
   private keepUnlessForgottenAsync(window: string, value: JsonObject): Promise<JsonObject> {

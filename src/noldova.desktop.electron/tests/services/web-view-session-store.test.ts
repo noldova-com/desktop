@@ -8,6 +8,7 @@
 
 import { mkdir, readdir, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
@@ -21,6 +22,7 @@ import { WebViewHistory } from "../../src/models/web-view-history.js";
 import { WebViewSavedSession } from "../../src/models/web-view-saved-session.js";
 import { WebViewSessionKey } from "../../src/models/web-view-session-key.js";
 import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal.js";
+import { FilePresence } from "../../src/services/file-presence.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -610,6 +612,91 @@ export class WebViewSessionStoreTests {
 
       Assert.areEqual(expected, isCopied);
       Assert.areEqual(expected ? "https://example.com/1 0" : "none", left);
+    });
+  }
+
+  @TestMethod
+  @TestData("sleeping", false)
+  @TestData("sleeping", true)
+  @TestData("shown", false)
+  @TestData("shown", true)
+  public async copiesAPageOnlyOnceItsNewestSessionIsOnTheDisk(way: string, hasOlderFile: boolean): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const main = harness.profile("main");
+      const [first, second] = [WebViewSessionStoreTests.tab("1"), WebViewSessionStoreTests.tab("2")];
+      const typed = (text: string): WebViewSavedSession => new WebViewSavedSession(new WebViewHistory([{ url: `https://example.com/${text}`, title: "Page", pageState: text }], 0), null);
+      const copyAsync = (): Promise<boolean> => store.copyPanesAsync("main", "window-2", [first.pane, second.pane], [join(main, "noldova-web-view-sessions", second.fileName)]);
+      const saveAsync = (text: string): Promise<void> => way === "sleeping" ? store.writeAsleepAsync(main, second, typed(text)) : store.writeAsync(main, second, typed(text));
+      const readAsync = async (window: string): Promise<string> => await WebViewSessionStoreTests.describeAsync(harness.create(), main, new WebViewSessionKey(window, second.pane, second.name));
+      await store.writeAsync(main, first, WebViewSessionStoreTests.session("https://example.com/1"));
+      if (hasOlderFile)
+        await saveAsync("older");
+      harness.storage.saveFailure = new Error("The disk is full.");
+      await saveAsync("newer");
+
+      const whileFull = [await copyAsync(), await readAsync("window-2"), await readAsync("main")];
+      harness.storage.saveFailure = null;
+      if (way === "shown")
+        await saveAsync("newer");
+      const afterwards = [await copyAsync(), await readAsync("window-2"), await readAsync("main")];
+
+      Assert.areEqual(JSON.stringify([false, "none", hasOlderFile ? "https://example.com/older 0" : "none"]), JSON.stringify(whileFull));
+      Assert.areEqual(JSON.stringify([true, "https://example.com/newer 0", "https://example.com/newer 0"]), JSON.stringify(afterwards));
+    });
+  }
+
+  @TestMethod
+  @TestData("sleeping", "is late")
+  @TestData("sleeping", "fails to answer")
+  @TestData("sleeping", "fails to encrypt")
+  @TestData("sleeping", "protects nothing any more")
+  @TestData("sleeping", "protects nothing, and can't say whether an older file is there")
+  @TestData("shown", "is late")
+  @TestData("shown", "fails to answer")
+  @TestData("shown", "fails to encrypt")
+  @TestData("shown", "protects nothing any more")
+  @TestData("shown", "protects nothing, and can't say whether an older file is there")
+  public async copiesNoPageThatStaysInMemoryUnlessTheSystemKeepsNoSessionAtAll(way: string, system: string): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create("linux", 1);
+      const main = harness.profile("main");
+      const key = WebViewSessionStoreTests.key();
+      if (system === "protects nothing any more")
+        await store.writeAsync(main, key, WebViewSessionStoreTests.session("https://example.com/older"));
+      harness.storage.hasFixedKey = system.startsWith("protects nothing");
+      harness.storage.encryptFailure = system === "fails to encrypt" ? new Error("The keyring is gone.") : null;
+      if (system === "is late")
+        harness.storage.answer = Promise.withResolvers<boolean>().promise;
+      if (system === "fails to answer") {
+        harness.storage.answer = Promise.reject(new Error("The app isn't ready."));
+        harness.storage.answer.catch(() => undefined);
+      }
+      const missing = system.endsWith("older file is there") ? mock.method(FilePresence, "isMissingAsync", () => Promise.resolve(false)) : null;
+      const session = WebViewSessionStoreTests.session("https://example.com/newer");
+      await (way === "sleeping" ? store.writeAsleepAsync(main, key, session) : store.writeAsync(main, key, session));
+
+      const isCopied = await store.copyPanesAsync("main", "window-2", [key.pane]);
+      missing?.mock.restore();
+      Assert.isFalse(isCopied);
+      Assert.areEqual(1, harness.logs.filter(t => t === "The tabs stayed in their window, since the newest session of a page isn't on the disk.").length);
+      store.drop(main, key);
+      Assert.isTrue(await store.copyPanesAsync("main", "window-2", [key.pane]));
+    });
+  }
+
+  @TestMethod
+  public async readsTheNewerFileOnceAPageThatCouldNotBeSavedForAMoveIsSavedAgain(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const main = harness.profile("main");
+      const key = WebViewSessionStoreTests.key();
+      harness.storage.saveFailure = new Error("The disk is full.");
+      await store.writeAsleepAsync(main, key, WebViewSessionStoreTests.session("https://example.com/older"));
+      harness.storage.saveFailure = null;
+      await store.writeAsync(main, key, WebViewSessionStoreTests.session("https://example.com/newer"));
+
+      Assert.areEqual("https://example.com/newer 0", await WebViewSessionStoreTests.describeAsync(store, main, key));
     });
   }
 

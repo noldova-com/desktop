@@ -879,13 +879,26 @@ describe("LayoutService", () => {
     expect([plan, todo, first].map(t => service.layout().isOpen(t))).toEqual([true, true, true]);
   });
 
-  it("lets nobody save while a move is decided, asks with the layout it has if the move is taken, and tells both as its page hides", async () => {
+  it("lets nobody save while a move is decided, asks with the layout it has if the move is taken, shows nothing of it before, and tells both as its page hides", async () => {
     await loadAsync(prepared());
     const { plan, todo, terminal } = LayoutFixture;
+    const arriving = new DocumentTab("notes.note", "arriving");
     const write = vi.spyOn(store, "writeAsync");
+    const changes = vi.fn();
+    service.onChange(changes);
+    const shown = (): readonly unknown[] => [service.layout(), service.tabSets(), service.revealed(), service.currentGroup().id, changes.mock.calls.length];
+    const arrive = (): void => {
+      service.place(arriving, new SplitDropTarget(service.layout().documents.id, PanelEdge.Right));
+      service.makeSet([arriving], new TabSet("trip", "Trip", TabSetColor.Red, false, [arriving.key]));
+      service.activate(arriving);
+    };
+    const first = shown();
     const asked: JsonObject[] = [];
     let decide: (isTaken: boolean) => void = () => undefined;
-    const deciding = service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [plan], goneIfRefused: [todo] }, layout => {
+    const deciding = service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [plan], arriving: [arriving], arrive: () => {
+      service.openDocument(arriving);
+      arrive();
+    } }, layout => {
       asked.push(layout);
       return new Promise(resolve => {
         decide = resolve;
@@ -894,25 +907,49 @@ describe("LayoutService", () => {
     const saving = service.saveAsync();
     await vi.waitFor(() => expect(asked).toHaveLength(1));
     const closing = await service.saveToCloseAsync();
-    const before = service.layout();
+    const asking = shown();
     service.freeze([todo]);
     service.close(terminal);
     service.close(todo);
+    const closed = shown();
     window.dispatchEvent(new Event("pagehide"));
+    const hiding = shown();
     const during = write.mock.calls.map(t => [...t]);
+    const left = service.layout();
+    service.openDocument(arriving);
+    service.restoreDocument(arriving, false);
+    const held = service.layout() === left;
     decide(true);
     const answers = [await deciding, await saving];
+    const landed = service.layout().groups.flatMap(t => t.tabs).filter(t => t.equals(arriving)).length;
 
-    expect(asked).toEqual([before.close(plan).toJson()]);
-    expect(during).toEqual([[before.close(terminal).close(plan).close(todo).toJson(), before.close(terminal).close(todo).toJson(), "move-1"]]);
+    const tabsOf = (saved: unknown): readonly string[] => LayoutReader.read(saved, new Map()).groups.flatMap(t => t.tabs).map(t => t.key);
+    const keys = left.groups.flatMap(t => t.tabs).map(t => t.key);
+    expect([asking, hiding]).toEqual([first, closed]);
+    expect(asked.map(t => [tabsOf(t).includes(arriving.key), tabsOf(t).includes(plan.key), tabsOf(t).includes(todo.key), t["tabSets"]])).toEqual([[true, false, true, [expect.objectContaining({ id: "trip" })]]]);
+    expect(during.map(([taken, refused, move]) => [tabsOf(taken).toSorted(), refused, move])).toEqual([
+      [[...keys.filter(t => t !== plan.key && t !== todo.key), arriving.key].toSorted(), left.close(todo).toJson(), "move-1"]
+    ]);
     expect([closing, ...answers, await service.saveToCloseAsync()]).toEqual([false, true, true, true]);
-    expect(await store.readAsync()).toEqual(service.layout().toJson());
+    expect([held, landed]).toEqual([true, 1]);
+    expect(await store.readAsync()).toEqual({ ...service.layout().toJson(), tabSets: [expect.objectContaining({ id: "trip", tabs: [arriving.key] })] });
+  });
+
+  it("opens a tab that was asked for while it might arrive once it is refused", async () => {
+    await loadAsync(prepared());
+    const arriving = new DocumentTab("notes.note", "arriving");
+    await service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [], arriving: [arriving] }, () => {
+      service.openDocument(arriving);
+      return Promise.resolve(false);
+    }));
+
+    expect(service.layout().isOpen(arriving)).toBe(true);
   });
 
   it("saves what changed before a move that failed", async () => {
     await loadAsync(prepared());
     service.close(LayoutFixture.plan);
-    const refused = await service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [], goneIfRefused: [] }, () => Promise.resolve(false)));
+    const refused = await service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [], arriving: [] }, () => Promise.resolve(false)));
     const write = vi.spyOn(store, "writeAsync");
     await vi.advanceTimersByTimeAsync(500);
 
@@ -922,7 +959,7 @@ describe("LayoutService", () => {
   it("decides nothing before a layout was loaded", async () => {
     const ask = vi.fn(() => Promise.resolve(true));
 
-    expect(await service.decideAsync({ move: "move-1", goneIfTaken: [], goneIfRefused: [] }, ask)).toBe(false);
+    expect(await service.decideAsync({ move: "move-1", goneIfTaken: [], arriving: [] }, ask)).toBe(false);
     expect(ask).not.toHaveBeenCalled();
   });
 

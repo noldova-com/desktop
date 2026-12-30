@@ -14,6 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { WebViewAction, WebViewCommand } from "@noldova/desktop.protocol";
 
 import type { ICarriedPane } from "../../src/interfaces/i-carried-pane.js";
+import type { ILayoutHandover } from "../../src/interfaces/i-layout-handover.js";
 import { LayoutKeeper } from "../../src/services/layout-keeper.js";
 import { MovingViews } from "../../src/services/moving-views.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
@@ -293,27 +294,35 @@ export class TabMovesTests {
   @TestMethod
   @TestData("the first page loads again", "while the pages are saved", false)
   @TestData("the first page loads again", "after the copy", false)
+  @TestData("the first page loads again", "before the write is sent", false)
   @TestData("the first page loads again", "during the write", true)
   @TestData("the first page crashes", "while the pages are saved", false)
   @TestData("the first page crashes", "after the copy", false)
+  @TestData("the first page crashes", "before the write is sent", false)
   @TestData("the first page crashes", "during the write", true)
   @TestData("the first window closes", "while the pages are saved", false)
   @TestData("the first window closes", "after the copy", true)
+  @TestData("the first window closes", "before the write is sent", true)
   @TestData("the first window closes", "during the write", true)
   @TestData("the other page loads again", "while the pages are saved", false)
   @TestData("the other page loads again", "after the copy", false)
+  @TestData("the other page loads again", "before the write is sent", false)
   @TestData("the other page loads again", "during the write", true)
   @TestData("the other page crashes", "while the pages are saved", false)
   @TestData("the other page crashes", "after the copy", false)
+  @TestData("the other page crashes", "before the write is sent", false)
   @TestData("the other page crashes", "during the write", true)
   @TestData("the other window closes", "while the pages are saved", false)
   @TestData("the other window closes", "after the copy", false)
+  @TestData("the other window closes", "before the write is sent", false)
   @TestData("the other window closes", "during the write", true)
   @TestData("a web view changes", "while the pages are saved", false)
   @TestData("a web view changes", "after the copy", false)
+  @TestData("a web view changes", "before the write is sent", false)
   @TestData("a web view changes", "during the write", true)
   @TestData("kept history is removed", "while the pages are saved", false)
   @TestData("kept history is removed", "after the copy", false)
+  @TestData("kept history is removed", "before the write is sent", true)
   @TestData("kept history is removed", "during the write", true)
   public async movesTheTabsOnlyWhenNothingChangedBetweenTheFirstLookAndTheWrite(way: string, time: string, isTaken: boolean): Promise<void> {
     const harness = await new MovesHarness().startTwoAsync();
@@ -329,7 +338,7 @@ export class TabMovesTests {
     });
     const looking = mock.getter(MovingViews.prototype, "isUnchanged", () => !change.isViewChanged);
     const releasing = mock.method(MovingViews.prototype, "release");
-    const seeding = mock.method(LayoutKeeper.prototype, "handOverAsync", () => written.promise);
+    const seeding = mock.method(LayoutKeeper.prototype, "handOverAsync", async (handover: ILayoutHandover) => await written.promise && (time !== "before the write is sent" || handover.canStillMove()));
     const dropping = mock.method(WebViewSessionStore.prototype, "dropCopiesAsync", () => Promise.resolve(true));
     try {
       const moving = harness.invokeAsync(source, "moveTabs", MovesHarness.move(1100, 130));
@@ -339,7 +348,7 @@ export class TabMovesTests {
       if (time === "after the copy")
         change.make(clears);
       const answering = harness.invokeByIdAsync(targetId, "tabsArrivedAnswer", id, MovesHarness.layoutOf(true));
-      if (time === "during the write") {
+      if (time === "during the write" || time === "before the write is sent") {
         await Condition.waitAsync(() => seeding.mock.callCount() === 1);
         change.make(clears);
       }

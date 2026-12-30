@@ -362,6 +362,7 @@ export class Resources {
   public static readonly isSetField: string = "isSet";
   public static readonly movedCopiesLeft: string = "The tabs stayed in their window, but copies of their pages' sessions for the other window could not be removed.";
   public static readonly webViewCopyWithoutPage: string = "The tabs stayed in their window, since the copy of a page's session didn't hold the page.";
+  public static readonly webViewCopyNotSaved: string = "The tabs stayed in their window, since the newest session of a page isn't on the disk.";
   public static readonly tabsNotMovedForChange: string = "The tabs stayed in their window, since its page or one of their web views changed meanwhile.";
   public static readonly tabsNotMovedForClear: string = "The tabs stayed in their window, since kept history was removed meanwhile.";
   public static readonly tabMoveAnswerLimit: number = 5000;

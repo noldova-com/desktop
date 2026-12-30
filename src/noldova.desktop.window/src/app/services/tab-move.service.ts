@@ -23,9 +23,9 @@ import { CommandContribution } from "../models/command-contribution.js";
 import { Confirmation } from "../models/confirmation.js";
 import { DocumentLook } from "../models/document-look.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
-import type { DropTarget } from "../models/layout/drop-target.js";
 import { Layout } from "../models/layout/layout.js";
 import type { Tab } from "../models/layout/tab.js";
+import type { TabDropTarget } from "../models/layout/tab-drop-target.js";
 import { TabSet } from "../models/layout/tab-set.js";
 import { TabSets } from "../models/layout/tab-sets.js";
 import { WindowPoint } from "../models/window-point.js";
@@ -166,7 +166,7 @@ export class TabMoveService implements ITabCarrier {
           return false;
         const move = this.describe(tabs, losses, Object.isNull(setId) ? null : this.layout.tabSets().find(setId), place);
         const id = crypto.randomUUID();
-        const isTaken = await this.layout.decideAsync({ move: id, goneIfTaken: tabs, goneIfRefused: [] },
+        const isTaken = await this.layout.decideAsync({ move: id, goneIfTaken: tabs, arriving: [] },
           rest => this.bridge.moveTabsAsync({ ...move, [Resources.idField]: id, [Resources.restField]: rest }));
         if (isTaken)
           this.letGo(tabs);
@@ -286,22 +286,39 @@ export class TabMoveService implements ITabCarrier {
   }
 
   private async arriveAsync(arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>): Promise<void> {
-    const hasTabs = await this.layout.holdSavesAsync(async () => {
-      const arriving = this.read(arrival);
-      const tabs = arriving.map(t => t.tab);
-      this.freeze(tabs);
-      const isTaken = this.open(arrival, arriving) && await this.layout.decideAsync({ move: arrival.readString(Resources.idField), goneIfTaken: [], goneIfRefused: tabs }, answerAsync).catch((error: unknown) => {
-        this.errors.handleError(error);
-        return true;
-      });
-      if (isTaken)
-        this.layout.thaw(tabs, true);
-      else
-        this.letGo(tabs);
-      return isTaken;
-    });
+    const hasTabs = await this.layout.holdSavesAsync(() => this.takeAsync(arrival, this.read(arrival), answerAsync).catch((error: unknown) => {
+      this.errors.handleError(error);
+      return false;
+    }));
     if (!hasTabs)
       await answerAsync(null);
+  }
+
+  private async takeAsync(arrival: JsonReader, arriving: readonly IArrivingTab[], answerAsync: (layout: JsonObject) => Promise<boolean>): Promise<boolean> {
+    const tabs = arriving.map(t => t.tab);
+    const [first] = tabs;
+    if (Object.isUndefined(first))
+      return false;
+    const arrive = this.planArrival(arrival, first, tabs);
+    for (const { tab, title, look } of arriving) {
+      this.labels.setTitle(tab, title);
+      this.labels.setLook(tab, look);
+    }
+    const isTaken = await this.layout.decideAsync({ move: arrival.readString(Resources.idField), goneIfTaken: [], arriving: tabs, arrive }, layout => this.answerAsync(tabs, answerAsync(layout)));
+    if (!isTaken)
+      this.labels.dropLooks(t => tabs.some(u => u.equals(t)) && !this.layout.layout().isOpen(t));
+    return isTaken;
+  }
+
+  private async answerAsync(tabs: readonly DocumentTab[], answer: Promise<boolean>): Promise<boolean> {
+    const isTaken = await answer.catch((error: unknown) => {
+      this.errors.handleError(error);
+      return true;
+    });
+    if (isTaken)
+      for (const tab of tabs)
+        this.instances.reopen(tab.name, String(tab.instance));
+    return isTaken;
   }
 
   private read(arrival: JsonReader): readonly IArrivingTab[] {
@@ -318,37 +335,32 @@ export class TabMoveService implements ITabCarrier {
     }
   }
 
-  private open(arrival: JsonReader, arriving: readonly IArrivingTab[]): boolean {
-    const [first] = arriving;
-    if (Object.isUndefined(first))
-      return false;
-    try {
-      const point = arrival.readNullableObject(Resources.pointField);
-      const place = Object.isNull(point) ? null : WindowPoint.from(point);
-      const set = arrival.readNullableObject(Resources.tabSetField);
-      const name = set?.readString(Resources.nameField) ?? String.empty;
-      const color = set?.readString(Resources.colorField);
-      const target = this.drags.showArriving(first.tab, place, !Object.isNull(set));
-      this.drags.showArriving(first.tab, null);
-      this.takeIn(arriving, target);
+  private planArrival(arrival: JsonReader, first: DocumentTab, tabs: readonly DocumentTab[]): () => void {
+    const point = arrival.readNullableObject(Resources.pointField);
+    const place = Object.isNull(point) ? null : WindowPoint.from(point);
+    const set = arrival.readNullableObject(Resources.tabSetField);
+    const name = set?.readString(Resources.nameField) ?? String.empty;
+    const color = set?.readString(Resources.colorField);
+    const target = this.drags.showArriving(first, place, !Object.isNull(set));
+    this.drags.showArriving(first, null);
+    const [from, before] = [this.layout.available(), this.layout.layout()];
+    return () => {
+      const now = this.layout.layout();
+      const isInFront = now.hasSelectionOf(before) || Object.isNull(now.documents.active);
+      this.takeIn(tabs, target?.follow(from, this.layout.available(), this.layout.tabSets()) ?? null, isInFront);
       if (!Object.isNull(set))
-        this.sets.create(arriving.map(t => t.tab), name, Object.values(TabSetColor).find(t => t === color) ?? null);
-      this.layout.activate(first.tab);
-      return true;
-    }
-    catch (error) {
-      this.errors.handleError(error);
-      return false;
-    }
+        this.sets.create(tabs, name, Object.values(TabSetColor).find(t => t === color) ?? null);
+      if (isInFront)
+        this.layout.activate(first);
+      else
+        this.layout.keepSelection(now);
+    };
   }
 
-  private takeIn(arriving: readonly IArrivingTab[], target: DropTarget | null): void {
+  private takeIn(tabs: readonly DocumentTab[], target: TabDropTarget | null, isInFront: boolean): void {
     let previous: DocumentTab | null = null;
-    for (const { tab, title, look } of arriving) {
-      this.instances.reopen(tab.name, String(tab.instance));
-      this.labels.setTitle(tab, title);
-      this.labels.setLook(tab, look);
-      this.layout.openDocument(tab, false, previous);
+    for (const tab of tabs) {
+      this.layout.openDocument(tab, false, previous, isInFront);
       if (Object.isNull(previous) && !Object.isNull(target))
         this.layout.place(tab, target);
       previous = tab;

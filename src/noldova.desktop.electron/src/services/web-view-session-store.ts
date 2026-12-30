@@ -28,6 +28,7 @@ export class WebViewSessionStore {
   private readonly log: (text: string) => void;
   private readonly unread: Set<string> = new Set();
   private readonly asleep: Map<string, WebViewSavedSession> = new Map();
+  private readonly unsaved: Set<string> = new Set();
   private readonly open: Map<string, ReadonlySet<string> | null> = new Map();
   private readonly arriving: Set<string> = new Set();
   private hasWindows: boolean = false;
@@ -69,8 +70,14 @@ export class WebViewSessionStore {
   }
 
   public async writeAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<void> {
+    const file = WebViewSessionStore.locate(profileFolder, key);
     await this.run(key.module, async () => {
-      await this.saveAsync(profileFolder, key, session);
+      this.unsaved.add(file);
+      const isSaved = await this.saveAsync(profileFolder, key, session);
+      if (isSaved)
+        this.asleep.delete(file);
+      if (isSaved || await this.keepsNothingAsync(file))
+        this.unsaved.delete(file);
     });
   }
 
@@ -78,6 +85,7 @@ export class WebViewSessionStore {
     const file = WebViewSessionStore.locate(profileFolder, key);
     await this.run(key.module, async () => {
       this.asleep.set(file, session.limit());
+      this.unsaved.delete(file);
       if (await this.saveAsync(profileFolder, key, session))
         this.asleep.delete(file);
     });
@@ -86,7 +94,7 @@ export class WebViewSessionStore {
   public drop(profileFolder: string, key: WebViewSessionKey): void {
     const file = WebViewSessionStore.locate(profileFolder, key);
     void this.run(key.module, () => {
-      this.asleep.delete(file);
+      this.forgetAsleep(t => t === file);
       return rm(file, { force: true });
     });
   }
@@ -189,22 +197,30 @@ export class WebViewSessionStore {
 
   private async saveAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<boolean> {
     const file = WebViewSessionStore.locate(profileFolder, key);
-    if (!await this.canProtectAsync() || await this.isUnreadAsync(file))
-      return false;
     const limited = session.limit();
     const kept = limited.cut();
+    if (!await this.keepAsync(file, kept))
+      return false;
     if (kept !== limited)
       this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
-    await FolderCreation.createAsync(dirname(file));
-    await this.replaceAsync(file, kept.format());
     if (!this.isOpen(key.fileName))
       await this.trimAsync(key.module);
     return true;
   }
 
+  private async keepAsync(file: string, session: WebViewSavedSession): Promise<boolean> {
+    if (!await this.canProtectAsync() || await this.isUnreadAsync(file))
+      return false;
+    await FolderCreation.createAsync(dirname(file));
+    await this.replaceAsync(file, session.format());
+    return true;
+  }
+
   private forgetAsleep(test: (file: string) => boolean): void {
-    for (const file of [...this.asleep.keys()].filter(t => test(t)))
+    for (const file of [...this.asleep.keys(), ...this.unsaved].filter(t => test(t))) {
       this.asleep.delete(file);
+      this.unsaved.delete(file);
+    }
   }
 
   private removeFromAsleep(folder: string, removal: WebViewSessionRemoval): void {
@@ -242,8 +258,19 @@ export class WebViewSessionStore {
       const pane = WebViewSessionKey.paneOf(basename(file));
       return join(dirname(file), `${String(places.get(pane))}${basename(file).slice(pane.length)}`);
     };
+    if ([...this.unsaved].some(t => isLeft(basename(t)))) {
+      this.log(Resources.webViewCopyNotSaved);
+      return false;
+    }
     for (const [file, session] of [...this.asleep].filter(([t]) => isLeft(basename(t))))
-      this.asleep.set(placeOf(file), session);
+      if (await this.keepAsync(file, session.cut()))
+        this.asleep.delete(file);
+      else if (await this.keepsNothingAsync(file))
+        this.asleep.set(placeOf(file), session);
+      else {
+        this.log(Resources.webViewCopyNotSaved);
+        return false;
+      }
     for (const file of await this.listAsync(isLeft))
       await writeFile(placeOf(file), await readFile(file), { mode: Resources.stagedFileMode, flush: true });
     const held = await Promise.all(filesWithPage.map(t => this.holdsPageAsync(placeOf(t))));
@@ -306,6 +333,10 @@ export class WebViewSessionStore {
       return true;
     this.unread.delete(file);
     return false;
+  }
+
+  private async keepsNothingAsync(file: string): Promise<boolean> {
+    return await this.storage.isUnprotectedInTimeAsync() && await FilePresence.isMissingAsync(file);
   }
 
   private async canProtectAsync(): Promise<boolean> {

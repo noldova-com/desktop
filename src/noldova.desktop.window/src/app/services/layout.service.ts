@@ -71,6 +71,8 @@ export class LayoutService {
   private readonly frozenState: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly postponed: Map<string, Tab> = new Map();
   private deciding: ILayoutDecision | null = null;
+  private isRehearsing: boolean = false;
+  private readonly held: (() => void)[] = [];
   private readonly hiddenState: WritableSignal<Tab | null> = signal(null);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saved: Layout | null = null;
@@ -208,15 +210,27 @@ export class LayoutService {
     if (Object.isNull(this.saved) || !this.startup.state().canSave)
       return false;
     this.deciding = decision;
+    let isTaken = false;
     try {
-      return await decideAsync(this.jsonWithout(decision.goneIfTaken));
+      isTaken = await decideAsync(this.jsonIfTaken(decision));
     }
     finally {
       this.deciding = null;
     }
+    if (isTaken)
+      decision.arrive?.();
+    for (const open of this.held.splice(0))
+      open();
+    return isTaken;
+  }
+
+  public keepSelection(from: Layout): void {
+    this.update(this.layoutState().withSelectionOf(from));
   }
 
   public openDocument(tab: DocumentTab, isPreview: boolean = false, after: DocumentTab | null = null, activate: boolean = true): void {
+    if (this.holds(tab, () => this.openDocument(tab, isPreview, after, activate)))
+      return;
     this.early?.push(new EarlyDocument(tab, isPreview, after, activate, this.nextRequest()));
     this.postponed.delete(tab.key);
     const sets = this.tabSetsState();
@@ -273,6 +287,8 @@ export class LayoutService {
   }
 
   public restoreDocument(tab: DocumentTab, isPreview: boolean): void {
+    if (this.holds(tab, () => this.restoreDocument(tab, isPreview)))
+      return;
     this.update(this.withFrozen(t => t.restoreDocument(tab, isPreview && this.previewTabs())));
   }
 
@@ -516,6 +532,8 @@ export class LayoutService {
   }
 
   private keepShown(tab: Tab): void {
+    if (this.isRehearsing)
+      return;
     const layout = this.layoutState();
     const group = layout.groupOf(tab);
     const side = Object.isNull(group) ? null : layout.sideOf(group.id);
@@ -524,7 +542,15 @@ export class LayoutService {
   }
 
   private reveal(tab: Tab): void {
-    this.revealedState.set(new TabReveal(tab, (this.revealedState()?.sequence ?? 0) + 1));
+    if (!this.isRehearsing)
+      this.revealedState.set(new TabReveal(tab, (this.revealedState()?.sequence ?? 0) + 1));
+  }
+
+  private holds(tab: Tab, open: () => void): boolean {
+    const isHeld = !this.isRehearsing && this.deciding?.arriving.some(t => t.equals(tab)) === true;
+    if (isHeld)
+      this.held.push(open);
+    return isHeld;
   }
 
   private withFrozen(change: (layout: Layout) => Layout): Layout {
@@ -558,6 +584,21 @@ export class LayoutService {
     this.savedTitles = titles;
     this.isLoadedState.set(true);
     return true;
+  }
+
+  private jsonIfTaken({ arrive, goneIfTaken }: ILayoutDecision, closing: readonly Tab[] = []): JsonObject {
+    const [layout, tabSets, group] = [this.layoutState(), this.tabSetsState(), this.currentGroupId()];
+    this.isRehearsing = true;
+    try {
+      arrive?.();
+      return this.jsonWithout([...goneIfTaken, ...closing]);
+    }
+    finally {
+      this.isRehearsing = false;
+      this.layoutState.set(layout);
+      this.tabSetsState.set(tabSets);
+      this.currentGroupId.set(group);
+    }
   }
 
   private jsonWithout(gone: readonly Tab[]): JsonObject {
@@ -632,8 +673,9 @@ export class LayoutService {
       this.scheduleSave();
       return;
     }
-    for (const listener of [...this.changeListeners])
-      listener(from, layout);
+    if (!this.isRehearsing)
+      for (const listener of [...this.changeListeners])
+        listener(from, layout);
     this.layoutState.set(layout);
     this.scheduleSave();
   }
@@ -647,8 +689,9 @@ export class LayoutService {
   private sendOnHide(): void {
     this.clearSaveTimer();
     const decision = this.deciding;
+    const closing = [...this.postponed.values()];
     const saving = Object.isNull(decision) ? this.writeLatestAsync()
-      : this.store.writeAsync(this.jsonWithout([...decision.goneIfTaken, ...this.postponed.values()]), this.jsonWithout([...decision.goneIfRefused, ...this.postponed.values()]), decision.move);
+      : this.store.writeAsync(this.jsonIfTaken(decision, closing), this.jsonWithout(closing), decision.move);
     void saving.catch((error: unknown) => this.errors.handleError(error));
   }
 

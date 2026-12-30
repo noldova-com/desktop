@@ -96,7 +96,7 @@ export class TabMoves {
 
   public endPage(window: OpenWindow): void {
     this.pages.set(window, this.pageOf(window) + 1);
-    for (const waiting of [...this.waiting.values()].filter(t => t.target === window || !this.isSamePage(t.leaving)))
+    for (const waiting of [...this.waiting.values()].filter(t => t.target === window || !this.isSamePage(t.leaving.source, t.leaving.page)))
       waiting.end();
   }
 
@@ -191,6 +191,7 @@ export class TabMoves {
 
   private async handOverAsync(leaving: ILeavingTabs, target: OpenWindow, arrival: JsonObject): Promise<boolean> {
     const id = randomUUID();
+    const page = this.pageOf(target);
     const decided = Promise.withResolvers<boolean>();
     const copies: Promise<boolean>[] = [];
     let isCopied = false;
@@ -224,7 +225,7 @@ export class TabMoves {
         if (!isWriting && isCopied && !Object.isNull(layout) && this.isUnchanged(leaving)) {
           clearTimeout(timer);
           isWriting = true;
-          const isTaken = await this.writeAsync(leaving, target.key, layout);
+          const isTaken = await this.writeAsync(leaving, target.key, layout, Promise.resolve(true), () => this.isSamePage(target, page));
           isWriting = false;
           decide(isTaken);
         }
@@ -248,7 +249,7 @@ export class TabMoves {
     }
   }
 
-  private async writeAsync(leaving: ILeavingTabs, taker: string, layout: JsonObject, opening: Promise<boolean> = Promise.resolve(true)): Promise<boolean> {
+  private async writeAsync(leaving: ILeavingTabs, taker: string, layout: JsonObject, opening: Promise<boolean>, isTakerSame: () => boolean = () => true): Promise<boolean> {
     try {
       return await this.options.clears.holdAsync(() => this.options.layout.handOverAsync({
         giver: leaving.source.key,
@@ -256,7 +257,7 @@ export class TabMoves {
         taker,
         layout,
         isReadyAsync: async () => await opening && await this.options.isListedAsync(taker),
-        canStillMove: () => this.isUnchanged(leaving) && this.options.windows.all.some(t => t.key === taker && !t.window.isDestroyed())
+        canStillMove: () => this.isUnchanged(leaving, isTakerSame()) && this.options.windows.all.some(t => t.key === taker && !t.window.isDestroyed())
       }));
     }
     catch (error) {
@@ -269,13 +270,13 @@ export class TabMoves {
     return this.pages.get(window) ?? 0;
   }
 
-  private isSamePage({ source, page }: ILeavingTabs): boolean {
-    return source.window.isDestroyed() || this.pageOf(source) === page;
+  private isSamePage(open: OpenWindow, page: number): boolean {
+    return open.window.isDestroyed() || this.pageOf(open) === page;
   }
 
-  private isUnchanged(leaving: ILeavingTabs): boolean {
+  private isUnchanged(leaving: ILeavingTabs, isTakerSame: boolean = true): boolean {
     const isCleared = !this.options.clears.isUnchangedSince(leaving.clears);
-    const isSame = this.isSamePage(leaving) && (leaving.source.window.isDestroyed() || leaving.views.isUnchanged);
+    const isSame = isTakerSame && this.isSamePage(leaving.source, leaving.page) && (leaving.source.window.isDestroyed() || leaving.views.isUnchanged);
     if (isCleared || !isSame)
       this.options.log(isCleared ? Resources.tabsNotMovedForClear : Resources.tabsNotMovedForChange);
     return !isCleared && isSame;

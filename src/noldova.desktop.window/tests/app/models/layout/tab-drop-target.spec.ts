@@ -7,9 +7,12 @@
  */
 
 import { DockSide } from "../../../../src/app/enums/dock-side";
+import { TabSetColor } from "../../../../src/app/enums/tab-set-color";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import { SideDropTarget } from "../../../../src/app/models/layout/side-drop-target";
 import { TabDropTarget } from "../../../../src/app/models/layout/tab-drop-target";
+import { TabSet } from "../../../../src/app/models/layout/tab-set";
+import { TabSets } from "../../../../src/app/models/layout/tab-sets";
 import { LayoutFixture } from "../../../fixtures/layout.fixture";
 
 describe("TabDropTarget", () => {
@@ -34,6 +37,22 @@ describe("TabDropTarget", () => {
     expect(new TabDropTarget(0, 1).place(full, LayoutFixture.plan, available).documents.tabs).toEqual([LayoutFixture.todo, LayoutFixture.plan, LayoutFixture.settings]);
     expect(new TabDropTarget(0, 2).place(full, LayoutFixture.plan, available).documents.tabs).toEqual([LayoutFixture.todo, LayoutFixture.settings, LayoutFixture.plan]);
     expect(new TabDropTarget(9, 0).place(full, LayoutFixture.plan, available)).toBe(full);
+  });
+
+  it("follows the tab it stands before, or the next one that is left, and says when its group is gone", () => {
+    const { plan, todo, settings } = LayoutFixture;
+    const from = layout.openDocument(settings);
+    const sets = TabSets.empty.with(new TabSet("trip", "Trip", TabSetColor.Red, false, [todo.key]));
+    const follow = (index: number, to: Layout, setId?: string | null): readonly unknown[] => {
+      const target = new TabDropTarget(0, index, setId).follow(from, to, sets);
+      return [target?.index, target?.setId];
+    };
+
+    expect([follow(1, from), follow(1, from.close(plan)), follow(1, from.close(todo)), follow(1, from.close(todo).close(settings)), follow(3, from.close(plan))]).toEqual([
+      [1, undefined], [0, undefined], [1, undefined], [1, undefined], [2, undefined]
+    ]);
+    expect([follow(1, from, null), follow(1, from, "trip"), follow(1, from, "gone")]).toEqual([[1, null], [1, "trip"], [1, null]]);
+    expect([new TabDropTarget(9, 0).follow(from, from, sets), new TabDropTarget(0, 0).follow(Layout.createDefault(registry), from, sets)?.index]).toEqual([null, 3]);
   });
 
   it("equals a target for the same group and index only", () => {

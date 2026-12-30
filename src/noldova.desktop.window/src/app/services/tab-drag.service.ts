@@ -79,7 +79,7 @@ export class TabDragService {
     this.carrier = carrier;
   }
 
-  public showArriving(tab: Tab, point: WindowPoint | null, isSet: boolean = false): DropTarget | null {
+  public showArriving(tab: Tab, point: WindowPoint | null, isSet: boolean = false): TabDropTarget | null {
     if (!Object.isNull(this.draggingState()))
       return null;
     const element = Object.isNull(point) ? null : this.document.elementFromPoint(point.x, point.y);
@@ -221,7 +221,7 @@ export class TabDragService {
     return Object.isUndefined(edge) ? new GroupDropTarget(group.id) : new SplitDropTarget(group.id, edge);
   }
 
-  private rowTargetAt(tab: Tab, element: Element, group: TabGroup, x: number, y: number): DropTarget | null {
+  private rowTargetAt(tab: Tab, element: Element, group: TabGroup, x: number, y: number): TabDropTarget | null {
     if (!this.layout.layout().takes(tab, group))
       return null;
     const marker = element.closest<HTMLElement>(Resources.tabIndexSelector);
@@ -240,7 +240,7 @@ export class TabDragService {
     return new TabDropTarget(group.id, index + (share > 0.5 ? 1 : 0), set?.id ?? null);
   }
 
-  private headTargetAt(head: HTMLElement, group: TabGroup, x: number, y: number): DropTarget | null {
+  private headTargetAt(head: HTMLElement, group: TabGroup, x: number, y: number): TabDropTarget | null {
     const set = this.layout.tabSets().find(String(head.dataset[Resources.tabSetData]));
     const first = group.tabs.findIndex(t => set?.has(t));
     if (Object.isNull(set) || first < 0)
@@ -249,7 +249,7 @@ export class TabDragService {
       : new TabDropTarget(group.id, set.isFolded ? group.tabs.findLastIndex(t => set.has(t)) + 1 : first, set.id);
   }
 
-  private setTargetAt(element: Element, group: TabGroup, x: number, y: number): DropTarget | null {
+  private setTargetAt(element: Element, group: TabGroup, x: number, y: number): TabDropTarget | null {
     const marker = element.closest<HTMLElement>(Resources.tabIndexSelector) ?? element.closest<HTMLElement>(Resources.tabSetSelector);
     if (Object.isNull(marker))
       return new TabDropTarget(group.id, group.tabs.length, null);

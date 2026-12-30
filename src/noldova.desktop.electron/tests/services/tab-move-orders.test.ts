@@ -15,6 +15,8 @@ import { MovingWindows } from "../fixtures/moving-windows.fixture.js";
 
 @TestClass
 export class TabMoveOrdersTests {
+  private static readonly WAYS_AT_ONCE: number = 100;
+
   @TestMethod
   @TestData("1", "give 0 1, take 1, save, answer", "sessions list save sessions", "main: , window-1: 2 1")
   @TestData("new", "give 0 new, save, answer", "sessions list save sessions", "main: , window-1: 2, new: 1")
@@ -52,21 +54,27 @@ export class TabMoveOrdersTests {
   @TestData(3, false, 5)
   public async keepsEveryTabInExactlyOneWindowInEveryOrderOfAFewSteps(count: number, opensNew: boolean, length: number): Promise<void> {
     const problems: string[] = [];
-    const walkAsync = async (steps: readonly string[]): Promise<void> => {
+    const walkAsync = async (first: readonly string[]): Promise<readonly (readonly string[])[]> => {
       const windows = await MovingWindows.createAsync(count, opensNew);
-      for (const step of steps)
+      const steps = [...first];
+      const others: (readonly string[])[] = [];
+      for (const step of first)
         await windows.runAsync(step);
-      const next = windows.steps;
-      if (steps.length === length || next.length === 0) {
-        await TabMoveOrdersTests.endAsync(windows, steps, problems);
-        return;
+      for (let next = windows.steps; steps.length < length && next.length > 0; next = windows.steps) {
+        const [step, ...rest] = next;
+        others.push(...rest.map(t => [...steps, t]));
+        steps.push(String(step));
+        await windows.runAsync(String(step));
       }
-      for (const step of next)
-        if (problems.length === 0)
-          await walkAsync([...steps, step]);
+      await TabMoveOrdersTests.endAsync(windows, steps, problems);
+      return others;
     };
 
-    await TabMoveOrdersTests.runAsync(() => walkAsync([opensNew ? "give 0 new" : "give 0 1"]));
+    await TabMoveOrdersTests.runAsync(async () => {
+      const left: (readonly string[])[] = [[opensNew ? "give 0 new" : "give 0 1"]];
+      while (left.length > 0 && problems.length === 0)
+        left.push(...(await Promise.all(left.splice(-TabMoveOrdersTests.WAYS_AT_ONCE).map(walkAsync))).flat());
+    });
 
     Assert.areEqual("", problems.join("\n"));
   }
@@ -77,20 +85,22 @@ export class TabMoveOrdersTests {
   @TestData(3, 3)
   public async keepsEveryTabInExactlyOneWindowOnLongWays(count: number, seed: number): Promise<void> {
     const problems: string[] = [];
-    await TabMoveOrdersTests.runAsync(async () => {
-      let state = seed;
-      for (let way = 0; way < 200 && problems.length === 0; way++) {
-        const windows = await MovingWindows.createAsync(count, true);
-        const steps: string[] = [];
-        while (steps.length < 40) {
-          state = (state * 48_271) % 2_147_483_647;
-          const step = windows.steps[state % windows.steps.length];
-          Assert.isDefined(step);
-          steps.push(step);
-          await windows.runAsync(step);
-        }
-        await TabMoveOrdersTests.endAsync(windows, steps, problems);
+    const walkAsync = async (way: number): Promise<void> => {
+      let state = seed * 1000 + way;
+      const windows = await MovingWindows.createAsync(count, true);
+      const steps: string[] = [];
+      while (steps.length < 40) {
+        state = (state * 48_271) % 2_147_483_647;
+        const step = windows.steps[state % windows.steps.length];
+        Assert.isDefined(step);
+        steps.push(step);
+        await windows.runAsync(step);
       }
+      await TabMoveOrdersTests.endAsync(windows, steps, problems);
+    };
+
+    await TabMoveOrdersTests.runAsync(async () => {
+      await Promise.all(Array.from({ length: 200 }, (_, way) => walkAsync(way)));
     });
 
     Assert.areEqual("", problems.join("\n"));

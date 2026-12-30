@@ -253,6 +253,8 @@ export class LayoutKeeperTests {
   @TestData("answered after all", true, "Disconnected Unavailable ok", 3)
   @TestData("refused, and the first try wasn't saved", false, "Disconnected Internal", 2)
   @TestData("refused, but the first try was saved", true, "Unavailable Internal", 2)
+  @TestData("refused, and only the other window's layout is the same, as it was before", false, "Unavailable Internal", 2)
+  @TestData("refused, and only the first window's layout is the same, as it was before", false, "Unavailable Internal", 2)
   @TestData("refused, and can't be read at once", true, "Unavailable Internal unread ok", 3)
   public async asksAgainUntilTheRuntimeSaysWhichWindowHasTheTabs(way: string, isTaken: boolean, answers: string, writes: number): Promise<void> {
     const connection = new FakeRuntimeConnection();
@@ -263,12 +265,15 @@ export class LayoutKeeperTests {
       return Promise.resolve(Object.isUndefined(code) ? Response.success("r", null) : Response.failure("r", new Failure(code, "Not now.")));
     };
     connection.deferred.set(ShellMethods.writeWindowLayouts.text, answer);
+    const saved = way.endsWith("the first try was saved") ? [["4"], ["5"]] : way.includes("only the other window's") ? [["4"], ["4", "5"]] : way.includes("only the first window's") ? [[], ["5"]] : [[], ["4", "5"]];
+    let reads = 0;
     connection.deferred.set(ShellMethods.readWindowLayout.text, () => {
-      if (left[0] === "unread") {
+      const tabs = saved[reads++ % 2] ?? [];
+      if (left[0] === "unread" && reads % 2 === 0) {
         left.shift();
         return Promise.resolve(Response.failure("r", new Failure(FailureCode.Disconnected, "Not now.")));
       }
-      return Promise.resolve(Response.success("r", { value: way.endsWith("the first try was saved") ? LayoutKeeperTests.layoutOf("4") : null }));
+      return Promise.resolve(Response.success("r", { value: LayoutKeeperTests.layoutOf(...tabs) }));
     });
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
@@ -305,7 +310,7 @@ export class LayoutKeeperTests {
         mock.timers.tick(500);
         await LayoutKeeperTests.settleAsync();
         Assert.areEqual(asked, countCalls(ShellMethods.writeWindowLayouts.text));
-        Assert.areEqual(asked - 1, countCalls(ShellMethods.readWindowLayout.text));
+        Assert.areEqual(2 * (asked - 1), countCalls(ShellMethods.readWindowLayout.text));
       }
       connection.deferred.delete(ShellMethods.writeWindowLayouts.text);
       mock.timers.tick(500);

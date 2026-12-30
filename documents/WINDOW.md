@@ -700,24 +700,30 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - The main process decides once which window has the tabs, and until then they stay as they are where they were, with their pages, split, order and group.
   The other window first says whether it can take them all, and doesn't when it shows one with the same instance already.
   It then asks the main process, which copies the tabs' web view sessions and answers yes only when it is asked within 5 seconds, so a window that hung and asks later opens nothing.
-  The other window opens the tabs and answers with its layout that holds them, and has 5 seconds for that too.
+  The other window works out its layout with the tabs at the place they were dropped, their group and selection included, and answers with it, and has 5 seconds for that too; it shows nothing of them yet.
   Then one write decides: the main process saves both windows' layouts together, the other one's with the tabs and the first one's without them, which the first window sends along with the move, through the runtime's `writeWindowLayouts`, in one transaction that is answered only once it is on the disk.
+  Only after that write does the other window open the tabs, each once and beside what the person changed there meanwhile, so a refusal has nothing to undo: its tabs, groups, active split and maximized dock stay as they are.
+  They come to the front, unless the person brought another tab, split or dock to the front meanwhile, which then stays there.
+  One of them that something else opens in the other window meanwhile waits for the decision.
   Before that write the tabs are the first window's, and after it they are the other window's, so at every moment the saved layouts hold each tab in exactly one window, whenever the app ends.
-  The first window lets go of its tabs, their pages and their sessions only after that write, and only once the copies of the sessions, each flushed to the disk, and the other window's place in `window-list.json` were saved before it.
+  The first window lets go of its tabs, their pages and their sessions only after that write, and only once the copies of the sessions, each flushed to the disk where the system protects secrets, and the other window's place in `window-list.json` were saved before it.
   What each step waits for, and what happens when it fails or the app ends right after it:
 
   | Step | Waits for | When it fails | When the app ends right after it |
   |---|---|---|---|
-  | The tabs' sessions are saved and copied to the other window | the pages' answers and every earlier session write | the tabs stay, and the copies are removed | the tabs open in the first window; the copies go when the other window next says which panes it has, or with its place in the list |
+  | The tabs' sessions are saved and copied to the other window | the pages' answers, every earlier session write, and the newest session of each tab on the disk, a sleeping one too | the tabs stay, and the copies are removed | the tabs open in the first window; the copies go when the other window next says which panes it has, or with its place in the list |
   | A new window opens, and `window-list.json` holds the window that takes the tabs, one opened earlier too | the list's own write, tried once more when its last one failed | the tabs stay, and the new window closes | the tabs open in the first window, and a new window opens empty |
-  | Both layouts are saved together | every earlier layout write of both windows, and then one more look that the pages and web views are still the same | the tabs stay, and a new window closes | the tabs open in the other window, with their sessions |
+  | Both layouts are saved together | every earlier layout write of both windows, and then one more look that the pages and web views are still the same | the tabs stay, and a new window closes | the tabs open in the other window, with their sessions; where the system protects no secrets, they open at their addresses, as every tab does there |
   | The first window's sessions of the tabs are removed | the answer that both layouts are saved | the files stay until the first window next says which panes it has | the tabs open in the other window |
 
-  When the runtime doesn't answer whether it saved the two layouts, since it ended or is late, the main process asks for the same write again until it answers, and both windows wait meanwhile; when the answer is a refusal after such a silence, it reads the other window's layout to learn whether the first try was saved.
+  When the runtime doesn't answer whether it saved the two layouts, since it ended or is late, the main process asks for the same write again until it answers, and both windows wait meanwhile; when the answer is a refusal after such a silence, it reads both windows' layouts to learn whether the first try was saved, and only both together say yes, since one of them can be the same as before.
   Only the moving tabs take no input during that wait: both windows stay usable, and either one, and the app, closes as ever, without waiting for the decision, since the page that leaves says its layout for both ends; the next start then shows the tabs in the window whose saved layout holds them.
+  A session that only the main process's memory holds, since its last save failed, is saved again before it is copied, and when that fails too, nothing moves: an older file never goes along in its place.
+  Only where the system itself says that it protects no secrets, and none of the tabs has an older file, do the sessions go along in memory: no tab's session is ever saved there, so they end with the app, as they would have without the move.
+  A system that is late to answer, fails to, or can't say whether a file is there keeps the tabs where they are.
   Removing kept history waits too, so it never misses a copy.
   Every ordinary layout write that a window sent before the move is saved before that write, never after it: the main process writes each window's layouts one after the other, the runtime answers them in that order, and the thread that saves them keeps it.
-  When the runtime isn't there before the write, or refuses it, or the time is over, the first window keeps the tabs, and the other one closes them again, also when it hung and goes on later.
+  When the runtime isn't there before the write, or refuses it, or the time is over, the first window keeps the tabs, and the other one never opens them, also when it hung and goes on later.
   Once the write is sent, the tabs go with it whatever either window does: one that loads again or crashes finds its layout as the write left it, and one the person closes takes its own tabs along, as any window does.
   A move holds the page and the web views it started with, and the look right before the write compares them.
   When the page of either window loaded again or crashed, a web view of the tabs closed, came or changed, its page's own changes of its address and history included, or kept history was removed, nothing moves and the tabs stay where they were.
@@ -725,8 +731,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Neither window saves its layout while its move is decided; one whose page leaves meanwhile sends its layout for both ends with the move it belongs to, and the main process keeps the one that came true for that move, whatever other tabs the window refused meanwhile, so what the person opened or closed beside the tabs stays.
   It writes that one behind the write that decides, never before it, and keeps a window's decision only until the window decides its next move.
   A window decides one move at a time: tabs that arrive meanwhile wait, and it takes none while its own leave.
-  Until the main process has decided, the tabs take no input in either window, a preview among them stays open when another one opens, and a close of one waits.
-  When the tabs stay in the first window, that window then closes the ones it was asked to close; when they move, they stay open in the other one, and only a close asked there is done.
+  Until the main process has decided, the tabs take no input in the first window, a preview among them stays open when another one opens, and a close of one waits.
+  When the tabs stay in the first window, that window then closes the ones it was asked to close; when they move, they open in the other one all the same.
   Only after that decision do they close in the first one, which closes too when no tab is left in it at that moment.
 - The tabs keep their titles, pictures and group in the other window.
 

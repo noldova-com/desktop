@@ -8,8 +8,14 @@
 
 import { access } from "node:fs/promises";
 
+import { Resources } from "../resources.js";
+
 export class FilePresence {
   public static existsAsync(path: string): Promise<boolean> {
     return access(path).then(() => true, () => false);
+  }
+
+  public static isMissingAsync(path: string): Promise<boolean> {
+    return access(path).then(() => false, (error: unknown) => error instanceof Error && Reflect.get(error, Resources.errorCodeField) === Resources.missingErrorCode);
   }
 }
