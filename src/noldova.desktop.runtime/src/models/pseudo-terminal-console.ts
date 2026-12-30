@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { close, constants, openSync } from "node:fs";
+
 import "@noldova/context.core";
 
 import { RuntimeException } from "../exceptions/runtime.exception.js";
@@ -20,6 +22,22 @@ export class PseudoTerminalConsole {
   public constructor(handle: IPseudoTerminalHandle, platform: string) {
     this.handle = handle;
     this.isWindows = platform === Resources.windowsPlatform;
+  }
+
+  public static keepOutputUntilExit(handle: IPseudoTerminalHandle, platform: string, exited: Promise<unknown>): void {
+    if (platform !== Resources.macPlatform || !(Resources.pseudoTerminalDevice in handle))
+      return;
+    const device = handle[Resources.pseudoTerminalDevice];
+    if (!Object.isString(device) || !Resources.macTerminalDevicePattern.test(device))
+      return;
+    let descriptor: number;
+    try {
+      descriptor = openSync(device, constants.O_RDONLY | constants.O_NOCTTY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+    }
+    catch {
+      return;
+    }
+    void exited.then(() => close(descriptor, () => undefined));
   }
 
   public close(): void {

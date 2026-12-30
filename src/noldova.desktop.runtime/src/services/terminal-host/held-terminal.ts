@@ -19,6 +19,7 @@ import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { HeldTerminalName } from "../../models/held-terminal-name.js";
 import { HeldTerminalRecord } from "../../models/held-terminal-record.js";
 import { HeldTerminalOutput } from "../../models/held-terminal-output.js";
+import { PseudoTerminalConsole } from "../../models/pseudo-terminal-console.js";
 import { PseudoTerminalOutputCloser } from "../../models/pseudo-terminal-output-closer.js";
 import { Resources } from "../../resources.js";
 import { OutputRing } from "./output-ring.js";
@@ -54,6 +55,7 @@ export class HeldTerminal {
     this.attached = attached;
     this.started = started;
     this.send = send;
+    PseudoTerminalConsole.keepOutputUntilExit(handle, platform, this.exited);
     handle.onData(t => this.receive(t));
     handle.onExit(t => this.end(t));
   }
