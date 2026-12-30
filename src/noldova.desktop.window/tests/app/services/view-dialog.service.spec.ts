@@ -11,7 +11,7 @@ import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { page, userEvent } from "vitest/browser";
 
-import { DialogService } from "@noldova/ui.components.angular";
+import { DialogService, OverlayLayerUse } from "@noldova/ui.components.angular";
 import { ArgumentException } from "@noldova/context.exceptions";
 
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -115,6 +115,14 @@ describe("ViewDialogService", () => {
     await shown;
 
     expect([idle, left]).toEqual([[], [[search.key, false], [search.key, true]]]);
+  });
+
+  it("keeps the dialog in the page, where a web page in its view doesn't load again", () => {
+    const open = vi.spyOn(TestBed.inject(DialogService), "open");
+
+    void dialogs.showAsync(search);
+
+    expect(open.mock.calls.map(t => t[3])).toEqual([OverlayLayerUse.Never]);
   });
 
   it("shows a document under the given title", async () => {
