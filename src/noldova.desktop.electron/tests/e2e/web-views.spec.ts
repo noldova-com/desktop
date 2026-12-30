@@ -786,9 +786,46 @@ function noteCoverAsync(mainProcess: MainProcessFixture): Promise<void> {
   });
 }
 
-function readCoverNotesAsync(mainProcess: MainProcessFixture): Promise<unknown> {
+function holdCoverAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ BrowserWindow, webContents }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (window === undefined)
+      return;
+    const kind = Object.getPrototypeOf(window.webContents) as typeof window.webContents;
+    const load = kind.loadURL;
+    const held = Promise.withResolvers<void>();
+    kind.loadURL = async function (this: typeof kind, ...values: Parameters<typeof load>) {
+      if (values[0].startsWith("data:"))
+        await held.promise;
+      return load.apply(this, values);
+    };
+    const notes = { hasShown: false };
+    Reflect.set(globalThis, "heldCover", notes);
+    const watch = setInterval(() => notes.hasShown ||= window.contentView.children.some(t => t.getVisible()), 10);
+    const fill = window.setFullScreen.bind(window);
+    let isTurned = false;
+    window.setFullScreen = isFull => {
+      fill(isFull);
+      if (isTurned)
+        return;
+      if (!isFull) {
+        isTurned = true;
+        held.resolve();
+        window.once("leave-full-screen", () => clearInterval(watch));
+        return;
+      }
+      setImmediate(() => {
+        const guest = webContents.getAllWebContents().find(t => t.getType() === "webview");
+        guest?.emit("leave-html-full-screen");
+        guest?.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      });
+    };
+  });
+}
+
+function readCoverNotesAsync(mainProcess: MainProcessFixture): Promise<{ readonly atChange: readonly string[]; readonly hasGrown: boolean; readonly whileShown: string; readonly now: string }> {
   return mainProcess.application.evaluate(() => {
-    const { readNow, ...notes } = Reflect.get(globalThis, "coverNotes") as { readonly readNow: () => string };
+    const { readNow, ...notes } = Reflect.get(globalThis, "coverNotes") as { readonly atChange: readonly string[]; readonly hasGrown: boolean; readonly whileShown: string; readonly readNow: () => string };
     return { ...notes, now: readNow() };
   });
 }
@@ -4732,6 +4769,32 @@ test.describe("web views", () => {
 
       await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
       await expect.poll(() => readCoverNotesAsync(mainProcess), { timeout: 10_000 }).toEqual({ atChange: ["covers", "covers"], hasGrown: true, whileShown: "covers", now: "hidden" });
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("a cover that isn't loaded as a page asks for full screen stays away for the whole move, also when the page turns it round, and covers the next one", async ({ mainProcess }) => {
+    test.skip(process.platform !== "darwin", "Only macOS moves a window into and out of full screen with an animation.");
+    const server = await startServerAsync();
+    try {
+      await holdCoverAsync(mainProcess);
+      await openFullScreenPageAsync(mainProcess.window, `http://${host}:${portOf(server)}`);
+      await noteCoverAsync(mainProcess);
+      const before = await readWindowFillAsync(mainProcess);
+
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(async () => (await readCoverNotesAsync(mainProcess)).atChange, { timeout: 10_000 }).toEqual(["hidden", "hidden"]);
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+      expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "heldCover") as unknown)).toEqual({ hasShown: false });
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null")).toBe(true);
+
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(async () => (await readCoverNotesAsync(mainProcess)).atChange, { timeout: 10_000 }).toEqual(["hidden", "hidden", "covers"]);
+      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
+      await pressInFirstViewAsync(mainProcess, "Escape");
+      await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
     }
     finally {
       await stopServerAsync(server);

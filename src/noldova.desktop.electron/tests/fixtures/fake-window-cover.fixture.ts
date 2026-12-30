@@ -10,13 +10,13 @@ import type { IWindowCover } from "@noldova/desktop.electron";
 
 export class FakeWindowCover implements IWindowCover {
   public readonly calls: string[];
-  public shown: Promise<void> = Promise.resolve();
+  public shown: Promise<boolean> = Promise.resolve(true);
 
   public constructor(calls: string[] = []) {
     this.calls = calls;
   }
 
-  public showAsync(): Promise<void> {
+  public showAsync(): Promise<boolean> {
     this.calls.push("show");
     return this.shown;
   }

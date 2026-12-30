@@ -10,74 +10,67 @@ import { BrowserWindow, WebContentsView, screen } from "electron";
 
 import "@noldova/context.core";
 
+import type { ICoverView } from "../interfaces/i-cover-view.js";
 import type { IWindowCover } from "../interfaces/i-window-cover.js";
 import { Resources } from "../resources.js";
+import { WindowCover } from "./window-cover.js";
 
-export class ElectronWindowCover implements IWindowCover {
-  private readonly window: BrowserWindow | null;
-  private view: WebContentsView | null = null;
-  private loading: Promise<void> = Promise.resolve();
-  private isWanted: boolean = false;
+export class ElectronWindowCover implements ICoverView {
+  private readonly window: BrowserWindow;
+  private readonly view: WebContentsView = new WebContentsView({ webPreferences: { sandbox: true, focusOnNavigation: false } });
+  private readonly fitted: () => void = () => this.fit();
 
-  public constructor(windowId: number) {
-    this.window = BrowserWindow.fromId(windowId);
-    this.window?.once(Resources.closedEvent, () => this.close());
-    this.window?.on(Resources.resizeEvent, () => this.fit());
-    if (process.platform === Resources.macPlatform)
-      this.window?.webContents.once(Resources.didAttachWebviewEvent, () => this.prepare());
+  private constructor(window: BrowserWindow, lost: () => void) {
+    this.window = window;
+    this.view.setBackgroundColor(Resources.fullScreenCoverColor);
+    this.view.setVisible(false);
+    window.contentView.addChildView(this.view);
+    window.on(Resources.resizeEvent, this.fitted);
+    window.once(Resources.closedEvent, lost);
+    this.view.webContents.once(Resources.renderProcessGoneEvent, lost);
   }
 
-  public async showAsync(): Promise<void> {
-    this.isWanted = true;
-    this.prepare();
-    const view = this.view;
-    await this.loading;
-    if (!this.isWanted || Object.isNull(view) || view !== this.view)
-      return;
-    this.window?.contentView.addChildView(view);
+  public static create(windowId: number): IWindowCover {
+    const window = BrowserWindow.fromId(windowId);
+    const cover = new WindowCover(lost => window?.isDestroyed() === false ? new ElectronWindowCover(window, lost) : null);
+    if (process.platform === Resources.macPlatform)
+      window?.webContents.once(Resources.didAttachWebviewEvent, () => cover.prepare());
+    return cover;
+  }
+
+  public loadAsync(): Promise<void> {
+    return this.view.webContents.loadURL(Resources.fullScreenCoverAddress);
+  }
+
+  public show(): void {
+    this.window.contentView.addChildView(this.view);
+    this.view.setVisible(true);
     this.fit();
-    view.setVisible(true);
+  }
+
+  public async paintAsync(): Promise<void> {
     for (let paint = 0; paint < Resources.fullScreenCoverPaints; paint += 1)
-      await view.webContents.executeJavaScript(Resources.paintedScript);
+      await this.view.webContents.executeJavaScript(Resources.paintedScript);
   }
 
   public hide(): void {
-    this.isWanted = false;
-    if (this.window?.isDestroyed() === false)
-      this.view?.setVisible(false);
+    if (!this.window.isDestroyed())
+      this.view.setVisible(false);
   }
 
-  private prepare(): void {
-    if (!Object.isNull(this.view) || this.window?.isDestroyed() !== false)
-      return;
-    const view = new WebContentsView({ webPreferences: { sandbox: true, focusOnNavigation: false } });
-    view.setBackgroundColor(Resources.fullScreenCoverColor);
-    view.setVisible(false);
-    this.window.contentView.addChildView(view);
-    this.view = view;
-    view.webContents.once(Resources.renderProcessGoneEvent, () => this.drop(view));
-    this.loading = view.webContents.loadURL(Resources.fullScreenCoverAddress).catch(() => this.drop(view));
+  public close(): void {
+    if (!this.window.isDestroyed()) {
+      this.window.removeListener(Resources.resizeEvent, this.fitted);
+      this.window.contentView.removeChildView(this.view);
+    }
+    this.view.webContents.close();
   }
 
   private fit(): void {
-    if (!this.isWanted || Object.isNull(this.view) || this.window?.isDestroyed() !== false)
+    if (!this.view.getVisible())
       return;
     const own = this.window.getBounds();
     const display = screen.getDisplayMatching(own).bounds;
     this.view.setBounds({ x: 0, y: 0, width: Math.max(own.width, display.width), height: Math.max(own.height, display.height) });
-  }
-
-  private drop(view: WebContentsView): void {
-    if (view !== this.view)
-      return;
-    if (this.window?.isDestroyed() === false)
-      this.window.contentView.removeChildView(view);
-    this.close();
-  }
-
-  private close(): void {
-    const view = this.view;
-    this.view = null;
-    view?.webContents.close();
   }
 }

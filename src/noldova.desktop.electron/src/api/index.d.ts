@@ -7535,22 +7535,26 @@ export interface IWindowLayerRequest {
  */
 export interface IWindowCover {
   /**
-   * Shows the cover above every other view in the window.
+   * Shows the cover above every other view in the window, when it is ready at once: it never waits for a cover that is
+   * still loading, so none shows late.
    *
-   * @returns A promise that resolves once the cover has painted, so the content below it is no longer seen.
+   * @returns A promise that gives `true` once the cover has painted, so the content below it is no longer seen, or `false`
+   * when it isn't ready, is lost, or was hidden before it had painted.
    * @example
    * ```ts
    * import type { IWindowCover } from "@noldova/desktop.electron";
    *
    * export async function beginAsync(cover: IWindowCover): Promise<void> {
-   *   await cover.showAsync();
+   *   if (!await cover.showAsync())
+   *     cover.hide();
    * }
    * ```
    */
-  showAsync(): Promise<void>;
+  showAsync(): Promise<boolean>;
 
   /**
-   * Takes the cover away; does nothing when it isn't shown.
+   * Takes the cover away, also while `showAsync` still waits for it to paint, which then gives `false`; does nothing when
+   * it isn't shown.
    *
    * @example
    * ```ts

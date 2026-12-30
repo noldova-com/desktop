@@ -346,7 +346,8 @@ A page that asks for full screen, such as from a video's button, fills the displ
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
   On macOS too this is the system's own full screen, in a space of its own on the window's display, so every other display keeps its menu bar and its Dock.
   The system shows the change by fading a picture of the window before it into one after it, so a plain dark cover lies over the whole window before the change starts, entering and leaving, until the window and the page have painted at their new size: nobody sees the page at its old size, or what is behind a window that isn't solid.
-  The change never waits more than half a second for the cover, and goes on without it when it can't be shown by then.
+  Whether a change is covered is settled once, before the system hears of it: a cover that isn't loaded yet, fails, or hasn't painted within half a second stays away for that whole change, also when the page turns it round, so none ever shows halfway.
+  Such a change looks as the system alone makes it; it is rare, since the window loads its cover when its first web view comes.
   As the page leaves, the page itself is dark for its first 300 milliseconds out of full screen, since it takes its old size a moment before the cover can be over it; the dark part takes no presses.
   A page that leaves again before macOS was told of its change moves no window.
   The cover goes after 2 seconds at the latest, as when the page hangs, and at once when the system refuses the change; when the person leaves with the system's own button, the system has started before Desktop hears of it, and nothing covers that.

@@ -166,7 +166,7 @@ await MainProcess.startAsync(
     powerMonitor,
     createWindow: t => new BrowserWindow(t),
     createLayer: t => new ElectronWindowLayer(t.id),
-    createCover: t => new ElectronWindowCover(t.id)
+    createCover: t => ElectronWindowCover.create(t.id)
   },
   {
     argv: process.argv,
