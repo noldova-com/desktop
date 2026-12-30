@@ -37,6 +37,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
 
   private readonly separate: TerminalHostOptions;
   private readonly primary: TerminalHostOptions;
+  private connected: readonly [RuntimeClient, number] | null = null;
   private warned: boolean = false;
   private readonly dataDirectory: DataDirectory;
   private readonly platform: string;
@@ -80,8 +81,10 @@ export class TerminalHostConnector implements ITerminalHostConnector {
   }
 
   public async readProcessIdAsync(): Promise<number | null> {
+    if (!Object.isNull(this.connected) && this.connected[0].isConnected)
+      return this.connected[1];
     const own = await DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
-    if (!Object.isNull(own) && ProcessSignals.isRunning(own.processId))
+    if (own?.executablePath === this.program && ProcessSignals.isRunning(own.processId))
       return own.processId;
     const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform);
     return running?.executablePath === this.program ? running.processId : null;
@@ -89,15 +92,19 @@ export class TerminalHostConnector implements ITerminalHostConnector {
 
   private async locateAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | TerminalHostOptions> {
     const own = await DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
-    const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform);
     if (!Object.isNull(own)) {
       const client = await this.tryConnectAsync(own, listener);
       if (!Object.isNull(client)) {
+        const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform).catch(() => {
+          this.log(Resources.primaryHostUnreadable);
+          return null;
+        });
         if (!Object.isNull(running) && ProcessSignals.isRunning(running.processId))
           this.warn();
         return client;
       }
     }
+    const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform);
     if (Object.isNull(running))
       return this.primary;
     try {
@@ -129,7 +136,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
       for (;;) {
         const discovery = await DiscoveryReader.readFileAsync(options.discoveryFile, this.platform);
         if (discovery?.processId === processId)
-          return await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
+          return await this.openAsync(discovery, listener);
         if (isLastRead)
           throw new TerminalHostUnreachedException();
         await watch.waitAsync(deadline - Date.now(), () => false);
@@ -141,9 +148,15 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     }
   }
 
+  private async openAsync(discovery: RuntimeDiscovery, listener: IRuntimeClientListener): Promise<RuntimeClient> {
+    const client = await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
+    this.connected = [client, discovery.processId];
+    return client;
+  }
+
   private async tryConnectAsync(discovery: RuntimeDiscovery, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     try {
-      return await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
+      return await this.openAsync(discovery, listener);
     }
     catch (error) {
       if (error instanceof RuntimeUnreachableException) {

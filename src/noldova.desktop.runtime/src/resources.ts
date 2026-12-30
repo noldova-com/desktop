@@ -116,6 +116,7 @@ export class Resources {
   public static readonly runtimeLogFileName: string = "runtime.log";
   public static readonly terminalInstanceArgument: string = "--instance";
   public static readonly terminalInstancePattern: RegExp = /^[a-f0-9]{16}$/u;
+  public static readonly primaryHostUnreadable: string = "The separate terminal host connected, but the original host’s discovery file could not be read.";
   public static readonly otherTerminalsTitle: string = "Terminals are still running in another copy of this app";
   public static readonly otherTerminalsText: string = "To use them, open the app from its old folder. New terminals open here.";
   public static readonly terminalHostFileName: string = "terminal-host.json";

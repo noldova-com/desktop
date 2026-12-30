@@ -21,6 +21,7 @@ import { BuildIdentity } from "@noldova/desktop.protocol";
 import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal-host-unreached.exception.js";
 import { ClientSettings } from "../../../src/models/client-settings.js";
 import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
+import { DiscoveryUnreadableException } from "../../../src/exceptions/discovery-unreadable.exception.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import type { IProcessStarter } from "../../../src/interfaces/i-process-starter.js";
@@ -30,6 +31,8 @@ import { RuntimeBuild } from "../../../src/models/runtime-build.js";
 import { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
+import { DiscoveryReader } from "../../../src/services/discovery/discovery.reader.js";
+import { Installation } from "../../../src/services/installation/installation.js";
 import { HeldTerminalLink } from "../../../src/services/terminal-host/held-terminal-link.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
 import { TerminalHostConnector } from "../../../src/services/terminal-host/terminal-host-connector.js";
@@ -219,9 +222,10 @@ export class TerminalHostConnectorTests {
     starter.peers = { accept: () => undefined, isRuntimeAsync: () => Promise.resolve(!moved) };
     const original = new TerminalHostConnector(dataDirectory, process.platform, {}, starter, RuntimeBuild.identity, new ClientSettings(), () => undefined);
     const notices: string[] = [];
+    const diagnostics: string[] = [];
     const createMoved = (mount: string): TerminalHostConnector => {
       const environment = { APPIMAGE: "/apps/other.AppImage", APPDIR: mount };
-      const connector = new TerminalHostConnector(dataDirectory, process.platform, environment, starter, RuntimeBuild.identity, new ClientSettings(), () => undefined,
+      const connector = new TerminalHostConnector(dataDirectory, process.platform, environment, starter, RuntimeBuild.identity, new ClientSettings(), t => diagnostics.push(t),
         `${mount}/app`);
       connector.notify = post => {
         Assert.areEqual("Terminals are still running in another copy of this app", post.title);
@@ -253,9 +257,9 @@ export class TerminalHostConnectorTests {
       const newOutput = new OutputCollectorFixture(t => newShell.onData(t));
       newShell.write("moved");
       await newOutput.waitForAsync("moved");
+      Assert.areEqual(process.pid, await other.readProcessIdAsync());
       await second.closeAsync();
       Assert.areEqual("desktop.otherTerminals", notices.join());
-      Assert.areEqual(process.pid, await other.readProcessIdAsync());
       acceptsMoved = false;
       await Assert.throwsAsync(() => other.connectAsync(new ClientListenerFixture()), ConnectionRefusedException);
       Assert.areEqual(2, starter.starts.length);
@@ -276,8 +280,75 @@ export class TerminalHostConnectorTests {
       const remaining = new HeldTerminalLink(createMoved("/second"), new PassThrough());
       Assert.areEqual("moved", (await remaining.attachAsync(name)).attachment.replay.text);
       await remaining.closeAsync();
+      await writeFile(dataDirectory.terminalHostFile, "{");
+      const recovered = new HeldTerminalLink(createMoved("/third"), new PassThrough());
+      Assert.areEqual("moved", (await recovered.attachAsync(name)).attachment.replay.text);
+      await recovered.closeAsync();
+      Assert.areEqual(1, diagnostics.length);
+      await Assert.throwsAsync(() => original.findAsync(new ClientListenerFixture()), DiscoveryUnreadableException);
       Assert.areEqual(2, notices.length);
       Assert.areEqual(2, starter.starts.length);
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
+  public async usesTheConnectedPrimaryInsteadOfAStaleSeparateProcessId(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    const connector = TerminalHostConnectorTests.create(directory, starter, 1_000);
+    const id = path.basename(Installation.locate(directory.root, process.execPath, "win32"));
+    const file = new TerminalHostOptions(directory, 1_000, undefined, id).discoveryFile;
+    try {
+      (await connector.connectAsync(new ClientListenerFixture())).close();
+      const stale = new RuntimeDiscovery("tcp://127.0.0.1:1", "stale", process.ppid, process.execPath, RuntimeBuild.identity.productVersion,
+        RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
+      await writeFile(file, JSON.stringify(stale.toJson()));
+      const client = await connector.connectAsync(new ClientListenerFixture());
+      Assert.areEqual(process.pid, await connector.readProcessIdAsync());
+      client.close();
+      const other = new RuntimeDiscovery(stale.endpoint, "other", process.ppid, path.join(folder.path, "other"), stale.productVersion,
+        stale.protocolVersion, stale.build);
+      await writeFile(file, JSON.stringify(other.toJson()));
+      const fresh = TerminalHostConnectorTests.create(directory, starter, 1_000);
+      Assert.areEqual(process.pid, await fresh.readProcessIdAsync());
+      const own = new RuntimeDiscovery(stale.endpoint, "own", process.pid, process.execPath, stale.productVersion, stale.protocolVersion, stale.build);
+      await writeFile(file, JSON.stringify(own.toJson()));
+      await writeFile(directory.terminalHostFile, "{");
+      Assert.areEqual(process.pid, await fresh.readProcessIdAsync());
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
+  public async passesOnATokenRefusalEvenAfterMoving(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    const moved = new TerminalHostConnector(directory, "win32", {}, starter, RuntimeBuild.identity, new ClientSettings(), () => undefined, path.join(folder.path, "other"));
+    let warned = false;
+    moved.notify = () => {
+      warned = true;
+    };
+    try {
+      (await TerminalHostConnectorTests.create(directory, starter, 1_000).connectAsync(new ClientListenerFixture())).close();
+      const running = await DiscoveryReader.readFileAsync(directory.terminalHostFile);
+      if (Object.isNull(running))
+        throw new Error("The test host did not publish its endpoint.");
+      const invalid = new RuntimeDiscovery(running.endpoint, "wrong", process.pid, process.execPath, RuntimeBuild.identity.productVersion,
+        RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
+      await writeFile(directory.terminalHostFile, JSON.stringify(invalid.toJson()));
+
+      const refusal = await Assert.throwsAsync(() => moved.connectAsync(new ClientListenerFixture()), ConnectionRefusedException);
+
+      Assert.areEqual("The capability token is not valid for this terminal host.", refusal.message);
+      Assert.isFalse(warned);
+      Assert.areEqual(1, starter.starts.length);
     }
     finally {
       await starter.stopAsync();
