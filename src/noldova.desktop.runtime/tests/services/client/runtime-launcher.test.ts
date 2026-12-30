@@ -79,6 +79,7 @@ import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { RuntimeLaunchFixture } from "../../fixtures/runtime-launch.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
+import { StartActivity } from "../../../src/models/start-activity.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
@@ -1130,6 +1131,17 @@ export class RuntimeLauncherTests {
 
     Assert.areEqual("Restoring your backup", [...new Set(texts)].filter(t => t.length > 0).join());
     Assert.areEqual(0, starter.starts);
+  }
+
+  @TestMethod
+  public explainsOnlyAnUpdateAfterThreeSeconds(): void {
+    const activity = new StartActivity("Updating your data");
+    const text = "Your files are kept.";
+    Assert.isTrue(Object.isUndefined(activity.explanation(null, 3000)));
+    Assert.isTrue(Object.isUndefined(StartActivity.none.explanation(text, 3000)));
+    Assert.areEqual(text, activity.explanation(text, 2999)?.text);
+    Assert.areEqual(false, activity.explanation(text, 2999)?.visible);
+    Assert.areEqual(true, activity.explanation(text, 3000)?.visible);
   }
 
   @TestMethod

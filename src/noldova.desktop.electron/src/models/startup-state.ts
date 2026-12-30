@@ -20,7 +20,9 @@ export class StartupState {
     this.details = [...details];
   }
 
-  public static connecting(description: string = String.empty, elapsed: string = String.empty): StartupState {
+  public static connecting(description: string = String.empty, elapsed: string = String.empty, explanation?: { readonly text: string; readonly visible: boolean }): StartupState {
+    if (description !== String.empty && !Object.isUndefined(explanation))
+      return new StartupState(StartupStateKind.Connecting, explanation.visible ? [description, elapsed, explanation.text] : [description, elapsed, String.empty, explanation.text]);
     return new StartupState(StartupStateKind.Connecting, description === String.empty ? [] : [description, elapsed]);
   }
 

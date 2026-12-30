@@ -11161,6 +11161,7 @@ export interface IRuntimeClientListener {
    * @param description The operation for the startup card, or an empty string when it ends.
    * @param elapsed The elapsed time to show separately from the operation.
    * @param cancel While copying or checking a backup, withdraw permission to migrate if the app quits.
+   * @param explanation The text to reserve space for during an update and whether to show it yet.
    * @example
    * ```ts
    * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
@@ -11170,7 +11171,7 @@ export interface IRuntimeClientListener {
    * }
    * ```
    */
-  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: { readonly text: string; readonly visible: boolean }): void;
 
   /**
    * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
@@ -13110,6 +13111,11 @@ export declare class ProductInfo {
    * 100 when the app names none.
    */
   public readonly webCacheSize: number;
+
+  /**
+   * The app's explanation for a long database update, or null for the standard message.
+   */
+  public readonly updateExplanation: string | null;
 
   /**
    * The folder the app installs in, beside the maker's other apps, from `desktop.product.installFolder`,

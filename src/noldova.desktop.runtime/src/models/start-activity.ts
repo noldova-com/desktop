@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 
+import { Resources } from "../resources.js";
+
 export class StartActivity {
   public static readonly none: StartActivity = new StartActivity(String.empty);
 
@@ -17,5 +19,11 @@ export class StartActivity {
   public constructor(description: string, permit: string | null = null) {
     this.description = description;
     this.permit = permit;
+  }
+
+  public explanation(text: string | null, elapsed: number): { readonly text: string; readonly visible: boolean } | undefined {
+    if (this.description !== Resources.migratingDatabase || Object.isNull(text))
+      return undefined;
+    return { text, visible: elapsed >= Resources.updateExplanationDelay };
   }
 }

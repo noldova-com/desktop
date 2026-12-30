@@ -10366,7 +10366,7 @@ export declare class StartupState {
   public readonly kind: StartupStateKind;
 
   /**
-   * What the window shows for it; empty for {@link StartupStateKind.Connecting} and {@link StartupStateKind.Ready}.
+   * What the window shows. During startup this can include an operation, elapsed time, a visible explanation and text to reserve space for.
    */
   public readonly details: readonly string[];
 
@@ -10377,6 +10377,7 @@ export declare class StartupState {
    *
    * @param description The current startup operation, if known.
    * @param elapsed The time spent on that operation.
+   * @param explanation The text to reserve space for during an update and whether to show it yet.
    * @returns The state.
    * @example
    * ```ts
@@ -10385,7 +10386,7 @@ export declare class StartupState {
    * export const state: StartupState = StartupState.connecting();
    * ```
    */
-  public static connecting(description?: string, elapsed?: string): StartupState;
+  public static connecting(description?: string, elapsed?: string, explanation?: { readonly text: string; readonly visible: boolean }): StartupState;
 
   /**
    * The state when data from before the shell must be moved aside first.

@@ -9,7 +9,7 @@
 import type { Event, Failure } from "@noldova/desktop.protocol";
 
 export interface IRuntimeClientListener {
-  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: { readonly text: string; readonly visible: boolean }): void;
 
   isLeaving?(): boolean;
 

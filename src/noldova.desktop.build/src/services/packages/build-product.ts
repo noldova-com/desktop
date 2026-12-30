@@ -46,6 +46,7 @@ export class BuildProduct {
       windowsPublisher: null,
       ...Object.isNull(product.permissionsModule) ? {} : { permissionsModule: product.permissionsModule },
       ...Object.isNull(product.browserModule) ? {} : { browserModule: product.browserModule },
+      ...Object.isNull(product.updateExplanation) ? {} : { [Resources.productUpdateExplanationField]: product.updateExplanation },
       ...Object.isNull(product.webCacheSize) ? {} : { [Resources.productWebCacheSizeField]: product.webCacheSize },
       ...Object.isNull(product.installFolder) ? {} : { installFolder: product.installFolder },
       ...product.isManyWindows ? { [Resources.productManyWindowsField]: true } : {},

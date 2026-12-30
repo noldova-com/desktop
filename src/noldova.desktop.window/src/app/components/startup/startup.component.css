@@ -52,6 +52,20 @@ ul {
   color: var(--nol-text-muted);
 }
 
+.nol-startup-duration {
+  display: grid;
+}
+
+.nol-startup-duration span,
+.nol-startup-duration::after {
+  grid-area: 1 / 1;
+}
+
+.nol-startup-duration::after {
+  content: attr(data-reserve);
+  visibility: hidden;
+}
+
 .nol-startup-actions {
   display: flex;
   flex-wrap: wrap;
