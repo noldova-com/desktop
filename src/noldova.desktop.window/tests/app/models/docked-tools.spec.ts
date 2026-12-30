@@ -224,12 +224,13 @@ describe("DockedTools", () => {
     await vi.waitFor(() => expect(placed()).toContain("\"hasKeyboard\":true"));
   });
 
-  it("lets a dragged tab be seen over the tools", async () => {
+  it("goes away under the label of a dragged tab that the page draws, as when there is no layer", async () => {
     open(WebViewToolsDock.Bottom);
     await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
-    handle.dockedTools?.setDragging(true);
+    const { left, top } = area().getBoundingClientRect();
+    const label = add({ left: `${left + 5}px`, top: `${top + 5}px`, width: "20px", height: "10px" }, "nol-drag-label");
     await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
-    handle.dockedTools?.setDragging(false);
+    label.remove();
 
     await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
   });

@@ -30,7 +30,6 @@ export class DockedTools {
   private readonly fail: (error: unknown) => void;
   private dock: WebViewToolsDock;
   private share: number;
-  private isDragging: boolean = false;
   private told: string | null = null;
   private wanted: DOMRectReadOnly | null = null;
   private isAway: boolean = false;
@@ -87,11 +86,6 @@ export class DockedTools {
     this.update();
   }
 
-  public setDragging(isDragging: boolean): void {
-    this.isDragging = isDragging;
-    this.update();
-  }
-
   public update(): void {
     if (this.hasEnded)
       return;
@@ -123,7 +117,7 @@ export class DockedTools {
   private async settleAsync(): Promise<void> {
     this.isWaiting = false;
     const place = this.wanted;
-    const isCovered = !Object.isNull(place) && (this.isDragging || this.cover.isCovered(this.area, place));
+    const isCovered = !Object.isNull(place) && this.cover.isCovered(this.area, place);
     if (isCovered && DockedTools.sizeOf(place) !== this.placed)
       await this.tellAsync(place, true);
     if (isCovered && (!this.isAway || DockedTools.sizeOf(place) !== this.pictured))

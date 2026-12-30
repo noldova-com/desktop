@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type Signal, computed, inject } from "@angular/core";
+import { Component, DestroyRef, ElementRef, type Signal, afterRenderEffect, computed, inject } from "@angular/core";
 
 import "@noldova/context.core";
-import { DockingDirection, DockingGuideComponent, DockingPlateComponent } from "@noldova/ui.components.angular";
+import { DockingDirection, DockingGuideComponent, DockingPlateComponent, type IOverlayLayerHold } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.js";
 import { BottomDockSpan } from "../../enums/bottom-dock-span.js";
@@ -22,6 +22,7 @@ import { SideDropTarget } from "../../models/layout/side-drop-target.js";
 import { SplitDropTarget } from "../../models/layout/split-drop-target.js";
 import type { TabSet } from "../../models/layout/tab-set.js";
 import { LayoutService } from "../../services/layout.service.js";
+import { OverlayLayerService } from "../../services/overlay-layer.service.js";
 import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
 
@@ -33,6 +34,10 @@ import { TabLabelService } from "../../services/tab-label.service.js";
 })
 export class DockingGuidesComponent {
   private readonly layout: LayoutService = inject(LayoutService);
+  private readonly layer: OverlayLayerService = inject(OverlayLayerService);
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly home: Comment = this.host.ownerDocument.createComment(String.empty);
+  private hold: IOverlayLayerHold | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly drag: TabDragService = inject(TabDragService);
@@ -55,6 +60,18 @@ export class DockingGuidesComponent {
 
   protected readonly outerTarget: SideDropTarget = new SideDropTarget(DockSide.Bottom, BottomDockSpan.Full);
 
+  public constructor() {
+    inject(DestroyRef).onDestroy(() => this.leave());
+    afterRenderEffect({
+      mixedReadWrite: () => {
+        if (this.layer.areas().length > 0 && !Object.isNull(this.drag.dragging()))
+          this.enter();
+        else
+          this.leave();
+      }
+    });
+  }
+
   protected targetOf(side: DockSide): SideDropTarget {
     return new SideDropTarget(side, side === DockSide.Bottom ? BottomDockSpan.Between : null);
   }
@@ -68,5 +85,32 @@ export class DockingGuidesComponent {
     if (target instanceof SplitDropTarget)
       return Resources.edgeDirections[target.edge];
     return new GroupDropTarget(frame.group.id).equals(target) ? DockingDirection.Center : null;
+  }
+
+  private enter(): void {
+    if (!Object.isNull(this.hold))
+      return;
+    const page = this.host.ownerDocument.documentElement;
+    const { left, top, width, height } = this.host.getBoundingClientRect();
+    const hold = this.layer.show(new DOMRectReadOnly(0, 0, page.clientWidth, page.clientHeight), false);
+    if (Object.isNull(hold))
+      return;
+    this.hold = hold;
+    this.host.before(this.home);
+    Object.assign(this.host.style, { inset: Resources.formatCornerInset(top, left), width: Resources.formatPixels(width), height: Resources.formatPixels(height) });
+    hold.root.append(this.host);
+    this.drag.findGuidesIn(this.host);
+  }
+
+  private leave(): void {
+    const hold = this.hold;
+    if (Object.isNull(hold))
+      return;
+    this.hold = null;
+    this.drag.findGuidesIn(null);
+    for (const name of Resources.dragLayerProperties)
+      this.host.style.removeProperty(name);
+    this.home.replaceWith(this.host);
+    hold.close();
   }
 }

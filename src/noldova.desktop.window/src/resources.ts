@@ -154,6 +154,7 @@ export class Resources {
   public static readonly fixedPosition: string = "fixed";
   public static readonly absolutePosition: string = "absolute";
   public static readonly positionProperty: string = "position";
+  public static readonly dragLayerProperties: readonly string[] = ["inset", "width", "height"];
   public static readonly layerShadowRoom: number = 24;
   public static readonly layerPageStyles: ReadonlyMap<string, string> = new Map([["background", "transparent"], ["margin", "0"], ["overflow", "hidden"]]);
   public static readonly importantPriority: string = "important";
@@ -1602,7 +1603,7 @@ export class Resources {
   public static readonly toolsRightStyle: Readonly<Record<string, string>> = { inset: "0 0 0 auto", height: "auto", "flex-direction": "row" };
   public static readonly toolsPlaceStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1", "min-width": "0", "min-height": "0", overflow: "hidden" };
   public static readonly toolsPictureStyle: Readonly<Record<string, string>> = { position: "absolute", "max-width": "none" };
-  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
+  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, .nol-drag-label, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
   public static readonly pageCoverAttributes: readonly string[] = ["class", "style", "popover", "hidden", "open"];
   public static readonly pageCoverEvents: readonly string[] = ["transitionend", "animationend", "toggle"];
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
@@ -1942,6 +1943,10 @@ export class Resources {
 
   public static formatPane(index: number): string {
     return `Pane ${index}`;
+  }
+
+  public static formatCornerInset(top: number, left: number): string {
+    return `${top}px auto auto ${left}px`;
   }
 
   public static formatPixels(value: number): string {

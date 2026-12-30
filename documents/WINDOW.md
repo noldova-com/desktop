@@ -811,7 +811,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 ## Menus above a native view
 
 A native view that stands over a part of the window, such as docked developer tools, lies above everything the page draws.
-While one does, menus and lists show in a layer of their own above it, with the same look and at the same place.
+While one does, menus, lists, dialogs, popovers and tooltips show in a layer of their own above it, with the same look and at the same place.
 A web view needs no layer: it is a part of the page.
 
 - The main process tells the page which parts of the window such views cover, and the page opens the layer the first time one does.
@@ -823,6 +823,8 @@ A web view needs no layer: it is a part of the page.
 - The page copies its style sheets, attributes and loaded fonts there, and keeps them the same as they change.
   Until the layer has them, and when it can't be opened, which is logged, a menu opens in the page as anywhere else.
 - Notifications on screen move into the layer too while any part is covered, and back into the page after it.
+  So do the guides and the label of a dragged tab, until it's dropped.
+- Links, the app's shortcuts and the menu for selected text work in the layer as in the page.
 - While something that takes the keyboard is open in it, such as a menu, the layer is as large as the window, so a menu stays still wherever its submenu opens.
   A press beside the menu only closes it, and doesn't reach what lies below.
 - While only lists under a field are open, the layer is as large as they are, with room for the shadow, so the rest of the window stays usable.

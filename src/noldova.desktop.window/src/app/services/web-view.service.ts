@@ -484,7 +484,6 @@ export class WebViewService {
       return;
     }
     handle.dockedTools = new DockedTools(handle, dock, share, this.application, this.bridge, this.pageCover, t => this.errors.handleError(t));
-    handle.dockedTools.setDragging(this.isDragging);
   }
 
   private receiveDownload(event: WebViewEvent): void {
@@ -1012,10 +1011,8 @@ export class WebViewService {
 
   private passThrough(isDragging: boolean): void {
     this.isDragging = isDragging;
-    for (const handle of [...this.handles.values()]) {
+    for (const handle of [...this.handles.values()])
       this.applyPointerEvents(handle);
-      handle.dockedTools?.setDragging(isDragging);
-    }
   }
 
   private keepResizing(isResizing: boolean): void {
