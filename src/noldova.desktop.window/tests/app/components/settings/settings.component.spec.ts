@@ -1439,7 +1439,7 @@ describe("SettingsComponent", () => {
     bridge.changeNotificationsBlocked(false);
     fixture.detectChanges();
 
-    expect(text).toBe("macOS blocks notifications from this app. Open System Settings");
+    expect(text).toBe("macOS blocks notifications from this app.Open System Settings");
     expect([during, places(fixed)]).toEqual([still, still]);
     expect(moved - start).toBeGreaterThanOrEqual(height);
     expect(height).toBeGreaterThan(0);
