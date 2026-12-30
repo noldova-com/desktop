@@ -11967,8 +11967,9 @@ export declare class MainProcess {
    * `ShellSettings.isTrayIconOnByDefault` says; true except on macOS when left out.
    * @param offersWindowOpacity Whether the app offers Window opacity, as the build's `desktop.product.windowOpacity` says and
    * `ProductInfo.hasWindowOpacity` reads it; false when left out, and its macOS windows are then created as ordinary ones.
-   * @param isTrayIconFixed Whether the app leaves the tray icon's setting out, as `ProductInfo.isFixed` says, so the start follows
-   * `isTrayIconOnByDefault` and not the choice the device state keeps; false when left out.
+   * @param fixedSettings The values of Noldova Desktop's own settings the app doesn't show, by name, as `ProductInfo.isFixed` and
+   * the settings' defaults say. The start uses them, and not what the device keeps, for the tray icon and for the text sizes of a
+   * window's first paint; none when left out.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -12008,7 +12009,7 @@ export declare class MainProcess {
     offersAgentControl?: boolean,
     isTrayIconOnByDefault?: boolean,
     offersWindowOpacity?: boolean,
-    isTrayIconFixed?: boolean): Promise<void>;
+    fixedSettings?: JsonObject): Promise<void>;
 }
 
 /**

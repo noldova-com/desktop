@@ -604,7 +604,7 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
   The stored value stays, and the module's parts read it as it is, so a part decides what it means there, such as its default.
   It can't have `"SettingDefault"`, which the build refuses there, since an app names a whole setting, not an option.
   The build refuses such an option as the setting's `default`; an app that shows it may name it in `desktop.settingDefaults`.
-- A setting may also have `shownWhile`, the option of another setting it shows with, such as `{ "setting": "notes.start", "value": "Chosen" }` for a field that means something only with that option.
+- A setting may also have `shownWhile`, the option of a choice or the state of a switch, on or off, that it shows with, such as `{ "setting": "notes.start", "value": "Chosen" }` for a field that means something only with that option.
   It names a `Choice` with `options` in the same file and one of its options, or a `Boolean` in the same file and `true` or `false`, such as `{ "setting": "notes.check", "value": true }` for a field that means something only while a switch is on; that setting has no `shownWhile` itself, and the build refuses any other.
   The setting comes and goes in Settings, its search and the window's search as the person chooses, and it keeps its value while it is hidden; the module's parts read it as for any other.
   It is hidden too while the app hides the setting it names, unless the app fixes that setting at the value it shows with, below, and it then always shows.

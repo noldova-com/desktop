@@ -424,7 +424,7 @@ export class TrayControllerTests {
     fixture.files.state.kept = { trayIcon: isRemembered };
     fixture.connection.deferred.set("desktop.readSetting", () => Promise.withResolvers<Response>().promise);
 
-    await fixture.startAsync(undefined, null, true, true, isOnByDefault, true);
+    await fixture.startAsync(undefined, null, true, true, isOnByDefault, { "desktop.trayIcon": isOnByDefault });
 
     Assert.areEqual(isOnByDefault ? 1 : 0, fixture.electron.tray.trays.length);
   }

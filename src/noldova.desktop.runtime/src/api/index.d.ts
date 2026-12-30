@@ -10031,6 +10031,11 @@ export interface IModuleSettings {
    * object or, for a device setting, a device. It is in effect at once;
    * {@link IModuleSettings.savedAsync} says whether it was saved.
    *
+   * While the app fixes the setting, in its `desktop.fixedSettings`, a valid
+   * write succeeds and changes nothing: the app's value stays in effect, what
+   * was stored stays stored, no listener is told, and `savedAsync` has
+   * nothing of it to wait for.
+   *
    * @param name The setting's name.
    * @param value The value; one the setting accepts.
    * @param scope The scope object; `null` by default, the application.
@@ -10053,6 +10058,10 @@ export interface IModuleSettings {
    * Removes one of the module's own setting values, so the enclosing value
    * or the default takes effect at once; {@link IModuleSettings.savedAsync} says
    * whether the removal was saved.
+   *
+   * While the app fixes the setting, it succeeds and changes nothing, as
+   * {@link IModuleSettings.write} does: a stored value stays stored, and is
+   * in effect again once the app no longer fixes the setting.
    *
    * @param name The setting's name.
    * @param scope The scope object; `null` by default, the application.
@@ -13144,8 +13153,10 @@ export declare class ProductInfo {
   public readonly fixedSettings: ReadonlyMap<string, JsonValue>;
 
   /**
-   * The settings of Noldova Desktop's own that the app shows beside the ones every app shows, by name, from
-   * `desktop.shownSettings`, or `null` when the app names none and shows them all.
+   * The settings of Noldova Desktop's own that the app offers beside the ones every app offers, by name, from
+   * `desktop.shownSettings`. `null` when the app leaves the field out: it then offers them all. An empty list names none,
+   * so only the ones every app offers are left. A setting the app offers still shows only under its usual conditions,
+   * such as its platform.
    */
   public readonly shownSettings: readonly string[] | null;
 
@@ -16592,6 +16603,9 @@ export declare class SettingsService {
    * is stored for the key itself. It validates the key as `write` does: a
    * device setting needs the key's device.
    *
+   * A fixed setting gives its default and `false` for whether a value is
+   * stored, also while one is.
+   *
    * @param key Which value.
    * @returns The setting's name, the value in effect and whether a value is
    * stored for the key, `false` when the value comes from an enclosing
@@ -16613,7 +16627,8 @@ export declare class SettingsService {
 
   /**
    * Reads a device setting's application values on every device that set
-   * one; a device without one is at the default.
+   * one; a device without one is at the default. For a fixed setting it
+   * gives none, also while values are stored.
    *
    * @param name The setting's name.
    * @returns The values by device.
@@ -16633,6 +16648,8 @@ export declare class SettingsService {
 
   /**
    * Describes every setting and its value for the application on a device.
+   * A fixed setting has its default and isn't set, also while a value is
+   * stored.
    *
    * @param device The device whose device settings it gives, or `null` for
    * their defaults.
@@ -16654,6 +16671,8 @@ export declare class SettingsService {
    * key's device. When it can't be saved, the last saved value is back in effect, the listeners receive it and the
    * diagnostics say why. A value equal to the default, where the default would be in effect anyway, is saved as a reset.
    *
+   * For a fixed setting, a valid write changes nothing: it stores nothing, tells no listener and resolves to null.
+   *
    * @param write The key and the value.
    * @returns A promise of null once the value is on the disk, or of why it isn't. It never rejects.
    * @throws {SettingException} When the setting is unknown, does not accept
@@ -16674,6 +16693,8 @@ export declare class SettingsService {
   /**
    * Removes a value, so the enclosing value or the default takes effect,
    * and tells the listeners the value now in effect. When it can't be saved, it undoes it as `write` does.
+   *
+   * For a fixed setting it changes nothing: a stored value stays stored, no listener is told, and it resolves to null.
    *
    * @param key Which value.
    * @returns A promise of null once the removal is on the disk, or of why it isn't. It never rejects.

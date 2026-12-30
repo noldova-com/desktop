@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { MainProcessSettings } from "../../src/models/main-process-settings.js";
+import { ProductStart } from "../../src/models/product-start.js";
 import { ScreenArea } from "../../src/models/screen-area.js";
 import { TaskbarIdentity } from "../../src/models/taskbar-identity.js";
 import { WindowState } from "../../src/models/window-state.js";
@@ -31,6 +32,7 @@ import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window
 import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import { PreloadArgumentFixture } from "../fixtures/preload-argument.fixture.js";
+import { ProductFileFixture } from "../fixtures/product-file.fixture.js";
 
 @TestClass
 export class WindowFactoryTests {
@@ -439,7 +441,7 @@ export class WindowFactoryTests {
     const settings = MainProcessSettings.fromModule(resolve("module"), platform);
     const line = Promise.withResolvers<string>();
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
-      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t), false);
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t), false, {});
 
     const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
 
@@ -457,7 +459,7 @@ export class WindowFactoryTests {
     const settings = MainProcessSettings.fromModule(resolve("module"), platform);
     const lines: string[] = [];
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
-      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => lines.push(t), false);
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => lines.push(t), false, {});
 
     const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
     const loads = await Promise.allSettled(electron.loads);
@@ -465,6 +467,23 @@ export class WindowFactoryTests {
     Assert.areEqual(JSON.stringify([`rejected Error: ${ClosedWhileLoadingWindow.message}`]), JSON.stringify(loads.map(t => t.status === "rejected" ? `${t.status} ${String(t.reason)}` : t.status)));
     Assert.isTrue(window.webContents.isDestroyed() && !window.isDestroyed(), "the page went as its window closed, before the window did");
     Assert.areEqual(JSON.stringify([]), JSON.stringify(lines));
+  }
+
+  @TestMethod
+  @TestData("desktop.codeSize", 13, 18)
+  @TestData("desktop.messageSize", 18, 12)
+  @TestData("", 13, 12)
+  public async givesAWindowsFirstPaintTheDefaultOfATextSizeTheAppLeavesOut(shown: string, messageSize: number, codeSize: number): Promise<void> {
+    for (const platform of ["win32", "linux", "darwin"]) {
+      const product = await ProductFileFixture.readAsync({ shownSettings: shown.length === 0 ? [] : [shown] });
+      const files = new FakeDeviceFiles();
+      files.appearance.kept = { "desktop.mode": "Dark", "desktop.panelSize": 15, "desktop.messageSize": 18, "desktop.codeSize": 18 };
+
+      const electron = await MainProcessStartFixture.startReadyAsync(platform, undefined, undefined, undefined, undefined, files, undefined, ...ProductStart.argumentsOf(product, platform));
+
+      const kept = PreloadArgumentFixture.read(MainProcessStartFixture.firstWindow(electron).options.webPreferences?.additionalArguments).readObject("appearance").toJson();
+      Assert.areEqual(JSON.stringify({ "desktop.mode": "Dark", "desktop.panelSize": 15, "desktop.messageSize": messageSize, "desktop.codeSize": codeSize }), JSON.stringify(kept));
+    }
   }
 
   private static async seeThroughAsync(platform: string, opacity: number, blurred: boolean): Promise<FakeMainProcessWindow> {

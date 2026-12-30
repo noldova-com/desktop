@@ -40,7 +40,7 @@ export class MainProcessTray {
     const { electron, process, icons, log } = options;
     this.deviceState = parts.deviceState;
     this.offersAgentControl = options.offersAgentControl;
-    this.isIconFixed = options.isTrayIconFixed;
+    this.isIconFixed = ShellSettings.trayIcon.text in options.fixedSettings;
     this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
     this.tray = new TrayController(electron.tray, electron.menu, icons, process.platform,
       { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t),

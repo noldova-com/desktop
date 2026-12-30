@@ -12,7 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   CommandRun, type Event, FailureCode, FileGrantsEnded, type Notification, QualifiedName, type RuntimeHandover, ShellEvents, ShellMethods, type WebViewAction, WindowClosed, WindowKeyList
 } from "@noldova/desktop.protocol";
@@ -171,7 +171,7 @@ export class MainProcess {
     this.phase = new MainProcessPhase();
     this.device = new KnownDevice();
     this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.writeKept(t)),
-      t => log.writeKept(t), options.timeline.isOn);
+      t => log.writeKept(t), options.timeline.isOn, options.fixedSettings);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
     this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.window, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
@@ -324,7 +324,7 @@ export class MainProcess {
     offersAgentControl: boolean = true,
     isTrayIconOnByDefault: boolean = process.platform !== Resources.macPlatform,
     offersWindowOpacity: boolean = false,
-    isTrayIconFixed: boolean = false): Promise<void> {
+    fixedSettings: JsonObject = {}): Promise<void> {
     const timeline = StartupTimeline.take(process.env);
     const recovery = new MainProcessRecovery(electron.app, electron.dialog, process.errorOutput, new DiagnosticRedactor(process.homeFolder));
     TerminalRelaunch.forgetConsole(process);
@@ -454,7 +454,7 @@ export class MainProcess {
       tray,
       offersAgentControl,
       isTrayIconOnByDefault,
-      isTrayIconFixed,
+      fixedSettings,
       readDeviceAsync,
       createDeviceFile,
       createPathCommand,

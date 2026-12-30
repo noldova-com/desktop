@@ -504,7 +504,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
   A setting the app hides, since it isn't what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
-  The same holds for one whose `shownWhile` names an option of another setting that isn't chosen, until it is.
+  The same holds for one whose `shownWhile` names an option that isn't chosen, or a switch that isn't as it asks, until it is.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.
   Where the page list gives way to a select, a page's rows start at the margin too.
@@ -588,15 +588,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ### The settings an app shows
 
-- Every app shows these settings of Noldova Desktop's own, the base: Mode, Theme, Interface font, Code font, Interface text size, Keyboard shortcuts, Check for updates, the time format, the date and time format, and Do not disturb.
-  Window opacity and Blur show in an app whose `product.windowOpacity` is `true`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
+- Every app offers these settings of Noldova Desktop's own, the base: Mode, Theme, Interface font, Code font, Interface text size, Keyboard shortcuts, Check for updates, the time format, the date and time format, and Do not disturb.
+  Window opacity and Blur join them in an app whose `product.windowOpacity` is `true`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
+- A setting an app offers still shows only under its usual conditions: Check for updates while the app can update itself, Window opacity where the window can be translucent, and Blur there too, on macOS and Windows, while Window opacity is below its maximum.
 - An app chooses the others by name in its root `package.json`'s `desktop.shownSettings`:
 
   | Name | Setting |
   |---|---|
   | `desktop.messageSize` | Message text size |
   | `desktop.codeSize` | Code text size |
-  | `desktop.tabsSide` | Tabs |
+  | `desktop.tabsSide` | Tabs, only in an app whose title bar holds its document tabs in the browser style |
   | `desktop.leftDockStyle` | Left dock |
   | `desktop.rightDockStyle` | Right dock |
   | `desktop.menuBar` | Menus, on Windows and Linux only, since it does nothing on macOS |
@@ -607,12 +608,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   | `desktop.spellCheckLanguages` | Spelling languages |
   | `desktop.mutedModules` | Notifications from modules |
   | `desktop.trayIcon` | The tray icon |
-  | `desktop.hideDockWithoutWindows` | Hide from the Dock while no window is open, on macOS only |
+  | `desktop.hideDockWithoutWindows` | Hide from the Dock while no window is open, on macOS only and while the tray icon is on |
   | `desktop.keepTerminalsOnQuit` | Keep terminals on quit |
 
-- An app without the list shows them all, so an app that takes a new version loses none.
+- An app that leaves the list out offers them all, so an app that takes a new version loses none.
+  An empty list, `[]`, names none, so only the base is left.
 - A setting the app doesn't name is left out of Settings, its search and the window's search, and what it controls follows its default, the app's in `desktop.settingDefaults` where it gives one, also when the person once chose another value.
   That choice stays stored, and holds again once the app names the setting.
+  A window follows the default from its first paint, before the runtime answers.
 - Spelling languages shows only while Check spelling is on; an app that names it without Check spelling, which is then always on, always shows it.
 - A new setting of Noldova Desktop joins this table, so it shows only in an app that names it or has no list; one that every app needs joins the base.
 

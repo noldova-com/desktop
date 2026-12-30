@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
 import type { DataDirectory, Installation, ProcessPresence, ProductTrayItem, StartupTimeline } from "@noldova/desktop.runtime";
 
 import type { MainProcessSettings } from "../models/main-process-settings.js";
@@ -55,7 +56,7 @@ export interface IMainProcessOptions {
   readonly tray: readonly ProductTrayItem[] | null;
   readonly offersAgentControl: boolean;
   readonly isTrayIconOnByDefault: boolean;
-  readonly isTrayIconFixed: boolean;
+  readonly fixedSettings: JsonObject;
 
   readDeviceAsync(folder: string): Promise<string>;
   createDeviceFile(folder: string, fileName: string): IDeviceFileStore;

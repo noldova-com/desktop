@@ -8547,12 +8547,14 @@ export interface IKeyStroke {
 }
 
 /**
- * The option of another setting a setting shows with, such as a field for an
- * address that shows only while "A page I choose" is chosen.
+ * What another setting must be for a setting to show: an option of a choice,
+ * such as a field for an address that shows only while "A page I choose" is
+ * chosen, or a switch that is on, or off.
  */
 export declare class SettingMatch {
   /**
-   * The other setting's name, a choice of the same module.
+   * The other setting's name: a choice with options or a switch, of the same
+   * module, that has no `shownWhile` itself.
    */
   public readonly setting: QualifiedName;
 
