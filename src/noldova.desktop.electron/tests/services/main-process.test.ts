@@ -17,7 +17,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity, Event, Failure, FailureCode, PreShellData, Response, RuntimeHandover, ShellEvents, UpdateProcess, UpdateSaved } from "@noldova/desktop.protocol";
-import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DataFolder, DeviceFolder, FolderCreation, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
+import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, FolderCreation, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -2000,22 +2000,17 @@ export class MainProcessTests {
   @TestData(false)
   public async closesTheDataFolderBeforeItSetsTheProfileAndTakesTheInstanceLock(isFirst: boolean): Promise<void> {
     const electron = new FakeElectron(isFirst);
-    const closing = mock.method(DataFolder, "close", (folder: string, platform: string) => {
+    const process = new FakeMainProcessEnvironment("linux", ["/opt/noldova-desktop/noldova-desktop", "--data-dir=data"]);
+    process.closeFolder = (folder, platform) => {
       electron.app.calls.push(`close ${folder} ${platform}`);
       return true;
-    });
-    try {
-      const process = new FakeMainProcessEnvironment("linux", ["/opt/noldova-desktop/noldova-desktop", "--data-dir=data"]);
+    };
 
-      await MainProcessStartFixture.startAsync(electron, process);
+    await MainProcessStartFixture.startAsync(electron, process);
 
-      const root = join(process.workingDirectory, "data");
-      const calls = electron.app.calls.filter(t => /^(?:close|setPath userData|requestSingleInstanceLock)/u.test(t));
-      Assert.areEqual(JSON.stringify([`close ${root} linux`, `setPath userData ${new DataDirectory(root).profileFolder}`, "requestSingleInstanceLock"]), JSON.stringify(calls.slice(0, 3)));
-    }
-    finally {
-      closing.mock.restore();
-    }
+    const root = join(process.workingDirectory, "data");
+    const calls = electron.app.calls.filter(t => /^(?:close|setPath userData|requestSingleInstanceLock)/u.test(t));
+    Assert.areEqual(JSON.stringify([`close ${root} linux`, `setPath userData ${new DataDirectory(root).profileFolder}`, "requestSingleInstanceLock"]), JSON.stringify(calls.slice(0, 3)));
   }
 
   @TestMethod

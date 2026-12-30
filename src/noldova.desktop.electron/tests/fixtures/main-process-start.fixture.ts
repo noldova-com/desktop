@@ -63,7 +63,7 @@ export class MainProcessStartFixture {
     offersWindowOpacity: boolean | undefined = undefined,
     fixedSettings: JsonObject | undefined = undefined): Promise<LaunchSettings[]> {
     const settings: LaunchSettings[] = [];
-    const closing = "mock" in DataFolder.close ? null : mock.method(DataFolder, "close", () => true);
+    const closing = mock.method(DataFolder, "close", (folder: string, platform: string) => process.closeFolder(folder, platform));
     await MainProcess.startAsync(electron, process, moduleUrl, (t, installation, log) => {
       settings.push(t);
       installations.push(installation);
@@ -72,7 +72,7 @@ export class MainProcessStartFixture {
     }, t => device.readAsync(t), (folder, fileName) => files.create(folder, fileName), t => pathCommand.create(t), recordMainProcessAsync, () => updateFeed, (_, feed, _logs, log) => {
       const updater = createUpdater(log, feed);
       return Object.isNull(updater) ? null : { updater, handoff };
-    }, (_, log) => createUpdateLock(log), tray, isManyWindows, offersAgentControl, isTrayIconOnByDefault, offersWindowOpacity, fixedSettings).finally(() => closing?.mock.restore());
+    }, (_, log) => createUpdateLock(log), tray, isManyWindows, offersAgentControl, isTrayIconOnByDefault, offersWindowOpacity, fixedSettings).finally(() => closing.mock.restore());
     return settings;
   }
 
