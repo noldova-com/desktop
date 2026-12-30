@@ -18774,6 +18774,7 @@ export declare class DataFolder {
    * @param folder The folder's path.
    * @param platform The platform, as `process.platform` names it.
    * @param environment The process's environment.
+   * @param protector What restricts the folder on macOS and Linux. Defaults to the platform's own.
    * @returns A promise of `null`, or of the line to log when the folder could not be made private.
    * @example
    * ```ts
@@ -18786,7 +18787,7 @@ export declare class DataFolder {
    * }
    * ```
    */
-  public static closeAsync(folder: string, platform: string, environment: NodeJS.ProcessEnv): Promise<string | null>;
+  public static closeAsync(folder: string, platform: string, environment: NodeJS.ProcessEnv, protector?: IFolderProtector): Promise<string | null>;
 }
 
 /**
