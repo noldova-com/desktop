@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import fs, { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
@@ -80,6 +80,7 @@ import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { RuntimeLaunchFixture } from "../../fixtures/runtime-launch.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
+import { FolderWatch } from "../../../src/services/files/folder-watch.js";
 import { StartActivity } from "../../../src/models/start-activity.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
@@ -89,6 +90,22 @@ import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
 @TestClass
 export class RuntimeLauncherTests {
+  private static async recordFirstUseAsync(root: string, run: () => Promise<unknown>): Promise<readonly string[]> {
+    const modes: string[] = [];
+    const open = FolderWatch.open;
+    const opening = mock.method(FolderWatch, "open", (...values: Parameters<typeof open>) => {
+      modes.push(existsSync(root) ? (statSync(root).mode & 0o777).toString(8) : "missing");
+      return open.apply(FolderWatch, values);
+    });
+    try {
+      await run();
+      return modes;
+    }
+    finally {
+      opening.mock.restore();
+    }
+  }
+
   private static readonly WATCHED: string = "linux";
   private static readonly MAC: string = "darwin";
   private static readonly PROBE_COUNT: QualifiedName = new QualifiedName("probe", "count");
@@ -174,6 +191,42 @@ export class RuntimeLauncherTests {
 
       Assert.areEqual(failure.message, error.message);
       Assert.areEqual(String.empty, (await readdir(launch.dataDirectory.logsFolder)).join(","));
+    }
+    finally {
+      start.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public closesTheDataFolderBeforeItsFirstUseAlsoWhenARuntimeRuns(): Promise<void> {
+    return RuntimeLauncherTests.runWithFakeAsync(async fake => {
+      const { root } = fake.dataDirectory;
+      chmodSync(root, 0o755);
+      const modes = await RuntimeLauncherTests.recordFirstUseAsync(root, async () => {
+        const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture());
+        client.close();
+      });
+
+      Assert.areEqual(process.platform === "win32" ? "666" : "700", modes.join());
+    });
+  }
+
+  @TestMethod
+  public async makesTheDataFolderClosedBeforeItsFirstUseAndNoneWhenToldNotToStart(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const { root } = launch.dataDirectory;
+    const start = mock.method(launch.starter, "startAsync", () => Promise.reject(new Error("The process could not start.")));
+    try {
+      const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter);
+
+      const unstarted = await RuntimeLauncherTests.recordFirstUseAsync(root, () => Assert.throwsAsync(
+        () => launcher.attachAsync("cli", new ClientListenerFixture(), StopPolicy.IfIdle, new AttachOptions(false)), NoRuntimeException));
+      const isMadeUnstarted = existsSync(root);
+      const started = await RuntimeLauncherTests.recordFirstUseAsync(root, () => Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), Error));
+
+      Assert.areEqual("missing", unstarted.join());
+      Assert.isFalse(isMadeUnstarted);
+      Assert.areEqual(process.platform === "win32" ? "missing" : "700", started.join());
     }
     finally {
       start.mock.restore();

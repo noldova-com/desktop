@@ -53,6 +53,7 @@ import { MainWindowChangedMethod } from "../app-surface/main-window-changed-meth
 import { MainWindowMethod } from "../app-surface/main-window-method.js";
 import { SystemCommand } from "../commands/system-command.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
+import { DataFolder } from "../data-directory/data-folder.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
@@ -364,6 +365,7 @@ export class RuntimeHost implements IIdleParticipant {
     const declarations = await ModuleDeclarationReader.readAsync(options.declarationsFile);
     const noldovaDesktop = await ModuleDeclarationReader.readNoldovaDesktopAsync(options.declarationsFile);
     timeline.mark(Resources.startupDeclarationsRead);
+    const unclosed = await DataFolder.closeAsync(options.dataDirectory.root, platform, environment);
     const lock = await RuntimeHost.acquireAsync(options);
     timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
@@ -375,6 +377,8 @@ export class RuntimeHost implements IIdleParticipant {
         throw new DataDirectoryOwnedException(lock.dataDirectory.root);
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
+      if (!Object.isNull(unclosed))
+        opened.writeLine(unclosed);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));
@@ -681,7 +685,7 @@ export class RuntimeHost implements IIdleParticipant {
   private async performMoveAsideAsync(): Promise<void> {
     if (this.isStopping)
       throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.moveAsideWhileStopping));
-    await DataDirectoryInspector.moveAsideAsync(this.lock);
+    await DataDirectoryInspector.moveAsideAsync(this.lock, new Date(), t => this.log.writeLine(t));
     if (this.isStopping)
       return;
     this.database = await ShellDatabase.openAsync(this.lock, ShellMigrations.all, new Date(), this.log.diagnostics);

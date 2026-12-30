@@ -70,6 +70,9 @@ export class WindowsPeerProcessApiTests {
     const api = new WindowsPeerProcessApi(fake.file);
 
     Assert.isNull(await api.readAsync(WindowsPeerProcessApiTests.socket(undefined, 6_000)));
+    Assert.isNull(api.readProcessId(WindowsPeerProcessApiTests.socket(undefined, 6_000)));
+    Assert.isNull(api.readProcessId(WindowsPeerProcessApiTests.socket(5_005, 6_000)));
+    Assert.areEqual(4_120, api.readProcessId(WindowsPeerProcessApiTests.socket(5_000, 6_000)));
     Assert.isNull(await api.readAsync(WindowsPeerProcessApiTests.socket(5_000, undefined)));
     Assert.isNull(await api.readAsync(WindowsPeerProcessApiTests.socket(5_005, 6_000)));
     Assert.isNull(await api.readAsync(WindowsPeerProcessApiTests.socket(5_068, 6_000)));
@@ -143,13 +146,15 @@ export class WindowsPeerProcessApiTests {
     const listened = server.address();
     Assert.isTrue(Object.isObject(listened), "The server listens on a port.");
     const client = connect(listened.port, "127.0.0.1");
-    const socket = await accepted.promise;
+    const [socket] = await Promise.all([accepted.promise, once(client, "connect")]);
     try {
       const peer = await WindowsPeerProcessApi.create().readAsync(socket);
 
       Assert.areEqual(process.execPath.toLowerCase(), peer?.program.toLowerCase());
       Assert.isTrue(peer?.environment.some(t => t.toLowerCase().startsWith("path=")) === true, "the environment holds Path");
       Assert.isTrue(await WindowsPeerProcessApi.create().isSameUserAsync(socket));
+      Assert.areEqual(process.pid, WindowsPeerProcessApi.create().readProcessId(socket));
+      Assert.areEqual(process.pid, WindowsPeerProcessApi.create().readProcessId(client));
     }
     finally {
       client.destroy();
