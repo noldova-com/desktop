@@ -548,13 +548,15 @@ export class MainProcessFixture {
     const isRunning = !Object.isNull(this.electronApplication) && Object.is(this.requireProcess().exitCode, null);
     if (isRunning && !Object.isNull(this.viewport) && Object.isNull(this.silence))
       await this.checkGuardAsync(this.viewport).catch((error: unknown) => this.failures.push(ErrorCodeFixture.messageOf(error)));
+    const isKept = hasFailed || this.hasFailure || !Object.isNull(this.silence);
     const failures = await CleanupSteps.collectFailuresAsync([
-      ...hasFailed || this.hasFailure || !Object.isNull(this.silence) ? [() => MachineState.attachAsync(this.testInfo), () => this.keepDiagnosticsAsync(isRunning)] : [],
+      ...isKept ? [() => MachineState.attachAsync(this.testInfo), () => this.keepDiagnosticsAsync(isRunning)] : [],
       ...isRunning ? [() => this.closeAsync(true)] : [],
       () => MainProcessFixture.stopRuntimeAsync(this.dataDirectory),
+      () => this.reportSignalExitsAsync(),
+      ...isKept ? [] : [() => this.keepLateDiagnosticsAsync()],
       () => this.removeFolderAsync()
     ]);
-    await this.reportSignalExitsAsync();
     if (this.isRuntimeEndAccepted)
       this.acceptFailures(MainProcessFixture.RUNTIME_ENDED);
     CleanupSteps.throwFailures(failures);
@@ -672,6 +674,13 @@ export class MainProcessFixture {
       return;
     const described = await ProcessListFixture.describeAsync(running);
     throw new AppProcessesNotExitedException(described, MainProcessFixture.PROCESS_EXIT_TIMEOUT / 1000, this.root);
+  }
+
+  private async keepLateDiagnosticsAsync(): Promise<void> {
+    if (!this.hasFailure)
+      return;
+    await MachineState.attachAsync(this.testInfo);
+    await this.keepDiagnosticsAsync(false);
   }
 
   private async keepDiagnosticsAsync(isRunning: boolean): Promise<void> {
