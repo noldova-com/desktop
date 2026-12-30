@@ -112,7 +112,7 @@ export class WebViewPressOrder {
     const drag = new WebViewPassedDrag(press);
     this.drags = [...this.drags, drag];
     void this.waitAsync(Resources.pressOrderMilliseconds, new AbortController().signal).then(() => {
-      this.drags = this.drags.filter(t => t !== drag || !t.awaits(event.button));
+      this.drags = this.drags.filter(t => t !== drag || t.isBound);
     });
   }
 
@@ -122,9 +122,9 @@ export class WebViewPressOrder {
       return;
     }
     this.drags = this.drags.filter(t => !t.hasBegun(event.button));
-    const press = this.asked.find(t => t.takes(event));
-    if (event.type === Resources.mouseDownType)
-      this.drags.find(t => Object.isUndefined(press) ? t.awaits(event.button) : t.isOf(press))?.begin(view, event);
+    const drag = this.takeDrag(event);
+    drag?.begin(view, event);
+    const press = this.asked.find(t => Object.isNull(drag) ? t.takes(event) : t === drag.press);
     if (Object.isUndefined(press)) {
       void view.sendMouseAsync(event, null);
       return;
@@ -179,6 +179,17 @@ export class WebViewPressOrder {
       this.entries = [...this.entries, new WebViewHeldMouse(view, move.onScreen, move.inPage, false, this.findPress(view, event.button), move.inPage)];
     else
       void view.sendMouseAsync(move.inPage, null);
+  }
+
+  private takeDrag(event: IWebViewMouseEvent): WebViewPassedDrag | null {
+    const waiting = this.drags.filter(t => t.awaits(event) && (!t.isOver || t.hasMoves || this.asked.includes(t.press)));
+    const [drag] = waiting;
+    if (Object.isUndefined(drag))
+      return null;
+    const isUnclear = drag.isOver && drag.hasMoves && waiting.length > 1;
+    const before = this.drags.slice(0, this.drags.indexOf(drag));
+    this.drags = this.drags.filter(t => t.isBound || !(before.includes(t) || (isUnclear && waiting.includes(t))));
+    return isUnclear ? null : drag;
   }
 
   private isWaiting(view: IWebViewPressTarget): boolean {

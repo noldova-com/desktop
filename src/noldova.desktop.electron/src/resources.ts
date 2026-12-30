@@ -2150,17 +2150,31 @@ export class Resources {
   public static readonly layerWatchScript: string = `globalThis.layerPresses ??= (() => {
     const heard = [];
     const asked = [];
+    const down = new Set();
     let starting = null;
     const buttonBits = [1, 4, 2];
+    const life = 5000;
     const isEmpty = t => t === document.documentElement || t === document.body || t.parentNode === document.body && t.localName === "div";
     const isSame = (t, u) => t.button === u.button && (u.count === null || t.count === u.count) && Math.max(Math.abs(t.x - u.x), Math.abs(t.y - u.y)) <= 1;
+    const refuse = ask => ask.resolve({ isEmpty: false, modifiers: [] });
     const pair = () => {
       while (asked.length > 0 && heard.length > 0 && heard[0].isDone) {
         const press = heard.shift();
-        const at = asked.findIndex(t => isSame(t, press));
-        for (const ask of asked.splice(0, at + 1))
-          ask.resolve({ isEmpty: isSame(ask, press) && press.isEmpty, modifiers: press.modifiers });
+        const same = asked.filter(t => isSame(t, press));
+        if (same.length > 1)
+          same.forEach(refuse);
+        for (const ask of asked.splice(0, asked.indexOf(same[0]) + 1))
+          ask.resolve({ isEmpty: ask === same[0] && press.isEmpty, modifiers: press.modifiers });
       }
+    };
+    const keep = (list, entry) => {
+      list.push(entry);
+      setTimeout(() => {
+        const at = list.indexOf(entry);
+        if (at >= 0)
+          list.splice(at, 1);
+        pair();
+      }, life);
     };
     const end = press => {
       if (!press.isDone) {
@@ -2173,12 +2187,23 @@ export class Resources {
         return;
       const press = { x: event.clientX, y: event.clientY, button: event.button, count: null, isEmpty: isEmpty(event.target), modifiers: [], isDone: false };
       starting = press;
-      heard.push(press);
-      heard.splice(0, heard.length - 8);
+      down.add(event.button);
+      keep(heard, press);
       setTimeout(() => end(press), 0);
+    };
+    const release = event => {
+      if (!event.isTrusted || event.pointerType === "touch" || event.buttons & buttonBits[event.button])
+        return;
+      for (const button of event.type === "pointercancel" ? [0, 1, 2] : [event.button]) {
+        const lost = down.delete(button) ? -1 : asked.findIndex(t => t.button === button);
+        if (lost >= 0)
+          asked.splice(lost, 1).forEach(refuse);
+      }
     };
     addEventListener("pointerdown", start, true);
     addEventListener("pointermove", start, true);
+    for (const type of ["pointermove", "pointerup", "pointercancel"])
+      addEventListener(type, release, true);
     addEventListener("mousedown", event => {
       const press = starting;
       if (!event.isTrusted || press === null || press.isDone || press.button !== event.button)
@@ -2189,13 +2214,13 @@ export class Resources {
     }, true);
     return {
       askAsync: ask => new Promise(resolve => {
-        asked.push({ ...ask, resolve });
+        keep(asked, { ...ask, resolve });
         pair();
       }),
       forget: () => {
-        heard.length = 0;
-        for (const ask of asked.splice(0))
-          ask.resolve({ isEmpty: false, modifiers: [] });
+        for (const press of heard)
+          press.isEmpty = false;
+        asked.forEach(refuse);
       }
     };
   })(); true;`;

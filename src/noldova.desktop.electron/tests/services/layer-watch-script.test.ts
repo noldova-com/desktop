@@ -58,6 +58,7 @@ export class LayerWatchScriptTests {
     this.ask("first", 40);
     this.page.forget();
     this.page.point("pointerdown", "row", 40);
+    this.ask("row", 40);
     this.page.forget();
     this.page.finishTask();
     this.ask("second", 40);
@@ -65,7 +66,7 @@ export class LayerWatchScriptTests {
     this.page.press("page", 40);
     await LayerWatchScriptTests.settleAsync();
 
-    Assert.areEqual("first false ,second true ", this.answers.join(","));
+    Assert.areEqual("first false ,row false ,second true ", this.answers.join(","));
   }
 
   @TestMethod
@@ -86,7 +87,6 @@ export class LayerWatchScriptTests {
 
   @TestMethod
   @TestData("made by a page")
-  @TestData("without its pointer")
   @TestData("of another button")
   @TestData("elsewhere")
   @TestData("of another count")
@@ -94,8 +94,7 @@ export class LayerWatchScriptTests {
   public async neverAnswersWithAnotherPress(kind: string): Promise<void> {
     const x = kind === "elsewhere" ? 42 : 40;
     this.ask("asked", 40);
-    if (kind !== "without its pointer")
-      this.page.point("pointerdown", "page", x, kind === "made by a page" ? { isTrusted: false } : kind === "by touch" ? { pointerType: "touch" } : {});
+    this.page.point("pointerdown", "page", x, kind === "made by a page" ? { isTrusted: false } : kind === "by touch" ? { pointerType: "touch" } : {});
     this.page.press("page", x, { isTrusted: kind !== "made by a page", button: kind === "of another button" ? 2 : 0, detail: kind === "of another count" ? 2 : 1 });
     this.page.finishTask();
     await LayerWatchScriptTests.settleAsync();
@@ -116,6 +115,72 @@ export class LayerWatchScriptTests {
     await LayerWatchScriptTests.settleAsync();
 
     Assert.areEqual("lost false ,later true ", this.answers.join(","));
+  }
+
+  @TestMethod
+  @TestData("pointerup", 0, 0, "lost false ,next true ")
+  @TestData("pointermove", 0, 2, "lost false ,next true ")
+  @TestData("pointercancel", -1, 0, "lost false ,next true ")
+  @TestData("pointerup", 2, 0, "")
+  @TestData("pointermove", 0, 1, "")
+  public async endsAPressWhoseStartItNeverHeardAsItsButtonComesUpSoTheNextOneThereGetsItsOwnAnswer(type: string, button: number, buttons: number, expected: string): Promise<void> {
+    this.ask("lost", 40);
+    this.page.press("page", 40);
+    this.page.point(type, "page", 40, { button, buttons, isTrusted: expected.length > 0 });
+    await LayerWatchScriptTests.settleAsync();
+    if (expected.length > 0) {
+      this.ask("next", 40);
+      this.page.point("pointerdown", "page", 40);
+      this.page.press("page", 40);
+      await LayerWatchScriptTests.settleAsync();
+    }
+
+    Assert.areEqual(expected, this.answers.join(","));
+  }
+
+  @TestMethod
+  public async keepsAPressAskedBeforeThePageHeardTheEarlierOnesButtonComeUp(): Promise<void> {
+    this.ask("first", 40);
+    this.page.point("pointerdown", "page", 40);
+    this.page.press("page", 40);
+    this.ask("second", 40, 0, 2);
+    this.page.point("pointerup", "page", 40, { buttons: 0 });
+    this.page.point("pointerdown", "page", 40);
+    this.page.press("page", 40, { detail: 2 });
+    await LayerWatchScriptTests.settleAsync();
+
+    Assert.areEqual("first true ,second true ", this.answers.join(","));
+  }
+
+  @TestMethod
+  public async answersTwoAlikePressesWithNoWhenItCantTellThemApartAndGivesTheNextOneNeithersAnswer(): Promise<void> {
+    this.ask("first", 40);
+    this.ask("second", 40);
+    this.page.point("pointerdown", "page", 40);
+    this.page.press("page", 40, { shiftKey: true });
+    this.page.point("pointerdown", "page", 40);
+    this.page.press("page", 40);
+    this.ask("third", 40);
+    this.page.point("pointerdown", "row", 40);
+    this.page.finishTask();
+    await LayerWatchScriptTests.settleAsync();
+
+    Assert.areEqual("first false ,second false ,third false ", this.answers.join(","));
+  }
+
+  @TestMethod
+  public async forgetsAPressAndAQuestionAfterFiveSeconds(): Promise<void> {
+    this.page.point("pointerdown", "page", 40);
+    this.page.press("page", 40);
+    this.page.age();
+    this.ask("old", 40);
+    this.page.age();
+    this.ask("new", 40);
+    this.page.point("pointerdown", "page", 40);
+    this.page.press("page", 40, { shiftKey: true });
+    await LayerWatchScriptTests.settleAsync();
+
+    Assert.areEqual("new true shift", this.answers.join(","));
   }
 
   private ask(name: string, x: number, button: number = 0, count: number = 1): void {

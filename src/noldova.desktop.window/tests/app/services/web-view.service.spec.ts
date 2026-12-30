@@ -721,10 +721,12 @@ describe("WebViewService", () => {
     const end = [target.left + 8 - box.left, target.top + 8 - box.top] as const;
     expect(passed[0]).toEqual(at("mouseDown", 40, 50));
     expect(passed.at(-2)).toEqual(at("mouseMove", ...end));
-    expect(passed.at(-2)).toEqual(expect.objectContaining({ globalX: expect.any(Number), globalY: expect.any(Number) }));
+    for (const press of [passed[0], passed.at(-2)])
+      expect(press).toEqual(expect.objectContaining({ globalX: expect.any(Number), globalY: expect.any(Number) }));
     expect(passed.at(-1)).toEqual(at("mouseUp", ...end));
     expect(afterEnd).toBe(passed.length);
     expect(presses().slice(passed.length)).toEqual([at("mouseDown", 40, 50)]);
+    expect(presses().at(-1)).not.toHaveProperty("globalX");
   });
 
   it("keeps each button's passed press its own, so a second button takes neither the first one's moves nor its release outside the view", async () => {

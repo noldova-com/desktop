@@ -840,6 +840,7 @@ A web view needs no layer: it is a part of the page.
   For each one, the main process asks the layer's document itself, in a world of its own that no page or module reaches, whether the press met nothing and which keys were held; a press that something in the layer kept to itself counts as one that met it.
   The main process then takes what changes in the keys later from the key events it hears.
   It looks up what lies under the press as the button goes down and again as it sends the press on, and gives it the keyboard as a press there does; when another view stands there by then, when a menu took the keyboard, or when no answer came within 5 seconds, the press ends in the layer.
+  So does one it can't tell from another at the same point, with the same button and click count, that has no answer yet.
   A press while a menu or a dialog has the keyboard is never sent on.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.

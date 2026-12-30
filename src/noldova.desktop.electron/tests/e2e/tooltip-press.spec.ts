@@ -102,6 +102,31 @@ test.describe("a press through a tooltip in the layer above native views", () =>
     await mainProcess.checkpointAsync("tooltip-pressed");
   });
 
+  test("shows a tooltip each time the pointer comes to its button and takes it away as the pointer goes to a web page or to the tools docked below or beside it", async ({ mainProcess, systemMouse }) => {
+    test.setTimeout(180000);
+    const window = mainProcess.window;
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const tooltip = new TooltipPressFixture(mainProcess, systemMouse);
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, "Open the inspecting page");
+    expect(await menus.readAsync("document.title")).toBe("Menus");
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    const guest = window.locator("webview").first();
+    const area = window.locator(".nol-web-view-tools > :last-child");
+    for (const side of ["Bottom", "Right"] as const) {
+      expect(await tools.dockAsync(id, side)).toBe(true);
+      await tools.waitUntilOpenAsync();
+      const button = await placeAsync(guest, { x: 60, y: 24 });
+      await tooltip.placeButtonAsync(button);
+      for (const part of [guest, area, guest, area]) {
+        await systemMouse.moveAsync(button);
+        await expect.poll(() => tooltip.readTooltipAsync(), `a tooltip with the tools at the ${side}`).not.toBeNull();
+        await systemMouse.moveAsync(await placeAsync(part, { x: 90, y: 90 }));
+        await expect.poll(() => tooltip.readTooltipAsync(), `no tooltip with the tools at the ${side}`).toBeNull();
+      }
+    }
+    await mainProcess.checkpointAsync("tooltip-left");
+  });
+
   test("leaves a tab's drag its own: its guides and label stand in the layer over the docked tools, which stay, and the tab lands on the guide it's dropped on", async ({ mainProcess, systemMouse }) => {
     test.setTimeout(180000);
     const window = mainProcess.window;

@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import type { ILayerPressTarget } from "../interfaces/i-layer-press-target.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import { LayerPressStep } from "./layer-press-step.js";
+import { WebViewPoint } from "./web-view-point.js";
 
 export class LayerPress {
   private readonly under: ILayerPressTarget | null;
@@ -32,6 +33,11 @@ export class LayerPress {
 
   public get isPassed(): boolean {
     return !Object.isNull(this.target);
+  }
+
+  public isLike(other: LayerPress): boolean {
+    const { x, y, button, clickCount } = this.down;
+    return other.down.button === button && other.down.clickCount === clickCount && new WebViewPoint(x, y).isAt(other.down);
   }
 
   public add(event: IWebViewMouseEvent, heardKeys: IWebViewMouseEvent["modifiers"]): void {

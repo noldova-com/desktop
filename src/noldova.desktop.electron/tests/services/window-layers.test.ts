@@ -141,7 +141,7 @@ export class WindowLayersTests {
   @TestMethod
   @TestData("down 40 30,yes 0 shift,move 60 30,up 70 30", "focus page,Down 40 30 left shift+leftbuttondown,Move 60 30 left shift+leftbuttondown,Up 70 30 left shift", false)
   @TestData("down 40 30,move 60 30,up 70 30,yes 0 shift", "focus page,Down 40 30 left shift+leftbuttondown,Move 60 30 left shift+leftbuttondown,Up 70 30 left shift", true)
-  @TestData("down 40 30,up 40 30,down 40 30,yes 0,yes 1,up 40 30", "focus page,Down 40 30 left leftbuttondown,Up 40 30 left ,focus page,Down 40 30 left leftbuttondown,Up 40 30 left ", true)
+  @TestData("down 40 30,up 40 30,down 40 30,yes 0,yes 1,up 40 30", "focus page,Down 40 30 left leftbuttondown,Up 40 30 left ", true)
   @TestData("down 40 30,up 40 30,down 50 30,yes 1,up 50 30", "focus page,Down 50 30 left leftbuttondown,Up 50 30 left ", true)
   @TestData("down 40 30,no 0,move 60 30,up 60 30", "", true)
   @TestData("move 40 30,up 40 30", "", true)
@@ -159,6 +159,8 @@ export class WindowLayersTests {
   @TestData("down 10 20,yes 0,down 12 20 right,yes 1,move 14 20,up 14 20,move 16 20,up 16 20 right",
     "focus page,Down 10 20 left leftbuttondown,focus page,Down 12 20 right leftbuttondown+rightbuttondown,Move 14 20 right leftbuttondown+rightbuttondown,Up 14 20 left rightbuttondown,Move 16 20 right rightbuttondown,Up 16 20 right ", false)
   @TestData("down 10 20,down 10 20 right,yes 1,up 10 20,up 10 20 right", "focus page,Down 10 20 right leftbuttondown+rightbuttondown,Up 10 20 right ", true)
+  @TestData("down 40 30,up 40 30,down 41 30,yes 0,yes 1,up 41 30", "focus page,Down 41 30 left leftbuttondown,Up 41 30 left ", true)
+  @TestData("down 40 30,up 40 30,down 60 30,yes 0,yes 1,up 60 30", "focus page,Down 40 30 left leftbuttondown,Up 40 30 left ,focus page,Down 60 30 left leftbuttondown,Up 60 30 left ", true)
   @TestData("down 40 30 back,wheel 40 30", "", false)
   public async sendsOnlyAPressThatMeetsNothingInTheLayerOnOnceWithAllThatBelongsToItAndTheKeysHeldAtEachStep(steps: string, expected: string, isKeyboardGivenBack: boolean): Promise<void> {
     const layer = this.openMenus();

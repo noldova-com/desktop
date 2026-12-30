@@ -3420,9 +3420,11 @@ export class WebViewHostTests {
     electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseUp", button: 2, modifiers: [] });
     electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseMove", x: -4, globalX: 100, globalY: 200 });
     electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, kind: "mouseUp", y: -4 });
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, globalX: 100, globalY: 200 });
+    electron.ipcMain.send("desktop:webViewPress", trusted, "browser", "1", { ...press, globalX: 100 });
 
-    Assert.areEqual("mouseDown 12.5,30 left 2 control|mouseUp 12.5,30 right 2 |mouseUp 12.5,-4 left 2 control", WebViewHostTests.view(electron, 0).contents.mouseEvents
-      .map(t => `${t.type} ${t.x},${t.y} ${t.button} ${t.clickCount} ${t.modifiers.join("+")}`).join("|"));
+    Assert.areEqual("mouseDown 12.5,30 left 2 control|mouseUp 12.5,30 right 2 |mouseUp 12.5,-4 left 2 control|mouseDown 12.5,30 left 2 control 100,200", WebViewHostTests.view(electron, 0).contents.mouseEvents
+      .map(t => `${t.type} ${t.x},${t.y} ${t.button} ${t.clickCount} ${t.modifiers.join("+")}${Object.isUndefined(t.globalX) ? String.empty : ` ${t.globalX},${t.globalY}`}`).join("|"));
   }
 
   @TestMethod

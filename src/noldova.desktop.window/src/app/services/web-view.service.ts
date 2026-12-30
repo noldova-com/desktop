@@ -793,7 +793,7 @@ export class WebViewService {
       [Resources.pressButtonField]: button,
       [Resources.pressCountField]: Math.max(1, event.detail),
       [Resources.pressModifiersField]: Resources.pressModifiers.filter((_, index) => held[index]),
-      ...kind === Resources.pressMoveKind ? { [Resources.globalXField]: event.screenX, [Resources.globalYField]: event.screenY } : {}
+      ...this.passed.has(button) ? { [Resources.globalXField]: event.screenX, [Resources.globalYField]: event.screenY } : {}
     });
   }
 

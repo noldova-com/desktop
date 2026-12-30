@@ -16,17 +16,26 @@ import { WebViewRelayedPress } from "./web-view-relayed-press.js";
 import type { WebViewWindowPress } from "./web-view-window-press.js";
 
 export class WebViewPassedDrag {
-  private readonly press: WebViewWindowPress;
   private moves: readonly IWebViewMouseEvent[] = [];
   private relayed: WebViewRelayedPress | null = null;
   private hasEnded: boolean = false;
+
+  public readonly press: WebViewWindowPress;
 
   public constructor(press: WebViewWindowPress) {
     this.press = press;
   }
 
-  public isOf(press: WebViewWindowPress): boolean {
-    return this.press === press;
+  public get isBound(): boolean {
+    return !Object.isNull(this.relayed);
+  }
+
+  public get isOver(): boolean {
+    return this.hasEnded;
+  }
+
+  public get hasMoves(): boolean {
+    return this.moves.length > 0;
   }
 
   public isIn(view: IWebViewPressTarget): boolean {
@@ -34,11 +43,11 @@ export class WebViewPassedDrag {
   }
 
   public hasBegun(button: string | undefined): boolean {
-    return !Object.isNull(this.relayed) && this.press.presses(button);
+    return this.isBound && this.press.presses(button);
   }
 
-  public awaits(button: string | undefined): boolean {
-    return Object.isNull(this.relayed) && this.press.presses(button);
+  public awaits(event: IWebViewMouseEvent): boolean {
+    return !this.isBound && this.press.isRelayedBy(event);
   }
 
   public begin(view: IWebViewPressTarget, event: IWebViewMouseEvent): void {

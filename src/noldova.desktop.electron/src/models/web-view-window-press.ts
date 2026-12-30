@@ -36,6 +36,10 @@ export class WebViewWindowPress implements IWebViewHeldPress {
     return this.input.type === Resources.mouseDownType && this.input.button === button;
   }
 
+  public isRelayedBy(event: IWebViewMouseEvent): boolean {
+    return this.takes(event) && !Object.isUndefined(event.globalX) && this.isOnScreenAt(event) && Math.max(1, this.input.clickCount ?? 0) === event.clickCount;
+  }
+
   public follow(held: WebViewHeldMouse): void {
     if (!this.followers.has(held.view))
       this.followers.set(held.view, held);

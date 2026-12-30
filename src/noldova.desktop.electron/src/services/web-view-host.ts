@@ -1533,12 +1533,9 @@ export class WebViewHost {
     const modifiers = Resources.mouseModifiers.filter(t => names.includes(t));
     if (Object.isUndefined(type) || Object.isUndefined(button) || (type === Resources.mouseDownType && (x < 0 || y < 0)) || clickCount < 1 || modifiers.length !== names.length)
       return null;
-    if (type !== Resources.mouseMoveType)
-      return { type, x, y, button, clickCount, modifiers };
-    return {
-      type, x, y, button, clickCount, modifiers: [...modifiers, Resources.heldButtonModifiers[button]],
-      globalX: reader.readNumber(Resources.globalXField), globalY: reader.readNumber(Resources.globalYField)
-    };
+    const isMove = type === Resources.mouseMoveType;
+    const event = { type, x, y, button, clickCount, modifiers: isMove ? [...modifiers, Resources.heldButtonModifiers[button]] : modifiers };
+    return isMove || reader.hasField(Resources.globalXField) ? { ...event, globalX: reader.readNumber(Resources.globalXField), globalY: reader.readNumber(Resources.globalYField) } : event;
   }
 
   private pressOrderOf(windowId: number): WebViewPressOrder {

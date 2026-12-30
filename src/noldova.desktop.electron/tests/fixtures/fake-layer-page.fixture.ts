@@ -13,7 +13,7 @@ import { Resources } from "../../src/resources.js";
 export class FakeLayerPage {
   private readonly page: Context;
   private readonly listeners: [string, (event: object) => void][] = [];
-  private readonly timers: (() => void)[] = [];
+  private readonly timers: [() => void, number][] = [];
   private readonly body: object = { localName: "body" };
   private readonly root: object = { localName: "html" };
 
@@ -21,7 +21,7 @@ export class FakeLayerPage {
     this.page = createContext({
       document: { documentElement: this.root, body: this.body },
       addEventListener: (type: string, listener: (event: object) => void) => this.listeners.push([type, listener]),
-      setTimeout: (action: () => void) => this.timers.push(action)
+      setTimeout: (action: () => void, wait: number) => this.timers.push([action, wait])
     });
     runInContext(Resources.layerWatchScript, this.page);
   }
@@ -43,13 +43,24 @@ export class FakeLayerPage {
   }
 
   public finishTask(): void {
-    for (const run of this.timers.splice(0))
-      run();
+    this.run(0);
+  }
+
+  public age(): void {
+    this.run(5000);
+  }
+
+  private run(time: number): void {
+    for (const [action, wait] of this.timers.splice(0))
+      if (wait <= time)
+        action();
+      else
+        this.timers.push([action, wait]);
   }
 
   private dispatch(type: string, target: string, x: number, change: object): void {
     const targets = new Map<string, object>([["page", this.root], ["body", this.body], ["root", { localName: "div", parentNode: this.body }], ["row", { localName: "div", parentNode: this.root }]]);
-    const event = { isTrusted: true, clientX: x, clientY: 30, button: 0, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, target: targets.get(target), ...change };
+    const event = { type, isTrusted: true, clientX: x, clientY: 30, button: 0, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, target: targets.get(target), ...change };
     for (const [name, listener] of this.listeners)
       if (name === type)
         listener(event);

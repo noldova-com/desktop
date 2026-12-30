@@ -34,11 +34,7 @@ export class TooltipPressFixture {
   }
 
   public async coverAsync(at: IPoint): Promise<IPoint> {
-    const window = this.mainProcess.window;
-    await window.locator(TooltipPressFixture.BUTTON).evaluate((t, [x, y]) => {
-      t.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:20px;height:20px;z-index:10`;
-      document.body.append(t);
-    }, [at.x - 10, at.y - 40] as const);
+    await this.placeButtonAsync({ x: at.x, y: at.y - 30 });
     const places: (IPoint | null)[] = [];
     await expect(async () => {
       await this.mouse.moveAsync({ x: at.x - 60, y: at.y - 60 });
@@ -53,6 +49,25 @@ export class TooltipPressFixture {
       expect(await this.readTooltipAsync()).toEqual(place);
     }).toPass({ timeout: 30000 });
     return places.at(-1) ?? at;
+  }
+
+  public async placeButtonAsync(at: IPoint): Promise<void> {
+    await this.mainProcess.window.locator(TooltipPressFixture.BUTTON).evaluate((t, [x, y]) => {
+      t.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:20px;height:20px;z-index:10`;
+      document.body.append(t);
+    }, [at.x - 10, at.y - 10] as const);
+  }
+
+  public readTooltipAsync(): Promise<IPoint | null> {
+    return this.mainProcess.window.evaluate(name => {
+      const tooltip = globalThis.open("", name)?.document.querySelector("nol-tooltip");
+      const root = tooltip?.closest("body > *");
+      if (!tooltip || !root)
+        return null;
+      const box = tooltip.getBoundingClientRect();
+      const { left, top } = root.getBoundingClientRect();
+      return { x: Math.round(box.left - left + box.width / 2), y: Math.round(box.top - top + box.height / 2) };
+    }, TooltipPressFixture.LAYER);
   }
 
   public static async watchDragAsync(window: Page): Promise<void> {
@@ -72,17 +87,5 @@ export class TooltipPressFixture {
 
   public static readDragAsync(window: Page): Promise<unknown> {
     return window.evaluate(() => Reflect.get(globalThis, "seenDrag") as unknown);
-  }
-
-  private readTooltipAsync(): Promise<IPoint | null> {
-    return this.mainProcess.window.evaluate(name => {
-      const tooltip = globalThis.open("", name)?.document.querySelector("nol-tooltip");
-      const root = tooltip?.closest("body > *");
-      if (!tooltip || !root)
-        return null;
-      const box = tooltip.getBoundingClientRect();
-      const { left, top } = root.getBoundingClientRect();
-      return { x: Math.round(box.left - left + box.width / 2), y: Math.round(box.top - top + box.height / 2) };
-    }, TooltipPressFixture.LAYER);
   }
 }

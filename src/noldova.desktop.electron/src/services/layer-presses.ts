@@ -115,7 +115,7 @@ export class LayerPresses {
       return;
     clearTimeout(limit);
     this.asked.delete(press);
-    if (!Object.isNull(keys))
+    if (!Object.isNull(keys) && ![...this.asked.keys()].some(t => t.isLike(press)))
       press.passTo(this.layer.findUnder(press.down.x, press.down.y), keys);
     this.answered();
   }

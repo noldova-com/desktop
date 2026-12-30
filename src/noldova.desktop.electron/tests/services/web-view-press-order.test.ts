@@ -393,7 +393,7 @@ export class WebViewPressOrderTests {
     this.pass("mouseDown", 510);
     this.pass("mouseMove", 530);
     this.relayMove(530);
-    this.relay("mouseDown");
+    this.relayPassed();
     await this.answerAsync(0);
     this.relayMove(530, "right");
     this.relayMove(560);
@@ -416,6 +416,8 @@ export class WebViewPressOrderTests {
   @TestMethod
   @TestData("another place", 400, 1)
   @TestData("another button", 510, 1)
+  @TestData("another count", 510, 1)
+  @TestData("sent on without its place", 510, 1)
   @TestData("sent on after its time", 510, 1)
   @TestData("forgotten", 510, 1)
   @TestData("forgotten before", 510, 0)
@@ -428,7 +430,10 @@ export class WebViewPressOrderTests {
       this.order.forget(this.view);
     else if (reason === "sent on after its time")
       await this.elapseAsync();
-    this.relay("mouseDown");
+    if (reason === "sent on without its place")
+      this.relay("mouseDown");
+    else
+      this.relayPassed(reason === "another count" ? 2 : 1);
     const early = this.sent.length;
     await this.answerAsync(0);
     if (reason === "forgotten")
@@ -449,7 +454,7 @@ export class WebViewPressOrderTests {
     this.pass("mouseDown", 510);
     this.order.notePassed({ type: "mouseMove", x: 530, y: 620, button: "left", clickCount: 1, modifiers: ["alt", "leftbuttondown"] });
     this.key("keyDown", "Control", ["control"]);
-    this.relay("mouseDown");
+    this.relayPassed();
     this.relayMove(530);
     const waiting = this.sent.length;
     await this.answerAsync(0);
@@ -463,7 +468,7 @@ export class WebViewPressOrderTests {
     this.window("mouseDown");
     this.pass("mouseDown", 510);
     await this.answerAsync(0);
-    this.relay("mouseDown");
+    this.relayPassed();
     this.pass("mouseMove", 530);
     this.relayMove(530);
     await this.elapseAsync();
@@ -477,10 +482,10 @@ export class WebViewPressOrderTests {
   public async keepsTheMovesOfTwoHeldButtonsApartAndTakesNoneOfAButtonAfterItCameUp(): Promise<void> {
     this.window("mouseDown");
     this.pass("mouseDown", 510);
-    this.relay("mouseDown");
+    this.relayPassed();
     this.window("mouseDown", 1, "right");
     this.pass("mouseDown", 510, "right");
-    this.order.relay(this.view, { ...WebViewPressOrderTests.press("mouseDown", 1), button: "right" });
+    this.relayPassed(1, "right");
     this.pass("mouseMove", 530, "right");
     this.pass("mouseUp", 530, "right");
     this.pass("mouseMove", 540);
@@ -503,15 +508,42 @@ export class WebViewPressOrderTests {
     this.window("mouseDown");
     this.pass("mouseDown", 510);
     this.pass("mouseMove", 530);
-    this.relay("mouseDown");
+    this.relayPassed();
     this.relayMove(530);
     this.relay("mouseUp");
-    this.relay("mouseDown");
+    this.relayPassed();
     this.relayMove(530);
     for (const index of [0, 1, 2])
       await this.answerAsync(index);
 
     Assert.areEqual("mouseDown,mouseUp,mouseDown,mouseMove", this.sent.map(t => t.split(" ")[0]).join(","));
+  }
+
+  @TestMethod
+  @TestData(510, false, true, "mouseDown 10,20,mouseMove 30,20")
+  @TestData(480, false, true, "mouseDown 10,20,mouseMove 30,20")
+  @TestData(480, true, true, "mouseDown 10,20,mouseMove 30,20")
+  @TestData(510, true, true, "mouseDown 10,20")
+  @TestData(510, true, false, "mouseDown 10,20")
+  public async givesAPressItsOwnMovesAfterOneThatMetNoViewAndNoneWhenTheTwoCantBeToldApart(firstX: number, hasMoves: boolean, isAnsweredFirst: boolean, expected: string): Promise<void> {
+    this.window("mouseDown", 1, "left", firstX);
+    this.pass("mouseDown", firstX);
+    if (hasMoves)
+      this.pass("mouseMove", 530);
+    this.pass("mouseUp", firstX);
+    this.window("mouseUp", 1, "left", firstX);
+    await this.answerAsync(0);
+    await this.answerAsync(1);
+    this.window("mouseDown");
+    this.pass("mouseDown", 510);
+    if (isAnsweredFirst)
+      await this.answerAsync(2);
+    this.relayPassed();
+    this.pass("mouseMove", 530);
+    this.relayMove(530);
+    await this.answerAsync(2);
+
+    Assert.areEqual(expected, this.sent.map(t => t.split(" ").slice(0, 2).join(" ")).join(","));
   }
 
   @TestMethod
@@ -535,8 +567,8 @@ export class WebViewPressOrderTests {
     Assert.areEqual("false,0", [this.hold("mouseUp"), this.answers.length].join(","));
   }
 
-  private window(type: string, clickCount: number = 1, button: string = "left"): void {
-    this.order.noteWindow({ ...WebViewPressOrderTests.input(type, clickCount, button, 110), y: 220, globalX: 510, globalY: 620 }, () => {
+  private window(type: string, clickCount: number = 1, button: string = "left", globalX: number = 510): void {
+    this.order.noteWindow({ ...WebViewPressOrderTests.input(type, clickCount, button, globalX - 400), y: 220, globalX, globalY: 620 }, () => {
       const answer = Promise.withResolvers<unknown>();
       this.answers.push(answer);
       return answer.promise;
@@ -570,6 +602,10 @@ export class WebViewPressOrderTests {
 
   private relay(type: IWebViewMouseEvent["type"], clickCount: number = 1): void {
     this.order.relay(this.view, WebViewPressOrderTests.press(type, clickCount));
+  }
+
+  private relayPassed(clickCount: number = 1, button: IWebViewMouseEvent["button"] = "left"): void {
+    this.order.relay(this.view, { ...WebViewPressOrderTests.press("mouseDown", clickCount), button, globalX: 510, globalY: 620 });
   }
 
   private key(type: string, key: string, held: readonly string[] = []): void {

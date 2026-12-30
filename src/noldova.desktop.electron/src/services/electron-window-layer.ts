@@ -84,9 +84,9 @@ export class ElectronWindowLayer implements IWindowLayer {
     view.setBounds(bounds);
     if (view.getVisible())
       return;
+    this.watch(view);
     this.window?.contentView.addChildView(view);
     view.setVisible(true);
-    this.runAsync(view, Resources.layerWatchScript).catch(() => undefined);
   }
 
   public hide(): void {
@@ -133,6 +133,11 @@ export class ElectronWindowLayer implements IWindowLayer {
       if (mouse.type === Resources.mouseUpType)
         this.released();
     });
+    this.watch(view);
     return contents;
+  }
+
+  private watch(view: WebContentsView): void {
+    this.runAsync(view, Resources.layerWatchScript).catch(() => undefined);
   }
 }
