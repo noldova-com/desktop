@@ -183,7 +183,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private accessKeyPress: IKeyStroke | null = null;
   private readonly enabledDomains: Map<string, EnabledDomain> = new Map();
   private declinedCopy: IWebViewKeyEvent["modifiers"] = Resources.firstDeclinedCopy;
-  private untoldCopies: readonly IWebViewKeyEvent["modifiers"][] = [];
+  private readonly untoldCopies: Map<IWebViewKeyEvent["modifiers"], number> = new Map();
   private isCopyDoubtful: boolean = false;
   private followsDeadKey: boolean = false;
   private readonly finds: Map<number, (found: JsonObject | null) => void> = new Map();
@@ -3989,12 +3989,16 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private noteCopySeen(copy: IWebViewKeyEvent["modifiers"]): void {
-    this.untoldCopies = this.untoldCopies.slice(this.untoldCopies.indexOf(copy) + 1);
+    this.untoldCopies.set(copy, Math.max(0, this.countUntold(copy) - 1));
     if (Object.isNull(this.declinedWait) || copy !== this.declinedCopy || this.isCopyDoubtful)
       return;
     this.endDeclinedWait();
     if (this.undeliveredInputs.length > 0)
       setImmediate(() => this.deliverHeld());
+  }
+
+  private countUntold(copy: IWebViewKeyEvent["modifiers"]): number {
+    return this.untoldCopies.get(copy) ?? 0;
   }
 
   private endDeclinedWait(): void {
@@ -4004,17 +4008,17 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private forgetDeclined(): void {
     this.endDeclinedWait();
-    this.untoldCopies = [];
+    this.untoldCopies.clear();
     this.declinedKey = null;
     this.followsDeadKey = false;
   }
 
   private replay(guest: IWebViewContents, input: IWebViewInput): void {
     this.declinedKey = { key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta };
-    const unused = Resources.declinedCopies.find(t => !this.untoldCopies.includes(t));
+    const unused = Resources.declinedCopies.find(t => this.countUntold(t) === 0);
     this.isCopyDoubtful = Object.isUndefined(unused);
     this.declinedCopy = unused ?? Resources.firstDeclinedCopy;
-    this.untoldCopies = [...this.untoldCopies, this.declinedCopy];
+    this.untoldCopies.set(this.declinedCopy, this.countUntold(this.declinedCopy) + 1);
     this.waitForDeclined();
     for (const event of WebViewKeyInput.fromInput(input, this.platform, this.declinedCopy))
       guest.sendInputEvent(event);

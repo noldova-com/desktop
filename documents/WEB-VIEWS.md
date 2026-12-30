@@ -488,7 +488,7 @@ The mouse's side buttons and the system's keys for back and forward are the pane
      A repeat or a new press of the held shortcut waits with them, and the window is asked about a new press once its turn comes.
      When the view binds a new page, that page gets the person's waiting keys, never the relay's, whose calls fail with the page before; a navigation in the same page changes nothing about them.
      The host marks each copy with two or three mouse buttons among its modifiers, which the engine tells the host and never the page, so it never takes a press of the person's for a copy, whenever the shortcut was released and also when the engine never tells of the copy.
-     Copies the engine hasn't told of yet have different marks; once three are missing in one page, the next copy shares a mark, so the keys after it wait the whole second.
+     Copies the engine hasn't told of yet have different marks; once three are missing in one page, each further copy shares a mark, so the keys after it wait the whole second until the engine tells of a missing one or the view binds a new page.
      A stated limit: where the system names held mouse buttons with a key, a shortcut pressed while two or more of them are held passes as a copy.
      A dead key, the key after it and a key an input method composes with don't wait, since a copy would lose the accent or the composition: the waiting keys go out first, unless the window hasn't answered the shortcut yet.
      The exceptions are one of the window's shortcuts and a key the module declares, which wait like any other also while an input method composes.
