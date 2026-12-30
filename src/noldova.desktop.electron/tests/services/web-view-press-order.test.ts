@@ -500,32 +500,43 @@ export class WebViewPressOrderTests {
   }
 
   @TestMethod
-  public async givesASecondPressesMovesOnlyToThatPressThoughTheFirstWasNotSentOnYet(): Promise<void> {
+  @TestData(0, false, "mouseDown,mouseUp,mouseDown,mouseMove")
+  @TestData(1, false, "mouseDown,mouseUp,mouseDown,mouseMove")
+  @TestData(2, false, "mouseDown,mouseUp,mouseDown,mouseMove")
+  @TestData(3, false, "mouseDown,mouseUp,mouseDown,mouseMove")
+  @TestData(1, true, "mouseDown,mouseUp,mouseDown")
+  @TestData(3, true, "mouseDown,mouseUp,mouseDown")
+  public async keepsTwoAlikePressesInOrderAndGivesTheSecondOnlyItsOwnMovesHoweverManyAnswersComeFirst(early: number, hasMoves: boolean, expected: string): Promise<void> {
     this.window("mouseDown");
     this.pass("mouseDown", 510);
+    if (hasMoves)
+      this.pass("mouseMove", 530);
     this.pass("mouseUp", 510);
     this.window("mouseUp");
     this.window("mouseDown");
     this.pass("mouseDown", 510);
     this.pass("mouseMove", 530);
+    for (let index = 0; index < early; index += 1)
+      await this.answerAsync(index);
     this.relayPassed();
     this.relayMove(530);
     this.relay("mouseUp");
+    await this.settleAsync();
     this.relayPassed();
     this.relayMove(530);
     for (const index of [0, 1, 2])
       await this.answerAsync(index);
 
-    Assert.areEqual("mouseDown,mouseUp,mouseDown,mouseMove", this.sent.map(t => t.split(" ")[0]).join(","));
+    Assert.areEqual(expected, this.sent.map(t => t.split(" ")[0]).join(","));
   }
 
   @TestMethod
-  @TestData(510, false, true, "mouseDown 10,20,mouseMove 30,20")
+  @TestData(510, false, true, "mouseDown 10,20")
   @TestData(480, false, true, "mouseDown 10,20,mouseMove 30,20")
   @TestData(480, true, true, "mouseDown 10,20,mouseMove 30,20")
   @TestData(510, true, true, "mouseDown 10,20")
   @TestData(510, true, false, "mouseDown 10,20")
-  public async givesAPressItsOwnMovesAfterOneThatMetNoViewAndNoneWhenTheTwoCantBeToldApart(firstX: number, hasMoves: boolean, isAnsweredFirst: boolean, expected: string): Promise<void> {
+  public async givesAPressItsOwnMovesAfterOneElsewhereThatMetNoViewAndNoneWhenTheTwoCantBeToldApart(firstX: number, hasMoves: boolean, isAnsweredFirst: boolean, expected: string): Promise<void> {
     this.window("mouseDown", 1, "left", firstX);
     this.pass("mouseDown", firstX);
     if (hasMoves)

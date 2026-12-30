@@ -182,14 +182,14 @@ export class WebViewPressOrder {
   }
 
   private takeDrag(event: IWebViewMouseEvent): WebViewPassedDrag | null {
-    const waiting = this.drags.filter(t => t.awaits(event) && (!t.isOver || t.hasMoves || this.asked.includes(t.press)));
+    const waiting = this.drags.filter(t => t.awaits(event));
     const [drag] = waiting;
     if (Object.isUndefined(drag))
       return null;
     const isUnclear = drag.isOver && drag.hasMoves && waiting.length > 1;
     const before = this.drags.slice(0, this.drags.indexOf(drag));
     this.drags = this.drags.filter(t => t.isBound || !(before.includes(t) || (isUnclear && waiting.includes(t))));
-    return isUnclear ? null : drag;
+    return drag;
   }
 
   private isWaiting(view: IWebViewPressTarget): boolean {
