@@ -470,14 +470,13 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public openDocumentLook(moduleId: string, name: string, instance: string, change: IDocumentUpdate): void {
     const tab = new DocumentTab(name, instance);
-    const isOpen = this.documentInstances.instancesOf(name).includes(instance) || [...this.startOpens, ...this.pendingOpens].some(t => t.isFor(moduleId, name, instance));
-    const look = isOpen ? this.labels.lookOf(tab) : DocumentLook.none;
-    this.labels.setLook(tab, look.updated(change));
+    const isOpen = this.documentInstances.instancesOf(name).includes(instance) || this.layout.waitsToOpen(tab) || [...this.startOpens, ...this.pendingOpens].some(t => t.isFor(moduleId, name, instance));
+    this.labels.changeLook(tab, isOpen ? this.labels.lookOf(tab) : DocumentLook.none, change);
   }
 
   public updateDocumentLook(name: string, instance: string, change: IDocumentUpdate): void {
     const tab = new DocumentTab(name, instance);
-    this.labels.setLook(tab, this.labels.lookOf(tab).updated(change));
+    this.labels.changeLook(tab, this.labels.lookOf(tab), change);
   }
 
   public updateDocument(moduleId: string, name: string, instance: string, title: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null = null): void {

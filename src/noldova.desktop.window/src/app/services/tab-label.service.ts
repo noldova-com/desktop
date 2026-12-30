@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.js";
+import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import { DocumentHeading } from "../models/document-heading.js";
 import { DocumentLook } from "../models/document-look.js";
 import { KnownIcon } from "../models/known-icon.js";
@@ -33,7 +34,7 @@ export class TabLabelService {
   private readonly notes: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly looks: WritableSignal<ReadonlyMap<string, readonly [Tab, DocumentLook]>> = signal(new Map());
   private readonly awaitedTitles: Set<string> = new Set();
-  private readonly awaitedLooks: Set<string> = new Set();
+  private readonly awaitedPictures: Set<string> = new Set();
 
   public register(name: string, label: TabLabel): void {
     this.labels.update(t => new Map([...t, [name, label]]));
@@ -78,12 +79,12 @@ export class TabLabelService {
   public awaitLabels(tabs: readonly Tab[]): () => void {
     for (const { key } of tabs) {
       this.awaitedTitles.add(key);
-      this.awaitedLooks.add(key);
+      this.awaitedPictures.add(key);
     }
     return () => {
       for (const { key } of tabs) {
         this.awaitedTitles.delete(key);
-        this.awaitedLooks.delete(key);
+        this.awaitedPictures.delete(key);
       }
     };
   }
@@ -95,12 +96,17 @@ export class TabLabelService {
   public bring(tab: Tab, title: string, look: DocumentLook): void {
     if (this.awaitedTitles.has(tab.key))
       this.setTitle(tab, title);
-    if (this.awaitedLooks.has(tab.key))
-      this.setLook(tab, look);
+    if (this.awaitedPictures.has(tab.key))
+      this.setLook(tab, this.lookOf(tab).withPictureOf(look));
+  }
+
+  public changeLook(tab: Tab, from: DocumentLook, change: IDocumentUpdate): void {
+    this.setLook(tab, from.updated(change));
+    if (DocumentLook.changesPicture(change))
+      this.awaitedPictures.delete(tab.key);
   }
 
   public setLook(tab: Tab, look: DocumentLook): void {
-    this.awaitedLooks.delete(tab.key);
     this.looks.update(t => new Map([...t, [tab.key, [tab, look]]]));
   }
 

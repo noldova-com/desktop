@@ -239,6 +239,10 @@ export class LayoutService {
     this.held = this.held.filter(([t]) => !t.equals(tab));
   }
 
+  public waitsToOpen(tab: Tab): boolean {
+    return this.held.some(([t]) => t.equals(tab));
+  }
+
   public holdsOpen(tab: Tab): boolean {
     return [...this.reserved].some(t => t.some(u => u.equals(tab)));
   }

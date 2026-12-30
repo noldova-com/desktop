@@ -66,12 +66,20 @@ export class DocumentLook {
     return [change.image, change.imageGlyph, change.status, change.marker, change.tooltip, change.dimmed].some(t => !Object.isUndefined(t));
   }
 
+  public static changesPicture(change: IDocumentUpdate): boolean {
+    return [change.image, change.imageGlyph].some(t => !Object.isUndefined(t));
+  }
+
   public static fromPicture(json: JsonReader): DocumentLook {
     return DocumentLook.none.updated({ image: json.readNullableString(Resources.imageField), imageGlyph: json.readNullableString(Resources.imageGlyphField) });
   }
 
   public toPicture(): JsonObject {
     return { [Resources.imageField]: this.image, [Resources.imageGlyphField]: this.imageGlyph };
+  }
+
+  public withPictureOf(look: DocumentLook): DocumentLook {
+    return new DocumentLook(look.image, look.imageGlyph, this.status, this.marker, this.tooltip, this.dimmed);
   }
 
   public updated(change: IDocumentUpdate): DocumentLook {

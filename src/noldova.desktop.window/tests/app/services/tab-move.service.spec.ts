@@ -17,6 +17,8 @@ import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
 import { PanelEdge } from "../../../src/app/enums/panel-edge";
 import { TabSaveTimeoutException } from "../../../src/app/exceptions/tab-save-timeout.exception";
 import { TabSetColor } from "../../../src/app/enums/tab-set-color";
+import type { IDocumentOptions } from "../../../src/app/interfaces/i-document-options";
+import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import type { Confirmation } from "../../../src/app/models/confirmation";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
@@ -28,6 +30,8 @@ import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-target";
+import { WindowPartContext } from "../../../src/app/models/window-part-context";
+import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { WindowPoint } from "../../../src/app/models/window-point";
 import { CommandService } from "../../../src/app/services/command.service";
 import { ConfirmationService } from "../../../src/app/services/confirmation.service";
@@ -43,6 +47,7 @@ import { TabMoveService } from "../../../src/app/services/tab-move.service";
 import { TabSetService } from "../../../src/app/services/tab-set.service";
 import { TabWindowMenuService } from "../../../src/app/services/tab-window-menu.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
+import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
@@ -659,17 +664,30 @@ describe("TabMoveService", () => {
     await startAsync([plan]);
     const opener = TestBed.inject(DocumentOpenerService);
     const labels = TestBed.inject(TabLabelService);
-    const [brought, own] = [DocumentLook.none.updated({ imageGlyph: "public" }), DocumentLook.none.updated({ imageGlyph: "folder" })];
-    const open = (instance: string): void => opener.open("notes", "notes.note", instance, new DocumentHeading(`Note ${instance}`), instance !== "gone");
+    vi.spyOn(bridge, "readStartup").mockReturnValue(new Promise(() => undefined));
+    const host = TestBed.inject(WindowPartHostService);
+    vi.spyOn(host, "openDocument").mockImplementation((...t) => opener.open(...t));
+    vi.spyOn(host, "keepDocument").mockImplementation((...t) => opener.keep(...t));
+    vi.spyOn(host, "closeDocument").mockImplementation((...t) => opener.close(...t));
+    vi.spyOn(host, "updateDocument").mockImplementation((...t) => opener.update(...t));
+    const context = new WindowPartContext(new WindowPartSource("notes", [], [], ["notes.note"], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused"))), host);
+    const brought = DocumentLook.none.updated({ imageGlyph: "public" });
+    const marker = { glyph: null, label: "Unsaved" };
+    const open = (instance: string, options: IDocumentOptions = {}): void => context.openDocument("notes.note", instance, `Note ${instance}`, options);
     const ask = (): void => {
-      for (const instance of ["gone", "again", "other"])
-        open(instance);
-      opener.keep("notes", "notes.note", "other");
-      opener.update("notes", "notes.note", "other", "Renamed", null);
       for (const instance of ["gone", "again"])
-        opener.close("notes", "notes.note", instance);
-      labels.setLook(other, own);
-      open("again");
+        open(instance, { imageGlyph: "star", marker });
+      open("other", { imageGlyph: "folder", preview: true });
+      open("other");
+      open("cleared");
+      open("marked");
+      context.keepDocument("notes.note", "other");
+      context.updateDocument("notes.note", "other", { title: "Renamed" });
+      context.updateDocument("notes.note", "cleared", { imageGlyph: null });
+      context.updateDocument("notes.note", "marked", { marker });
+      for (const instance of ["gone", "again"])
+        context.closeDocument("notes.note", instance);
+      open("again", { preview: true });
     };
     let write: (answer: unknown) => void = () => undefined;
     if (time === "save")
@@ -687,10 +705,15 @@ describe("TabMoveService", () => {
       return Promise.resolve(isTaken);
     });
     const held = vi.spyOn(layout, "holdSavesAsync");
-    const [gone, again, other] = [new DocumentTab("notes.note", "gone"), new DocumentTab("notes.note", "again"), new DocumentTab("notes.note", "other")];
+    const gone = new DocumentTab("notes.note", "gone");
+    const again = new DocumentTab("notes.note", "again");
+    const other = new DocumentTab("notes.note", "other");
+    const cleared = new DocumentTab("notes.note", "cleared");
+    const marked = new DocumentTab("notes.note", "marked");
+    const all = [gone, again, other, cleared, marked];
     layout.openDocument(settings);
     const saving = layout.saveAsync();
-    bridge.bringTabs(arrival([gone, again, other], { tabs: [gone, again, other].map(t => ({ name: t.name, instance: String(t.instance), title: `Title of ${String(t.instance)}`, ...brought.toPicture() })) }));
+    bridge.bringTabs(arrival(all, { tabs: all.map(t => ({ name: t.name, instance: String(t.instance), title: `Title of ${String(t.instance)}`, ...brought.toPicture() })) }));
     if (time === "save") {
       await vi.waitFor(() => expect(held).toHaveBeenCalledOnce());
       ask();
@@ -700,11 +723,14 @@ describe("TabMoveService", () => {
     await vi.waitFor(() => expect(layout.layout().isOpen(again) && !layout.holdsOpen(again)).toBe(true));
 
     expect(answer.mock.calls.length > 0).toBe(isClaimed);
-    expect([gone, other].map(t => layout.layout().isOpen(t))).toEqual([isTaken, true]);
+    expect(all.map(t => layout.layout().isOpen(t))).toEqual([isTaken, true, true, true, true]);
     expect(layout.layout().documents.preview).toEqual(isTaken ? null : again);
-    expect([again, other].map(t => [labels.of(t).title, labels.lookOf(t).toPicture()])).toEqual([["Note again", (isTaken ? brought : DocumentLook.none).toPicture()], ["Renamed", own.toPicture()]]);
+    const unsaid = isTaken ? brought : DocumentLook.none;
+    expect([again, other, cleared, marked].map(t => [labels.of(t).title, labels.lookOf(t)])).toEqual([
+      ["Note again", unsaid], ["Renamed", DocumentLook.none.updated({ imageGlyph: "folder" })], ["Note cleared", DocumentLook.none], ["Note marked", unsaid.updated({ marker })]
+    ]);
     if (isTaken)
-      expect([labels.of(gone).title, labels.lookOf(gone).toPicture()]).toEqual(["Title of gone", brought.toPicture()]);
+      expect([labels.of(gone).title, labels.lookOf(gone)]).toEqual(["Title of gone", brought]);
   });
 
   it("keeps the moved title of a tab whose module changes only its breadcrumb meanwhile", async () => {

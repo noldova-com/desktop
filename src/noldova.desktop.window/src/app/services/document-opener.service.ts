@@ -48,8 +48,10 @@ export class DocumentOpenerService {
     this.requireOwnDocument(moduleId, name);
     const tab = new DocumentTab(name, instance);
     this.layout.dropHeldOpens(tab);
-    if (this.layout.holdsOpen(tab))
+    if (this.layout.holdsOpen(tab)) {
+      this.labels.dropLooks(t => t.equals(tab));
       this.labels.awaitLabels([tab]);
+    }
     if (tab.equals(this.viewDialogs.shown()))
       this.viewDialogs.close();
     const group = this.layout.layout().groupOf(tab);
