@@ -606,13 +606,15 @@ export class WebViewPopUpTests {
 
     crashed.contents.emit("render-process-gone", {}, { reason: "crashed" });
     detached.contents.debugger.lose();
+    Assert.areEqual("0,0", [crashed.window.closes, detached.window.closes].join(","));
+    Assert.areEqual("1,1", [crashed.closings, detached.closings].join(","));
     destroyed.contents.emit("destroyed");
     destroyed.popUp?.close();
     crashed.popUp?.close();
     const afterClose = await crashed.popUp?.judgeRequestAsync(PopUpHarness.page("https://example.com/"));
     const answerAfterClose = await crashed.popUp?.judgeResponseAsync(PopUpHarness.page("https://example.com/"));
     crashed.contents.debugger.receive("Target.attachedToTarget", { sessionId: "frame-1", targetInfo: { type: "iframe" }, waitingForDebugger: true });
-    await Promise.resolve();
+    await setImmediate();
 
     Assert.areEqual("1,1,1", [crashed.closings, detached.closings, destroyed.closings].join(","));
     Assert.areEqual("1,1,1", [crashed.window.closes, detached.window.closes, destroyed.window.closes].join(","));
