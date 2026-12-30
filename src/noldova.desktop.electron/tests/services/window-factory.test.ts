@@ -181,7 +181,7 @@ export class WindowFactoryTests {
 
   @TestMethod
   @TestData("win32", "[\"acrylic\",\"none\",\"acrylic\",\"none\"]", "[]")
-  @TestData("darwin", "[]", "[\"hud\",null,\"hud\",null]")
+  @TestData("darwin", "[]", "[null,\"hud\",null,\"hud\",null]")
   @TestData("linux", "[]", "[]")
   public async takesTheMaterialAwayAndGivesItBackOnAnOpenTranslucentWindowAsItsPageTurnsTheBlurOffAndOn(platform: string, materials: string, vibrancies: string): Promise<void> {
     const electron = await WindowFactoryTests.startOfferingAsync(platform, true, WindowFactoryTests.keeping(60), WindowFactoryTests.wayland(platform));
@@ -199,28 +199,23 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
-  @TestData("darwin", 95, true)
-  @TestData("darwin", 0, true)
-  @TestData("darwin", 100, false)
-  @TestData("darwin", null, false)
-  @TestData("darwin", "60", false)
-  @TestData("win32", 60, false)
-  public async opensATransparentWindowOnMacOSOnlyWhileTheDeviceKeepsAnOpacityBelowTheFullOne(platform: string, opacity: number | string | null, isTransparent: boolean): Promise<void> {
+  @TestData("darwin", 60)
+  @TestData("darwin", 100)
+  @TestData("win32", 60)
+  public async opensNoTransparentWindowOnMacOSAndWindowsWhateverOpacityTheDeviceKeeps(platform: string, opacity: number): Promise<void> {
     const electron = await WindowFactoryTests.startOfferingAsync(platform, true, WindowFactoryTests.keeping(opacity));
 
-    const options = MainProcessStartFixture.firstWindow(electron).options;
-    Assert.areEqual(isTransparent, options.transparent === true);
-    Assert.areEqual(platform !== "darwin" || isTransparent, PreloadArgumentFixture.read(options.webPreferences?.additionalArguments).readBoolean("canShowClear"));
+    Assert.isUndefined(MainProcessStartFixture.firstWindow(electron).options.transparent);
   }
 
   @TestMethod
   @TestData("darwin", true, 100, "hud", "[null]")
-  @TestData("darwin", true, 60, null, "[]")
+  @TestData("darwin", true, 60, "hud", "[null]")
   @TestData("darwin", false, 100, null, "[]")
   @TestData("darwin", undefined, 100, null, "[]")
   @TestData("win32", true, 100, null, "[]")
   @TestData("linux", true, 100, null, "[]")
-  public async createsAMacOSWindowAtTheFullOpacityWithItsMaterialAndTakesItAwayOnlyForAnAppThatOffersWindowOpacity(platform: string, offered: boolean | undefined, opacity: number,
+  public async createsAMacOSWindowWithItsMaterialAndTakesItAwayOnlyForAnAppThatOffersWindowOpacity(platform: string, offered: boolean | undefined, opacity: number,
     created: string | null, vibrancies: string): Promise<void> {
     const electron = await WindowFactoryTests.startOfferingAsync(platform, offered, WindowFactoryTests.keeping(opacity));
 
@@ -251,10 +246,10 @@ export class WindowFactoryTests {
 
   @TestMethod
   @TestData("darwin", 60, "[false,true,false,true]")
-  @TestData("darwin", 100, "[]")
+  @TestData("darwin", 100, "[false,true,false,true]")
   @TestData("win32", 60, "[]")
   @TestData("linux", 60, "[]")
-  public async takesTheShadowAwayWhileATransparentMacOSWindowShowsClearOnly(platform: string, opacity: number, shadows: string): Promise<void> {
+  public async takesTheShadowAwayWhileAMacOSWindowShowsClearOnly(platform: string, opacity: number, shadows: string): Promise<void> {
     const electron = await WindowFactoryTests.startOfferingAsync(platform, true, WindowFactoryTests.keeping(opacity), WindowFactoryTests.wayland(platform));
     const window = MainProcessStartFixture.firstWindow(electron);
     await MainProcessStartFixture.showAsync(electron, platform, window);
@@ -266,7 +261,7 @@ export class WindowFactoryTests {
   }
 
   @TestMethod
-  public async keepsTheMaterialOfAMacOSWindowThatOpenedAtTheFullOpacityWhenItsPageTurnsTheBlurOff(): Promise<void> {
+  public async takesTheMaterialAwayFromAMacOSWindowThatOpenedAtTheFullOpacityWhenItsPageTurnsTheBlurOff(): Promise<void> {
     const electron = await WindowFactoryTests.startOfferingAsync("darwin", true);
     const window = MainProcessStartFixture.firstWindow(electron);
     await MainProcessStartFixture.showAsync(electron, "darwin", window);
@@ -274,15 +269,15 @@ export class WindowFactoryTests {
     for (const appearance of [{ translucent: true, blurred: true }, { translucent: true, blurred: false }, { translucent: false, blurred: false }])
       electron.ipcMain.send("desktop:appearance", MainProcessStartFixture.trustedEvent("darwin"), { ...MainProcessStartFixture.APPEARANCE, ...appearance });
 
-    Assert.areEqual("[null,\"hud\",null]", JSON.stringify(window.vibrancies));
+    Assert.areEqual("[null,\"hud\",null,null]", JSON.stringify(window.vibrancies));
   }
 
   @TestMethod
   @TestData(true, true)
   @TestData(true, false)
   @TestData(false, true)
-  public async keepsAGroundBehindASeeThroughMacOSWindowFromTheTimeItIsMinimizedUntilItStandsInItsPlaceAgain(opensTransparent: boolean, blurred: boolean): Promise<void> {
-    const window = await WindowFactoryTests.seeThroughAsync("darwin", opensTransparent ? 60 : 100, blurred);
+  public async keepsAGroundBehindASeeThroughMacOSWindowFromTheTimeItIsMinimizedUntilItStandsInItsPlaceAgain(opensFaded: boolean, blurred: boolean): Promise<void> {
+    const window = await WindowFactoryTests.seeThroughAsync("darwin", opensFaded ? 60 : 100, blurred);
 
     WindowFactoryTests.withTimers(() => {
       window.change("minimize");
@@ -504,7 +499,7 @@ export class WindowFactoryTests {
     return new FakeMainProcessEnvironment(platform, [], { XDG_SESSION_TYPE: "wayland" });
   }
 
-  private static keeping(opacity: number | string | null): FakeDeviceFiles {
+  private static keeping(opacity: number): FakeDeviceFiles {
     const files = new FakeDeviceFiles();
     files.appearance.kept = { "desktop.windowOpacity": opacity };
     return files;

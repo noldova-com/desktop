@@ -37,7 +37,6 @@ class Preload {
   private readonly isTimingStartup: boolean;
   private readonly windowKey: string;
   private readonly canBeTranslucent: boolean;
-  private readonly canShowClear: boolean;
   private readonly isElevated: boolean;
   private readonly channels: ReadonlyMap<string, unknown>;
   private readonly page: string;
@@ -51,7 +50,6 @@ class Preload {
     this.isTimingStartup = settings.get("isTimingStartup" satisfies keyof IPreloadSettings) === true;
     this.windowKey = Preload.readKey(settings);
     this.canBeTranslucent = settings.get("canBeTranslucent" satisfies keyof IPreloadSettings) === true;
-    this.canShowClear = settings.get("canShowClear" satisfies keyof IPreloadSettings) === true;
     this.isElevated = settings.get("isElevated" satisfies keyof IPreloadSettings) === true;
     this.channels = Preload.toMap(settings.get("channels" satisfies keyof IPreloadSettings), Preload.SETTINGS_ARGUMENT);
     this.page = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(Preload.PAGE_BYTES)),
@@ -113,7 +111,6 @@ class Preload {
       isTimingStartup: this.isTimingStartup,
       windowKey: this.windowKey,
       canBeTranslucent: this.canBeTranslucent,
-      canShowClear: this.canShowClear,
       isElevated: this.isElevated,
       notifyReady: (appearance: unknown): void => this.send("ready", appearance),
       notifyAppearance: (appearance: unknown): void => this.send("appearance", appearance),

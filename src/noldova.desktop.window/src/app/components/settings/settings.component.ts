@@ -233,8 +233,6 @@ export class SettingsComponent {
       const [text, base] = this.drafts().get(name) ?? [stored, stored];
       return Resources.formatPatternPreview(DatePattern.format(this.now, base === stored ? text : stored));
     }
-    if (name === Resources.windowBlurSetting && this.values().get(name) === false && !this.bridge.canShowClear)
-      return Resources.reopenWindowNote;
     return name === Resources.trayIconSetting && !this.isTrayAvailable() ? Resources.noTrayHostNote : this.settingNotes.read(name);
   }
 

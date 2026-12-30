@@ -2113,7 +2113,6 @@ export class Resources {
   public static readonly sessionTypeVariable: string = "XDG_SESSION_TYPE";
   public static readonly waylandSession: string = "wayland";
   public static readonly acrylicMaterial: "acrylic" = "acrylic";
-  public static readonly fullWindowOpacity: number = 100;
   public static readonly noMaterial: "none" = "none";
   public static readonly windowVibrancy: "hud" = "hud";
   public static readonly keptVibrancyState: "active" = "active";
