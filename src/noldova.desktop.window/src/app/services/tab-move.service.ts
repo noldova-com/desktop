@@ -277,7 +277,13 @@ export class TabMoveService implements ITabCarrier {
     if (this.isHandingOver || !this.isFree(arrival))
       return null;
     const tabs = arrival.readObjectArray(Resources.tabsField).map(t => TabMoveService.tabFrom(t));
-    return tabs.some(t => this.layout.holdsOpen(t)) ? null : this.layout.holdOpens(tabs);
+    if (tabs.some(t => this.layout.holdsOpen(t)))
+      return null;
+    const releases = [this.labels.awaitLabels(tabs), this.layout.holdOpens(tabs)];
+    return () => {
+      for (const release of releases)
+        release();
+    };
   }
 
   private isFree(arrival: JsonReader): boolean {
@@ -307,24 +313,20 @@ export class TabMoveService implements ITabCarrier {
     if (Object.isUndefined(first))
       return false;
     const arrive = this.planArrival(arrival, first, tabs);
-    for (const { tab, title, look } of arriving) {
-      this.labels.setTitle(tab, title);
-      this.labels.setLook(tab, look);
-    }
-    const isTaken = await this.layout.decideAsync({ move: arrival.readString(Resources.idField), goneIfTaken: [], arrive }, layout => this.answerAsync(tabs, answerAsync(layout)));
-    if (!isTaken)
-      this.labels.dropLooks(t => tabs.some(u => u.equals(t)) && !this.layout.layout().isOpen(t));
-    return isTaken;
+    const listTitles = (): ReadonlyMap<string, string> => new Map(arriving.filter(t => this.labels.awaitsTitle(t.tab)).map(t => [t.tab.key, t.title]));
+    return await this.layout.decideAsync({ move: arrival.readString(Resources.idField), goneIfTaken: [], arrive, listTitles }, layout => this.answerAsync(arriving, answerAsync(layout)));
   }
 
-  private async answerAsync(tabs: readonly DocumentTab[], answer: Promise<boolean>): Promise<boolean> {
+  private async answerAsync(arriving: readonly IArrivingTab[], answer: Promise<boolean>): Promise<boolean> {
     const isTaken = await answer.catch((error: unknown) => {
       this.errors.handleError(error);
       return true;
     });
     if (isTaken)
-      for (const tab of tabs)
+      for (const { tab, title, look } of arriving) {
+        this.labels.bring(tab, title, look);
         this.instances.reopen(tab.name, String(tab.instance));
+      }
     return isTaken;
   }
 

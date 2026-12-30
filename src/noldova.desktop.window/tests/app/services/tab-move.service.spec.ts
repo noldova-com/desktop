@@ -648,10 +648,18 @@ describe("TabMoveService", () => {
   });
 
   it.each([
-    ["the offer ended before its copy", false, false], ["the write failed", true, false], ["the write went through", true, true]
-  ] as const)("opens no waiting document that its module closed meanwhile, and one it asked for again after that, when %s", async (_, isClaimed, isTaken) => {
+    ["asked while it may take them, and the offer ended before its copy", "claim", false, false],
+    ["asked while it may take them, and the write failed", "claim", true, false],
+    ["asked while it may take them, and the write went through", "claim", true, true],
+    ["asked during an earlier save, and the write failed", "save", true, false],
+    ["asked during an earlier save, and the write went through", "save", true, true],
+    ["asked during the write, which failed", "answer", true, false],
+    ["asked during the write, which went through", "answer", true, true]
+  ] as const)("opens what its module left open of the waiting documents, under the name and the look it gave them last: %s", async (_, time, isClaimed, isTaken) => {
     await startAsync([plan]);
     const opener = TestBed.inject(DocumentOpenerService);
+    const labels = TestBed.inject(TabLabelService);
+    const [brought, own] = [DocumentLook.none.updated({ imageGlyph: "public" }), DocumentLook.none.updated({ imageGlyph: "folder" })];
     const open = (instance: string): void => opener.open("notes", "notes.note", instance, new DocumentHeading(`Note ${instance}`), instance !== "gone");
     const ask = (): void => {
       for (const instance of ["gone", "again", "other"])
@@ -660,26 +668,56 @@ describe("TabMoveService", () => {
       opener.update("notes", "notes.note", "other", "Renamed", null);
       for (const instance of ["gone", "again"])
         opener.close("notes", "notes.note", instance);
+      labels.setLook(other, own);
       open("again");
     };
+    let write: (answer: unknown) => void = () => undefined;
+    if (time === "save")
+      vi.spyOn(bridge, "writeLayout").mockReturnValueOnce(new Promise(resolve => {
+        write = resolve;
+      }));
     vi.spyOn(bridge, "claimTabsArrived").mockImplementation(() => {
-      if (!isClaimed)
+      if (time === "claim")
         ask();
       return Promise.resolve(isClaimed);
     });
     const answer = vi.spyOn(bridge, "answerTabsArrived").mockImplementation(() => {
-      if (isClaimed)
+      if (time === "answer")
         ask();
       return Promise.resolve(isTaken);
     });
+    const held = vi.spyOn(layout, "holdSavesAsync");
     const [gone, again, other] = [new DocumentTab("notes.note", "gone"), new DocumentTab("notes.note", "again"), new DocumentTab("notes.note", "other")];
-    bridge.bringTabs(arrival([gone, again, other]));
+    layout.openDocument(settings);
+    const saving = layout.saveAsync();
+    bridge.bringTabs(arrival([gone, again, other], { tabs: [gone, again, other].map(t => ({ name: t.name, instance: String(t.instance), title: `Title of ${String(t.instance)}`, ...brought.toPicture() })) }));
+    if (time === "save") {
+      await vi.waitFor(() => expect(held).toHaveBeenCalledOnce());
+      ask();
+    }
+    write({ payload: null });
+    await saving;
     await vi.waitFor(() => expect(layout.layout().isOpen(again) && !layout.holdsOpen(again)).toBe(true));
 
     expect(answer.mock.calls.length > 0).toBe(isClaimed);
     expect([gone, other].map(t => layout.layout().isOpen(t))).toEqual([isTaken, true]);
     expect(layout.layout().documents.preview).toEqual(isTaken ? null : again);
-    expect(TestBed.inject(TabLabelService).of(other).title).toBe("Renamed");
+    expect([again, other].map(t => [labels.of(t).title, labels.lookOf(t).toPicture()])).toEqual([["Note again", (isTaken ? brought : DocumentLook.none).toPicture()], ["Renamed", own.toPicture()]]);
+    if (isTaken)
+      expect([labels.of(gone).title, labels.lookOf(gone).toPicture()]).toEqual(["Title of gone", brought.toPicture()]);
+  });
+
+  it("keeps the moved title of a tab whose module changes only its breadcrumb meanwhile", async () => {
+    await startAsync([plan]);
+    const answer = vi.spyOn(bridge, "answerTabsArrived").mockImplementation(() => {
+      TestBed.inject(DocumentOpenerService).update("notes", "notes.note", String(todo.instance), null, ["Garden"]);
+      return Promise.resolve(true);
+    });
+    bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(layout.layout().isOpen(todo)).toBe(true));
+
+    expect(TestBed.inject(TabLabelService).headingOf(todo)).toEqual(new DocumentHeading("Title of todo", ["Garden"]));
+    expect(answer.mock.calls.map(([, sent]) => sent?.["titles"])).toEqual([{ [todo.key]: "Title of todo" }]);
   });
 
   it("refuses tabs that wait for another move's decision already", async () => {

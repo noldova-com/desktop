@@ -617,12 +617,12 @@ export class LayoutService {
     return true;
   }
 
-  private jsonIfTaken({ arrive, goneIfTaken }: ILayoutDecision, closing: readonly Tab[] = []): JsonObject {
+  private jsonIfTaken({ arrive, goneIfTaken, listTitles }: ILayoutDecision, closing: readonly Tab[] = []): JsonObject {
     const [layout, tabSets, group] = [this.layoutState(), this.tabSetsState(), this.currentGroupId()];
     this.isRehearsing = true;
     try {
       arrive?.();
-      return this.jsonWithout([...goneIfTaken, ...closing]);
+      return this.jsonWithout([...goneIfTaken, ...closing], listTitles?.());
     }
     finally {
       this.isRehearsing = false;
@@ -632,10 +632,10 @@ export class LayoutService {
     }
   }
 
-  private jsonWithout(gone: readonly Tab[]): JsonObject {
+  private jsonWithout(gone: readonly Tab[], arriving: ReadonlyMap<string, string> = new Map()): JsonObject {
     const layout = this.layoutState();
     const [keptLayout, keptSets] = gone.length === 0 ? [layout, this.tabSetsState()] : this.tabSetsState().settle(layout, gone.reduce((from, t) => from.close(t), layout));
-    const titles = new Map([...this.titles()].filter(([key]) => !gone.some(t => t.key === key)));
+    const titles = new Map([...this.titles(), ...arriving].filter(([key]) => !gone.some(t => t.key === key)));
     const titlesPart = titles.size === 0 ? {} : { [Resources.titlesField]: Object.fromEntries(titles) };
     const tabSetsPart = keptSets.sets.length === 0 ? {} : { [Resources.tabSetsField]: keptSets.toJson() };
     return { ...keptLayout.toJson(), ...titlesPart, ...tabSetsPart };

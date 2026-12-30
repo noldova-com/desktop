@@ -12,4 +12,5 @@ export interface ILayoutDecision {
   readonly move: string;
   readonly goneIfTaken: readonly Tab[];
   readonly arrive?: () => void;
+  readonly listTitles?: () => ReadonlyMap<string, string>;
 }
