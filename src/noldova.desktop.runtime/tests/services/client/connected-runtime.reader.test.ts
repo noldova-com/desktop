@@ -35,6 +35,8 @@ export class ConnectedRuntimeReaderTests {
     Assert.areEqual("token", connected.token);
     Assert.areEqual(await reader.readOwnershipAsync(), connected.ownership);
     Assert.isTrue(await reader.isRunningAsync(connected));
+    await hung.giveUpAsync();
+    Assert.isFalse(await reader.isRunningAsync(connected));
   }
 
   @TestMethod

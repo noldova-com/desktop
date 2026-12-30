@@ -29,6 +29,7 @@ export class HungRuntimeFixture implements AsyncDisposable {
   public static readonly NOTES: Migration = new Migration("create-notes", ["CREATE TABLE notes (id INTEGER PRIMARY KEY) STRICT"]);
 
   private static readonly LOADED: string = "loaded";
+  private static readonly FAILED: string = "failed";
   private static readonly SILENT: string = "silent";
   private static readonly HOLDING: string = "holding";
   private static readonly HOLD_FLUSHES: string = [
@@ -65,14 +66,24 @@ export class HungRuntimeFixture implements AsyncDisposable {
     return HungRuntimeFixture.isRunning(this.processId) && HungRuntimeFixture.isRunning(this.held);
   }
 
+  public get socketFolder(): string {
+    return this.sockets.path;
+  }
+
   public get exitCode(): number | null {
     return this.child.exitCode;
   }
 
   public static async startAsync(root: string, isSilent: boolean = false): Promise<HungRuntimeFixture> {
     const hung = await HungRuntimeFixture.loadAsync(root, isSilent);
-    await hung.publishAsync();
-    return hung;
+    try {
+      await hung.publishAsync();
+      return hung;
+    }
+    catch (error) {
+      await hung[Symbol.asyncDispose]();
+      throw error;
+    }
   }
 
   public static async loadAsync(root: string, isSilent: boolean = false): Promise<HungRuntimeFixture> {
@@ -82,15 +93,29 @@ export class HungRuntimeFixture implements AsyncDisposable {
     const child = spawn(process.execPath, ["--require", hold, fileURLToPath(import.meta.url), root, sockets.path, ...isSilent ? [HungRuntimeFixture.SILENT] : []],
       { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
     child.stdout.setEncoding("utf8");
-    const report = await HungRuntimeFixture.readAsync(child);
-    if (report !== HungRuntimeFixture.LOADED)
-      throw new Error(`The hung runtime did not load: ${report}`);
-    return new HungRuntimeFixture(child, sockets);
+    const hung = new HungRuntimeFixture(child, sockets);
+    const report = await HungRuntimeFixture.readAsync(child).catch(String);
+    if (report === HungRuntimeFixture.LOADED)
+      return hung;
+    await hung[Symbol.asyncDispose]();
+    throw new Error(`The hung runtime did not load: ${report}`);
   }
 
   public static run(root: string, sockets: string, mode: string | undefined): void {
     process.stdin.once("data", () => void HungRuntimeFixture.publishOwnAsync(root, sockets, mode === HungRuntimeFixture.SILENT));
     process.stdout.write(`${HungRuntimeFixture.LOADED}\n`);
+  }
+
+  public static isRunning(processId: number): boolean {
+    if (processId <= 0)
+      return false;
+    try {
+      process.kill(processId, 0);
+      return true;
+    }
+    catch {
+      return false;
+    }
   }
 
   public async publishAsync(): Promise<void> {
@@ -127,10 +152,15 @@ export class HungRuntimeFixture implements AsyncDisposable {
   private static async publishOwnAsync(root: string, sockets: string, isSilent: boolean): Promise<void> {
     const lock = OwnershipLock.acquire(new DataDirectory(root));
     const held = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000);"], { stdio: "ignore", windowsHide: true });
-    const endpoint = isSilent ? await HungRuntimeFixture.listenSilentlyAsync() : await HungRuntimeFixture.listenAsync(sockets);
-    const identity = RuntimeServerFixture.IDENTITY;
-    await new DiscoveryPublisher(lock, new FolderProtectorFixture()).publishAsync(new RuntimeDiscovery(
-      String(endpoint), `${RuntimeServerFixture.TOKEN}-${String(process.pid)}`, process.pid, process.execPath, identity.productVersion, identity.protocolVersion, identity.fingerprint));
+    try {
+      await HungRuntimeFixture.publishEndpointAsync(lock, sockets, isSilent);
+    }
+    catch (error) {
+      held.kill("SIGKILL");
+      lock.release();
+      process.stdout.write(`${HungRuntimeFixture.FAILED} ${String(held.pid)}: ${String(error)}`, () => process.exit(1));
+      return;
+    }
     process.stdin.once("data", () => void HungRuntimeFixture.saveOwnAsync(root, () => lock.release()));
     process.stdin.once("end", () => {
       held.kill("SIGKILL");
@@ -138,6 +168,13 @@ export class HungRuntimeFixture implements AsyncDisposable {
       process.exit(0);
     });
     process.stdout.write(`${String(held.pid)}\n`);
+  }
+
+  private static async publishEndpointAsync(lock: OwnershipLock, sockets: string, isSilent: boolean): Promise<void> {
+    const endpoint = isSilent ? await HungRuntimeFixture.listenSilentlyAsync() : await HungRuntimeFixture.listenAsync(sockets);
+    const identity = RuntimeServerFixture.IDENTITY;
+    await new DiscoveryPublisher(lock, new FolderProtectorFixture()).publishAsync(new RuntimeDiscovery(
+      String(endpoint), `${RuntimeServerFixture.TOKEN}-${String(process.pid)}`, process.pid, process.execPath, identity.productVersion, identity.protocolVersion, identity.fingerprint));
   }
 
   private static async listenSilentlyAsync(): Promise<Endpoint> {
@@ -171,18 +208,6 @@ export class HungRuntimeFixture implements AsyncDisposable {
       once(child.stdout, "data").then(t => String(t[0]).trim()),
       once(child, "exit").then(t => `exited with ${String(t[0])}`)
     ]);
-  }
-
-  private static isRunning(processId: number): boolean {
-    if (processId <= 0)
-      return false;
-    try {
-      process.kill(processId, 0);
-      return true;
-    }
-    catch {
-      return false;
-    }
   }
 }
 

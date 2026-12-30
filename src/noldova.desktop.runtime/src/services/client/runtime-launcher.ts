@@ -113,7 +113,7 @@ export class RuntimeLauncher {
     const directory = this.settings.dataDirectory;
     if (!OwnershipLock.isOwned(directory))
       return false;
-    const endAsync = await this.findStoppingAsync();
+    const endAsync = await this.findStoppingAsync(signal);
     const watch = FolderWatch.open(directory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
     const isOver = (): boolean => signal?.aborted === true || !OwnershipLock.isOwned(directory);
     try {
@@ -139,11 +139,11 @@ export class RuntimeLauncher {
     throw new PreShellDataFoundException(data);
   }
 
-  private async findStoppingAsync(): Promise<() => Promise<boolean>> {
+  private async findStoppingAsync(signal?: AbortSignal): Promise<() => Promise<boolean>> {
     const connecting = this.connectedEnder.findAsync();
     if (!Object.isNull(connecting)) {
       const connected = await connecting;
-      return () => this.connectedEnder.endFoundAsync(connected);
+      return () => this.connectedEnder.endFoundAsync(connected, signal);
     }
     const found = await this.ender.findAsync();
     return () => this.ender.endFoundAsync(found);

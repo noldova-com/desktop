@@ -8,13 +8,16 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
+import { List } from "@noldova/context.collections";
+import { ProcessIdentity, ProcessTree } from "@noldova/context.processes";
+import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StopPolicy, UpdateProcess } from "@noldova/desktop.protocol";
 import {
   AttachOptions, ClientSettings, DataDirectory, DiscoveryReader, LaunchSettings, ModuleDatabase, OwnershipLock, type RuntimeClient, RuntimeEntry,
@@ -112,6 +115,99 @@ export class ConnectedRuntimeEnderTests {
   }
 
   @TestMethod
+  @TestData(0, 1)
+  @TestData(1, 0)
+  @TestData(-1, 0)
+  @TestData(40, 0)
+  @TestData(900, 0)
+  public async asksToEndOnlyAProcessWithTheExactStartOfTheConnectedOne(milliseconds: number, calls: number): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+    const logs: string[] = [];
+    const { ender, stamp, token, ownership } = await ConnectedRuntimeEnderTests.stampAsync(directory, hung, logs);
+    const earlier = new UpdateProcess(stamp.processId, stamp.earliest - milliseconds, stamp.latest - milliseconds, stamp.role);
+    const ending = mock.method(ProcessTree, "endAsync", () => Promise.resolve(new List<ProcessIdentity>()));
+    try {
+      Assert.isFalse(await ender.endFoundAsync(new ConnectedRuntime(earlier, token, ownership)));
+
+      Assert.areEqual(calls, ending.mock.callCount());
+      Assert.areEqual(ConnectedRuntimeEnderTests.left("the runtime this app was connected to is gone"), logs.join("\n"));
+    }
+    finally {
+      ending.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async saysThatNothingWasEndedWhenTheProcessWentMeanwhile(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+    const logs: string[] = [];
+    const { ender, stamp, token, ownership } = await ConnectedRuntimeEnderTests.stampAsync(directory, hung, logs);
+    const connected = new ConnectedRuntime(stamp, token, ownership);
+    const ending = mock.method(ProcessTree, "endAsync", () => Promise.resolve(new List<ProcessIdentity>()));
+    const reading = mock.method(ProcessIdentity, "readAsync");
+    try {
+      const outcomes = [await ender.endFoundAsync(connected)];
+      reading.mock.mockImplementation(() => Promise.resolve(undefined));
+      outcomes.push(await ender.endFoundAsync(connected));
+
+      Assert.areEqual("false,false", outcomes.join());
+      Assert.areEqual(1, ending.mock.callCount());
+      const gone = ConnectedRuntimeEnderTests.left("the runtime this app was connected to is gone");
+      Assert.areEqual([gone, gone].join("\n"), logs.join("\n"));
+    }
+    finally {
+      ending.mock.restore();
+      reading.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async leavesTheRuntimeRunningWhenTheEndIsCancelledDuringTheLastCheck(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+    const launcher = ConnectedRuntimeEnderTests.launcher(directory, 300);
+    const client = await ConnectedRuntimeEnderTests.connectAsync(launcher);
+    const cancelled = new AbortController();
+    const checking = mock.method(ConnectedRuntimeReader.prototype, "isRunningAsync", () => {
+      cancelled.abort();
+      return Promise.resolve(true);
+    });
+    try {
+      const isEnded = await launcher.endUnstoppedAsync(cancelled.signal);
+
+      Assert.isFalse(isEnded);
+      Assert.areEqual(1, checking.mock.callCount());
+      Assert.isTrue(hung.isRunning);
+    }
+    finally {
+      checking.mock.restore();
+      client.close();
+    }
+  }
+
+  @TestMethod
+  public async cleansUpAfterARuntimeThatCouldNotPublish(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await mkdir(directory.root);
+    await writeFile(directory.discoveryFolder, String.empty);
+    const hung = await HungRuntimeFixture.loadAsync(directory.root);
+
+    const error = await Assert.throwsAsync(() => hung.publishAsync(), Error);
+    await hung[Symbol.asyncDispose]();
+
+    const helper = Number(/failed (?<id>\d+):/u.exec(error.message)?.groups?.["id"]);
+    Assert.isTrue(helper > 0, error.message);
+    Assert.isTrue(await WaitFixture.untilAsync(() => !HungRuntimeFixture.isRunning(helper) && !HungRuntimeFixture.isRunning(hung.processId), 10_000));
+    Assert.isFalse(existsSync(hung.socketFolder));
+  }
+
+  @TestMethod
   public async endsNothingOnceTheDirectoryIsFree(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
@@ -155,7 +251,7 @@ export class ConnectedRuntimeEnderTests {
     const probe = spawn(process.execPath, ["-e", ConnectedRuntimeEnderTests.PROBE, directory.ownershipDatabase], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
     const exited = once(probe, "exit");
     try {
-      await once(probe.stdout, "data");
+      await Promise.race([once(probe.stdout, "data", { signal: AbortSignal.timeout(10_000) }), exited.then(() => Promise.reject(new Error("The probe ended before it was ready.")))]);
 
       const isEnded = await launcher.endNowAsync();
 
@@ -167,7 +263,7 @@ export class ConnectedRuntimeEnderTests {
     finally {
       client.close();
       probe.kill("SIGKILL");
-      await exited;
+      await exited.catch(() => undefined);
     }
   }
 
@@ -226,6 +322,23 @@ export class ConnectedRuntimeEnderTests {
     Assert.areEqual(0, stopping.exitCode);
     Assert.isTrue(next.isRunning);
     Assert.areEqual(next.processId, (await DiscoveryReader.readAsync(directory))?.processId);
+  }
+
+  private static async stampAsync(directory: DataDirectory, hung: HungRuntimeFixture, logs: string[]): Promise<{
+    readonly ender: ConnectedRuntimeEnder;
+    readonly stamp: UpdateProcess;
+    readonly token: string;
+    readonly ownership: string;
+  }> {
+    const reader = ConnectedRuntimeReader.create(directory, process.platform, process.execPath, UpdateBarrierFixture.PRESENCE);
+    const [stamp] = await UpdateBarrierFixture.PRESENCE.stampAsync([[hung.processId, "runtime"]]);
+    Assert.isDefined(stamp);
+    return {
+      ender: new ConnectedRuntimeEnder(directory, process.platform, reader, t => logs.push(t)),
+      stamp,
+      token: (await DiscoveryReader.readAsync(directory))?.token ?? String.empty,
+      ownership: await reader.readOwnershipAsync() ?? String.empty
+    };
   }
 
   private static launcher(directory: DataDirectory, stopTimeout: number, logs: string[] = []): RuntimeLauncher {

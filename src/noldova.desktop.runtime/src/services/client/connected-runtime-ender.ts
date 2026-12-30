@@ -45,16 +45,20 @@ export class ConnectedRuntimeEnder {
     return this.connected;
   }
 
-  public async endFoundAsync(found: ConnectedRuntime | null): Promise<boolean> {
+  public async endFoundAsync(found: ConnectedRuntime | null, signal?: AbortSignal): Promise<boolean> {
     if (Object.isNull(found))
       return this.leave(this.unconfirmed);
     const identity = await ProcessIdentity.readAsync(found.process.processId);
     const doubt = await this.findDoubtAsync(found);
     if (!Object.isNull(doubt))
       return this.leave(doubt);
-    if (Object.isUndefined(identity) || !OwnershipLock.isOwned(this.dataDirectory))
+    if (Object.isUndefined(identity))
+      return this.leave(Resources.runtimeGone);
+    if (signal?.aborted === true || !OwnershipLock.isOwned(this.dataDirectory))
       return false;
-    await ProcessTree.endAsync(identity);
+    const ended = await ProcessTree.endAsync(identity);
+    if (!ended.any())
+      return this.leave(Resources.runtimeGone);
     this.log(Resources.formatHungRuntimeEnded(identity.processId));
     return true;
   }

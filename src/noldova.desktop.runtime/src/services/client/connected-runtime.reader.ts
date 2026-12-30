@@ -26,16 +26,16 @@ export class ConnectedRuntimeReader {
   private readonly dataDirectory: DataDirectory;
   private readonly ids: IPeerIdApi;
   private readonly check: IRuntimePeerCheck;
-  private readonly presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">;
+  private readonly presence: Pick<ProcessPresence, "stampAsync">;
 
-  public constructor(dataDirectory: DataDirectory, ids: IPeerIdApi, check: IRuntimePeerCheck, presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">) {
+  public constructor(dataDirectory: DataDirectory, ids: IPeerIdApi, check: IRuntimePeerCheck, presence: Pick<ProcessPresence, "stampAsync">) {
     this.dataDirectory = dataDirectory;
     this.ids = ids;
     this.check = check;
     this.presence = presence;
   }
 
-  public static create(dataDirectory: DataDirectory, platform: string, program: string, presence: Pick<ProcessPresence, "stampAsync" | "isRunningAsync">): ConnectedRuntimeReader {
+  public static create(dataDirectory: DataDirectory, platform: string, program: string, presence: Pick<ProcessPresence, "stampAsync">): ConnectedRuntimeReader {
     const ids = platform === Resources.windowsPlatform ? WindowsPeerProcessApi.create() : PosixPeerProcessApi.create(platform);
     return new ConnectedRuntimeReader(dataDirectory, ids, RuntimePeerCheck.create(platform, program, {}), presence);
   }
@@ -51,7 +51,9 @@ export class ConnectedRuntimeReader {
   }
 
   public async isRunningAsync(runtime: ConnectedRuntime): Promise<boolean> {
-    return await this.presence.isRunningAsync(runtime.process);
+    const { processId, earliest, latest } = runtime.process;
+    const [stamp] = await this.presence.stampAsync([[processId, Resources.runtimeProcessRole]]);
+    return stamp?.earliest === earliest && stamp.latest === latest;
   }
 
   public async readOwnershipAsync(): Promise<string | null> {
