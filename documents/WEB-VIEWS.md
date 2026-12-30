@@ -213,7 +213,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
   Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once; what an earlier start kept stays for a start whose keyring answers.
   A keyring that hasn't answered within 5 seconds counts as none until it answers, so no view and no quit waits longer for it.
-  A view that opened without its kept session for that reason saves nothing over it, so the next start still finds it.
+  A view that opened without its kept session for that reason, or since the system couldn't open the file, saves nothing over it, so the next start still finds it.
   On macOS, the app's process still ends only once the person has answered the Keychain's question, since Electron waits for that answer.
   No window, module or page can read one.
 - A module can also [take single pages out](#taking-pages-out-of-kept-sessions) of the sessions.

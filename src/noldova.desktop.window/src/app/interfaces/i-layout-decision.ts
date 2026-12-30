@@ -11,6 +11,5 @@ import type { Tab } from "../models/layout/tab.js";
 export interface ILayoutDecision {
   readonly move: string;
   readonly goneIfTaken: readonly Tab[];
-  readonly arriving: readonly Tab[];
   readonly arrive?: () => void;
 }

@@ -69,7 +69,7 @@ export class TabMoveService implements ITabCarrier {
     this.drags.follow(this);
     const releases = [
       this.bridge.onTabsOver((point, isSet) => void this.drags.showArriving(new DocumentTab(Resources.arrivingTab, Resources.arrivingTab), point, isSet)),
-      this.bridge.onTabsArrived(t => !this.isHandingOver && this.isFree(t), (t, answerAsync) => this.arriveAsync(t, answerAsync))
+      this.bridge.onTabsArrived(t => this.reserve(t), (t, answerAsync) => this.arriveAsync(t, answerAsync))
     ];
     inject(DestroyRef).onDestroy(() => {
       this.ending.abort();
@@ -166,7 +166,7 @@ export class TabMoveService implements ITabCarrier {
           return false;
         const move = this.describe(tabs, losses, Object.isNull(setId) ? null : this.layout.tabSets().find(setId), place);
         const id = crypto.randomUUID();
-        const isTaken = await this.layout.decideAsync({ move: id, goneIfTaken: tabs, arriving: [] },
+        const isTaken = await this.layout.decideAsync({ move: id, goneIfTaken: tabs },
           rest => this.bridge.moveTabsAsync({ ...move, [Resources.idField]: id, [Resources.restField]: rest }));
         if (isTaken)
           this.letGo(tabs);
@@ -273,6 +273,13 @@ export class TabMoveService implements ITabCarrier {
     return { ...layout.toJson(), [Resources.titlesField]: titles, [Resources.looksField]: looks, ...sets };
   }
 
+  private reserve(arrival: JsonReader): (() => void) | null {
+    if (this.isHandingOver || !this.isFree(arrival))
+      return null;
+    const tabs = arrival.readObjectArray(Resources.tabsField).map(t => TabMoveService.tabFrom(t));
+    return tabs.some(t => this.layout.holdsOpen(t)) ? null : this.layout.holdOpens(tabs);
+  }
+
   private isFree(arrival: JsonReader): boolean {
     try {
       const tabs = arrival.readObjectArray(Resources.tabsField).map(t => TabMoveService.tabFrom(t));
@@ -304,7 +311,7 @@ export class TabMoveService implements ITabCarrier {
       this.labels.setTitle(tab, title);
       this.labels.setLook(tab, look);
     }
-    const isTaken = await this.layout.decideAsync({ move: arrival.readString(Resources.idField), goneIfTaken: [], arriving: tabs, arrive }, layout => this.answerAsync(tabs, answerAsync(layout)));
+    const isTaken = await this.layout.decideAsync({ move: arrival.readString(Resources.idField), goneIfTaken: [], arrive }, layout => this.answerAsync(tabs, answerAsync(layout)));
     if (!isTaken)
       this.labels.dropLooks(t => tabs.some(u => u.equals(t)) && !this.layout.layout().isOpen(t));
     return isTaken;
@@ -346,7 +353,7 @@ export class TabMoveService implements ITabCarrier {
     const [from, before] = [this.layout.available(), this.layout.layout()];
     return () => {
       const now = this.layout.layout();
-      const isInFront = now.hasSelectionOf(before) || Object.isNull(now.documents.active);
+      const isInFront = now.hasSelectionOf(before) || Object.isNull(now.documents.active) && Object.isNull(now.maximizedSide);
       this.takeIn(tabs, target?.follow(from, this.layout.available(), this.layout.tabSets()) ?? null, isInFront);
       if (!Object.isNull(set))
         this.sets.create(tabs, name, Object.values(TabSetColor).find(t => t === color) ?? null);

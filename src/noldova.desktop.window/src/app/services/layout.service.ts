@@ -72,7 +72,9 @@ export class LayoutService {
   private readonly postponed: Map<string, Tab> = new Map();
   private deciding: ILayoutDecision | null = null;
   private isRehearsing: boolean = false;
+  private isArriving: boolean = false;
   private readonly held: (() => void)[] = [];
+  private readonly reserved: Set<readonly Tab[]> = new Set();
   private readonly hiddenState: WritableSignal<Tab | null> = signal(null);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saved: Layout | null = null;
@@ -218,10 +220,21 @@ export class LayoutService {
       this.deciding = null;
     }
     if (isTaken)
-      decision.arrive?.();
-    for (const open of this.held.splice(0))
-      open();
+      this.arrive(decision);
     return isTaken;
+  }
+
+  public holdOpens(tabs: readonly Tab[]): () => void {
+    this.reserved.add(tabs);
+    return () => {
+      this.reserved.delete(tabs);
+      for (const open of this.held.splice(0))
+        open();
+    };
+  }
+
+  public holdsOpen(tab: Tab): boolean {
+    return [...this.reserved].some(t => t.some(u => u.equals(tab)));
   }
 
   public keepSelection(from: Layout): void {
@@ -547,10 +560,20 @@ export class LayoutService {
   }
 
   private holds(tab: Tab, open: () => void): boolean {
-    const isHeld = !this.isRehearsing && this.deciding?.arriving.some(t => t.equals(tab)) === true;
+    const isHeld = !this.isRehearsing && !this.isArriving && this.holdsOpen(tab);
     if (isHeld)
       this.held.push(open);
     return isHeld;
+  }
+
+  private arrive({ arrive }: ILayoutDecision): void {
+    this.isArriving = true;
+    try {
+      arrive?.();
+    }
+    finally {
+      this.isArriving = false;
+    }
   }
 
   private withFrozen(change: (layout: Layout) => Layout): Layout {

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Dirent } from "node:fs";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -51,15 +52,15 @@ export class WebViewSessionStore {
       return asleep;
     }
     const canProtect = await this.canProtectAsync();
-    if (!await FilePresence.existsAsync(file))
+    if (await FilePresence.isMissingAsync(file))
       return null;
-    if (!canProtect) {
-      this.unread.add(file);
+    this.unread.add(file);
+    const sealed = canProtect ? await this.readSealedAsync(file, key.module) : null;
+    if (Object.isNull(sealed))
       return null;
-    }
     this.unread.delete(file);
     try {
-      const session = WebViewSavedSession.parse(await this.storage.decryptAsync(await readFile(file)));
+      const session = WebViewSavedSession.parse(await this.storage.decryptAsync(sealed));
       return Object.isNull(session.history.currentUrl) ? null : session;
     }
     catch (error) {
@@ -204,7 +205,7 @@ export class WebViewSessionStore {
     if (kept !== limited)
       this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
     if (!this.isOpen(key.fileName))
-      await this.trimAsync(key.module);
+      await this.trimAsync(key.module).catch((error: unknown) => this.log(Resources.formatWebViewSessionFailed(key.module, String(error))));
     return true;
   }
 
@@ -319,17 +320,27 @@ export class WebViewSessionStore {
   private async listAsync(test: (name: string) => boolean): Promise<readonly string[]> {
     const files: string[] = [];
     const profiles = this.locateProfiles();
-    for (const profile of await WebViewSessionStore.namesIn(profiles)) {
+    for (const profile of (await WebViewSessionStore.entriesIn(profiles)).filter(t => !t.isFile()).map(t => t.name)) {
       const folder = join(profiles, profile, Resources.webViewSessionsFolder);
       files.push(...(await WebViewSessionStore.namesIn(folder)).filter(t => test(t)).map(t => join(folder, t)));
     }
     return files;
   }
 
+  private async readSealedAsync(file: string, module: string): Promise<Buffer | null> {
+    try {
+      return await readFile(file);
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewSessionLeft(module, String(error)));
+      return null;
+    }
+  }
+
   private async isUnreadAsync(file: string): Promise<boolean> {
     if (!this.unread.has(file))
       return false;
-    if (await FilePresence.existsAsync(file))
+    if (!await FilePresence.isMissingAsync(file))
       return true;
     this.unread.delete(file);
     return false;
@@ -370,6 +381,17 @@ export class WebViewSessionStore {
   }
 
   private static async namesIn(folder: string): Promise<readonly string[]> {
-    return await FilePresence.existsAsync(folder) ? readdir(folder) : [];
+    return (await WebViewSessionStore.entriesIn(folder)).map(t => t.name);
+  }
+
+  private static async entriesIn(folder: string): Promise<readonly Dirent[]> {
+    try {
+      return await readdir(folder, { withFileTypes: true });
+    }
+    catch (error) {
+      if (FilePresence.isMissing(error))
+        return [];
+      throw error;
+    }
   }
 }

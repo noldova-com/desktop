@@ -592,17 +592,67 @@ describe("TabMoveService", () => {
       expect(layout.layout()).toBe(left);
   });
 
-  it("leaves a dock maximized that the person maximized while the main process decided", async () => {
-    await startAsync([plan]);
+  it.each([[[plan]], [[]]])("leaves a dock maximized that the person maximized while the main process decided, on page hide too, over the documents %j", async before => {
+    await startAsync(before);
     layout.openView(files);
+    const write = vi.spyOn(bridge, "writeLayout");
     vi.spyOn(bridge, "answerTabsArrived").mockImplementation(() => {
       layout.toggleMaximized(DockSide.Left);
+      window.dispatchEvent(new Event("pagehide"));
       return Promise.resolve(true);
     });
     bridge.bringTabs(arrival([todo]));
+    await vi.waitFor(() => expect(documents()).toEqual([...before, todo]));
+    const hidden = LayoutReader.read(write.mock.calls[0]?.[0]);
+
+    expect([layout.layout(), hidden].map(t => [t.maximizedSide, t.documents.active])).toEqual([0, 1].map(() => [DockSide.Left, before[0] ?? todo]));
+    expect(hidden.documents.tabs).toEqual([...before, todo]);
+  });
+
+  it.each([
+    ["before it may take them", true], ["before it may take them", false], ["while an earlier save still runs", true], ["while an earlier save still runs", false], ["before the offer ends", false]
+  ] as const)("opens an arriving tab that a module asks for only once the move is decided: %s, taken %s", async (time, isTaken) => {
+    await startAsync([plan]);
+    const order: string[] = [];
+    layout.onChange((_, to) => order.push(...to.isOpen(todo) ? ["opened"] : []));
+    let write: (answer: unknown) => void = () => undefined;
+    vi.spyOn(bridge, "writeLayout").mockReturnValueOnce(new Promise(resolve => {
+      write = resolve;
+    }));
+    vi.spyOn(bridge, "claimTabsArrived").mockImplementation(() => {
+      if (time !== "while an earlier save still runs")
+        layout.openDocument(todo);
+      return Promise.resolve(time !== "before the offer ends");
+    });
+    vi.spyOn(bridge, "answerTabsArrived").mockImplementation(() => {
+      order.push("answered");
+      return Promise.resolve(isTaken);
+    });
+    const held = vi.spyOn(layout, "holdSavesAsync");
+    layout.openDocument(settings);
+    const saving = layout.saveAsync();
+    bridge.bringTabs(arrival([todo]));
+    if (time !== "before the offer ends")
+      await vi.waitFor(() => expect(held).toHaveBeenCalledOnce());
+    if (time === "while an earlier save still runs")
+      layout.openDocument(todo);
+    const waiting = documents();
+    write({ payload: null });
+    await saving;
+    await vi.waitFor(() => expect(documents()).toEqual([plan, settings, todo]));
+
+    expect(waiting).toEqual([plan, settings]);
+    expect([order[0], layout.holdsOpen(todo)]).toEqual([time === "before the offer ends" ? "opened" : "answered", false]);
+  });
+
+  it("refuses tabs that wait for another move's decision already", async () => {
+    await startAsync([plan]);
+    const answer = vi.spyOn(bridge, "answerTabsArrived");
+    bridge.bringTabs(arrival([todo]));
+    bridge.bringTabs(arrival([list, todo], { id: "8" }));
     await vi.waitFor(() => expect(documents()).toEqual([plan, todo]));
 
-    expect([layout.layout().maximizedSide, layout.layout().documents.active]).toEqual([DockSide.Left, plan]);
+    expect([bridge.tabClaims, answer.mock.calls.filter(([, sent]) => Object.isNull(sent))]).toEqual([["7"], [["8", null]]]);
   });
 
   it("opens the arriving tab beside the one it was dropped on, also when the tabs around it changed while the main process decided", async () => {
@@ -772,7 +822,7 @@ describe("TabMoveService", () => {
     bridge.bringTabs({ ...arrival([todo]), tabs: [arrival([todo])["tabs"], { name: "notes.note", instance: "list" }].flat() });
     await vi.waitFor(() => expect(bridge.tabAnswers).toHaveLength(1));
     vi.spyOn(bridge, "claimTabsArrived").mockImplementation(() => {
-      layout.openDocument(list);
+      layout.place(list, new TabDropTarget(layout.layout().documents.id, 1, null));
       return Promise.resolve(true);
     });
     bridge.bringTabs(arrival([todo, list]));

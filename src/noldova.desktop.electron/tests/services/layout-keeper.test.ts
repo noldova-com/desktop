@@ -255,7 +255,12 @@ export class LayoutKeeperTests {
   @TestData("refused, but the first try was saved", true, "Unavailable Internal", 2)
   @TestData("refused, and only the other window's layout is the same, as it was before", false, "Unavailable Internal", 2)
   @TestData("refused, and only the first window's layout is the same, as it was before", false, "Unavailable Internal", 2)
-  @TestData("refused, and can't be read at once", true, "Unavailable Internal unread ok", 3)
+  @TestData("refused, and the first window's layout can't be read at once", true, "Unavailable Internal unread ok", 3)
+  @TestData("refused, and the other window's layout can't be read at once", true, "Unavailable Internal unread ok", 3)
+  @TestData("refused, the first window's layout can't be read at once, and only the other window's layout is the same", true, "Unavailable Internal unread ok", 3)
+  @TestData("refused, the other window's layout can't be read at once, and only the first window's layout is the same", true, "Unavailable Internal unread ok", 3)
+  @TestData("refused, the first window's layout can't be read at once, and the first try was saved", true, "Unavailable Internal unread Internal", 3)
+  @TestData("refused, the other window's layout can't be read at once, and only the first window's layout is the same", false, "Unavailable Internal unread Internal", 3)
   public async asksAgainUntilTheRuntimeSaysWhichWindowHasTheTabs(way: string, isTaken: boolean, answers: string, writes: number): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const left = answers.split(" ");
@@ -269,7 +274,7 @@ export class LayoutKeeperTests {
     let reads = 0;
     connection.deferred.set(ShellMethods.readWindowLayout.text, () => {
       const tabs = saved[reads++ % 2] ?? [];
-      if (left[0] === "unread" && reads % 2 === 0) {
+      if (left[0] === "unread" && reads % 2 === (way.includes("the first window's layout can't be read") ? 0 : 1)) {
         left.shift();
         return Promise.resolve(Response.failure("r", new Failure(FailureCode.Disconnected, "Not now.")));
       }

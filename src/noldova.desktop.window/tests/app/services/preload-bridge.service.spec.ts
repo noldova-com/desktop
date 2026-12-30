@@ -1383,8 +1383,9 @@ describe("PreloadBridgeService", () => {
     const service = TestBed.inject(PreloadBridgeService);
     const points: (readonly [WindowPoint | null, boolean])[] = [];
     const taken: string[] = [];
+    const released: string[] = [];
     const decided: boolean[] = [];
-    const stops = [service.onTabsOver((t, isSet) => points.push([t, isSet])), service.onTabsArrived(t => t.readBoolean("isWanted"), async (t, answerAsync) => {
+    const stops = [service.onTabsOver((t, isSet) => points.push([t, isSet])), service.onTabsArrived(t => t.readBoolean("isWanted") ? () => void released.push(t.readString("id")) : null, async (t, answerAsync) => {
       taken.push(t.readString("id"));
       decided.push(await answerAsync(t.readString("id") === "first" ? { version: 3 } : null));
     })];
@@ -1403,6 +1404,7 @@ describe("PreloadBridgeService", () => {
     expect(points).toEqual([[new WindowPoint(7, 8), true], [null, false]]);
     expect([bridge.tabClaims, taken]).toEqual([["first", "failing"], ["first", "failing"]]);
     await vi.waitFor(() => expect(decided).toEqual([true, false]));
+    await vi.waitFor(() => expect(released).toEqual(["first", "failing"]));
     expect(bridge.tabAnswers.toSorted(([t], [u]) => t.localeCompare(u))).toEqual([["failing", false], ["first", true], ["second", false]]);
     expect(bridge.arrivedLayouts).toEqual([{ version: 3 }]);
   });
@@ -1411,12 +1413,14 @@ describe("PreloadBridgeService", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const taken = vi.fn(async (_: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>) => void await answerAsync({ version: 3 }));
-    service.onTabsArrived(() => true, taken);
+    const release = vi.fn();
+    service.onTabsArrived(() => release, taken);
     const claim = vi.spyOn(bridge, "claimTabsArrived");
 
     bridge.isStillWaiting = false;
     bridge.bringTabs({ id: "late" });
     await Promise.all(claim.mock.results.map(t => t.value as Promise<boolean>));
+    await vi.waitFor(() => expect(release).toHaveBeenCalledOnce());
     bridge.isStillWaiting = true;
     bridge.bringTabs({ id: "next" });
     await vi.waitFor(() => expect(bridge.tabAnswers).toEqual([["next", true]]));

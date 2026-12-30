@@ -3274,6 +3274,10 @@ export class Resources {
     return `A web view session of ${module} could not be read, so it was dropped: ${error}`;
   }
 
+  public static formatWebViewSessionLeft(module: string, error: string): string {
+    return `A web view session of ${module} could not be opened, so it stays as it is for the next start: ${error}`;
+  }
+
   public static formatWebViewSessionCut(module: string, limit: number): string {
     return `A web view session of ${module} is over ${limit} bytes, so only its current page's address, title and scroll position were kept.`;
   }

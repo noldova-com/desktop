@@ -704,7 +704,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Then one write decides: the main process saves both windows' layouts together, the other one's with the tabs and the first one's without them, which the first window sends along with the move, through the runtime's `writeWindowLayouts`, in one transaction that is answered only once it is on the disk.
   Only after that write does the other window open the tabs, each once and beside what the person changed there meanwhile, so a refusal has nothing to undo: its tabs, groups, active split and maximized dock stay as they are.
   They come to the front, unless the person brought another tab, split or dock to the front meanwhile, which then stays there.
-  One of them that something else opens in the other window meanwhile waits for the decision.
+  One of them that something else opens in the other window waits for the decision, from the moment that window says it can take them, so no view there reads a copy of a session that may go again.
   Before that write the tabs are the first window's, and after it they are the other window's, so at every moment the saved layouts hold each tab in exactly one window, whenever the app ends.
   The first window lets go of its tabs, their pages and their sessions only after that write, and only once the copies of the sessions, each flushed to the disk where the system protects secrets, and the other window's place in `window-list.json` were saved before it.
   What each step waits for, and what happens when it fails or the app ends right after it:
@@ -720,7 +720,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Only the moving tabs take no input during that wait: both windows stay usable, and either one, and the app, closes as ever, without waiting for the decision, since the page that leaves says its layout for both ends; the next start then shows the tabs in the window whose saved layout holds them.
   A session that only the main process's memory holds, since its last save failed, is saved again before it is copied, and when that fails too, nothing moves: an older file never goes along in its place.
   Only where the system itself says that it protects no secrets, and none of the tabs has an older file, do the sessions go along in memory: no tab's session is ever saved there, so they end with the app, as they would have without the move.
-  A system that is late to answer, fails to, or can't say whether a file is there keeps the tabs where they are.
+  A system that is late to answer, fails to, or can't say whether a file is there or which files a folder has keeps the tabs where they are.
   Removing kept history waits too, so it never misses a copy.
   Every ordinary layout write that a window sent before the move is saved before that write, never after it: the main process writes each window's layouts one after the other, the runtime answers them in that order, and the thread that saves them keeps it.
   When the runtime isn't there before the write, or refuses it, or the time is over, the first window keeps the tabs, and the other one never opens them, also when it hung and goes on later.

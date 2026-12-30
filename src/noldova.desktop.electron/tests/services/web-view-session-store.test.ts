@@ -26,6 +26,7 @@ import { FilePresence } from "../../src/services/file-presence.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { WebViewSessionStore } from "../../src/services/web-view-session-store.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
 import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 
 class StoreHarness {
@@ -430,6 +431,27 @@ export class WebViewSessionStoreTests {
   }
 
   @TestMethod
+  @TestData("EIO")
+  @TestData("ENOTDIR")
+  public async saysThatASiteCouldNotBeTakenOutWhenTheSessionsCantBeListed(code: string): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const main = harness.profile("main");
+      const store = harness.create();
+      await store.writeAsync(main, WebViewSessionStoreTests.key(), WebViewSessionStoreTests.session("https://example.com/"));
+      const removal = WebViewSessionRemoval.fromJson({ hosts: ["example.com"] });
+      const answers: boolean[] = [];
+      {
+        using _failing = new FailingFileCallFixture("readdir", join(main, "noldova-web-view-sessions"), code);
+        answers.push(await store.removeAsync(main, "browser", removal));
+      }
+      answers.push(await store.removeAsync(main, "browser", removal));
+
+      Assert.areEqual("false,true", answers.join(","));
+      Assert.areEqual(0, (await harness.filesAsync()).length);
+    });
+  }
+
+  @TestMethod
   public async saysThatASiteCouldNotBeTakenOutOfOneSessionAndStillTakesItOutOfTheOthers(): Promise<void> {
     await WebViewSessionStoreTests.runAsync(async harness => {
       const store = harness.create();
@@ -682,6 +704,98 @@ export class WebViewSessionStoreTests {
       Assert.areEqual(1, harness.logs.filter(t => t === "The tabs stayed in their window, since the newest session of a page isn't on the disk.").length);
       store.drop(main, key);
       Assert.isTrue(await store.copyPanesAsync("main", "window-2", [key.pane]));
+    });
+  }
+
+  @TestMethod
+  @TestData("looks whether the other window has one", "main/noldova-web-view-sessions", "EIO", 0)
+  @TestData("looks whether the other window has one", "main/noldova-web-view-sessions", "EACCES", 0)
+  @TestData("looks whether the other window has one", ".", "EIO", 0)
+  @TestData("looks whether the other window has one", "main/noldova-web-view-sessions", "ENOTDIR", 0)
+  @TestData("looks whether the other window has one", ".", "ENOTDIR", 0)
+  @TestData("looks for the ones to copy", "main/noldova-web-view-sessions", "EIO", 1)
+  @TestData("looks for the ones to copy", "main/noldova-web-view-sessions", "EACCES", 1)
+  @TestData("looks for the ones to copy", ".", "EIO", 1)
+  @TestData("looks for the ones to copy", "main/noldova-web-view-sessions", "ENOTDIR", 1)
+  @TestData("looks for the ones to copy", ".", "ENOTDIR", 1)
+  public async copiesNothingAndKeepsTheSavedSessionWhenAFolderCantBeListedOnce(_time: string, folder: string, code: string, listed: number): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const main = harness.profile("main");
+      const key = WebViewSessionStoreTests.tab("1");
+      await harness.create().writeAsync(main, key, WebViewSessionStoreTests.session("https://example.com/saved"));
+      const store = harness.create();
+      const copyAsync = (): Promise<boolean> => store.copyPanesAsync("main", "window-2", [key.pane]);
+      const readAsync = (window: string): Promise<string> => WebViewSessionStoreTests.describeAsync(harness.create(), main, new WebViewSessionKey(window, key.pane, key.name));
+
+      let isCopied: boolean;
+      {
+        using _failing = new FailingFileCallFixture("readdir", join(harness.root, folder), code, listed);
+        isCopied = await copyAsync();
+      }
+      const refused = [isCopied, await readAsync("main"), await readAsync("window-2"), harness.logs.length > 0];
+      const copied = [await copyAsync(), await readAsync("window-2")];
+
+      Assert.areEqual(JSON.stringify([false, "https://example.com/saved 0", "none", true]), JSON.stringify(refused));
+      Assert.areEqual(JSON.stringify([true, "https://example.com/saved 0"]), JSON.stringify(copied));
+    });
+  }
+
+  @TestMethod
+  public async copiesASleepingSessionBesideAProfileWithoutSessionsAndAFileThatIsNoProfile(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const store = harness.create();
+      const key = WebViewSessionStoreTests.tab("1");
+      const before = await store.copyPanesAsync("main", "window-3", [key.pane]);
+      await store.writeAsleepAsync(harness.profile("main"), key, WebViewSessionStoreTests.session("https://example.com/saved"));
+      await mkdir(harness.profile("empty"));
+      await writeFile(harness.profile(".DS_Store"), "no profile");
+
+      Assert.isTrue(before && await store.copyPanesAsync("main", "window-2", [key.pane]));
+      Assert.areEqual(2, (await harness.filesAsync()).length);
+      Assert.areEqual(String.empty, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async leavesASessionItCantOpenAsItIsAndWritesNothingOverItUntilItIsRead(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const main = harness.profile("main");
+      const key = WebViewSessionStoreTests.tab("1");
+      await harness.create().writeAsync(main, key, WebViewSessionStoreTests.session("https://example.com/saved"));
+      const store = harness.create();
+
+      let read: WebViewSavedSession | null;
+      {
+        using _failing = new FailingFileCallFixture("readFile", join(main, "noldova-web-view-sessions", key.fileName), "EIO");
+        read = await store.readAsync(main, key);
+      }
+      await store.writeAsync(main, key, WebViewSessionStoreTests.session("https://example.com/later"));
+
+      Assert.isNull(read);
+      Assert.isFalse(await store.copyPanesAsync("main", "window-2", [key.pane]));
+      Assert.areEqual("https://example.com/saved 0", await WebViewSessionStoreTests.describeAsync(store, main, key));
+      Assert.isTrue(harness.logs[0]?.startsWith("A web view session of browser could not be opened, so it stays as it is for the next start: ") === true, harness.logs[0]);
+    });
+  }
+
+  @TestMethod
+  public async savesASessionAlsoWhenItCantLookForOldOnesToRemove(): Promise<void> {
+    await WebViewSessionStoreTests.runAsync(async harness => {
+      const main = harness.profile("main");
+      const key = WebViewSessionStoreTests.tab("1");
+      const store = harness.create();
+      store.keepPanes("main", []);
+      harness.storage.saveFailure = new Error("The disk is full.");
+      await store.writeAsleepAsync(main, key, WebViewSessionStoreTests.session("https://example.com/older"));
+      harness.storage.saveFailure = null;
+      harness.logs.splice(0);
+      {
+        using _failing = new FailingFileCallFixture("readdir", harness.root, "EIO");
+        await store.writeAsync(main, key, WebViewSessionStoreTests.session("https://example.com/newer"));
+      }
+
+      Assert.areEqual("https://example.com/newer 0", await WebViewSessionStoreTests.describeAsync(store, main, key));
+      Assert.areEqual(1, harness.logs.filter(t => t.startsWith("A web view session of browser could not be written or dropped: ")).length);
     });
   }
 

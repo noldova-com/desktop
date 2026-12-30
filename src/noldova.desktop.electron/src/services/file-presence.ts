@@ -16,6 +16,10 @@ export class FilePresence {
   }
 
   public static isMissingAsync(path: string): Promise<boolean> {
-    return access(path).then(() => false, (error: unknown) => error instanceof Error && Reflect.get(error, Resources.errorCodeField) === Resources.missingErrorCode);
+    return access(path).then(() => false, FilePresence.isMissing);
+  }
+
+  public static isMissing(error: unknown): boolean {
+    return error instanceof Error && Reflect.get(error, Resources.errorCodeField) === Resources.missingErrorCode;
   }
 }

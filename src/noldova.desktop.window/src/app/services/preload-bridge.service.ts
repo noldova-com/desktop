@@ -485,9 +485,9 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
-  public onTabsArrived(canTake: (arrival: JsonReader) => boolean, takeAsync: (arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>) => Promise<void>): () => void {
+  public onTabsArrived(reserve: (arrival: JsonReader) => (() => void) | null, takeAsync: (arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>) => Promise<void>): () => void {
     return this.bridge.onTabsArrived(t => {
-      void this.takeArrivedAsync(JsonReader.fromValue(t), canTake, takeAsync);
+      void this.takeArrivedAsync(JsonReader.fromValue(t), reserve, takeAsync);
     });
   }
 
@@ -874,13 +874,21 @@ export class PreloadBridgeService extends ClipboardWriter {
     };
   }
 
-  private async takeArrivedAsync(arrival: JsonReader, canTake: (arrival: JsonReader) => boolean,
+  private async takeArrivedAsync(arrival: JsonReader, reserve: (arrival: JsonReader) => (() => void) | null,
     takeAsync: (arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>) => Promise<void>): Promise<void> {
     const id = arrival.readString(Resources.idField);
-    if (!canTake(arrival))
+    const release = reserve(arrival);
+    if (Object.isNull(release)) {
       await this.bridge.answerTabsArrived(id, null);
-    else if (await this.bridge.claimTabsArrived(id))
-      await takeAsync(arrival, t => this.bridge.answerTabsArrived(id, t));
+      return;
+    }
+    try {
+      if (await this.bridge.claimTabsArrived(id))
+        await takeAsync(arrival, t => this.bridge.answerTabsArrived(id, t));
+    }
+    finally {
+      release();
+    }
   }
 
   private async readRequestAsync(method: string, payload: JsonValue, id: number): Promise<JsonValue> {
