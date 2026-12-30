@@ -813,6 +813,8 @@ export class Resources {
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
   public static readonly browserModuleField: string = "browserModule";
+  public static readonly updateExplanationField: string = "updateExplanation";
+  public static readonly updateExplanationDelay: number = 3000;
   public static readonly webCacheSizeField: string = "webCacheSize";
   public static readonly defaultWebCacheSize: number = 100;
   public static readonly installFolderField: string = "installFolder";
@@ -1815,6 +1817,10 @@ export class Resources {
   public static readonly deletedExecutablePattern: RegExp = / \(deleted\)$/u;
   public static readonly processGoneErrorCodes: readonly string[] = ["ENOENT", "ESRCH", "EACCES"];
   public static readonly hungRuntimeStartMargin: number = 2_000;
+  public static readonly runtimeNotConfirmed: string = "the system did not confirm the process this app was connected to.";
+  public static readonly runtimeProcessRole: string = "runtime";
+  public static readonly runtimeReplaced: string = "another runtime took the data directory over.";
+  public static readonly runtimeGone: string = "the runtime this app was connected to is gone.";
   public static readonly environmentSeparator: string = "\0";
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly descriptorFolder: string = "fd";
@@ -2431,6 +2437,14 @@ export class Resources {
     return `The check of the daily backup ${file} ended without a result: ${reason}\n`;
   }
 
+  public static explainDataFolderRights(folder: string, rights: number): string | null {
+    return rights === Resources.privateFolderMode ? null : Resources.formatDataFolderNotClosed(folder, `its rights stayed ${rights.toString(8)}`);
+  }
+
+  public static formatDataFolderNotClosed(folder: string, reason: string): string {
+    return `The data folder ${folder} could not be made private to its user: ${reason}`;
+  }
+
   public static formatMovedFolderName(root: string, timestamp: string): string {
     return `${root}${Resources.movedFolderInfix}${timestamp}`;
   }
@@ -2872,6 +2886,14 @@ export class Resources {
 
   public static formatHungRuntimeEnded(processId: number): string {
     return `The runtime ${processId} held the data directory but did not stop or answer, so it and the processes it started were ended.`;
+  }
+
+  public static formatRuntimeLeftRunning(reason: string): string {
+    return `A runtime still holds the data directory and was left running: ${reason}`;
+  }
+
+  public static formatRuntimeNotIdentified(reason: string): string {
+    return `its process could not be read: ${reason}`;
   }
 
   public static formatLaunchLimitReached(milliseconds: number): string {

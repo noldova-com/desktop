@@ -7,6 +7,7 @@
  */
 
 import type { JsonObject } from "@noldova/context.json";
+import type { StartExplanation } from "@noldova/desktop.runtime";
 
 import { StartupStateKind } from "../enums/startup-state-kind.js";
 import { Resources } from "../resources.js";
@@ -20,7 +21,9 @@ export class StartupState {
     this.details = [...details];
   }
 
-  public static connecting(description: string = String.empty, elapsed: string = String.empty): StartupState {
+  public static connecting(description: string = String.empty, elapsed: string = String.empty, explanation?: StartExplanation): StartupState {
+    if (description !== String.empty && !Object.isUndefined(explanation))
+      return new StartupState(StartupStateKind.Connecting, explanation.visible ? [description, elapsed, explanation.text] : [description, elapsed, String.empty, explanation.text]);
     return new StartupState(StartupStateKind.Connecting, description === String.empty ? [] : [description, elapsed]);
   }
 

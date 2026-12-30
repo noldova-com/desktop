@@ -128,9 +128,13 @@ export class IpcRouter {
     ipc.handle(Resources.webViewMenuActChannel, (event, module, view, number, action, suggestion) =>
       this.onWebView(event, false, t => views.actOnMenuAsync(t, module, view, number, action, suggestion)));
     ipc.handle(Resources.webViewMenuLeaveChannel, (event, module, view, number) => this.onWebView(event, false, t => views.leaveMenuAsync(t, module, view, number)));
-    ipc.handle(Resources.developerToolsOpenChannel, (event, module, view) => this.onWebView(event, false, t => views.openDeveloperToolsAsync(t, module, view)));
+    ipc.handle(Resources.developerToolsOpenChannel, (event, module, view, dock) => this.onWebView(event, false, t => views.openDeveloperToolsAsync(t, module, view, dock)));
     ipc.handle(Resources.developerToolsCloseChannel, (event, module, view) => this.onWebView(event, false, t => views.closeDeveloperTools(t, module, view)));
     ipc.handle(Resources.webViewPasteChannel, (event, module, view) => this.onWebView(event, false, t => views.paste(t, module, view)));
+    ipc.handle(Resources.developerToolsPlaceChannel, (event, module, view, place, isAway) =>
+      this.onWebView(event, false, t => views.placeDeveloperTools(t, module, view, place, isAway)));
+    ipc.handle(Resources.developerToolsPictureChannel, (event, module, view) => this.onWebView(event, null, t => views.captureDeveloperToolsAsync(t, module, view)));
+    ipc.on(Resources.developerToolsShareChannel, (event, dock, share) => this.onWebView(event, undefined, () => views.keepDeveloperToolsShare(dock, share)));
     ipc.on(Resources.developerToolsLookChannel, (event, look) => this.onWebView(event, false, t => views.setDeveloperToolsLook(t, look)));
     ipc.handle(Resources.webViewZoomChannel, (event, module, view, change) => this.onWebView(event, null, t => views.zoom(t, module, view, change)));
     ipc.handle(Resources.webViewFindChannel, (event, module, view, request) => this.onWebView(event, null, t => views.findAsync(t, module, view, request)));

@@ -9,7 +9,7 @@
 import type { Injector, Type } from "@angular/core";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer, type WebViewSleepAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewDownloads, type WebViewEvent, type WebViewInfo, type WebViewNavigation, type WebViewPane, type WebViewPermissionAnswer, type WebViewSleepAnswer, type WebViewToolsDock, type WebViewZooms } from "@noldova/desktop.protocol";
 
 import type { WebViewDismissal } from "../enums/web-view-dismissal.js";
 import type { IBrowserFile } from "../interfaces/i-browser-file.js";
@@ -21,6 +21,7 @@ import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWebViewLayer } from "../interfaces/i-web-view-layer.js";
 import type { IWebViewNavigateOptions } from "../interfaces/i-web-view-navigate-options.js";
 import type { WebViewService } from "../services/web-view.service.js";
+import type { DockedTools } from "./docked-tools.js";
 import type { Tab } from "./layout/tab.js";
 import type { ShownPageBox } from "./shown-page-box.js";
 import { WebViewPageWait } from "./web-view-page-wait.js";
@@ -55,6 +56,8 @@ export class WebViewHandle implements IOwnedWebView {
   public isFullScreen: boolean = false;
   public wasFullScreen: boolean = false;
   public hasDeveloperTools: boolean = false;
+  public developerToolsDock: WebViewToolsDock | null = null;
+  public dockedTools: DockedTools | null = null;
   public agentInputs: number = 0;
   public keptFocus: HTMLElement | null = null;
   public isFocusHeld: boolean = false;
@@ -186,8 +189,8 @@ export class WebViewHandle implements IOwnedWebView {
     this.host.endFind(this);
   }
 
-  public openDeveloperToolsAsync(): Promise<boolean> {
-    return this.host.openDeveloperToolsAsync(this);
+  public openDeveloperToolsAsync(dock?: WebViewToolsDock): Promise<boolean> {
+    return this.host.openDeveloperToolsAsync(this, dock);
   }
 
   public closeDeveloperToolsAsync(): Promise<void> {
@@ -265,6 +268,9 @@ export class WebViewHandle implements IOwnedWebView {
     this.pageWait.stop();
     this.isFullScreen = false;
     this.hasDeveloperTools = false;
+    this.developerToolsDock = null;
+    this.dockedTools?.end();
+    this.dockedTools = null;
     this.listeners.clear();
     this.dismissals.clear();
     this.links.clear();

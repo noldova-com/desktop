@@ -58,6 +58,7 @@ export class PosixPeerProcessApiTests {
 
     Assert.isNull(await api.readAsync(PosixPeerProcessApiTests.socket(null)));
     Assert.isNull(await api.readAsync(PosixPeerProcessApiTests.socket({ fd: -1 })));
+    Assert.isNull(api.readProcessId(PosixPeerProcessApiTests.socket(null)));
     Assert.isNull(await api.readAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
     Assert.isNull(api.readStart(PosixPeerProcessApiTests.socket({ fd: 7 })));
   }
@@ -92,6 +93,7 @@ export class PosixPeerProcessApiTests {
     Assert.areEqual("4120:3", api.readSender(PosixPeerProcessApiTests.socket({ fd: 7 })));
     Assert.isNull(api.readStart(PosixPeerProcessApiTests.socket({ fd: 7 })));
     Assert.areEqual("[[7],[7],[7]]", JSON.stringify(createRequire(import.meta.url)(fake.file).calls));
+    Assert.areEqual(4120, api.readProcessId(PosixPeerProcessApiTests.socket({ fd: 7 })));
   }
 
   @TestMethod
@@ -131,6 +133,7 @@ export class PosixPeerProcessApiTests {
 
     Assert.isNull(await noToken.api.readAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
     Assert.isNull(noToken.api.readSender(PosixPeerProcessApiTests.socket({ fd: 7 })));
+    Assert.isNull(noToken.api.readProcessId(PosixPeerProcessApiTests.socket({ fd: 7 })));
     Assert.isNull(noToken.api.readSender(PosixPeerProcessApiTests.socket({ fd: -1 })));
     Assert.isNull(await noProcess.api.readAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
     Assert.isNull(await noProgram.api.readAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
@@ -166,13 +169,15 @@ export class PosixPeerProcessApiTests {
   @TestMethod
   @PlatformFixture.linuxOnly()
   public async findsAndReadsTheProcessAtTheOtherEndOfALocalSocket(): Promise<void> {
-    await PosixPeerProcessApiTests.withLocalSocketAsync(async socket => {
+    await PosixPeerProcessApiTests.withLocalSocketAsync(async (socket, client) => {
       const api = PosixPeerProcessApi.create();
 
       const peer = await api.readAsync(socket);
 
       Assert.areEqual(`/proc/${process.pid}/exe`, peer?.program);
       Assert.areEqual(process.pid, peer?.processId);
+      Assert.areEqual(process.pid, api.readProcessId(socket));
+      Assert.areEqual(process.pid, api.readProcessId(client));
       Assert.areEqual(peer?.startTime, api.readStart(socket));
       Assert.isTrue(peer?.environment.some(t => t.startsWith("PATH=")) === true, "the environment holds PATH");
       Assert.isNull(api.readSender(socket));

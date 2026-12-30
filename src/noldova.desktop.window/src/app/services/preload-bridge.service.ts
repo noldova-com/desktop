@@ -14,7 +14,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import {
   AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeptText, KeyChord, ShellMethods, WebViewAction,
   WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, type WebViewHistoryRules, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
-  type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer,
+  type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, type WebViewToolsDock,
   type WindowAction
 } from "@noldova/desktop.protocol";
 
@@ -580,8 +580,27 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
-  public openDeveloperToolsAsync(moduleId: string, view: string): Promise<boolean> {
-    return this.bridge.openDeveloperTools(moduleId, view);
+  public openDeveloperToolsAsync(moduleId: string, view: string, dock?: WebViewToolsDock): Promise<boolean> {
+    return this.bridge.openDeveloperTools(moduleId, view, dock);
+  }
+
+  public placeDeveloperToolsAsync(moduleId: string, view: string, place: DOMRectReadOnly | null, isAway: boolean, hasKeyboard: boolean): Promise<boolean> {
+    return this.bridge.placeDeveloperTools(moduleId, view, Object.isNull(place) ? null : {
+      [Resources.xField]: place.x,
+      [Resources.yField]: place.y,
+      [Resources.widthField]: place.width,
+      [Resources.heightField]: place.height,
+      [Resources.hasKeyboardField]: hasKeyboard
+    }, isAway);
+  }
+
+  public async captureDeveloperToolsAsync(moduleId: string, view: string): Promise<string | null> {
+    const picture = await this.bridge.captureDeveloperTools(moduleId, view);
+    return Object.isString(picture) && picture.length > 0 ? picture : null;
+  }
+
+  public keepDeveloperToolsShare(dock: WebViewToolsDock, share: number): void {
+    this.bridge.keepDeveloperToolsShare(dock, share);
   }
 
   public closeDeveloperToolsAsync(moduleId: string, view: string): Promise<boolean> {
@@ -1022,6 +1041,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.leaveWebViewMenu))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openDeveloperTools))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeDeveloperTools))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.placeDeveloperTools))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.captureDeveloperTools))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepDeveloperToolsShare))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pasteIntoWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setDeveloperToolsLook))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.placeLayer))) &&

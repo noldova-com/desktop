@@ -76,6 +76,7 @@ export class MainProcessFixture {
     "--disable-software-rasterizer",
     "--force-color-profile=srgb"
   ];
+  private static readonly STARTUP_TIMINGS: Readonly<Record<string, string>> = { NOLDOVA_DESKTOP_LOG_LEVEL: "debug" };
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly NO_SANDBOX: string = "--no-sandbox";
   private static readonly OPEN_SITES: string = "--open-sites-without-sandbox";
@@ -547,13 +548,15 @@ export class MainProcessFixture {
     const isRunning = !Object.isNull(this.electronApplication) && Object.is(this.requireProcess().exitCode, null);
     if (isRunning && !Object.isNull(this.viewport) && Object.isNull(this.silence))
       await this.checkGuardAsync(this.viewport).catch((error: unknown) => this.failures.push(ErrorCodeFixture.messageOf(error)));
+    const isKept = hasFailed || this.hasFailure || !Object.isNull(this.silence);
     const failures = await CleanupSteps.collectFailuresAsync([
-      ...hasFailed || !Object.isNull(this.silence) ? [() => MachineState.attachAsync(this.testInfo), () => this.keepDiagnosticsAsync(isRunning)] : [],
+      ...isKept ? [() => MachineState.attachAsync(this.testInfo), () => this.keepDiagnosticsAsync(isRunning)] : [],
       ...isRunning ? [() => this.closeAsync(true)] : [],
       () => MainProcessFixture.stopRuntimeAsync(this.dataDirectory),
+      () => this.reportSignalExitsAsync(),
+      ...isKept ? [] : [() => this.keepLateDiagnosticsAsync()],
       () => this.removeFolderAsync()
     ]);
-    await this.reportSignalExitsAsync();
     if (this.isRuntimeEndAccepted)
       this.acceptFailures(MainProcessFixture.RUNTIME_ENDED);
     CleanupSteps.throwFailures(failures);
@@ -565,6 +568,10 @@ export class MainProcessFixture {
       const bounds = BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id)[0]?.getBounds();
       return bounds !== undefined && cursor.x >= bounds.x && cursor.y >= bounds.y && cursor.x < bounds.x + bounds.width && cursor.y < bounds.y + bounds.height;
     }));
+  }
+
+  private get hasFailure(): boolean {
+    return this.failures.some(t => !this.isRuntimeEndAccepted || !MainProcessFixture.RUNTIME_ENDED.test(t));
   }
 
   private async reachRuntimeConnectionAsync(action: string, frame: string | null): Promise<void> {
@@ -667,6 +674,13 @@ export class MainProcessFixture {
       return;
     const described = await ProcessListFixture.describeAsync(running);
     throw new AppProcessesNotExitedException(described, MainProcessFixture.PROCESS_EXIT_TIMEOUT / 1000, this.root);
+  }
+
+  private async keepLateDiagnosticsAsync(): Promise<void> {
+    if (!this.hasFailure)
+      return;
+    await MachineState.attachAsync(this.testInfo);
+    await this.keepDiagnosticsAsync(false);
   }
 
   private async keepDiagnosticsAsync(isRunning: boolean): Promise<void> {
@@ -831,7 +845,7 @@ export class MainProcessFixture {
         ...startArguments
       ],
       cwd: this.root,
-      env: Object.fromEntries(Object.entries({ ...process.env, ...SignalExitReport.ENVIRONMENT, ...this.environment }).filter((t): t is [string, string] => !Object.isUndefined(t[1])))
+      env: Object.fromEntries(Object.entries({ ...process.env, ...SignalExitReport.ENVIRONMENT, ...MainProcessFixture.STARTUP_TIMINGS, ...this.environment }).filter((t): t is [string, string] => !Object.isUndefined(t[1])))
     });
     this.electronApplication = application;
     this.childProcess = application.process();

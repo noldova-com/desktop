@@ -48,6 +48,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public readonly ended: number[] = [];
   public readonly probed: number[] = [];
   public processId: number = 1000;
+  public closeFolder: (folder: string, platform: string) => boolean = () => true;
   public webViews: ReadonlyMap<string, WebViewDeclaration> = new Map();
   public webViewsFailure: Error | null = null;
   public readonly programs: FakeProgramHost = new FakeProgramHost();

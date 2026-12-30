@@ -30,6 +30,7 @@ export class HeldTerminal {
   private readonly send: (event: Event, connection: number) => boolean;
   private readonly answersQueries: boolean;
   private readonly ended: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private readonly released: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private attached: number | null;
   private isPaused: boolean = false;
   private columns: number;
@@ -55,7 +56,7 @@ export class HeldTerminal {
     this.attached = attached;
     this.started = started;
     this.send = send;
-    PseudoTerminalConsole.keepOutputUntilExit(handle, platform, this.exited);
+    PseudoTerminalConsole.keepOutputUntilExit(handle, platform, this.whenReleased);
     handle.onData(t => this.receive(t));
     handle.onExit(t => this.end(t));
   }
@@ -74,6 +75,15 @@ export class HeldTerminal {
 
   public get exited(): Promise<void> {
     return this.ended.promise;
+  }
+
+  public get whenReleased(): Promise<void> {
+    return this.released.promise;
+  }
+
+  public release(): void {
+    this.attached = null;
+    this.released.resolve();
   }
 
   public toRecord(): HeldTerminalRecord {
@@ -155,5 +165,6 @@ export class HeldTerminal {
     if (!Object.isNull(this.attached))
       this.send(new Event(HeldTerminalMethods.exited, new HeldTerminalExit(this.name, this.exit).toJson()), this.attached);
     this.ended.resolve();
+    this.release();
   }
 }

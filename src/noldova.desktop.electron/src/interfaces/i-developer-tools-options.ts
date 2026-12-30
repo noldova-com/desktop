@@ -8,9 +8,12 @@
 
 import type { Rectangle } from "electron";
 
+import type { WebViewToolsDock } from "@noldova/desktop.protocol";
+
 import type { IDeveloperToolsFace } from "./i-developer-tools-face.js";
 
 export interface IDeveloperToolsOptions {
+  readonly dock: WebViewToolsDock;
   readonly bounds: Rectangle;
   readonly isMaximized: boolean;
   readonly title: string;

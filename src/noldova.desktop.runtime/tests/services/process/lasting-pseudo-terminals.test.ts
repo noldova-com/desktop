@@ -30,6 +30,50 @@ import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 @TestClass
 export class LastingPseudoTerminalsTests {
   @TestMethod
+  public async quitsWhileAShellWaitsForItsFirstOutput(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const library = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder, HeldTerminalLinkFixture.ENDING_KILL, "silent", 0);
+    const moduleId = ProcessSupervisorFixture.MODULE;
+    const request = LastingPseudoTerminalsTests.request(host, "shell-1", library);
+    const starting = Assert.throwsAsync(() => processes.startPseudoTerminalAsync(moduleId, request), ProcessStartFailedException);
+    while ((await processes.listLastingPseudoTerminalsAsync(moduleId)).length === 0)
+      await new Promise<void>(resolve => setImmediate(resolve));
+
+    await processes.stopAllAsync(true);
+    await starting;
+    await host.host.waitForStopAsync();
+
+    Assert.isNull(await host.readProcessIdAsync());
+  }
+
+  @TestMethod
+  public async letsTheModuleForgetAShellWhoseStartStillWaitsForOutput(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const library = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder, String.empty, "silent", 0);
+    const moduleId = ProcessSupervisorFixture.MODULE;
+    const request = LastingPseudoTerminalsTests.request(host, "shell-1", library);
+    const starting = Assert.throwsAsync(() => processes.startPseudoTerminalAsync(moduleId, request), ProcessStartFailedException);
+    while ((await processes.listLastingPseudoTerminalsAsync(moduleId)).length === 0)
+      await new Promise<void>(resolve => setImmediate(resolve));
+
+    const stopping = processes.stopOwnedByAsync(moduleId);
+    const listed = await processes.listLastingPseudoTerminalsAsync(moduleId);
+    const stopped = await Promise.race([stopping, Promise.resolve(false)]);
+    await processes.endLastingOfAsync(moduleId);
+    await starting;
+    await stopping;
+    await processes.stopAllAsync(true);
+
+    Assert.areEqual(1, listed.length);
+    Assert.isTrue(Object.isUndefined(stopped));
+    Assert.isNull(await host.readProcessIdAsync());
+  }
+
+  @TestMethod
   public async startsListsAttachesAndStopsALastingPseudoTerminal(): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     await using host = await HeldTerminalLinkFixture.createAsync();

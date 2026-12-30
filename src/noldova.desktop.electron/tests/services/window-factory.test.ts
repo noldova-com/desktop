@@ -26,6 +26,7 @@ import { ClosedWhileLoadingWindow } from "../fixtures/closed-while-loading-windo
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FailingLoadElectron } from "../fixtures/failing-load-electron.fixture.js";
 import { FailingLoadWindow } from "../fixtures/failing-load-window.fixture.js";
+import { FakeLayerPressRecord } from "../fixtures/fake-layer-press-record.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { FakeMainProcessEnvironment } from "../fixtures/fake-main-process-environment.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -142,6 +143,23 @@ export class WindowFactoryTests {
 
     Assert.areEqual(0, refused);
     Assert.areEqual("show 1 2 3 4", electron.layers[0]?.calls.join(","));
+  }
+
+  @TestMethod
+  public async passesAPressOfALayerOnWithTheKeysTheMainProcessHeardSince(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux");
+    MainProcessStartFixture.firstWindow(electron).webContents.openWindow("about:blank", "desktop-menus");
+    const layer = electron.layers[0];
+    Assert.isDefined(layer);
+    layer.holdsAnswers = true;
+
+    layer.mouse("mouseDown", 5, 6);
+    layer.answers[0]?.resolve({ isEmpty: true, modifiers: [] });
+    await Condition.waitAsync(() => layer.under.length === 2);
+    layer.key("keyDown", "Shift", true);
+    layer.mouse("mouseUp", 5, 6);
+
+    Assert.areEqual("focus page,Down 5 6 left leftbuttondown,Up 5 6 left shift", layer.under.join(","));
   }
 
   @TestMethod
@@ -441,7 +459,7 @@ export class WindowFactoryTests {
     const settings = MainProcessSettings.fromModule(resolve("module"), platform);
     const line = Promise.withResolvers<string>();
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
-      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => line.resolve(t), false, {});
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), () => new FakeLayerPressRecord(), t => line.resolve(t), false, {});
 
     const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
 
@@ -459,7 +477,7 @@ export class WindowFactoryTests {
     const settings = MainProcessSettings.fromModule(resolve("module"), platform);
     const lines: string[] = [];
     const factory = new WindowFactory(settings, new SenderPolicy(settings.windowUrl), electron, new TaskbarIdentity("app", "app.ico", "app"),
-      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), t => lines.push(t), false, {});
+      new AppIcons(resolve("icons"), platform, electron.theme, new Set()), new WindowPageServer(settings.windowFolder, () => undefined), () => new FakeLayerPressRecord(), t => lines.push(t), false, {});
 
     const window = factory.create(WindowState.createDefault(ScreenArea.of({ x: 0, y: 0, width: 1920, height: 1080 })), null, "main");
     const loads = await Promise.allSettled(electron.loads);

@@ -17,6 +17,7 @@ import { WebViewPoint } from "./web-view-point.js";
 export class WebViewHeldMouse implements IWebViewHeldPress {
   private readonly onScreen: IWebViewMouseEvent;
   private readonly isHovering: boolean;
+  private readonly passed: IWebViewMouseEvent | null;
   private press: IWebViewHeldPress | null;
   private isOwnDropped: boolean = false;
   private isTaken: boolean = false;
@@ -24,12 +25,18 @@ export class WebViewHeldMouse implements IWebViewHeldPress {
   public readonly view: IWebViewPressTarget;
   public readonly inPage: IWebViewPointerEvent;
 
-  public constructor(view: IWebViewPressTarget, onScreen: IWebViewMouseEvent, inPage: IWebViewPointerEvent, isHovering: boolean, press: IWebViewHeldPress | null) {
+  public constructor(view: IWebViewPressTarget, onScreen: IWebViewMouseEvent, inPage: IWebViewPointerEvent, isHovering: boolean, press: IWebViewHeldPress | null,
+    passed: IWebViewMouseEvent | null = null) {
     this.view = view;
     this.onScreen = onScreen;
     this.inPage = inPage;
     this.isHovering = isHovering;
     this.press = press;
+    this.passed = passed;
+  }
+
+  public get isPassed(): boolean {
+    return !Object.isNull(this.passed);
   }
 
   public get keys(): IWebViewMouseEvent["modifiers"] {
@@ -84,6 +91,8 @@ export class WebViewHeldMouse implements IWebViewHeldPress {
   }
 
   public toEvent(place: WebViewPlace | undefined, keys: IWebViewMouseEvent["modifiers"]): IWebViewMouseEvent {
+    if (!Object.isNull(this.passed))
+      return this.passed;
     const { type, button, clickCount } = this.onScreen;
     const isDragging = type === Resources.mouseMoveType && !this.isHovering;
     const x = Object.isUndefined(place) ? this.inPage.x : this.onScreen.x - place.x;

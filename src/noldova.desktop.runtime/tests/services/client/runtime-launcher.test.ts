@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import fs, { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
@@ -54,6 +54,7 @@ import {
   ServerSettings,
   ShellDatabase,
   ShellMigrations,
+  StartExplanation,
   StartProgress,
   StopRefusedException,
   StopTimedOutException,
@@ -79,6 +80,8 @@ import { RuntimeHostFixture } from "../../fixtures/runtime-host.fixture.js";
 import { RuntimeLaunchFixture } from "../../fixtures/runtime-launch.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
+import { FolderWatch } from "../../../src/services/files/folder-watch.js";
+import { StartActivity } from "../../../src/models/start-activity.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
@@ -87,6 +90,22 @@ import { WatchPatchFixture } from "../../fixtures/watch-patch.fixture.js";
 
 @TestClass
 export class RuntimeLauncherTests {
+  private static async recordFirstUseAsync(root: string, run: () => Promise<unknown>): Promise<readonly string[]> {
+    const modes: string[] = [];
+    const open = FolderWatch.open;
+    const opening = mock.method(FolderWatch, "open", (...values: Parameters<typeof open>) => {
+      modes.push(existsSync(root) ? (statSync(root).mode & 0o777).toString(8) : "missing");
+      return open.apply(FolderWatch, values);
+    });
+    try {
+      await run();
+      return modes;
+    }
+    finally {
+      opening.mock.restore();
+    }
+  }
+
   private static readonly WATCHED: string = "linux";
   private static readonly MAC: string = "darwin";
   private static readonly PROBE_COUNT: QualifiedName = new QualifiedName("probe", "count");
@@ -172,6 +191,42 @@ export class RuntimeLauncherTests {
 
       Assert.areEqual(failure.message, error.message);
       Assert.areEqual(String.empty, (await readdir(launch.dataDirectory.logsFolder)).join(","));
+    }
+    finally {
+      start.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public closesTheDataFolderBeforeItsFirstUseAlsoWhenARuntimeRuns(): Promise<void> {
+    return RuntimeLauncherTests.runWithFakeAsync(async fake => {
+      const { root } = fake.dataDirectory;
+      chmodSync(root, 0o755);
+      const modes = await RuntimeLauncherTests.recordFirstUseAsync(root, async () => {
+        const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture());
+        client.close();
+      });
+
+      Assert.areEqual(process.platform === "win32" ? "666" : "700", modes.join());
+    });
+  }
+
+  @TestMethod
+  public async makesTheDataFolderClosedBeforeItsFirstUseAndNoneWhenToldNotToStart(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const { root } = launch.dataDirectory;
+    const start = mock.method(launch.starter, "startAsync", () => Promise.reject(new Error("The process could not start.")));
+    try {
+      const launcher = UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, launch.starter);
+
+      const unstarted = await RuntimeLauncherTests.recordFirstUseAsync(root, () => Assert.throwsAsync(
+        () => launcher.attachAsync("cli", new ClientListenerFixture(), StopPolicy.IfIdle, new AttachOptions(false)), NoRuntimeException));
+      const isMadeUnstarted = existsSync(root);
+      const started = await RuntimeLauncherTests.recordFirstUseAsync(root, () => Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), Error));
+
+      Assert.areEqual("missing", unstarted.join());
+      Assert.isFalse(isMadeUnstarted);
+      Assert.areEqual(process.platform === "win32" ? "missing" : "700", started.join());
     }
     finally {
       start.mock.restore();
@@ -1130,6 +1185,56 @@ export class RuntimeLauncherTests {
 
     Assert.areEqual("Restoring your backup", [...new Set(texts)].filter(t => t.length > 0).join());
     Assert.areEqual(0, starter.starts);
+  }
+
+  @TestMethod
+  public explainsOnlyAnUpdateAfterThreeSeconds(): void {
+    const activity = new StartActivity("Updating your data");
+    const text = "Your files are kept.";
+    Assert.isTrue(Object.isUndefined(activity.explanation(null, 3000)));
+    Assert.isTrue(Object.isUndefined(StartActivity.none.explanation(text, 3000)));
+    Assert.areEqual(text, activity.explanation(text, 2999)?.text);
+    Assert.areEqual(false, activity.explanation(text, 2999)?.visible);
+    Assert.areEqual(true, activity.explanation(text, 3000)?.visible);
+  }
+
+  @TestMethod
+  @TestData("migrate", 60_000)
+  @TestData("migrate", -60_000)
+  @TestData("verify", -60_000)
+  public async reportsTheAppsExplanationOnlyDuringMigrationFromTheTimeOfTheProgressFile(operation: string, offset: number): Promise<void> {
+    await using fake = await FakeRuntimeFixture.ownAsync();
+    await mkdir(fake.dataDirectory.logsFolder, { recursive: true });
+    const file = fake.dataDirectory.startProgressFile;
+    const step = operation === "verify" ? "verify c3994db9-7889-4859-b422-6dd2c2e32025" : "migrate";
+    await writeFile(file, `${process.pid} 1 ${step}`);
+    const modified = new Date(Date.now() + offset);
+    await utimes(file, modified, modified);
+    const text = "Your files are kept.";
+    const settings = new LaunchSettings(fake.dataDirectory, process.execPath, RuntimeEntry.entryPath, {}, process.platform,
+      30_000, 5_000, undefined, 5_000, 5_000, null, text);
+    const starter = new RejoiningStarterFixture(fake);
+    const launcher = UpdateBarrierFixture.createLauncher(settings, RuntimeServerFixture.IDENTITY, starter);
+    const reports: (StartExplanation | undefined)[] = [];
+    const listener = Object.assign(new ClientListenerFixture(), {
+      onStartProgress: (description: string, _elapsed: string, _cancel?: () => void, explanation?: StartExplanation) => {
+        if (starter.starts === 0) {
+          Assert.areEqual(operation === "verify" ? "Checking the copy of your data" : "Updating your data", description);
+          reports.push(explanation);
+          fake.release();
+        }
+      }
+    });
+    const client = await launcher.attachAsync("second", listener);
+    client.close();
+    Assert.areEqual(1, reports.length);
+    if (operation === "verify")
+      Assert.isTrue(Object.isUndefined(reports[0]));
+    else {
+      Assert.isTrue(reports[0] instanceof StartExplanation);
+      Assert.areEqual(text, reports[0]?.text);
+      Assert.areEqual(offset < 0, reports[0]?.visible);
+    }
   }
 
   @TestMethod

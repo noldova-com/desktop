@@ -62,6 +62,7 @@ export class ProductIdentity {
   public readonly hidesMacLayoutButton: boolean;
   public readonly hasStatusBar: boolean;
   public readonly browserModule: string | null;
+  public readonly updateExplanation: string | null;
   public readonly webCacheSize: number | null;
 
   public constructor(
@@ -91,7 +92,8 @@ export class ProductIdentity {
     hidesMacLayoutButton: boolean = false,
     hasStatusBar: boolean = true,
     browserModule: string | null = null,
-    webCacheSize: number | null = null) {
+    webCacheSize: number | null = null,
+    updateExplanation: string | null = null) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -169,6 +171,7 @@ export class ProductIdentity {
     this.hasStatusBar = hasStatusBar;
     this.browserModule = browserModule;
     this.webCacheSize = webCacheSize;
+    this.updateExplanation = updateExplanation;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -233,7 +236,8 @@ export class ProductIdentity {
       ProductIdentity.readFlag(product, Resources.productHideMacLayoutButtonField, Resources.productHideMacLayoutButtonExpected),
       ProductIdentity.readFlag(product, Resources.productStatusBarField, Resources.productStatusBarExpected, true),
       ProductIdentity.readModule(product, Resources.productBrowserModuleField),
-      ProductIdentity.readWebCacheSize(product));
+      ProductIdentity.readWebCacheSize(product),
+      ProductIdentity.readUpdateExplanation(product));
   }
 
   public get updateFeed(): string {
@@ -256,6 +260,15 @@ export class ProductIdentity {
   private static readModule(product: JsonReader, field: string): string | null {
     const name = product.hasField(field) ? product.readValue(field) : null;
     return Object.isString(name) ? name : null;
+  }
+
+  private static readUpdateExplanation(product: JsonReader): string | null {
+    if (!product.hasField(Resources.productUpdateExplanationField))
+      return null;
+    const text = product.readValue(Resources.productUpdateExplanationField);
+    if (Object.isString(text) && !String.isNullOrWhitespace(text) && text.length <= Resources.productUpdateExplanationLimit && !Resources.updateExplanationBreakPattern.test(text))
+      return text;
+    throw new BuildException(Resources.formatProductFieldInvalid(Resources.productUpdateExplanationField, Resources.productUpdateExplanationExpected));
   }
 
   private static readWebCacheSize(product: JsonReader): number | null {

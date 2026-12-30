@@ -45,6 +45,7 @@ export class TabDragService {
   private carrier: ITabCarrier | null = null;
   private grab: WindowPoint = new WindowPoint(0, 0);
   private outside: WindowPoint | null = null;
+  private guides: Element | null = null;
 
   public readonly dragging: Signal<Tab | null> = this.draggingState.asReadonly();
   public readonly target: Signal<DropTarget | null> = this.targetState.asReadonly();
@@ -91,6 +92,10 @@ export class TabDragService {
     return target;
   }
 
+  public findGuidesIn(guides: Element | null): void {
+    this.guides = guides;
+  }
+
   public isDropBefore(groupId: number, index: number): boolean {
     const target = this.targetState();
     return target instanceof TabDropTarget && target.isAt(groupId, index);
@@ -109,7 +114,7 @@ export class TabDragService {
     this.pointerYState.set(event.clientY);
     if (this.isCarried(tab, event))
       return;
-    const element = this.document.elementFromPoint(event.clientX, event.clientY);
+    const element = this.guideAt(event.clientX, event.clientY) ?? this.document.elementFromPoint(event.clientX, event.clientY);
     const group = this.groupAt(element);
     const isOverRow = !Object.isNull(element?.closest(Resources.dropTabsSelector) ?? null);
     this.hoveredState.set(isOverRow ? null : group?.id ?? null);
@@ -176,6 +181,11 @@ export class TabDragService {
     this.targetState.set(null);
     this.hoveredState.set(null);
     this.document.body.classList.remove(Resources.draggingClass);
+  }
+
+  private guideAt(x: number, y: number): Element | null {
+    const guide = this.guides?.ownerDocument.elementFromPoint(x, y) ?? null;
+    return this.guides?.contains(guide) === true ? guide : null;
   }
 
   private groupAt(element: Element | null): TabGroup | null {

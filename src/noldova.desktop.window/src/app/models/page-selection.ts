@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { MarkdownSelection } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.js";
+import { DomType } from "./dom-type.js";
 
 export class PageSelection {
   private readonly selection: Selection;
@@ -41,8 +42,8 @@ export class PageSelection {
   }
 
   public static elementOf(target: EventTarget | null): HTMLElement | null {
-    let node = target instanceof Node ? target : null;
-    while (!Object.isNull(node) && !(node instanceof HTMLElement))
+    let node = DomType.is(target, Node) ? target : null;
+    while (!Object.isNull(node) && !DomType.is(node, HTMLElement))
       node = node.parentNode;
     return node;
   }
@@ -62,7 +63,7 @@ export class PageSelection {
 
   public isAt(target: Node, x: number, y: number): boolean {
     const place = target.ownerDocument?.caretPositionFromPoint(x, y);
-    if (Object.isNullOrUndefined(place) || !(place.offsetNode instanceof Text) || !target.contains(place.offsetNode) || !this.range.intersectsNode(place.offsetNode))
+    if (Object.isNullOrUndefined(place) || !DomType.is(place.offsetNode, Text) || !target.contains(place.offsetNode) || !this.range.intersectsNode(place.offsetNode))
       return false;
     return this.linesOf(place.offsetNode).some(t => {
       const slack = t.height / Resources.selectionLineSlack;

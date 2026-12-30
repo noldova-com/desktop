@@ -12,6 +12,16 @@ import { expect } from "@playwright/test";
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 
+interface IToolsBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly isShown: boolean;
+  readonly index: number;
+  readonly window: string;
+}
+
 export class DeveloperToolsFixture {
   private static readonly SCHEME: string = "devtools://";
   private static readonly ELEMENTS: string =
@@ -127,9 +137,22 @@ export class DeveloperToolsFixture {
     await this.mainProcess.application.evaluate(() => (Reflect.get(globalThis, "heldFonts") as { readonly held: PromiseWithResolvers<void> }).held.resolve());
   }
 
-  public readTitleAsync(): Promise<string | null> {
-    return this.mainProcess.application.evaluate(({ BrowserWindow }, scheme) =>
-      BrowserWindow.getAllWindows().find(t => t.webContents.getURL().startsWith(scheme))?.getTitle() ?? null, DeveloperToolsFixture.SCHEME);
+  public readTitlesAsync(): Promise<readonly string[]> {
+    return this.mainProcess.application.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(t => t.getTitle()));
+  }
+
+  public readBoxAsync(): Promise<IToolsBox | null> {
+    return this.mainProcess.application.evaluate(({ BaseWindow }, scheme) => {
+      for (const window of BaseWindow.getAllWindows())
+        for (const view of window.contentView.children)
+          if ("webContents" in view && (view.webContents as { getURL(): string } | undefined)?.getURL().startsWith(scheme) === true)
+            return { ...view.getBounds(), isShown: view.getVisible(), index: window.contentView.children.indexOf(view), window: window.getTitle() };
+      return null;
+    }, DeveloperToolsFixture.SCHEME);
+  }
+
+  public dockAsync(view: string, dock: string): Promise<boolean> {
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, side]) => t.openDeveloperTools("pages", id, side), [view, dock] as const);
   }
 
   public async followStopsAsync(): Promise<void> {
@@ -162,13 +185,13 @@ export class DeveloperToolsFixture {
   }
 
   public pressAsync(key: string): Promise<boolean> {
-    return this.mainProcess.application.evaluate(({ BrowserWindow }, [keyCode, scheme]) => {
-      const window = BrowserWindow.getAllWindows().find(t => t.webContents.getURL().startsWith(scheme));
-      window?.webContents.sendInputEvent({ type: "keyDown", keyCode });
-      const hasWindow = window?.isDestroyed() === false;
-      if (hasWindow)
-        window.webContents.sendInputEvent({ type: "keyUp", keyCode });
-      return hasWindow;
+    return this.mainProcess.application.evaluate(({ webContents }, [keyCode, scheme]) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      tools?.sendInputEvent({ type: "keyDown", keyCode });
+      const isOpen = tools?.isDestroyed() === false;
+      if (isOpen)
+        tools.sendInputEvent({ type: "keyUp", keyCode });
+      return isOpen;
     }, [key, DeveloperToolsFixture.SCHEME] as const);
   }
 

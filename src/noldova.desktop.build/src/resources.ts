@@ -2252,6 +2252,10 @@ export class Resources {
   public static readonly productWindowsSigningField: string = "windowsSigning";
   public static readonly productPermissionsModuleField: string = "permissionsModule";
   public static readonly productBrowserModuleField: string = "browserModule";
+  public static readonly productUpdateExplanationField: string = "updateExplanation";
+  public static readonly productUpdateExplanationLimit: number = 160;
+  public static readonly productUpdateExplanationExpected: string = "one non-blank line of up to 160 characters";
+  public static readonly updateExplanationBreakPattern: RegExp = /[\r\n\v\f\u0085\u2028\u2029]/u;
   public static readonly productWebCacheSizeField: string = "webCacheSize";
   public static readonly productWebCacheSizeLeast: number = 10;
   public static readonly productWebCacheSizeMost: number = 1000;

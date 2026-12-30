@@ -1801,6 +1801,7 @@ export declare class DataDirectoryInspector {
    *
    * @param lock The held ownership of the directory.
    * @param moment The time that names the new folder; now by default.
+   * @param log Receives why the new folder could not be made private to its user, when it couldn't.
    * @returns A promise of the new folder's path, or of `null` when the
    * directory holds no such data.
    * @throws {OwnershipReleasedException} When the ownership was released.
@@ -1815,7 +1816,7 @@ export declare class DataDirectoryInspector {
    * }
    * ```
    */
-  public static moveAsideAsync(lock: OwnershipLock, moment?: Date): Promise<string | null>;
+  public static moveAsideAsync(lock: OwnershipLock, moment?: Date, log?: (text: string) => void): Promise<string | null>;
 }
 
 /**
@@ -11152,6 +11153,35 @@ export interface IRuntimePartLoader {
 }
 
 /**
+ * The space a startup card reserves for an explanation during an update.
+ */
+export declare class StartExplanation {
+  /**
+   * The app's explanation.
+   */
+  public readonly text: string;
+
+  /**
+   * Whether to show the text now.
+   */
+  public readonly visible: boolean;
+
+  /**
+   * Creates an explanation for the startup card.
+   *
+   * @param text The app's explanation.
+   * @param visible Whether to show the text now or only reserve space for it.
+   * @example
+   * ```ts
+   * import { StartExplanation } from "@noldova/desktop.runtime";
+   *
+   * const explanation = new StartExplanation("Your files are kept.", false);
+   * ```
+   */
+  public constructor(text: string, visible: boolean);
+}
+
+/**
  * Receives what a {@link RuntimeClient} learns after its handshake.
  */
 export interface IRuntimeClientListener {
@@ -11161,6 +11191,7 @@ export interface IRuntimeClientListener {
    * @param description The operation for the startup card, or an empty string when it ends.
    * @param elapsed The elapsed time to show separately from the operation.
    * @param cancel While copying or checking a backup, withdraw permission to migrate if the app quits.
+   * @param explanation The text to reserve space for during an update and whether to show it yet.
    * @example
    * ```ts
    * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
@@ -11170,7 +11201,7 @@ export interface IRuntimeClientListener {
    * }
    * ```
    */
-  onStartProgress?(description: string, elapsed: string, cancel?: () => void): void;
+  onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: StartExplanation): void;
 
   /**
    * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
@@ -11922,6 +11953,11 @@ export declare class LaunchSettings {
   public readonly settingsSource: DataDirectory | null;
 
   /**
+   * The text to show after three seconds of migration, or `null` for the usual startup message.
+   */
+  public readonly updateExplanation: string | null;
+
+  /**
    * Creates the settings.
    *
    * @param dataDirectory The data directory.
@@ -11937,6 +11973,7 @@ export declare class LaunchSettings {
    * @param stopTimeout How long a takeover waits for the other build's runtime to stop, in milliseconds.
    * Defaults to {@link ProcessSettings.stopLimit} plus 10 seconds for the rest of the runtime's stop.
    * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
+   * @param updateExplanation The app's migration message, or `null`. Defaults to the current product's {@link ProductInfo.updateExplanation}.
    * @throws {ArgumentException} When a path is empty or whitespace.
    * @throws {ArgumentOutOfRangeException} When a duration is not a positive integer, or the
    * launch limit is shorter than the launch timeout.
@@ -11963,7 +12000,7 @@ export declare class LaunchSettings {
     clientSettings?: ClientSettings,
     launchLimit?: number,
     stopTimeout?: number,
-    settingsSource?: DataDirectory | null);
+    settingsSource?: DataDirectory | null, updateExplanation?: string | null);
 
   /**
    * Copies the settings with a data directory whose settings the started runtime copies when its own is new.
@@ -13110,6 +13147,11 @@ export declare class ProductInfo {
    * 100 when the app names none.
    */
   public readonly webCacheSize: number;
+
+  /**
+   * The app's explanation for a long database update, or null for the standard message.
+   */
+  public readonly updateExplanation: string | null;
 
   /**
    * The folder the app installs in, beside the maker's other apps, from `desktop.product.installFolder`,
@@ -14934,9 +14976,11 @@ export declare class RuntimeLauncher {
 
   /**
    * Waits up to the stop timeout for the data directory's runtime to give up the directory, such as after it was asked to stop, and ends it and the processes it
-   * started when it still holds the directory. The runtime is the process the discovery names before the wait: one that started no later than the discovery was
-   * written and runs the discovery's executable; only that process is ended, so a runtime another client starts during the wait is left running. Nothing is
-   * ended when the discovery is missing or unreadable, or names this process.
+   * started when it still holds the directory. The runtime is the process this launcher was last connected to, confirmed by the system while the connection was
+   * open: the same person's, running the launch settings' executable. It is ended only while that process still runs, the ownership file is the same and the
+   * discovery, when there is one, still carries the token of that connection; otherwise nothing is ended and the launcher's log says why. A launcher that never
+   * connected ends the process the discovery names before the wait: one that started no later than the discovery was written and runs the discovery's executable,
+   * and nothing when the discovery is missing or unreadable, or names this process. A runtime another client starts during the wait is left running.
    *
    * @param signal Ends the wait without ending anything.
    * @returns A promise of whether a runtime was ended.
@@ -18701,6 +18745,51 @@ export declare class ProcessSupervisor {
    * ```
    */
   public cleanUpAsync(): Promise<void>;
+}
+
+/**
+ * Makes a data folder private to its user on macOS and Linux, before its first use. Windows folders are left as they are.
+ */
+export declare class DataFolder {
+  /**
+   * Sets the folder's mode to `0700` at once, for a process that uses the folder before it can wait, such as the main process before Electron is ready.
+   * The runtime checks the folder in full with {@link closeAsync} at its start and logs a failure.
+   *
+   * @param folder The folder's path.
+   * @param platform The platform, as `process.platform` names it.
+   * @param isMade Whether to make a missing folder. Defaults to true.
+   * @returns Whether the mode was set, or nothing had to be done.
+   * @example
+   * ```ts
+   * import { type DataDirectory, DataFolder } from "@noldova/desktop.runtime";
+   *
+   * export function prepare(directory: DataDirectory): boolean {
+   *   return DataFolder.close(directory.root, process.platform);
+   * }
+   * ```
+   */
+  public static close(folder: string, platform: string, isMade?: boolean): boolean;
+
+  /**
+   * Makes the folder when it is missing, makes it private and reads the result back.
+   *
+   * @param folder The folder's path.
+   * @param platform The platform, as `process.platform` names it.
+   * @param environment The process's environment.
+   * @param protector What restricts the folder on macOS and Linux. Defaults to the platform's own.
+   * @returns A promise of `null`, or of the line to log when the folder could not be made private.
+   * @example
+   * ```ts
+   * import { type DataDirectory, DataFolder } from "@noldova/desktop.runtime";
+   *
+   * export async function prepareAsync(directory: DataDirectory): Promise<void> {
+   *   const failure = await DataFolder.closeAsync(directory.root, process.platform, process.env);
+   *   if (failure !== null)
+   *     console.error(failure);
+   * }
+   * ```
+   */
+  public static closeAsync(folder: string, platform: string, environment: NodeJS.ProcessEnv, protector?: IFolderProtector): Promise<string | null>;
 }
 
 /**

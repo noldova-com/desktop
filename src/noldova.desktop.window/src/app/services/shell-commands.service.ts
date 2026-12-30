@@ -36,7 +36,6 @@ import { TabTarget } from "../models/tab-target.js";
 import { TabMove } from "../models/tab-move.js";
 import { ClosingFocus } from "../models/closing-focus.js";
 import { FocusableGroup } from "../models/focusable-group.js";
-import { PageSelection } from "../models/page-selection.js";
 import { ProductName } from "../models/product-name.js";
 import { Resources } from "../../resources.js";
 import { SearchPaletteService } from "./search-palette.service.js";
@@ -532,7 +531,8 @@ export class ShellCommandsService {
       return null;
     }
     if (action === EditAction.Copy && this.edits.hasPageSelection()) {
-      await this.bridge.editAsync(action);
+      if (!this.edits.copyInLayer())
+        await this.bridge.editAsync(action);
       return null;
     }
     const selection = action === EditAction.Copy ? this.edits.readSelection() : null;
@@ -544,7 +544,7 @@ export class ShellCommandsService {
   }
 
   private async copyAsMarkdownAsync(): Promise<JsonValue> {
-    const markdown = PageSelection.in(this.document)?.readMarkdown() ?? String.empty;
+    const markdown = this.edits.pageSelection?.readMarkdown() ?? String.empty;
     if (markdown.length > 0)
       await this.writeSelectionAsync(markdown);
     return null;

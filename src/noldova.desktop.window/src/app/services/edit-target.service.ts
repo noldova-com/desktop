@@ -15,6 +15,7 @@ import type { ISelectionSource } from "../interfaces/i-selection-source.js";
 import { EditTarget } from "../models/edit-target.js";
 import { PageSelection } from "../models/page-selection.js";
 import { Resources } from "../../resources.js";
+import { WindowDocumentsService } from "./window-documents.service.js";
 
 @Injectable({ providedIn: "root" })
 export class EditTargetService {
@@ -25,6 +26,7 @@ export class EditTargetService {
   private readonly focusedElement: WritableSignal<HTMLElement | null> = signal(null);
   private readonly hasPageSelectionValue: WritableSignal<boolean> = signal(!Object.isNull(PageSelection.in(this.document)));
   private readonly hasFocusValue: WritableSignal<boolean> = signal(this.document.hasFocus());
+  private selected: Document = this.document;
 
   public readonly target: Signal<EditTarget | null> = this.targetValue.asReadonly();
   public readonly hasFocus: Signal<boolean> = this.hasFocusValue.asReadonly();
@@ -35,10 +37,14 @@ export class EditTargetService {
     this.document.addEventListener(Resources.focusInEvent, event => untracked(() => this.follow(event.target)), options);
     this.document.addEventListener(Resources.focusOutEvent, event => untracked(() => this.keep(event.target, event.relatedTarget)), options);
     this.document.addEventListener(Resources.mouseDownEvent, event => untracked(() => this.leaveWebView(event.target)), options);
-    this.document.addEventListener(Resources.selectionChangeEvent, () => untracked(() => this.followPageSelection()), options);
     this.document.defaultView?.addEventListener(Resources.windowFocusEvent, () => untracked(() => this.hasFocusValue.set(true)), { signal: listening.signal });
     this.document.defaultView?.addEventListener(Resources.windowBlurEvent, () => untracked(() => this.leaveWindow()), { signal: listening.signal });
-    inject(DestroyRef).onDestroy(() => listening.abort());
+    const stop = inject(WindowDocumentsService).follow((document, signal) =>
+      document.addEventListener(Resources.selectionChangeEvent, () => untracked(() => this.followPageSelection(document)), { capture: true, signal }));
+    inject(DestroyRef).onDestroy(() => {
+      stop();
+      listening.abort();
+    });
   }
 
   public isEditFocused(): boolean {
@@ -80,8 +86,17 @@ export class EditTargetService {
     return [...this.sources.keys()].filter(t => t.contains(element)).reduce<HTMLElement | null>((t, u) => Object.isNull(t) || t.contains(u) ? u : t, null);
   }
 
-  public followPageSelection(): void {
-    this.hasPageSelectionValue.set(!Object.isNull(PageSelection.in(this.document)));
+  public get pageSelection(): PageSelection | null {
+    return PageSelection.in(this.selected);
+  }
+
+  public copyInLayer(): boolean {
+    return this.selected !== this.document && this.selected.execCommand(Resources.copyEvent);
+  }
+
+  public followPageSelection(document: Document): void {
+    this.selected = Object.isNull(PageSelection.in(document)) ? this.document : document;
+    this.hasPageSelectionValue.set(!Object.isNull(this.pageSelection));
   }
 
   public hasPageSelection(): boolean {

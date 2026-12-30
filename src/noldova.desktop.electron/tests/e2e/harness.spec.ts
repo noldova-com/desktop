@@ -21,6 +21,7 @@ import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { LayoutFixture } from "./fixtures/layout.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { StartRecordFixture } from "./fixtures/start-record.fixture.ts";
 import { TestRoots } from "./fixtures/test-roots.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
 
@@ -87,6 +88,43 @@ test.describe("the harness's viewport and cursor guard", () => {
     await mainProcess.disposeAsync(false);
 
     expect(mainProcess.acceptFailures(/viewport/)).toEqual(["The workflow ended at a 800 × 600 viewport instead of 900 × 700, so its viewport was lost."]);
+  });
+
+  test("a failure found only in the app's output keeps the app's logs, which hold each step of its start", async ({ mainProcess }, testInfo) => {
+    const late = "main: The window's page painted late.";
+    mainProcess.failures.push(late);
+
+    await mainProcess.disposeAsync();
+
+    const log = String(testInfo.attachments.find(t => t.name === "main.log")?.body ?? String.empty);
+    expect(log).toContain("Electron ready");
+    expect(log).toContain("windows opened");
+    expect(mainProcess.acceptFailures(/./)).toEqual([late]);
+  });
+
+  test("a failure the app first writes as it quits keeps the app's logs too", async ({ mainProcess }, testInfo) => {
+    await mainProcess.application.evaluate(({ app }) => {
+      app.once("before-quit", () => process.stderr.write("A line the app wrote as it quit.\n"));
+    });
+
+    await mainProcess.disposeAsync();
+
+    expect(String(testInfo.attachments.find(t => t.name === "main.log")?.body ?? String.empty)).toContain("windows opened");
+    expect(mainProcess.acceptFailures(/./)).toEqual(["main: A line the app wrote as it quit."]);
+  });
+
+  test("the record of a slow first start holds the start's steps and each second of the machine, and nothing else of the log or the machine's name", () => {
+    const step = "2026-12-30T01:24:01.145Z Debug: startup reached windows opened at 812.0 ms.";
+    const late = "2026-12-30T01:24:12.145Z The window's page painted 11.3 s after it opened.";
+    const samples = `"(PDH-CSV 4.0)","\\\\MACHINE\\Memory\\Available MBytes"\r\n"12/30/2026 01:24:02.145","41.6","36700160.0","13.2","9120.0"\r\n`;
+    const header = "each second beside it: local time, processor %, system disk read MB/s, system disk idle %, free memory MB";
+
+    expect(StartRecordFixture.format(`${step}\nAnother line\n${late}\n`, / painted /, samples, "no sample came").split("\n"))
+      .toEqual(["the machine's first start of the app was slow or failed:", step, late, header, "01:24:02.145, 42, 35.0, 13, 9120"]);
+    const [counters = String.empty] = samples.split("\r\n");
+    for (const unread of [counters, `${counters}\r\n"12/30/2026 01:24:02.145","41.6"`, `${counters}\r\n"2026-12-30 01:24:02","41.6","36700160.0","13.2","9120.0"\r\n`])
+      expect(StartRecordFixture.format(step, / painted /, unread, "no sample came").split("\n"))
+        .toEqual(["the machine's first start of the app was slow or failed:", step, header, "not read: no sample came"]);
   });
 
   test.describe("a workflow that tests window placement", () => {
