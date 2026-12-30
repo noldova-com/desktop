@@ -25,6 +25,7 @@ export class WebViewSecurityKeyTests {
   private readonly told: string[] = [];
   private readonly logs: string[] = [];
   private readonly chosen: (string | null)[] = [];
+  private readonly limits: (() => void)[] = [];
   private isAgents: boolean = false;
   private readonly key: WebViewSecurityKey = this.create(true);
 
@@ -106,7 +107,6 @@ export class WebViewSecurityKeyTests {
 
   @TestMethod
   public choosesNoAccountForAnAgentAnotherPageOrACancelledRequest(): void {
-    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
     this.choose([]);
     this.note("KeyAsked,https://example.com");
     this.choose(WebViewSecurityKeyTests.ACCOUNTS, 6);
@@ -118,8 +118,82 @@ export class WebViewSecurityKeyTests {
     const whileAsked = this.chosen.length;
     this.key.answer("1", null);
 
-    Assert.areEqual("4,4", [open, whileAsked].join(","));
-    Assert.areEqual("null,null,null,null,null", this.chosen.map(String).join(","));
+    Assert.areEqual("3,3", [open, whileAsked].join(","));
+    Assert.areEqual("null,null,null,null", this.chosen.map(String).join(","));
+  }
+
+  @TestMethod
+  public letsThePersonPickFromAccountsThatComeBeforeTheirRequest(): void {
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    this.note("KeyAsked,https://example.com", 1, String.empty, this.popUp);
+    this.note("KeyEnded", 1, String.empty, this.popUp);
+    const whileHeld = this.chosen.length;
+    this.note("KeyAsked,https://example.com");
+    this.limits.forEach(t => t());
+    const isAnswered = this.key.answer("2", "two");
+
+    Assert.areEqual(0, whileHeld);
+    Assert.isTrue(isAnswered);
+    Assert.areEqual("two", this.chosen.map(String).join(","));
+    Assert.areEqual("asked 1 https://example.com null 0|settled 1|asked 2 https://example.com null 0|asked 2 https://example.com null 2", this.told.join("|"));
+  }
+
+  @TestMethod
+  public async asksOnThePopUpForAccountsThatComeBeforeTheirRequest(): Promise<void> {
+    const window = new FakePopUpWindow(6);
+    window.answerAsync = () => Promise.resolve({ response: 1, checkboxChecked: false });
+    this.key.choose(6, WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t), window);
+    this.note("KeyAsked,https://example.com", 1, String.empty, window.contents);
+    await yieldTurn();
+
+    Assert.areEqual("two", this.chosen.map(String).join(","));
+    Assert.areEqual(1, window.questions.length);
+  }
+
+  @TestMethod
+  @TestData("limit")
+  @TestData("refused request")
+  @TestData("new page")
+  @TestData("closed page")
+  @TestData("closed view")
+  @TestData("newer accounts")
+  public async refusesEarlyAccountsOnceTheirRequestCanNoLongerCome(end: string): Promise<void> {
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    this.key.end(this.popUp);
+    const whileHeld = this.chosen.length;
+    if (end === "limit")
+      this.limits.forEach(t => t());
+    else if (end === "refused request")
+      this.note("KeyAsked,null");
+    else if (end === "new page")
+      this.receive("Page.frameNavigated", { frame: { id: "main" } });
+    else if (end === "closed page")
+      this.key.end(this.guest);
+    else if (end === "closed view")
+      this.key.end();
+    else
+      this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    await yieldTurn();
+    const refused = this.chosen.map(String).join(",");
+    this.note("KeyAsked,https://example.com");
+
+    Assert.areEqual(0, whileHeld);
+    Assert.areEqual("null", refused);
+    Assert.areEqual(end === "newer accounts" ? 2 : 1, this.told.length);
+  }
+
+  @TestMethod
+  public refusesEarlyAccountsAtOnceForAnAgentAViewWithoutKeysOrAfterThePersonsCancel(): void {
+    this.isAgents = true;
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+    this.isAgents = false;
+    this.create(false).choose(5, WebViewSecurityKeyTests.ACCOUNTS, t => this.chosen.push(t));
+    this.note("KeyAsked,https://example.com");
+    this.key.answer("1", null);
+    this.choose(WebViewSecurityKeyTests.ACCOUNTS);
+
+    Assert.areEqual("null,null,null", this.chosen.map(String).join(","));
+    Assert.areEqual(0, this.limits.length);
   }
 
   @TestMethod
@@ -264,7 +338,10 @@ export class WebViewSecurityKeyTests {
     return new WebViewSecurityKey("1", isOffered, () => this.isAgents, (kind, details) => {
       const accounts = details["accounts"];
       this.told.push(kind === "SecurityKeySettled" ? `settled ${details["id"]}` : `asked ${details["id"]} ${details["origin"]} ${details["frameOrigin"]} ${Array.isArray(accounts) ? accounts.length : "none"}`);
-    }, t => this.logs.push(t));
+    }, (_milliseconds, signal) => new Promise((resolve, reject) => {
+      this.limits.push(resolve);
+      signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
+    }), t => this.logs.push(t));
   }
 
   private note(payload: string, context: number = 1, session: string = String.empty, guest: FakeWebViewContents = this.guest): boolean {

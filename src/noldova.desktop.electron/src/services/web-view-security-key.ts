@@ -13,6 +13,7 @@ import { WebViewEventKind, type WebViewKeyAccount } from "@noldova/desktop.proto
 import { WebViewKeyNote } from "../enums/web-view-key-note.js";
 import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { WebViewEarlyAccounts } from "../models/web-view-early-accounts.js";
 import { WebViewKeyRequest } from "../models/web-view-key-request.js";
 import { Resources } from "../resources.js";
 import { WebViewKeyAccountBox } from "./web-view-key-account-box.js";
@@ -22,16 +23,26 @@ export class WebViewSecurityKey {
   private readonly isOffered: boolean;
   private readonly isAgents: () => boolean;
   private readonly emit: (kind: WebViewEventKind, details: JsonObject) => void;
+  private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (text: string) => void;
   private request: WebViewKeyRequest | null = null;
+  private early: WebViewEarlyAccounts | null = null;
   private asked: number = 0;
   private isDeclined: boolean = false;
 
-  public constructor(view: string, isOffered: boolean, isAgents: () => boolean, emit: (kind: WebViewEventKind, details: JsonObject) => void, log: (text: string) => void) {
+  public constructor(
+    view: string,
+    isOffered: boolean,
+    isAgents: () => boolean,
+    emit: (kind: WebViewEventKind, details: JsonObject) => void,
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
+    log: (text: string) => void
+  ) {
     this.view = view;
     this.isOffered = isOffered;
     this.isAgents = isAgents;
     this.emit = emit;
+    this.waitAsync = waitAsync;
     this.log = log;
   }
 
@@ -77,7 +88,9 @@ export class WebViewSecurityKey {
       choose(null);
     else if (accounts.length === 1)
       choose(first.id);
-    else if (Object.isNull(request) || request.guest.id !== contentsId || !Object.isNull(request.choose))
+    else if (Object.isNull(request))
+      this.keepEarly(new WebViewEarlyAccounts(contentsId, accounts, choose, popUp));
+    else if (request.guest.id !== contentsId || !Object.isNull(request.choose))
       choose(null);
     else {
       request.accounts = accounts.slice(0, Resources.keyAccountsLimit);
@@ -95,6 +108,7 @@ export class WebViewSecurityKey {
   }
 
   public end(guest: IWebViewContents | null = null): void {
+    this.takeEarly(guest?.id ?? null)?.choose(null);
     const request = this.request;
     if (Object.isNull(request) || (!Object.isNull(guest) && request.guest !== guest))
       return;
@@ -115,7 +129,9 @@ export class WebViewSecurityKey {
   }
 
   private ask(guest: IWebViewContents, origin: string, context: number, session: string): void {
+    const early = this.takeEarly(guest.id);
     if (!this.isOffered || this.isDeclined || !Object.isNull(this.request) || origin === Resources.nullOrigin || this.isAgents()) {
+      early?.choose(null);
       this.stop(guest, context, session);
       return;
     }
@@ -124,6 +140,30 @@ export class WebViewSecurityKey {
     const isOwn = page === Resources.nullOrigin || page === origin;
     this.request = new WebViewKeyRequest(String(this.asked), guest, context, session, isOwn ? origin : page, isOwn ? null : origin);
     this.tell(this.request);
+    if (!Object.isNull(early))
+      this.choose(early.contentsId, early.accounts, early.choose, early.popUp);
+  }
+
+  private keepEarly(early: WebViewEarlyAccounts): void {
+    this.takeEarly(null)?.choose(null);
+    if (!this.isOffered || this.isDeclined) {
+      early.choose(null);
+      return;
+    }
+    this.early = early;
+    void this.waitAsync(Resources.earlyKeyAccountsLimit, early.limit.signal).then(() => {
+      if (this.early === early)
+        this.takeEarly(null)?.choose(null);
+    }, () => undefined);
+  }
+
+  private takeEarly(contentsId: number | null): WebViewEarlyAccounts | null {
+    const early = this.early;
+    if (Object.isNull(early) || (!Object.isNull(contentsId) && early.contentsId !== contentsId))
+      return null;
+    this.early = null;
+    early.limit.abort();
+    return early;
   }
 
   private async askInPopUpAsync(request: WebViewKeyRequest, popUp: IPopUpWindow, choose: (account: string | null) => void): Promise<void> {
@@ -155,6 +195,7 @@ export class WebViewSecurityKey {
   private noteShown(guest: IWebViewContents, params: JsonReader, session: string): void {
     const frame: JsonObject = params.hasField(Resources.frameField) ? params.readObject(Resources.frameField).toJson() : {};
     if (String.isNullOrWhitespace(session) && !Object.isString(frame[Resources.parentIdField])) {
+      this.takeEarly(guest.id)?.choose(null);
       if (this.request?.guest === guest)
         this.settle(this.request);
     }
