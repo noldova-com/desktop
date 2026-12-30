@@ -26,6 +26,7 @@ test("an edge follows a drag whose first move is already over a web page, which 
 
   await window.mouse.move(x, y);
   await window.mouse.down();
+  await window.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await window.mouse.move(x + 60, y);
   await window.mouse.move(x + 80, y);
   await window.mouse.up();

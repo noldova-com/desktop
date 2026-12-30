@@ -118,7 +118,7 @@ export class WebViewService {
     const release = (event: MouseEvent): void => this.release(event);
     this.document.addEventListener(Resources.mouseDownEvent, start, true);
     this.document.addEventListener(Resources.mouseUpEvent, release, true);
-    const hold = (event: PointerEvent): void => this.keepResizing(event.target instanceof Element && !Object.isNull(event.target.closest(Resources.sashSelector)));
+    const hold = (event: PointerEvent): void => this.keepResizing(event.button === Resources.primaryButton && event.target instanceof Element && !Object.isNull(event.target.closest(Resources.sashSelector)));
     const letGo = (): void => this.keepResizing(false);
     this.document.addEventListener(Resources.pointerDownEvent, hold, true);
     for (const type of Resources.pointerEndEvents)
