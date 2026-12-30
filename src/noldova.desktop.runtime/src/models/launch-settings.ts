@@ -12,6 +12,7 @@ import { Resources } from "../resources.js";
 import type { DataDirectory } from "../services/data-directory/data-directory.js";
 import { ClientSettings } from "./client-settings.js";
 import { ProcessSettings } from "./process-settings.js";
+import { ProductInfo } from "./product-info.js";
 
 export class LaunchSettings {
   public readonly dataDirectory: DataDirectory;
@@ -25,6 +26,7 @@ export class LaunchSettings {
   public readonly launchLimit: number;
   public readonly stopTimeout: number;
   public readonly settingsSource: DataDirectory | null;
+  public readonly updateExplanation: string | null;
 
   public constructor(
     dataDirectory: DataDirectory,
@@ -37,7 +39,8 @@ export class LaunchSettings {
     clientSettings: ClientSettings = new ClientSettings(),
     launchLimit: number = Math.max(launchTimeout, Resources.launchLimit),
     stopTimeout: number = new ProcessSettings().stopLimit + Resources.stopTimeoutMargin,
-    settingsSource: DataDirectory | null = null) {
+    settingsSource: DataDirectory | null = null,
+    updateExplanation: string | null = ProductInfo.current.updateExplanation) {
     ArgumentException.throwIfNullOrWhitespace(executablePath, Resources.executablePathParameterName);
     ArgumentException.throwIfNullOrWhitespace(entryPath, Resources.entryPathParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(idleGraceMilliseconds, Resources.idleGraceParameterName);
@@ -58,10 +61,11 @@ export class LaunchSettings {
     this.launchLimit = launchLimit;
     this.stopTimeout = stopTimeout;
     this.settingsSource = settingsSource;
+    this.updateExplanation = updateExplanation;
   }
 
   public withSettingsFrom(source: DataDirectory): LaunchSettings {
     return new LaunchSettings(this.dataDirectory, this.executablePath, this.entryPath, this.environment, this.platform, this.idleGraceMilliseconds, this.launchTimeout,
-      this.clientSettings, this.launchLimit, this.stopTimeout, source);
+      this.clientSettings, this.launchLimit, this.stopTimeout, source, this.updateExplanation);
   }
 }

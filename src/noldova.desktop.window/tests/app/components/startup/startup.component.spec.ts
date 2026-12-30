@@ -51,6 +51,36 @@ describe("StartupComponent", () => {
     expect(buttons(fixture)).toEqual([]);
   });
 
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`holds the card still when the explanation changes in ${theme.id} and ${mode}`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        const explanation = "This happens once after an update. Your chats and settings are kept.";
+        const title = "Updating your data";
+        const fixture = await renderAsync("Connecting", [title, "2 s", String.empty, explanation]);
+        const host = DomFixture.host(fixture);
+        const card = DomFixture.one(host, "section");
+        const detail = DomFixture.one(host, "p");
+        const heading = DomFixture.one(host, "h1");
+        const geometry = (): number[] => [card, heading, detail].flatMap(element => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [x, y, width, height];
+        });
+        expect(texts(fixture, "p")).toEqual(["This can take several minutes."]);
+        const before = geometry();
+        bridge.publishStartup({ kind: "Connecting", details: [title, "3 s", explanation] });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(texts(fixture, "p")).toEqual([explanation]);
+        expect(geometry()).toEqual(before);
+        expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth);
+        expect(detail.scrollHeight).toBeLessThanOrEqual(detail.clientHeight);
+        bridge.publishStartup({ kind: "Connecting", details: ["Checking the copy of your data", "0 s"] });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(texts(fixture, "p")).toEqual(["This can take several minutes."]);
+      });
+
   it("updates elapsed time without changing the announced operation", async () => {
     const fixture = await renderAsync("Connecting", ["Checking the copy of your data", "12 s"]);
     const title = DomFixture.one(DomFixture.host(fixture), "h1");
