@@ -89,6 +89,18 @@ test.describe("the harness's viewport and cursor guard", () => {
     expect(mainProcess.acceptFailures(/viewport/)).toEqual(["The workflow ended at a 800 × 600 viewport instead of 900 × 700, so its viewport was lost."]);
   });
 
+  test("a failure found only in the app's output keeps the app's logs, which hold each step of its start", async ({ mainProcess }, testInfo) => {
+    const late = "main: The window's page painted late.";
+    mainProcess.failures.push(late);
+
+    await mainProcess.disposeAsync();
+
+    const log = String(testInfo.attachments.find(t => t.name === "main.log")?.body ?? String.empty);
+    expect(log).toContain("Electron ready");
+    expect(log).toContain("windows opened");
+    expect(mainProcess.acceptFailures(/./)).toEqual([late]);
+  });
+
   test.describe("a workflow that tests window placement", () => {
     test.use({ mainProcessWindowPlacement: true });
 

@@ -76,6 +76,7 @@ export class MainProcessFixture {
     "--disable-software-rasterizer",
     "--force-color-profile=srgb"
   ];
+  private static readonly STARTUP_TIMINGS: Readonly<Record<string, string>> = { NOLDOVA_DESKTOP_LOG_LEVEL: "debug" };
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";
   private static readonly NO_SANDBOX: string = "--no-sandbox";
   private static readonly OPEN_SITES: string = "--open-sites-without-sandbox";
@@ -548,7 +549,7 @@ export class MainProcessFixture {
     if (isRunning && !Object.isNull(this.viewport) && Object.isNull(this.silence))
       await this.checkGuardAsync(this.viewport).catch((error: unknown) => this.failures.push(ErrorCodeFixture.messageOf(error)));
     const failures = await CleanupSteps.collectFailuresAsync([
-      ...hasFailed || !Object.isNull(this.silence) ? [() => MachineState.attachAsync(this.testInfo), () => this.keepDiagnosticsAsync(isRunning)] : [],
+      ...hasFailed || this.hasFailure || !Object.isNull(this.silence) ? [() => MachineState.attachAsync(this.testInfo), () => this.keepDiagnosticsAsync(isRunning)] : [],
       ...isRunning ? [() => this.closeAsync(true)] : [],
       () => MainProcessFixture.stopRuntimeAsync(this.dataDirectory),
       () => this.removeFolderAsync()
@@ -565,6 +566,10 @@ export class MainProcessFixture {
       const bounds = BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id)[0]?.getBounds();
       return bounds !== undefined && cursor.x >= bounds.x && cursor.y >= bounds.y && cursor.x < bounds.x + bounds.width && cursor.y < bounds.y + bounds.height;
     }));
+  }
+
+  private get hasFailure(): boolean {
+    return this.failures.some(t => !this.isRuntimeEndAccepted || !MainProcessFixture.RUNTIME_ENDED.test(t));
   }
 
   private async reachRuntimeConnectionAsync(action: string, frame: string | null): Promise<void> {
@@ -831,7 +836,7 @@ export class MainProcessFixture {
         ...startArguments
       ],
       cwd: this.root,
-      env: Object.fromEntries(Object.entries({ ...process.env, ...SignalExitReport.ENVIRONMENT, ...this.environment }).filter((t): t is [string, string] => !Object.isUndefined(t[1])))
+      env: Object.fromEntries(Object.entries({ ...process.env, ...SignalExitReport.ENVIRONMENT, ...MainProcessFixture.STARTUP_TIMINGS, ...this.environment }).filter((t): t is [string, string] => !Object.isUndefined(t[1])))
     });
     this.electronApplication = application;
     this.childProcess = application.process();
