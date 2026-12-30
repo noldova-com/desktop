@@ -4933,7 +4933,8 @@ export interface IWindowPartContext {
    * object, else for each enclosing object, else for the application, else
    * the default. A change at an enclosing scope or the application reaches
    * `onSettingChanged` with that scope, not with the object's, so a part
-   * that shows the object reads it again.
+   * that shows the object reads it again. A setting the app fixes has the
+   * app's value, and none counts as stored, also while one is.
    *
    * @param name The setting's name.
    * @param scope The scope object; the application when left out or null.
@@ -4959,11 +4960,16 @@ export interface IWindowPartContext {
    * Changes a setting of the module. A value equal to the setting's default
    * resets it when it would otherwise take its default.
    *
+   * While the app fixes the setting, in its `desktop.fixedSettings`, a valid
+   * write succeeds and changes nothing: the app's value stays in effect,
+   * what was stored stays stored, and `onSettingChanged` tells of nothing.
+   *
    * @param name The setting's name.
    * @param value The value, which the setting's type accepts.
    * @param scope The setting scope to set it in; the application scope when
    * left out or null.
-   * @returns A promise that settles once the runtime has stored it; it
+   * @returns A promise that settles once the runtime has stored it, or, for
+   * a setting the app fixes, once it has taken the call; it
    * rejects when the setting belongs to another module or the runtime
    * refuses the value.
    * @example
@@ -4981,10 +4987,15 @@ export interface IWindowPartContext {
    * Removes the stored value of a setting of the module, so it follows its
    * enclosing scopes and its default again.
    *
+   * While the app fixes the setting, it succeeds and changes nothing: a
+   * stored value stays stored, and is in effect again once the app no longer
+   * fixes the setting.
+   *
    * @param name The setting's name.
    * @param scope The setting scope to reset it in; the application scope
    * when left out or null.
-   * @returns A promise that settles once the runtime has removed it; it
+   * @returns A promise that settles once the runtime has removed it, or, for
+   * a setting the app fixes, once it has taken the call; it
    * rejects when the setting belongs to another module or the runtime
    * refuses the request.
    * @example

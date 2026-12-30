@@ -372,6 +372,8 @@ export class Resources {
   public static readonly localityField: string = "locality";
   public static readonly shownWithField: string = "shownWith";
   public static readonly shownWhileField: string = "shownWhile";
+  public static readonly platformsField: string = "platforms";
+  public static readonly settingPlatforms: readonly string[] = ["windows", "macos", "linux"];
   public static readonly settingField: string = "setting";
   public static readonly scopesField: string = "scopes";
   public static readonly pageField: string = "page";
@@ -631,6 +633,7 @@ export class Resources {
   public static readonly settingDefaultInvalid: string = "A setting's default must be a value its type accepts.";
   public static readonly settingScopesInvalid: string = "A setting's scopes must be distinct, and a device setting takes none.";
   public static readonly settingShownWhileInvalid: string = "A setting can't show only while it has a value itself.";
+  public static readonly settingPlatformsInvalid: string = "A setting must list its platforms once each as windows, macos or linux, with at least one.";
   public static readonly settingScopeIdInvalid: string = "A scope's object id must not be blank.";
   public static readonly settingDeviceInvalid: string = "A device, when given, must not be blank.";
   public static readonly settingEntriesInvalid: string = "Settings must be distinct, and each entry must name a defined setting.";

@@ -100,6 +100,8 @@ export class ModuleSettings {
       throw fail(Resources.settingLocalityInvalid);
     if (!ModuleSettings.isCondition(record, Resources.settingConditions))
       throw fail(Resources.settingShownWithInvalid);
+    if (record.has(Resources.platformsField) && !ModuleSettings.isPlatforms(record.get(Resources.platformsField)))
+      throw fail(Resources.settingPlatformsInvalid);
     const scopes = record.get(Resources.scopesField);
     const isScope = (scope: unknown): boolean => Object.isString(scope) &&
       (ownScopes.includes(scope) || dependencies.some(t => scope.startsWith(Resources.formatQualifiedPrefix(t))));
@@ -114,8 +116,15 @@ export class ModuleSettings {
     const setting = definitions.find(t => t[Resources.nameField] === match?.get(Resources.settingField));
     if (match?.size !== Resources.settingMatchFields.length || Object.isUndefined(setting) || Resources.shownWhileField in setting)
       return false;
-    const options = ModuleSettings.record(setting[Resources.typeField])?.get(Resources.optionsField);
+    const type = ModuleSettings.record(setting[Resources.typeField]);
+    if (type?.get(Resources.kindField) === Resources.booleanType)
+      return Object.isBoolean(match.get(Resources.valueField));
+    const options = type?.get(Resources.optionsField);
     return Array.isArray(options) && match.has(Resources.valueField) && options.some(t => ModuleSettings.record(t)?.get(Resources.valueField) === match.get(Resources.valueField));
+  }
+
+  private static isPlatforms(value: unknown): boolean {
+    return Array.isArray(value) && value.length > 0 && value.every(t => Object.isString(t) && Resources.modulePlatforms.includes(t)) && new Set(value).size === value.length;
   }
 
   private static readType(

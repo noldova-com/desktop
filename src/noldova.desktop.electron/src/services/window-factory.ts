@@ -36,12 +36,13 @@ export class WindowFactory {
   private readonly pages: WindowPageServer;
   private readonly log: (text: string) => void;
   private readonly isTimingStartup: boolean;
+  private readonly fixedSettings: JsonObject;
   private readonly materials: WeakMap<IMainProcessWindow, WindowMaterial> = new WeakMap<IMainProcessWindow, WindowMaterial>();
   private readonly grounds: WeakMap<IMainProcessWindow, WindowGround> = new WeakMap<IMainProcessWindow, WindowGround>();
   private readonly layers: WeakMap<IMainProcessWindow, WindowLayers> = new WeakMap<IMainProcessWindow, WindowLayers>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
-    log: (text: string) => void, isTimingStartup: boolean) {
+    log: (text: string) => void, isTimingStartup: boolean, fixedSettings: JsonObject) {
     this.settings = settings;
     this.policy = policy;
     this.electron = electron;
@@ -50,6 +51,7 @@ export class WindowFactory {
     this.pages = pages;
     this.log = log;
     this.isTimingStartup = isTimingStartup;
+    this.fixedSettings = fixedSettings;
   }
 
   public create(state: WindowState, kept: JsonObject | null, key: string): IMainProcessWindow {
@@ -138,10 +140,10 @@ export class WindowFactory {
   }
 
   private offeredOf(appearance: JsonObject | null): JsonObject | null {
-    if (Object.isNull(appearance) || this.settings.offersWindowOpacity)
-      return appearance;
-    const unoffered: readonly string[] = [ShellSettings.windowOpacity.text, ShellSettings.windowBlur.text];
-    return Object.fromEntries(Object.entries(appearance).filter(([name]) => !unoffered.includes(name)));
+    if (Object.isNull(appearance))
+      return null;
+    const unoffered: readonly string[] = this.settings.offersWindowOpacity ? [] : [ShellSettings.windowOpacity.text, ShellSettings.windowBlur.text];
+    return Object.fromEntries(Object.entries(appearance).filter(([name]) => !unoffered.includes(name)).map(([name, value]) => [name, this.fixedSettings[name] ?? value]));
   }
 
   private changeMaterial(window: IMainProcessWindow, material: WindowMaterial): void {

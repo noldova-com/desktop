@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { QualifiedName, SettingDefinition, SettingLocality, SettingOption, SettingType } from "@noldova/desktop.protocol";
+import { QualifiedName, SettingDefinition, SettingLocality, SettingMatch, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
 import { ProductInfo } from "../../models/product-info.js";
 import { Resources } from "../../resources.js";
@@ -66,8 +66,8 @@ export class ShellSettings {
       SettingType.choice(Resources.dockStyleOptions), Resources.defaultDockStyle, SettingLocality.Shared, Resources.layoutGroup),
     ShellSettings.appearance(ShellSettings.rightDockStyle, Resources.rightDockStyleTitle, Resources.rightDockStyleDescription,
       SettingType.choice(Resources.dockStyleOptions), Resources.defaultDockStyle, SettingLocality.Shared, Resources.layoutGroup),
-    ShellSettings.appearance(ShellSettings.menuBar, Resources.menuBarTitle, Resources.menuBarDescription,
-      SettingType.choice(Resources.menuBarOptions), Resources.defaultMenuBar, SettingLocality.Shared, Resources.layoutGroup),
+    new SettingDefinition(ShellSettings.menuBar, Resources.menuBarTitle, Resources.menuBarDescription,
+      SettingType.choice(Resources.menuBarOptions), Resources.defaultMenuBar, SettingLocality.Shared, [], Resources.appearancePage, Resources.layoutGroup, null, null, Resources.menuBarPlatforms),
     ShellSettings.appearance(ShellSettings.viewPanels, Resources.viewPanelsTitle, Resources.viewPanelsDescription,
       SettingType.choice(Resources.viewPanelsOptions), Resources.defaultViewPanels, SettingLocality.Shared, Resources.layoutGroup),
     ShellSettings.appearance(ShellSettings.previewTabs, Resources.previewTabsTitle, Resources.previewTabsDescription,
@@ -75,9 +75,10 @@ export class ShellSettings {
     ShellSettings.appearance(ShellSettings.recentCommandCount, Resources.recentCommandCountTitle, Resources.recentCommandCountDescription,
       SettingType.number(0, Resources.maximumRecentCommands, 1), Resources.defaultRecentCommands, SettingLocality.Shared, Resources.commandSearchGroup),
     ShellSettings.appearance(ShellSettings.spellCheck, Resources.spellCheckTitle, Resources.spellCheckDescription,
-      SettingType.boolean(), true, SettingLocality.Shared, Resources.spellingGroup),
-    new SettingDefinition(ShellSettings.spellCheckLanguages, Resources.spellCheckLanguagesTitle, Resources.spellCheckLanguagesDescription,
-      SettingType.languages(), [], SettingLocality.Device, [], Resources.appearancePage, Resources.spellingGroup),
+      SettingType.boolean(), true, SettingLocality.Shared, Resources.spellingGroup)
+  ];
+
+  private static readonly notifications: readonly SettingDefinition[] = [
     new SettingDefinition(ShellSettings.doNotDisturb, Resources.doNotDisturbTitle, Resources.doNotDisturbDescription,
       SettingType.boolean(), false, SettingLocality.Device, [], Resources.notificationsPage, Resources.notificationsGroup),
     new SettingDefinition(ShellSettings.mutedModules, Resources.mutedModulesTitle, Resources.mutedModulesDescription,
@@ -91,6 +92,10 @@ export class ShellSettings {
       ShellSettings.appearance(ShellSettings.theme, Resources.themeTitle, Resources.formatThemeDescription(product),
         SettingType.choice([new SettingOption(Resources.defaultThemeId, Resources.defaultThemeTitle)]), Resources.defaultThemeId, SettingLocality.Shared, Resources.themeGroup),
       ...ShellSettings.common,
+      new SettingDefinition(ShellSettings.spellCheckLanguages, Resources.spellCheckLanguagesTitle, Resources.spellCheckLanguagesDescription,
+        SettingType.languages(), [], SettingLocality.Device, [], Resources.appearancePage, Resources.spellingGroup, null,
+        info.isFixed(ShellSettings.spellCheck) ? null : new SettingMatch(ShellSettings.spellCheck, true)),
+      ...ShellSettings.notifications,
       ...info.hasWindowOpacity ? [ShellSettings.appearance(ShellSettings.windowOpacity, Resources.windowOpacityTitle, Resources.windowOpacityDescription,
         SettingType.number(0, Resources.maximumWindowOpacity, Resources.windowOpacityStep, true), Resources.maximumWindowOpacity, SettingLocality.Device, Resources.themeGroup)] : [],
       ...info.hasWindowOpacity && (platform === Resources.macPlatform || platform === Resources.windowsPlatform)
