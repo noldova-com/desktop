@@ -29,32 +29,48 @@ export class DailyJudgementStatesTests {
   @TestMethod
   @TestData("lose", 0)
   @TestData("lose", 1)
+  @TestData("lose", 2)
+  @TestData("lose", 3)
   @TestData("repair", 0)
   @TestData("repair", 1)
+  @TestData("repair", 2)
+  @TestData("repair", 3)
   @TestData("let go", 0)
   @TestData("let go", 1)
+  @TestData("let go", 2)
+  @TestData("let go", 3)
   @TestData("damage", 0)
   @TestData("damage", 1)
+  @TestData("damage", 2)
+  @TestData("damage", 3)
   @TestData("set the clock back", 0)
   @TestData("set the clock back", 1)
+  @TestData("set the clock back", 2)
+  @TestData("set the clock back", 3)
   @TestData("restore", 0)
   @TestData("restore", 1)
+  @TestData("restore", 2)
+  @TestData("restore", 3)
   @TestData("leave out the script", 0)
   @TestData("leave out the script", 1)
+  @TestData("leave out the script", 2)
+  @TestData("leave out the script", 3)
   @TestData("nothing", 0)
   @TestData("nothing", 1)
-  public async losesNothingInAnyOrderThatBeginsWith(first: string, half: number): Promise<void> {
+  @TestData("nothing", 2)
+  @TestData("nothing", 3)
+  public async losesNothingInAnyOrderThatBeginsWith(first: string, quarter: number): Promise<void> {
     using _drive = new CutDriveFixture();
     await using folder = await TemporaryFolderFixture.createAsync();
     let cases = 0;
     for (const lost of [0, 3])
-      for (const second of DailyJudgementStatesTests.EVENTS.filter((_event, index) => index % 2 === half))
+      for (const second of DailyJudgementStatesTests.EVENTS.filter((_event, index) => index % 4 === quarter))
         for (const third of lost === 0 ? DailyJudgementStatesTests.EVENTS : ["lose"]) {
           const story = [...Array.from({ length: lost }, () => "lose"), first, second, third];
           await DailyJudgementStatesTests.playAsync(path.join(folder.path, String(cases++)), story);
         }
 
-    Assert.areEqual(36, cases);
+    Assert.areEqual(18, cases);
   }
 
   private static async playAsync(root: string, story: readonly string[]): Promise<void> {
