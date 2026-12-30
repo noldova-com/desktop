@@ -824,7 +824,9 @@ export class Resources {
   public static readonly focusOutEvent: "focusout" = "focusout";
   public static readonly windowFocusEvent: "focus" = "focus";
   public static readonly windowBlurEvent: "blur" = "blur";
-  public static readonly pointerDownEvent: string = "pointerdown";
+  public static readonly pointerDownEvent: "pointerdown" = "pointerdown";
+  public static readonly pointerEndEvents: readonly ("lostpointercapture" | "pointercancel" | "pointerup")[] = ["pointerup", "pointercancel", "lostpointercapture"];
+  public static readonly sashSelector: string = "[role=separator][tabindex]";
   public static readonly overlaySelector: string = ".cdk-overlay-container";
   public static readonly transientFocusSelector: string = ".cdk-overlay-container, [data-nol-chrome], nol-toolbar, .nol-tab-group-actions, .nol-tab-group-row-end";
   public static readonly textInputTypes: readonly string[] = ["text", "search", "url", "tel", "password", "email", "number"];
