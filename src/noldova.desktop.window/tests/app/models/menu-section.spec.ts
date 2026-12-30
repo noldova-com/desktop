@@ -9,6 +9,7 @@
 import { MenuCheck } from "../../../src/app/enums/menu-check";
 import { CommandRow } from "../../../src/app/models/command-row";
 import { MenuSection } from "../../../src/app/models/menu-section";
+import { NoteRow } from "../../../src/app/models/note-row";
 import { SubmenuRow } from "../../../src/app/models/submenu-row";
 
 describe("MenuSection", () => {
@@ -19,6 +20,16 @@ describe("MenuSection", () => {
 
     expect(section.group).toBe("notes.create");
     expect(section.rows.map(t => t.title)).toEqual(["New note", "Templates"]);
+  });
+
+  it("keeps notes in their order among its entries and out of its rows, also once joined", () => {
+    const row = new CommandRow("notes.newNote", {}, "New note", null, null, true, MenuCheck.None, false);
+    const note = new NoteRow("No notes yet");
+    const sections = [new MenuSection("notes.create", [note, row]), new MenuSection("notes.more", [note])];
+    const [joined] = MenuSection.join(sections, new Map([["notes.more", "notes.create"]]));
+
+    expect(joined?.entries).toEqual([note, row, note]);
+    expect(joined?.rows).toEqual([row]);
   });
 
   it("joins a group to the one of its part right before it, and to nothing else", () => {

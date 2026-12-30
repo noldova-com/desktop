@@ -12,8 +12,10 @@ LICENSE file in the root directory of this source tree.
       @if (!first) {
         <nol-menu-separator />
       }
-      @for (row of section.rows; track $index) {
-        @if (row.isSubmenu) {
+      @for (row of section.entries; track $index) {
+        @if (row.isNote) {
+          <nol-menu-note>{{ row.text }}</nol-menu-note>
+        } @else if (row.isSubmenu) {
           <nol-place-menu #nested [place]="row.place" [context]="row.context" [owner]="owner()" [pressedArguments]="pressedArguments()" [runPressed]="runPressed()" />
           <button nol-menu-item class="nol-place-menu-submenu" [attr.data-submenu]="row.place" [label]="row.title" [icon]="row.icon" [value]="row.count"
             [nolMenuTriggerFor]="nested.menu()"></button>

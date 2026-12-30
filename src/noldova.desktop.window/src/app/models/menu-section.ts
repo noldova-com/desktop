@@ -9,15 +9,18 @@
 import "@noldova/context.core";
 
 import type { CommandRow } from "./command-row.js";
+import type { NoteRow } from "./note-row.js";
 import type { SubmenuRow } from "./submenu-row.js";
 
 export class MenuSection {
   public readonly group: string;
+  public readonly entries: readonly (CommandRow | SubmenuRow | NoteRow)[];
   public readonly rows: readonly (CommandRow | SubmenuRow)[];
 
-  public constructor(group: string, rows: readonly (CommandRow | SubmenuRow)[]) {
+  public constructor(group: string, entries: readonly (CommandRow | SubmenuRow | NoteRow)[]) {
     this.group = group;
-    this.rows = [...rows];
+    this.entries = [...entries];
+    this.rows = entries.filter(t => !t.isNote);
   }
 
   public static join(sections: readonly MenuSection[], parts: ReadonlyMap<string, string>): readonly MenuSection[] {
@@ -28,7 +31,7 @@ export class MenuSection {
       if (Object.isUndefined(previous) || partOf(section) !== partOf(previous))
         joined.push(section);
       else
-        joined.splice(-1, 1, new MenuSection(previous.group, [...previous.rows, ...section.rows]));
+        joined.splice(-1, 1, new MenuSection(previous.group, [...previous.entries, ...section.entries]));
     }
     return joined;
   }

@@ -19,6 +19,7 @@ import type { CommandContribution } from "../models/command-contribution.js";
 import type { Confirmation } from "../models/confirmation.js";
 import type { DocumentContribution } from "../models/document-contribution.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
+import type { MenuNoteContribution } from "../models/menu-note-contribution.js";
 import type { MenuRowContribution } from "../models/menu-row-contribution.js";
 import type { NotificationHandle } from "../models/notification-handle.js";
 import type { TimeFormatService } from "../services/time-format.service.js";
@@ -86,7 +87,7 @@ export interface IWindowPartContext {
   registerSelectionSource(element: HTMLElement, source: ISelectionSource): () => void;
   provideUndo(provider: IUndoProvider): () => void;
   registerPathOpener(open: (path: string) => void): () => void;
-  provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
+  provideMenuGroup(group: string, provider: (context: JsonObject) => readonly (MenuRowContribution | MenuNoteContribution)[]): () => void;
   provideMenuCount(place: string, provider: (context: JsonObject) => string | null): () => void;
   provideSettingOptions(setting: string, provider: (values: JsonObject) => readonly SettingOption[] | null): () => void;
   refreshSettingOptions(setting: string): void;

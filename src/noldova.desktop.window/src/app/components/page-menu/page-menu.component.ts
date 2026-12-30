@@ -44,8 +44,8 @@ export class PageMenuComponent {
     if (Object.isNull(shown))
       return [];
     return this.menus.resolve(Resources.pageMenu, shown.toContext(), shown.handle.moduleId)
-      .map(t => new MenuSection(t.group, t.rows.filter(u => u.isSubmenu || u.isEnabled)))
-      .filter(t => t.rows.length > 0);
+      .map(t => new MenuSection(t.group, t.entries.filter(u => u.isNote || u.isSubmenu || u.isEnabled)))
+      .filter(t => t.entries.length > 0);
   });
 
   public constructor() {

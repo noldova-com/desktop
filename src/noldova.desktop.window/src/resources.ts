@@ -819,6 +819,7 @@ export class Resources {
   public static readonly commandRowType: string = "Command";
   public static readonly submenuRowType: string = "Submenu";
   public static readonly separatorRowType: string = "Separator";
+  public static readonly noteRowType: string = "Note";
   public static readonly menuRowPathSeparator: string = "/";
   public static readonly undoRowId: string = "desktop.undo";
   public static readonly undoKey: string = "Mod+Z";

@@ -114,6 +114,31 @@ describe("PlaceMenuComponent", () => {
     expect(runs).toEqual([JSON.stringify({ week: 3 })]);
   });
 
+  it("draws a note among the rows and alone in a submenu that still opens, on the edge of the rows' labels, which the keys pass over", async () => {
+    TestBed.inject(CommandService).setCommands([new CommandContribution("notes.wrapLines", "Wrap lines", "wrap_text", null, () => Promise.resolve(null))]);
+    const menus = TestBed.inject(MenuService);
+    menus.provideGroup("notes.recent", () => [MenuItem.ofNote("No older notes"), MenuItem.ofCommand("notes.wrapLines", {}, "Last")]);
+    menus.provideGroup("notes.recentTemplates", () => [MenuItem.ofNote("No templates yet")]);
+    const menu = open();
+    const rows = DomFixture.allOf(menu, "button[nol-menu-item]", HTMLButtonElement);
+    const start = (from: Element, selector: string): number => DomFixture.one(from, selector).getBoundingClientRect().left;
+    const visited: (string | undefined)[] = [];
+    DomFixture.present(rows[0]).focus();
+    for (let step = 0; step < rows.length; step++) {
+      visited.push(document.activeElement?.querySelector(".nol-menu-item-label")?.textContent);
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", keyCode: 40, bubbles: true }));
+    }
+    DomFixture.one(menu, "button[data-submenu='notes.templates']").click();
+    await expect.poll(() => document.querySelector("nol-menu[data-place='notes.templates'] nol-menu-note")?.textContent).toBe("No templates yet");
+    const nested = DomFixture.one(document, "nol-menu[data-place='notes.templates']");
+
+    expect(rows.map(t => t.querySelector(".nol-menu-item-label")?.textContent)).toEqual(["New from template", "Wrap lines", "Last"]);
+    expect(visited).toEqual(["New from template", "Wrap lines", "Last"]);
+    expect(DomFixture.all(menu, "nol-menu-note").map(t => t.textContent)).toEqual(["No older notes"]);
+    expect(start(menu, ".nol-menu-note-text")).toBeCloseTo(start(menu, ".nol-menu-item-label"), 0);
+    expect(nested.querySelectorAll("button").length).toBe(0);
+  });
+
   it("marks each command's row with the module whose group added it, and the menu itself as no module's", () => {
     const menu = open();
     const owners = DomFixture.all(menu, "button[data-command]").map(t => t.getAttribute("data-press-owner"));

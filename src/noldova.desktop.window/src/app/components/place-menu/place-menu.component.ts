@@ -8,7 +8,7 @@
 
 import { Component, ErrorHandler, type Signal, type TemplateRef, computed, inject, input, viewChild } from "@angular/core";
 
-import { MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective } from "@noldova/ui.components.angular";
+import { MenuComponent, MenuItemComponent, MenuNoteComponent, MenuSeparatorComponent, MenuTriggerDirective } from "@noldova/ui.components.angular";
 import type { JsonObject } from "@noldova/context.json";
 
 import { MenuCheck } from "../../enums/menu-check.js";
@@ -20,7 +20,7 @@ import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-place-menu",
-  imports: [MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective],
+  imports: [MenuComponent, MenuItemComponent, MenuNoteComponent, MenuSeparatorComponent, MenuTriggerDirective],
   templateUrl: "./place-menu.component.html",
   styleUrl: "./place-menu.component.css"
 })

@@ -20,9 +20,10 @@ export class MenuItem {
   public readonly choice: string | null;
   public readonly icon: string | null;
   public readonly count: string | null;
+  public readonly note: string | null;
 
   private constructor(command: string | null, commandArguments: JsonObject, submenu: string | null, label: string | null, choice: string | null, icon: string | null,
-    count: string | null) {
+    count: string | null, note: string | null) {
     this.command = command;
     this.commandArguments = commandArguments;
     this.submenu = submenu;
@@ -30,6 +31,7 @@ export class MenuItem {
     this.choice = choice;
     this.icon = icon;
     this.count = count;
+    this.note = note;
   }
 
   public static ofCommand(command: string, commandArguments: JsonObject = {}, label: string | null = null, icon: string | null = null, count: string | null = null): MenuItem {
@@ -37,14 +39,18 @@ export class MenuItem {
       ArgumentException.throwIfNullOrWhitespace(label, Resources.labelParameter);
     if (!Object.isNull(icon))
       ArgumentException.throwIfNullOrWhitespace(icon, Resources.iconParameter);
-    return new MenuItem(QualifiedName.parse(command, Resources.commandParameter).text, { ...commandArguments }, null, label, null, icon, count);
+    return new MenuItem(QualifiedName.parse(command, Resources.commandParameter).text, { ...commandArguments }, null, label, null, icon, count, null);
   }
 
   public static ofSubmenu(place: string): MenuItem {
-    return new MenuItem(null, {}, QualifiedName.parse(place, Resources.submenuParameter).text, null, null, null, null);
+    return new MenuItem(null, {}, QualifiedName.parse(place, Resources.submenuParameter).text, null, null, null, null, null);
   }
 
   public static ofChoice(place: string): MenuItem {
-    return new MenuItem(null, {}, null, null, QualifiedName.parse(place, Resources.choiceParameter).text, null, null);
+    return new MenuItem(null, {}, null, null, QualifiedName.parse(place, Resources.choiceParameter).text, null, null, null);
+  }
+
+  public static ofNote(text: string): MenuItem {
+    return new MenuItem(null, {}, null, null, null, null, null, text);
   }
 }
