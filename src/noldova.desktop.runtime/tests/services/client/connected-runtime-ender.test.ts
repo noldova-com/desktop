@@ -198,11 +198,16 @@ export class ConnectedRuntimeEnderTests {
     await writeFile(directory.discoveryFolder, String.empty);
     const hung = await HungRuntimeFixture.loadAsync(directory.root);
 
-    const error = await Assert.throwsAsync(() => hung.publishAsync(), Error);
-    await hung[Symbol.asyncDispose]();
+    let message = String.empty;
+    try {
+      message = (await Assert.throwsAsync(() => hung.publishAsync(), Error)).message;
+    }
+    finally {
+      await hung[Symbol.asyncDispose]();
+    }
 
-    const helper = Number(/failed (?<id>\d+):/u.exec(error.message)?.groups?.["id"]);
-    Assert.isTrue(helper > 0, error.message);
+    const helper = Number(/failed (?<id>\d+):/u.exec(message)?.groups?.["id"]);
+    Assert.isTrue(helper > 0, message);
     Assert.isTrue(await WaitFixture.untilAsync(() => !HungRuntimeFixture.isRunning(helper) && !HungRuntimeFixture.isRunning(hung.processId), 10_000));
     Assert.isFalse(existsSync(hung.socketFolder));
   }
