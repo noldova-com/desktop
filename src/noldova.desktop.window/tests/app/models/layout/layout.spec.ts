@@ -275,6 +275,21 @@ describe("Layout", () => {
     expect(opened.showInGroup(plan)).toBe(opened);
   });
 
+  it("keeps the open tab itself in every move, split, dock and reorder that names it by an equal one", () => {
+    const start = [plan, todo, settings].reduce((current, t) => current.openDocument(t), initial).openView(search, registry).openView(terminal, registry);
+    const again = new DocumentTab(plan.name, plan.instance);
+    const view = new ViewTab(search.name);
+    const documents = start.documents.id;
+    const terminals = start.groupOf(terminal)?.id ?? -1;
+    const split = start.splitGroup(again, documents, PanelEdge.Right);
+    const openIn = (layout: Layout, tab: Tab): Tab | undefined => layout.groups.flatMap(t => t.tabs).find(t => t.equals(tab));
+
+    expect([again === plan, view === search]).toEqual([false, false]);
+    expect([split, split.moveTab(again, documents, 0), start.moveTab(again, documents, 3), start.withOrder(documents, [todo, again, settings])].map(t => openIn(t, plan) === plan)).toEqual([true, true, true, true]);
+    expect([start.moveTab(view, terminals, 0), start.moveTab(view, documents, 0), start.dockOnSide(view, DockSide.Right), start.splitGroup(view, terminals, PanelEdge.Right)].map(t => openIn(t, search) === search))
+      .toEqual([true, true, true, true]);
+  });
+
   it("moves a view to any group, including the documents group", () => {
     const opened = initial.openDocument(plan).openDocument(todo);
 

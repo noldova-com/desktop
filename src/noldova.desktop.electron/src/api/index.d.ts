@@ -7452,6 +7452,17 @@ export interface IWebViewInput {
   readonly isAutoRepeat: boolean;
 
   /**
+   * Whether an input method is composing text with the key.
+   */
+  readonly isComposing?: boolean;
+
+  /**
+   * The modifiers the engine reports, by Electron's names. The host marks a key it sends again with two or three
+   * mouse buttons here, and knows it by them.
+   */
+  readonly modifiers?: readonly string[];
+
+  /**
    * Whether Control is held.
    */
   readonly control: boolean;
@@ -11857,7 +11868,8 @@ export declare class UpdateBarrierGate {
  * request and the box asks again. Until the main process log and its folder are attached, records go redacted to standard
  * error and the box offers only restarting or quitting. Restarting relaunches the application and exits; quitting exits.
  * Both exit at once, without the windows' close guard or the quit question, which would run through the failed process;
- * work in the runtime goes on. A box that cannot be shown is recorded, and the application exits with 1.
+ * work in the runtime goes on. A box that cannot be shown is recorded, and the application exits with 1. It records the
+ * first 100 failures of a run and then once that more follow, so a failure that recording causes ends there.
  */
 export declare class MainProcessRecovery {
   /**
@@ -12039,6 +12051,9 @@ export declare class MainProcess {
    * `ShellSettings.isTrayIconOnByDefault` says; true except on macOS when left out.
    * @param offersWindowOpacity Whether the app offers Window opacity, as the build's `desktop.product.windowOpacity` says and
    * `ProductInfo.hasWindowOpacity` reads it; false when left out, and its macOS windows are then created as ordinary ones.
+   * @param fixedSettings The values of Noldova Desktop's own settings the app doesn't show, by name, as `ProductInfo.isFixed` and
+   * the settings' defaults say. The start uses them, and not what the device keeps or `isTrayIconOnByDefault`, for the tray icon and for the text sizes of a
+   * window's first paint; none when left out.
    * @returns Settles once the main process has started, before Electron is ready; it rejects when the data folder can't be used.
    * @example
    * ```ts
@@ -12077,7 +12092,8 @@ export declare class MainProcess {
     isManyWindows?: boolean,
     offersAgentControl?: boolean,
     isTrayIconOnByDefault?: boolean,
-    offersWindowOpacity?: boolean): Promise<void>;
+    offersWindowOpacity?: boolean,
+    fixedSettings?: JsonObject): Promise<void>;
 }
 
 /**

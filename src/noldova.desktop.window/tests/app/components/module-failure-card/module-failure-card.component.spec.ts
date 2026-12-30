@@ -32,10 +32,10 @@ describe("ModuleFailureCardComponent", () => {
     return DomFixture.host(fixture);
   }
 
-  function renderOff(): HTMLElement {
+  function renderOff(hidden: readonly string[] = []): HTMLElement {
     TestBed.configureTestingModule({
       providers: [
-        { provide: SettingsService, useValue: { knownDefinitions: signal([]), values: signal(new Map([["clock.enabled", false]])) } },
+        { provide: SettingsService, useValue: { knownDefinitions: signal([]), hiddenNames: signal(new Set(hidden)), values: signal(new Map([["clock.enabled", false]])) } },
         { provide: ModuleSwitchService, useValue: {} }
       ]
     });
@@ -145,6 +145,16 @@ describe("ModuleFailureCardComponent", () => {
         expect(unavailableGeometry[1]).toBeGreaterThan(0);
         unavailableGeometry.forEach((t, i) => expect(t).toBeCloseTo(offGeometry[i] ?? Number.NaN, 2));
       });
+
+  it("says an off module is off without its switch or a place for one, in an app that hides the switch's setting", () => {
+    const card = renderOff(["clock.enabled"]);
+    const title = find(card, ".nol-module-failure-card-title").getBoundingClientRect();
+    const box = find(card, ".nol-module-failure-card").getBoundingClientRect();
+
+    expect(card.querySelector("h2")?.textContent).toMatch(/^\s*toggle_off\s*Clock is off\s*$/);
+    expect(find(card, "nol-module-switch input").checkVisibility()).toBe(false);
+    expect(box.bottom - title.bottom).toBeCloseTo(title.top - box.top, 1);
+  });
 
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)

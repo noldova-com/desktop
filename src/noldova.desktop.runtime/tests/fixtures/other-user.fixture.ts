@@ -16,10 +16,11 @@ export class OtherUserFixture {
   private static readonly USERS: readonly string[] = ["noldova-other", "nobody"];
   private static readonly LIMIT_MILLISECONDS: number = 20_000;
   private static readonly CLIENT: string = [
+    "const request = require(\"node:fs\").readFileSync(0, \"utf8\");",
     "const socket = require(\"node:net\").connect(process.argv[1]);",
     "let text = \"\";",
     "socket.setEncoding(\"utf8\");",
-    "socket.on(\"connect\", () => socket.write(process.argv[2]));",
+    "socket.on(\"connect\", () => socket.write(request));",
     "socket.on(\"data\", chunk => { text += chunk; });",
     "socket.on(\"error\", error => process.stderr.write(String(error)));",
     "socket.on(\"close\", () => process.stdout.write(text));",
@@ -34,13 +35,14 @@ export class OtherUserFixture {
 
   public static exchangeAsync(socketPath: string, text: string): Promise<string> {
     const answer = Promise.withResolvers<string>();
-    execFile(OtherUserFixture.SUDO, [...OtherUserFixture.asOther(String(OtherUserFixture.user)), "-e", OtherUserFixture.CLIENT, socketPath, text],
+    const client = execFile(OtherUserFixture.SUDO, [...OtherUserFixture.asOther(String(OtherUserFixture.user)), "-e", OtherUserFixture.CLIENT, socketPath],
       { timeout: OtherUserFixture.LIMIT_MILLISECONDS }, (error, stdout, stderr) => {
         if (Object.isNull(error))
           answer.resolve(stdout);
         else
           answer.reject(new Error(`The other account's client failed: ${error.message}\n${stderr}`));
       });
+    client.stdin?.end(text);
     return answer.promise;
   }
 

@@ -10,7 +10,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -52,6 +52,8 @@ export class BuildProductTests {
       Assert.isFalse(product.hasField("windowOpacity"));
       Assert.isFalse(product.hasField("website"));
       Assert.isFalse(product.hasField("settingDefaults"));
+      Assert.isFalse(product.hasField("fixedSettings"));
+      Assert.isFalse(product.hasField("shownSettings"));
     }
     finally {
       await rm(root, { recursive: true, force: true });
@@ -79,6 +81,25 @@ export class BuildProductTests {
       Assert.areEqual(true, productFeed.readValue("manyWindows"));
       Assert.areEqual(true, productFeed.readValue("windowOpacity"));
       Assert.areEqual("https://sample.example/", productFeed.readString("website"));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  @TestData("[]")
+  @TestData("[\"desktop.codeSize\"]")
+  public async writesTheValuesTheAppFixesAndTheSettingsItShowsAsync(shown: string): Promise<void> {
+    const root = await FolderCreation.createTemporaryAsync("build-product-");
+    try {
+      const lists = { fixedSettings: { "clock.keep": true }, shownSettings: JSON.parse(shown) };
+      await writeFile(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3", desktop: { product: BuildProductTests.PRODUCT, ...lists } }));
+
+      await new BuildProduct(root).writeAsync("print", null, new BuildVariant(false, []));
+
+      const product = await BuildProductTests.readAsync(path.join(root, "_build", "product.json"));
+      Assert.areEqual(JSON.stringify(lists), JSON.stringify({ fixedSettings: product.readValue("fixedSettings"), shownSettings: product.readValue("shownSettings") }));
     }
     finally {
       await rm(root, { recursive: true, force: true });

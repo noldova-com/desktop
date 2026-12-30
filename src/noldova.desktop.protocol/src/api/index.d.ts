@@ -419,7 +419,14 @@ export declare enum SettingCondition {
    * The app names a browser module in its root `package.json`'s
    * `desktop.product.browserModule`, so it is a web browser itself.
    */
-  BrowserModule = "BrowserModule"
+  BrowserModule = "BrowserModule",
+  /**
+   * The app names the setting in its root `package.json`'s
+   * `desktop.settingDefaults`, such as an app that wants a module's new
+   * feature. Only a whole setting may have it; the build refuses it on an
+   * option.
+   */
+  SettingDefault = "SettingDefault"
 }
 
 /**
@@ -8154,6 +8161,11 @@ export declare class ShellNotifications {
   public static readonly settingNotSaved: QualifiedName;
 
   /**
+   * The terminals kept by another installation cannot be reached from this one.
+   */
+  public static readonly otherTerminals: QualifiedName;
+
+  /**
    * Every kind above, in this order.
    *
    * @example
@@ -8565,25 +8577,29 @@ export interface IKeyStroke {
 }
 
 /**
- * The option of another setting a setting shows with, such as a field for an
- * address that shows only while "A page I choose" is chosen.
+ * What another setting must be for a setting to show: an option of a choice,
+ * such as a field for an address that shows only while "A page I choose" is
+ * chosen, or a switch that is on, or off.
  */
 export declare class SettingMatch {
   /**
-   * The other setting's name, a choice of the same module.
+   * The other setting's name: a choice with options or a switch, of the same
+   * module, that has no `shownWhile` itself.
    */
   public readonly setting: QualifiedName;
 
   /**
-   * The value it must have, one of its options.
+   * The value it must have: one of a choice's options, or whether a switch
+   * is on.
    */
-  public readonly value: string;
+  public readonly value: string | boolean;
 
   /**
    * Creates the match.
    *
    * @param setting The other setting's name.
-   * @param value The value it must have.
+   * @param value The value it must have, an option or whether a switch is
+   * on.
    *
    * @example
    * ```ts
@@ -8592,7 +8608,7 @@ export declare class SettingMatch {
    * export const match: SettingMatch = new SettingMatch(QualifiedName.parse("notes.start"), "Chosen");
    * ```
    */
-  public constructor(setting: QualifiedName, value: string);
+  public constructor(setting: QualifiedName, value: string | boolean);
 
   /**
    * Reads a match from its wire form.
@@ -9230,6 +9246,13 @@ export declare class SettingDefinition {
   public readonly shownWhile: SettingMatch | null;
 
   /**
+   * The platforms the setting shows on, of `windows`, `macos` and `linux`,
+   * or `null` when it shows on every one. On another platform it is hidden
+   * from the person, while its value and what reads it stay as they are.
+   */
+  public readonly platforms: readonly string[] | null;
+
+  /**
    * Creates the definition.
    *
    * @param name The setting's name.
@@ -9248,9 +9271,13 @@ export declare class SettingDefinition {
    * by default, when it shows in every app.
    * @param shownWhile The value of another setting it shows with; `null` by
    * default, when it always shows.
+   * @param platforms The platforms it shows on, at least one of `windows`,
+   * `macos` and `linux`, each once; `null` by default, when it shows on
+   * every one.
    * @throws ArgumentException synchronously when a text is blank, the type
    * does not accept the default, the scopes repeat or are given for a
-   * device setting, or the setting would show with a value of its own.
+   * device setting, the setting would show with a value of its own, or the
+   * platforms are none, repeated or unknown.
    *
    * @example
    * ```ts
@@ -9272,7 +9299,8 @@ export declare class SettingDefinition {
     page: string,
     group: string,
     shownWith?: SettingCondition | null,
-    shownWhile?: SettingMatch | null);
+    shownWhile?: SettingMatch | null,
+    platforms?: readonly string[] | null);
 
   /**
    * Reads a definition from its wire form, the form `settings.json` uses.

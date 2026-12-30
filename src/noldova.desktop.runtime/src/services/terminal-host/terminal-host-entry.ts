@@ -14,9 +14,10 @@ import { inspect } from "node:util";
 import "@noldova/context.core";
 
 import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js";
-import { SystemErrorCode } from "../../models/system-error-code.js";
 import { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
+import { OutputGuard } from "../diagnostics/output-guard.js";
+import { ExitGuard } from "../lifetime/exit-guard.js";
 import { RuntimePeerCheck } from "./runtime-peer-check.js";
 import { TerminalHost } from "./terminal-host.js";
 
@@ -27,7 +28,7 @@ export class TerminalHostEntry {
 
   public static async runAsync(entryArguments: readonly string[], platform: string, environment: NodeJS.ProcessEnv, signals: EventEmitter, error: Writable,
     peers: IRuntimePeerCheck = RuntimePeerCheck.create(platform, process.execPath, environment)): Promise<number> {
-    TerminalHostEntry.guard(error);
+    OutputGuard.protect(error);
     let options: TerminalHostOptions;
     try {
       options = TerminalHostOptions.parse(entryArguments);
@@ -37,16 +38,8 @@ export class TerminalHostEntry {
       return Resources.usageExitCode;
     }
 
-    let host: TerminalHost;
-    try {
-      host = await TerminalHost.startAsync(options, platform, peers, error);
-    }
-    catch (failure) {
-      error.write(Resources.formatFailureLine(String(failure)));
-      return Resources.failureExitCode;
-    }
-
-    const stop = (): void => host.requestStop();
+    const asked = Promise.withResolvers<void>();
+    const stop = (): void => asked.resolve();
     const report = (failure: unknown): void => {
       error.write(Resources.formatFailureLine(inspect(failure)));
     };
@@ -54,8 +47,14 @@ export class TerminalHostEntry {
       signals.on(signal, stop);
     signals.on(Resources.uncaughtExceptionEvent, report);
     try {
+      const host = await TerminalHost.startAsync(options, platform, peers, error);
+      void asked.promise.then(() => host.requestStop());
       await host.waitForStopAsync();
       return 0;
+    }
+    catch (failure) {
+      error.write(Resources.formatFailureLine(String(failure)));
+      return Resources.failureExitCode;
     }
     finally {
       for (const signal of Resources.stopSignals)
@@ -73,15 +72,8 @@ export class TerminalHostEntry {
       exit.exitCode = Resources.failureExitCode;
     }
   }
-
-  private static guard(error: Writable): void {
-    error.on(Resources.errorEvent, (failure: Error) => {
-      if (!SystemErrorCode.isAny(failure, Resources.unwritableStreamCodes))
-        throw failure;
-    });
-  }
 }
 
 if (import.meta.main)
   void TerminalHostEntry.settleAsync(TerminalHostEntry.runAsync(process.argv.slice(Resources.entryArgumentsStart), process.platform, process.env, process, process.stderr),
-    process.stderr, process);
+    process.stderr, process).then(() => ExitGuard.start(process, Resources.exitLimit, Resources.terminalHostRole));

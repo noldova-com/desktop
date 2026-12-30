@@ -134,10 +134,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window's ground stays painted everywhere else: the workspace draws it with a hole the size and rounded corners of each such card, bound to the same layout frame as the card, so the hole moves with it in the same render through a window resize, a split drag or a dock resize; the window row's strip, the toolbar band and the status bar keep the window color, and the page's body is cleared.
 - An app whose product turns on `windowOpacity`, as [BUILD.md](BUILD.md) says, offers Window opacity, `desktop.windowOpacity`, on the Appearance page's Theme group: a device setting from 0 to 100 in steps of 5, drawn as a slider, 100 by default; other apps offer none, and neither does a system that can't draw a window translucent.
   On macOS and Windows a switch stands beside it, Blur, `desktop.windowBlur`, a device setting that is on by default and shows only below 100: with it, the system's material blurs what is behind the window, and without it, what is behind shows clear.
-  On macOS, where only a window created transparent can show clear and such a window costs graphics work at any opacity, a window is created transparent only while the device keeps an opacity below 100; one that opened at 100 stays blurred below it, also with the switch off, until it is closed and opened again, and with the switch off a line under it says so.
-  Otherwise the setting applies to every open window at once, and to a window's first frame; in a Wayland session on Linux there is no blur, so what is behind always shows clear and there is no switch.
+  Both settings apply to every open window at once, and to a window's first frame; in a Wayland session on Linux there is no blur, so what is behind always shows clear and there is no switch.
   While a see-through macOS window is minimized, and until 0.3 seconds after it comes back, it has the solid window color behind its page, as the system draws neither the blur nor any ground behind a window it brings back from the Dock.
-  A macOS window that shows clear has no shadow: the system draws a transparent window's shadow under it too, from all it shows, and on some computers keeps a trace of what it showed before.
+  A macOS window that shows clear has no shadow: the system draws a see-through window's shadow under it too, from all it shows, and on some computers keeps a trace of what it showed before.
   Below 100, where the system can draw it, every window of the app is translucent and Desktop draws its own surfaces at that opacity over the system's material, one layer each: the window row, from its title bar color, the toolbar band, the status bar, the workspace's ground, now cut behind every card, and each group's card, whose `--nol-view-surface` then carries the opacity, and, while the app starts, the area around the startup card; the tab rows, their actions, the actions of the tab row in the window row, a view's toolbar band and a closed dock's strip are cleared over what they sit on, and text keeps its full color.
   The cover a group's shown tab draws over a hidden view that an agent controls stays opaque, so the hidden page never shows through.
   The tabs of a row that is full end at its actions there, rather than pass beneath them, and nothing is painted under the actions.
@@ -169,7 +168,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A part may call it as it hears that its last document closed.
 - Each open tab has one live view, made the first time the tab shows and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.
   A view behind another tab of its group stays in the page, hidden by `visibility` and `opacity` and inert, so it takes no pointer or focus and a module's web view keeps its page; a view with a web view whose tab moves to another group or a dock never leaves the page, so its web view keeps its page there too; any other view that moves, and one that goes into a dialog or whose dock collapses, leaves the page until it shows in its new place, where a web view gets a new page, which after a dialog restores its form fields and scroll but not its script's state, as [WEB-VIEWS.md](WEB-VIEWS.md#the-window-bridge) says, and after a collapse loads its address again.
-  A tab left for one whose content hasn't loaded yet, such as one shown for the first time, stays in sight, its web view included, until that content renders, and goes in the frame that draws it, so a switch never shows an empty group; after a second without that content, it goes and the group shows the new tab as it loads.
+  A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
+  A module can give `DocumentContribution` a `whenReady` function in its options to read a document's initial data.
+  The window calls it on the first showing of each tab, including a restored tab, with the document's instance or `undefined` for a document without one.
+  Return immediately if the data is ready, or return a promise that settles when the data arrives.
+  The new tab and its title show at once while the previous page stays in view for up to one second in total for the component and the data.
+  A throw or rejection ends the data wait and the window reports the error with the module's name and the original cause.
+  Leaving the tab or losing the previous page ends the wait, and a late answer cannot switch the page back.
+  If the module restarts, the window asks again when the document's registration returns.
+  With no previous page the window shows the component as soon as it loads.
+  A tab left for one whose component still has to load, such as the first of its kind, stays in sight, its web view included, until that content renders, and goes in the frame that draws it, so a switch never shows an empty group; after a second without that content, it goes and the group shows the new tab as it loads.
   That is so too for a tab that closes as it's left, such as a preview that the next one replaces: its view, and the web view in it, go for good only once the next tab's content renders, or after that second.
   A closed tab that opens again in that time gets a new view.
   Where tabs change faster than they load, the last one that had loaded stays in sight.
@@ -341,6 +349,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A dock's icon strip at the top starts below those buttons, with its own ground above it.
   A document that draws the row, `drawsWindowRow` in its options, starts at the window's edge and keeps `--nol-document-row-start` and `--nol-document-row-end` free in its own first row for the window's buttons; every other document starts below the row.
   The traffic lights stand in the middle of the row's height at every text size.
+- In an app with browser-style tabs the person may put tabs of the document area into groups, each with a name, one of six colors and a place in the row or the panel, where its tabs always stand together.
+  The group shows as one tinted piece that starts with its name and a dot in its color; a click on the name folds the group to that name and the number of its tabs, which a group without a name shows in the name's place alone, beside the selected tab when the group holds it, and another opens it.
+  A tab's menu makes a group, adds the tab to one or takes it out again; a tab dropped on the middle of a tab without a group makes a group of the two, one dropped between two tabs of a group or on its name joins it, and a group dragged by its name moves whole.
+  A tab that opens after a tab of a group joins that group, and a group goes with its last tab.
+  A right click or F2 on the name opens the group's card with its name, its color, the rows modules add at the menu place `desktop.tabSet`, Ungroup and Close; the arrow keys of the row or the panel stop at the name too, and Show all tabs lists the tabs under their groups.
+  A row whose command is disabled shows so and leaves the card open.
+  A view that stands among the documents can be in a group as a document's tab can; one in a dock can't.
+  Closing a group asks every one of its tabs first, and when one stays open the whole group does.
+  A tab whose module is off keeps its place in its group: the group shows and closes only the tabs the person sees, and the hidden one is back in it with its module.
+  The groups are saved with the window's layout; a layout saved without groups opens as before, and one whose groups can't be read opens its tabs without them and logs why.
 - An app whose `titleBar` sets `panelActions` to false leaves the Panel actions, the group's menu button and its place in the overflow list, out of the window row's tab group, whichever tab is active; the tab's actions stay on its context menu and in the View menu, and every other group keeps its Panel actions.
 - An app whose `titleBar` sets `leftDock` to false shows no button for the left dock in the window row, and one that sets `navigation` to false shows no Back, Forward and Settings there, as [BUILD.md](BUILD.md#an-apps-inputs) says; each is its own choice.
   Their commands, keys and menu rows stay, so the dock still opens with its key and Settings from the app's menu on macOS and with its key everywhere; an app that hides the menus too on Windows and Linux offers Settings in a menu of its own module.
@@ -424,6 +442,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
   - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
+  - `desktop.tabSetChoices`, the tab menu's Add to group: `desktop.tabSetList`.
+  - `desktop.tabSet`, the card of a group of tabs: only the groups modules add, with the group's last tab as their context.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
   - `desktop.link`: `desktop.linkOpen`.
   - `desktop.selection`: `desktop.selectionCopy`.
@@ -492,7 +512,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 - Settings is a document of Noldova Desktop's own, `desktop.settings`: its pages are General, Appearance, Notifications and Keyboard shortcuts first, then the modules' pages in the order they first appear, and About last; it opens on General, which shows only while it has rows.
   A setting the app hides, since it isn't what the setting's `shownWith` asks for, as [MODULES.md](MODULES.md#settings-and-their-scopes) says, is on no page and in no search, and a page left without settings doesn't show.
-  The same holds for one whose `shownWhile` names an option of another setting that isn't chosen, until it is.
+  The same holds for one whose `shownWhile` names an option that isn't chosen, or a switch that isn't as it asks, until it is.
   The search field and every page's content take the full width beside the page list, inside Settings' own margins, at any window width.
   Settings' margin, `--nol-settings-margin`, is the same on both sides: before the page list and the search field, and after the search field and a page's rows, where the content's scrollbar gutter, kept whether the page scrolls or not, lies inside it.
   Where the page list gives way to a select, a page's rows start at the margin too.
@@ -573,6 +593,39 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Copy details copies the product's version and build, the data folder, the platform and processor, and each module's id, version, state and cause; the card's copy names only its module.
   When either fails from Help, the shell posts a `desktop.support` warning that stays until dismissed, offering to try again, the log folder's also Copy details and the details' also Open log folder, since details too long to copy fail again; runs of one command go one at a time, a run asked for while another waits joins it, and a later success takes the warning back, and copied details show a passing "Details copied".
   The window sends the platform and module lines; the main process takes them only from the window's own page, puts the build and the data folder before them and, in all but the build's line, redacts them as the logs are redacted: the home folder becomes `~`, and the user name, email addresses, accounts in addresses and tokens become `[redacted]`.
+
+### The settings an app shows
+
+- Every app offers these settings of Noldova Desktop's own, the base: Mode, Theme, Interface font, Code font, Interface text size, Keyboard shortcuts, Check for updates, the time format, the date and time format, and Do not disturb.
+  Window opacity and Blur join them in an app whose `product.windowOpacity` is `true`, as [BUILD.md](BUILD.md#an-apps-inputs) says.
+- A setting an app offers still shows only under its usual conditions: Check for updates while the app can update itself, Window opacity where the window can be translucent, and Blur there too, on macOS and Windows, while Window opacity is below its maximum.
+- An app chooses the others by name in its root `package.json`'s `desktop.shownSettings`:
+
+  | Name | Setting |
+  |---|---|
+  | `desktop.messageSize` | Message text size |
+  | `desktop.codeSize` | Code text size |
+  | `desktop.tabsSide` | Tabs, only in an app whose title bar holds its document tabs in the browser style |
+  | `desktop.leftDockStyle` | Left dock |
+  | `desktop.rightDockStyle` | Right dock |
+  | `desktop.menuBar` | Menus, on Windows and Linux only, since it does nothing on macOS |
+  | `desktop.viewPanels` | Panels in the View menu |
+  | `desktop.previewTabs` | Preview tabs |
+  | `desktop.recentCommandCount` | Recent commands |
+  | `desktop.spellCheck` | Check spelling |
+  | `desktop.spellCheckLanguages` | Spelling languages |
+  | `desktop.mutedModules` | Notifications from modules |
+  | `desktop.trayIcon` | The tray icon |
+  | `desktop.hideDockWithoutWindows` | Hide from the Dock while no window is open, on macOS only and while the tray icon is on |
+  | `desktop.keepTerminalsOnQuit` | Keep terminals on quit |
+
+- An app that leaves the list out offers them all, so an app that takes a new version loses none.
+  An empty list, `[]`, names none, so only the base is left.
+- A setting the app doesn't name is left out of Settings, its search and the window's search, and what it controls follows its default, the app's in `desktop.settingDefaults` where it gives one, also when the person once chose another value.
+  That choice stays stored, and holds again once the app names the setting.
+  A window follows the default from its first paint, before the runtime answers.
+- Spelling languages shows only while Check spelling is on; an app that names it without Check spelling, which is then always on, always shows it.
+- A new setting of Noldova Desktop joins this table, so it shows only in an app that names it or has no list; one that every app needs joins the base.
 
 ## When the runtime starts again
 
@@ -693,8 +746,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   They take the toolbar hover, Close the error color under the danger text, are reached with Tab and pressed with Enter or Space, show their names as tooltips, and hide in full screen.
 - The window's page sends two requests with its appearance: whether the window is to be translucent, because the opacity is below 100 or a part asks for it, and whether what shows through is to be blurred, which is so unless the opacity is below 100 and Blur is off.
   For a translucent window the main process clears the window's background; for a blurred one it puts the system's material under it: acrylic on Windows 11 from build 22621, and the `hud` material on macOS.
-  What the system draws can differ from the request to blur: Linux has no material, so a translucent window, which the main process opens only in a Wayland session, whose compositor always composes windows, always shows clear, and a macOS window that opened at 100 keeps the material until it's opened again below 100.
-  On macOS the main process creates each window that isn't transparent with that material and takes it away at once, but only in an app that offers Window opacity: Electron decides at creation whether a window's surface can be drawn through, and a window created without it keeps its last solid picture under the translucent one until it's resized.
+  What the system draws can differ from the request to blur: Linux has no material, so a translucent window, which the main process opens only in a Wayland session, whose compositor always composes windows, always shows clear.
+  On macOS the main process creates each window with that material and takes it away at once, but only in an app that offers Window opacity: Electron decides at creation whether a window's surface can be drawn through, and a window created without it keeps its last solid picture under the translucent one until it's resized.
+  Such a window shows clear once the material is away and its background is clear, and no macOS window is created transparent, since that costs graphics work at any opacity.
   An app without that setting gets ordinary windows and passes over an opacity and a Blur the device still keeps for it, so a part that asks for a translucent window there sees that picture until the window is resized.
   On macOS a window keeps that material's active look while another window is in front, since macOS otherwise draws it as one flat color; its blur lets large shapes behind the window show, but no text, and `under-window` lets far less of them through.
   On an earlier Windows and under X11 the window keeps its opaque background whatever is asked; the page reads from the preload whether the system can draw it translucent, so `isWindowTranslucent` stays false there.
@@ -803,7 +857,7 @@ A web view needs no layer: it is a part of the page.
 ## Tray
 
 - The main process shows the app's icon in the Windows notification area, the macOS menu bar or the Linux tray while the device setting `desktop.trayIcon` is on: on by default on Windows and Linux, off on macOS.
-  An app may give its own default for every system in its `desktop.settingDefaults`, as [BUILD.md](BUILD.md) says, such as an app that ends with its last window; a choice the person made wins over it.
+  An app may give its own default for every system in its `desktop.settingDefaults`, as [BUILD.md](BUILD.md) says, such as an app that ends with its last window; a choice the person made wins over it, unless the app leaves the setting out of its `desktop.shownSettings`, as [The settings an app shows](#the-settings-an-app-shows) says.
   The device state keeps only that choice, for the next start until the runtime answers, and a reset clears it, so the start then follows the app's default, also after an update changed it.
   A value an earlier version kept doesn't say whether it was a choice, so it counts as one until the runtime answers for the first time.
   On Linux the icon shows only while a tray host is registered on the session bus.

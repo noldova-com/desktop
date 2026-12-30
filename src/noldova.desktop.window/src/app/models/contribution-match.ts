@@ -15,10 +15,13 @@ export class ContributionMatch {
   public readonly loadComponent: () => Promise<Type<unknown>>;
   public readonly context: WindowPartContext | null;
   public readonly padding: ContentPadding;
+  public readonly whenReady: ((instance: string | undefined) => void | Promise<void>) | null;
 
-  public constructor(loadComponent: () => Promise<Type<unknown>>, context: WindowPartContext | null, padding: ContentPadding) {
+  public constructor(loadComponent: () => Promise<Type<unknown>>, context: WindowPartContext | null, padding: ContentPadding,
+    whenReady: ((instance: string | undefined) => void | Promise<void>) | null = null) {
     this.loadComponent = loadComponent;
     this.context = context;
     this.padding = padding;
+    this.whenReady = whenReady;
   }
 }

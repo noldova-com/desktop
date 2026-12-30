@@ -36,13 +36,13 @@ export class WindowFactory {
   private readonly pages: WindowPageServer;
   private readonly log: (text: string) => void;
   private readonly isTimingStartup: boolean;
+  private readonly fixedSettings: JsonObject;
   private readonly materials: WeakMap<IMainProcessWindow, WindowMaterial> = new WeakMap<IMainProcessWindow, WindowMaterial>();
-  private readonly transparent: WeakSet<IMainProcessWindow> = new WeakSet<IMainProcessWindow>();
   private readonly grounds: WeakMap<IMainProcessWindow, WindowGround> = new WeakMap<IMainProcessWindow, WindowGround>();
   private readonly layers: WeakMap<IMainProcessWindow, WindowLayers> = new WeakMap<IMainProcessWindow, WindowLayers>();
 
   public constructor(settings: MainProcessSettings, policy: SenderPolicy, electron: IElectron, taskbar: TaskbarIdentity, icons: AppIcons, pages: WindowPageServer,
-    log: (text: string) => void, isTimingStartup: boolean) {
+    log: (text: string) => void, isTimingStartup: boolean, fixedSettings: JsonObject) {
     this.settings = settings;
     this.policy = policy;
     this.electron = electron;
@@ -51,11 +51,11 @@ export class WindowFactory {
     this.pages = pages;
     this.log = log;
     this.isTimingStartup = isTimingStartup;
+    this.fixedSettings = fixedSettings;
   }
 
   public create(state: WindowState, kept: JsonObject | null, key: string): IMainProcessWindow {
     const appearance = this.offeredOf(kept);
-    const isTransparent = this.opensTransparent(appearance);
     const options: BrowserWindowConstructorOptions = {
       width: state.width,
       height: state.height,
@@ -75,7 +75,7 @@ export class WindowFactory {
         webSecurity: true,
         spellcheck: true,
         additionalArguments: [new PreloadSettings(appearance, this.settings.isManyWindows, key, this.settings.canBeTranslucent,
-          !this.settings.isMac || isTransparent, this.isTimingStartup, this.settings.isElevated).toArgument()]
+          this.isTimingStartup, this.settings.isElevated).toArgument()]
       }
     };
     if (this.settings.isMac) {
@@ -86,16 +86,14 @@ export class WindowFactory {
       options.icon = this.icons.themedWindow;
     if (this.isWindows)
       options.titleBarOverlay = true;
-    if (isTransparent)
+    if (this.settings.canBeTranslucent && !this.isWindows && !this.settings.isMac)
       options.transparent = true;
-    const canTurnTranslucent = this.settings.isMac && this.settings.canBeTranslucent && this.settings.offersWindowOpacity && !isTransparent;
+    const canTurnTranslucent = this.settings.isMac && this.settings.canBeTranslucent && this.settings.offersWindowOpacity;
     if (canTurnTranslucent)
       options.vibrancy = Resources.windowVibrancy;
     const window = this.electron.createWindow(options);
     if (canTurnTranslucent)
       window.setVibrancy(null);
-    if (isTransparent)
-      this.transparent.add(window);
     this.grounds.set(window, new WindowGround(window, this.settings.isMac));
     if (this.isWindows)
       window.setAppDetails(this.taskbar.toAppDetails());
@@ -127,7 +125,7 @@ export class WindowFactory {
 
   public paint(window: IMainProcessWindow, appearance: WindowAppearance): void {
     const isClear = appearance.isTranslucent && this.settings.canBeTranslucent;
-    const material = !isClear ? WindowMaterial.Solid : appearance.isBlurred || !this.canShowClear(window) ? WindowMaterial.Blurred : WindowMaterial.Clear;
+    const material = !isClear ? WindowMaterial.Solid : appearance.isBlurred ? WindowMaterial.Blurred : WindowMaterial.Clear;
     if (material !== (this.materials.get(window) ?? WindowMaterial.Solid))
       this.changeMaterial(window, material);
     this.grounds.get(window)?.paint(appearance.background, isClear);
@@ -146,21 +144,10 @@ export class WindowFactory {
   }
 
   private offeredOf(appearance: JsonObject | null): JsonObject | null {
-    if (Object.isNull(appearance) || this.settings.offersWindowOpacity)
-      return appearance;
-    const unoffered: readonly string[] = [ShellSettings.windowOpacity.text, ShellSettings.windowBlur.text];
-    return Object.fromEntries(Object.entries(appearance).filter(([name]) => !unoffered.includes(name)));
-  }
-
-  private opensTransparent(appearance: JsonObject | null): boolean {
-    if (!this.settings.canBeTranslucent || this.isWindows)
-      return false;
-    const opacity = appearance?.[ShellSettings.windowOpacity.text];
-    return !this.settings.isMac || typeof opacity === "number" && opacity < Resources.fullWindowOpacity;
-  }
-
-  private canShowClear(window: IMainProcessWindow): boolean {
-    return !this.settings.isMac || this.transparent.has(window);
+    if (Object.isNull(appearance))
+      return null;
+    const unoffered: readonly string[] = this.settings.offersWindowOpacity ? [] : [ShellSettings.windowOpacity.text, ShellSettings.windowBlur.text];
+    return Object.fromEntries(Object.entries(appearance).filter(([name]) => !unoffered.includes(name)).map(([name, value]) => [name, this.fixedSettings[name] ?? value]));
   }
 
   private changeMaterial(window: IMainProcessWindow, material: WindowMaterial): void {
@@ -170,8 +157,7 @@ export class WindowFactory {
       window.setBackgroundMaterial(isBlurred ? Resources.acrylicMaterial : Resources.noMaterial);
     else if (this.settings.isMac) {
       window.setVibrancy(isBlurred ? Resources.windowVibrancy : null);
-      if (this.transparent.has(window))
-        window.setHasShadow(material !== WindowMaterial.Clear);
+      window.setHasShadow(material !== WindowMaterial.Clear);
     }
   }
 

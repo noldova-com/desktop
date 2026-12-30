@@ -30,6 +30,7 @@ export class MainProcessRecovery {
   private openLogFolderAsync: (() => Promise<boolean>) | undefined;
   private release: (() => void) | undefined;
   private hasFailed: boolean = false;
+  private recorded: number = 0;
 
   public constructor(app: IApplicationHost, dialog: IDialogHost, errorOutput: Writable, redactor: DiagnosticRedactor) {
     this.app = app;
@@ -48,7 +49,11 @@ export class MainProcessRecovery {
   }
 
   public receive(error: unknown, kind: MainProcessFailureKind): void {
-    this.record(Resources.formatMainProcessFailure(kind, MainProcessRecovery.describe(error)));
+    if (this.recorded > Resources.recordedFailureLimit)
+      return;
+    this.recorded++;
+    this.record(this.recorded > Resources.recordedFailureLimit ? Resources.moreMainProcessFailures
+      : Resources.formatMainProcessFailure(kind, MainProcessRecovery.describe(error)));
     if (this.hasFailed)
       return;
     this.hasFailed = true;

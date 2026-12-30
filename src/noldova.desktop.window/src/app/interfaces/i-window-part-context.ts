@@ -33,6 +33,7 @@ import type { TopBarAction } from "../models/top-bar-action.js";
 import type { TopBarActionContribution } from "../models/top-bar-action-contribution.js";
 import type { ViewBadge } from "../models/view-badge.js";
 import type { ViewContribution } from "../models/view-contribution.js";
+import type { IKeptTabGroup } from "./i-kept-tab-group.js";
 import type { ICommandKey } from "./i-command-key.js";
 import type { IDocumentOptions } from "./i-document-options.js";
 import type { IDocumentUpdate } from "./i-document-update.js";
@@ -107,6 +108,8 @@ export interface IWindowPartContext {
   forgetDocument(name: string, instance: string): void;
   updateDocument(name: string, instance: string, update: IDocumentUpdate): void;
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
+  onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
+  openTabGroup(document: string, group: IKeptTabGroup): void;
   onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void;
   listOpenDocumentsAsync(name: string): Promise<readonly string[] | null>;
   openView(name: string, instance: string, title: string, options?: IViewInstanceOptions): void;

@@ -484,6 +484,35 @@ export interface ICommandKey {
 }
 
 /**
+ * A group of tabs that a module keeps while it is closed.
+ *
+ * @example
+ * ```ts
+ * import type { IKeptTabGroup } from "@noldova/desktop.window";
+ *
+ * export function describe(group: IKeptTabGroup): string {
+ *   return `${group.name}, ${group.instances.length} tabs`;
+ * }
+ * ```
+ */
+export interface IKeptTabGroup {
+  /**
+   * The name the person gave it, empty for none.
+   */
+  readonly name: string;
+
+  /**
+   * The name of its color, such as `Green`.
+   */
+  readonly color: string;
+
+  /**
+   * The instances of its documents, in their order.
+   */
+  readonly instances: readonly string[];
+}
+
+/**
  * How {@link IWindowPartContext.openDocument} opens a document.
  */
 export interface IDocumentOptions {
@@ -925,6 +954,17 @@ export interface IDocumentContributionOptions {
    * without the width is in front or the window has room.
    */
   readonly preferredWidth?: number;
+
+  /**
+   * Called when the window first shows each document tab, including a restored
+   * tab, with its instance or undefined for a document without one. Return
+   * immediately for a ready page or return a promise for its initial data.
+   * The new tab is selected at once. The window keeps the previous page for
+   * up to one second while loading the component and waiting for the data.
+   * A throw or rejection ends the data wait. Without a previous page the
+   * window shows the component as soon as it loads.
+   */
+  readonly whenReady?: (instance: string | undefined) => void | Promise<void>;
 
   /**
    * Loads the component the empty document group shows while none of the
@@ -3711,6 +3751,51 @@ export interface IWindowPartContext {
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
   /**
+   * Listens for the person closing a group of tabs to keep it, just before its
+   * tabs close, so the part can open it again later with {@link openTabGroup}.
+   * A group whose close a tab's close check refuses is not told of, and an
+   * error a listener throws is reported while the group still closes. Only the
+   * tabs that close are told of, not one that closed before.
+   *
+   * @param document The name of the module's document whose tabs the group holds.
+   * @param listener Called with the group's name, color and instances in order.
+   * @returns A function that removes the listener.
+   * @throws Error synchronously when the document belongs to another module
+   * or the module does not declare it.
+   * @example
+   * ```ts
+   * import type { IKeptTabGroup, IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function keepClosedGroups(context: IWindowPartContext, keep: (group: IKeptTabGroup) => void): () => void {
+   *   return context.onTabGroupClosing("browser.page", keep);
+   * }
+   * ```
+   */
+  onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
+
+  /**
+   * Puts open documents of the module into a new group of tabs, all in the side
+   * of a split page that holds most of them. A call while the part activates
+   * waits with the documents it opens, and does nothing when the window's
+   * layout already holds one of the instances.
+   *
+   * @param document The document's name.
+   * @param group The group's name, color and instances, of which those not open are left out.
+   * @throws Error synchronously when the document belongs to another module
+   * or the module does not declare it.
+   * @example
+   * ```ts
+   * import type { IKeptTabGroup, IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function reopenGroup(context: IWindowPartContext, group: IKeptTabGroup): void {
+   *   group.instances.forEach(t => context.openDocument("browser.page", t, "Page"));
+   *   context.openTabGroup("browser.page", group);
+   * }
+   * ```
+   */
+  openTabGroup(document: string, group: IKeptTabGroup): void;
+
+  /**
    * Listens for a person renaming a tab of one of the module's renamable
    * views or documents in place, as {@link IViewOptions.isRenamable} and
    * {@link IDocumentContributionOptions.isRenamable} declare it. Enter or
@@ -4860,7 +4945,8 @@ export interface IWindowPartContext {
    * object, else for each enclosing object, else for the application, else
    * the default. A change at an enclosing scope or the application reaches
    * `onSettingChanged` with that scope, not with the object's, so a part
-   * that shows the object reads it again.
+   * that shows the object reads it again. A setting the app fixes has the
+   * app's value, and none counts as stored, also while one is.
    *
    * @param name The setting's name.
    * @param scope The scope object; the application when left out or null.
@@ -4886,11 +4972,16 @@ export interface IWindowPartContext {
    * Changes a setting of the module. A value equal to the setting's default
    * resets it when it would otherwise take its default.
    *
+   * While the app fixes the setting, in its `desktop.fixedSettings`, a valid
+   * write succeeds and changes nothing: the app's value stays in effect,
+   * what was stored stays stored, and `onSettingChanged` tells of nothing.
+   *
    * @param name The setting's name.
    * @param value The value, which the setting's type accepts.
    * @param scope The setting scope to set it in; the application scope when
    * left out or null.
-   * @returns A promise that settles once the runtime has stored it; it
+   * @returns A promise that settles once the runtime has stored it, or, for
+   * a setting the app fixes, once it has taken the call; it
    * rejects when the setting belongs to another module or the runtime
    * refuses the value.
    * @example
@@ -4908,10 +4999,15 @@ export interface IWindowPartContext {
    * Removes the stored value of a setting of the module, so it follows its
    * enclosing scopes and its default again.
    *
+   * While the app fixes the setting, it succeeds and changes nothing: a
+   * stored value stays stored, and is in effect again once the app no longer
+   * fixes the setting.
+   *
    * @param name The setting's name.
    * @param scope The setting scope to reset it in; the application scope
    * when left out or null.
-   * @returns A promise that settles once the runtime has removed it; it
+   * @returns A promise that settles once the runtime has removed it, or, for
+   * a setting the app fixes, once it has taken the call; it
    * rejects when the setting belongs to another module or the runtime
    * refuses the request.
    * @example
@@ -5658,6 +5754,12 @@ export declare class DocumentContribution {
    * null.
    */
   public readonly preferredWidth: number | null;
+
+  /**
+   * The check for each tab's initial data, as
+   * {@link IDocumentContributionOptions.whenReady} describes it, or null.
+   */
+  public readonly whenReady: ((instance: string | undefined) => void | Promise<void>) | null;
 
   /**
    * Loads the component the empty document group shows while no document is

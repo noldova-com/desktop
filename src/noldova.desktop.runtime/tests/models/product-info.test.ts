@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, SettingCondition, SettingDefinition, SettingKey, SettingLocality, SettingMatch, SettingOption, SettingType,
   SettingValue } from "@noldova/desktop.protocol";
-import { ProductFileException, ProductInfo, ShellSettings } from "@noldova/desktop.runtime";
+import { ProductFileException, ProductInfo, SettingsService, ShellSettings } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../fixtures/settings.fixture.js";
 
@@ -178,6 +178,46 @@ export class ProductInfoTests {
   }
 
   @TestMethod
+  public hidesASettingTheAppFixesAndShowsTheOneThatGoesWithItsValue(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      const start = new SettingDefinition(QualifiedName.parse("clock.start"), "Start", "What starts.", SettingType.choice([new SettingOption("Last", "Last"), new SettingOption("Own", "Own")]), "Last",
+        SettingLocality.Shared, [], "Clock", "Start");
+      const own = new SettingDefinition(QualifiedName.parse("clock.own"), "Own", "The one that starts.", SettingType.text(10), "", SettingLocality.Shared, [], "Clock", "Start",
+        null, new SettingMatch(start.name, "Own"));
+      const key = new SettingKey(start.name);
+      await using stored = await SettingsFixture.createAsync([start, own]);
+      await stored.service.write(new SettingValue(key, "Own"));
+      const results: string[] = [];
+      for (const lists of [{ fixedSettings: { "clock.start": "Own" } }, { fixedSettings: { "clock.start": "Last" }, settingDefaults: { "clock.own": "noon" } }, {}]) {
+        await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, ...lists }));
+        const product = ProductInfo.read(file);
+        const definitions = [start, own].map(t => product.withAppDefault(t));
+        const service = new SettingsService(stored.database, definitions, stored.diagnostics, product.hiddenSettings(definitions), definitions.map(t => t.name).filter(t => product.isFixed(t)));
+        results.push([service.read(key), service.snapshot(null).hidden.map(t => t.text).join(), definitions[1]?.shownWhile?.value ?? "always", definitions[1]?.defaultValue].join("/"));
+      }
+
+      Assert.areEqual("Own/clock.start/always/,Last/clock.start/Own/noon,Own//Own/", results.join());
+    });
+  }
+
+  @TestMethod
+  public hidesASettingOnAPlatformItDoesNotNameWhileItsValueStays(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.dock": false } }));
+      const product = ProductInfo.read(file);
+      const dock = product.withAppDefault(new SettingDefinition(QualifiedName.parse("clock.dock"), "Dock", "Shows it there.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock",
+        "Start", null, null, ["windows", "linux"]));
+      const everywhere = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock", "Start");
+
+      const hidden = ["win32", "darwin", "linux", "freebsd"].map(t => product.hiddenSettings([dock, everywhere], t).map(u => u.text).join());
+
+      Assert.areEqual(",clock.dock,,clock.dock", hidden.join());
+      Assert.areEqual(process.platform === "darwin" ? "clock.dock" : String.empty, product.hiddenSettings([dock, everywhere]).map(t => t.text).join());
+      Assert.isFalse(product.isFixed(dock.name));
+    });
+  }
+
+  @TestMethod
   public hidesASettingThatShowsWithAPermissionsModuleFromThePersonAloneInAnAppThatNamesNone(): Promise<void> {
     return ProductInfoTests.runAsync(async file => {
       await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.tools": false } }));
@@ -215,6 +255,31 @@ export class ProductInfoTests {
 
       Assert.areEqual("clock.links", browser.hiddenSettings([links, bell]).map(t => t.text).join());
       Assert.areEqual(0, other.hiddenSettings([links, bell]).length);
+    });
+  }
+
+  @TestMethod
+  public showsASettingWithTheAppsDefaultOnlyInAnAppThatNamesItInItsSettingDefaults(): Promise<void> {
+    return ProductInfoTests.runAsync(async file => {
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.alarm": true } }));
+      const naming = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify({ ...ProductInfoTests.PRODUCT, settingDefaults: { "clock.bell": false } }));
+      const other = ProductInfo.read(file);
+      await writeFile(file, JSON.stringify(ProductInfoTests.PRODUCT));
+      const plain = ProductInfo.read(file);
+      const alarm = new SettingDefinition(QualifiedName.parse("clock.alarm"), "Alarm", "Rings at a time.", SettingType.boolean(), false,
+        SettingLocality.Shared, [], "Clock", "Start", SettingCondition.SettingDefault);
+      const bell = new SettingDefinition(QualifiedName.parse("clock.bell"), "Bell", "Rings.", SettingType.boolean(), true, SettingLocality.Shared, [], "Clock", "Start");
+      const key = new SettingKey(alarm.name);
+
+      const results: string[] = [];
+      for (const product of [naming, other, plain]) {
+        const definitions = [alarm, bell].map(t => product.withAppDefault(t));
+        await using settings = await SettingsFixture.createAsync(definitions, SettingsFixture.PROCESS_LIMITS, product.hiddenSettings(definitions));
+        results.push(`${settings.service.snapshot(null).hidden.map(t => t.text).join()}=${String(settings.service.read(key))}`);
+      }
+
+      Assert.areEqual("=true;clock.alarm=false;clock.alarm=false", results.join(";"));
     });
   }
 

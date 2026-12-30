@@ -23,6 +23,7 @@ export class DocumentContribution {
   public readonly showsWorkDot: boolean;
   public readonly drawsWindowRow: boolean;
   public readonly preferredWidth: number | null;
+  public readonly whenReady: ((instance: string | undefined) => void | Promise<void>) | null;
   public readonly loadWhenNone: (() => Promise<Type<unknown>>) | null;
 
   public constructor(name: string, loadComponent: () => Promise<Type<unknown>>, padding?: ContentPadding, options: IDocumentContributionOptions = {}) {
@@ -41,6 +42,7 @@ export class DocumentContribution {
     this.showsWorkDot = options.showsWorkDot === true;
     this.drawsWindowRow = options.drawsWindowRow === true;
     this.preferredWidth = options.preferredWidth ?? null;
+    this.whenReady = options.whenReady ?? null;
     this.loadWhenNone = options.loadWhenNone ?? null;
   }
 }

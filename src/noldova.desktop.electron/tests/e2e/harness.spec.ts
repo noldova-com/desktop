@@ -154,6 +154,7 @@ test.describe("the workflows' checkpoints", () => {
     ["shared-files.spec.ts", "Its pages load files they don't show."],
     ["shared-packages.spec.ts", "It reads the installed packages and starts no app."],
     ["signal-exit.spec.ts", "Its app has ended when it checks."],
+    ["unread-output.spec.ts", "It checks failed writes, the main process's processor use and its log, which no picture shows."],
     ["web-view-cache.spec.ts", "It asks its server which files the pages asked for, which the window doesn't show."],
     ["web-view-full-screen-pointer.spec.ts", "It asks where the system's pointer is heard, which the window doesn't show."],
     ["web-view-loads.spec.ts", "It reads which load each page belongs to, which the window doesn't show."],

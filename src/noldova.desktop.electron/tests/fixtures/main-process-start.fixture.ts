@@ -17,6 +17,7 @@ import type { MenuItemConstructorOptions } from "electron";
 
 import { Assert } from "@noldova/context.testing";
 import { FolderCreation, Installation, type LaunchSettings, type ProductTrayItem } from "@noldova/desktop.runtime";
+import type { JsonObject } from "@noldova/context.json";
 import { MainProcess, MainProcessSettings, type IIpcEvent, type IUpdateCheckLock, type IUpdater } from "@noldova/desktop.electron";
 
 import { Condition } from "./condition.fixture.js";
@@ -58,7 +59,8 @@ export class MainProcessStartFixture {
     isManyWindows: boolean = false,
     offersAgentControl: boolean = true,
     isTrayIconOnByDefault: boolean | undefined = undefined,
-    offersWindowOpacity: boolean | undefined = undefined): Promise<LaunchSettings[]> {
+    offersWindowOpacity: boolean | undefined = undefined,
+    fixedSettings: JsonObject | undefined = undefined): Promise<LaunchSettings[]> {
     const settings: LaunchSettings[] = [];
     await MainProcess.startAsync(electron, process, moduleUrl, (t, installation, log) => {
       settings.push(t);
@@ -68,7 +70,7 @@ export class MainProcessStartFixture {
     }, t => device.readAsync(t), (folder, fileName) => files.create(folder, fileName), t => pathCommand.create(t), recordMainProcessAsync, () => updateFeed, (_, feed, _logs, log) => {
       const updater = createUpdater(log, feed);
       return Object.isNull(updater) ? null : { updater, handoff };
-    }, (_, log) => createUpdateLock(log), tray, isManyWindows, offersAgentControl, isTrayIconOnByDefault, offersWindowOpacity);
+    }, (_, log) => createUpdateLock(log), tray, isManyWindows, offersAgentControl, isTrayIconOnByDefault, offersWindowOpacity, fixedSettings);
     return settings;
   }
 
@@ -84,9 +86,10 @@ export class MainProcessStartFixture {
     isManyWindows: boolean = false,
     offersAgentControl: boolean = true,
     isTrayIconOnByDefault: boolean | undefined = undefined,
-    offersWindowOpacity: boolean | undefined = undefined): Promise<FakeElectron> {
+    offersWindowOpacity: boolean | undefined = undefined,
+    fixedSettings: JsonObject | undefined = undefined): Promise<FakeElectron> {
     await MainProcessStartFixture.startAsync(electron, process, launcher, device, files, undefined, undefined, undefined, undefined, undefined, undefined, moduleUrl, undefined, tray,
-      isManyWindows, offersAgentControl, isTrayIconOnByDefault, offersWindowOpacity);
+      isManyWindows, offersAgentControl, isTrayIconOnByDefault, offersWindowOpacity, fixedSettings);
     await MainProcessStartFixture.openAsync(electron);
     await setImmediate();
     return electron;

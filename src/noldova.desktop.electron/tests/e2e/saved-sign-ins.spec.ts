@@ -51,6 +51,10 @@ test.describe("saved sign-ins a start can't open", () => {
         expect((await stat(file)).isFile()).toBe(true);
         cookies.lock();
       });
+      const expectWarningAsync = async (): Promise<void> => {
+        await expect.poll(() => mainProcess.failures.some(t => temporary.test(t))).toBe(true);
+        expect(mainProcess.acceptFailures(temporary).length).toBeGreaterThan(0);
+      };
       for (const name of ["one", "two"]) {
         await sessions.waitForViewsAsync();
         await sessions.openAsync("first");
@@ -61,10 +65,11 @@ test.describe("saved sign-ins a start can't open", () => {
         expect(await sessions.runAsync("document.cookie")).toBe(String.empty);
         await sessions.runAsync(`document.cookie = '${name}=yes; max-age=86400'`);
         expect(await sessions.runAsync("document.cookie")).toBe(`${name}=yes`);
+        await expectWarningAsync();
         await mainProcess.restartAsync();
         expect(readCookies(file)).toEqual(["saved v11"]);
       }
-      expect(mainProcess.acceptFailures(temporary).length).toBeGreaterThanOrEqual(2);
+      await expectWarningAsync();
       mainProcess.acceptFailures(unprotected);
     }
     finally {

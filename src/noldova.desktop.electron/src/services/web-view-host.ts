@@ -1406,7 +1406,7 @@ export class WebViewHost {
 
   private pressInPopUp(popUp: WebViewPopUp, open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {
     if (this.findCommand(open.windowId, stroke) === Resources.closeTabCommand)
-      popUp.close();
+      popUp.closeAfterEvent();
     else
       this.forwardShortcut(open, stroke, true, answer);
   }

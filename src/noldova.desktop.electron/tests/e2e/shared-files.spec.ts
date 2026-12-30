@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { SharedFilesFixture } from "./fixtures/shared-files.fixture.ts";
 
@@ -48,9 +50,13 @@ test.describe("shared files", () => {
     expect(await SharedFilesFixture.fetchInPartitionAsync(mainProcess, address)).toBe("refused");
     expect(await SharedFilesFixture.fetchFromOtherOriginAsync(mainProcess, address)).toEqual(["refused", "refused"]);
     expect(mainProcess.acceptFailures(/A shared file was not served: the request came from a page other than the window's\./).length).toBe(2);
-    const opened = mainProcess.application.waitForEvent("window");
+    const before = new Set(mainProcess.application.windows());
+    const opened = (): Page | undefined => mainProcess.application.windows().find(t => !before.has(t) && !t.isClosed() && t.url() === window.url());
     await window.keyboard.press("ControlOrMeta+Shift+N");
-    const other = await opened;
+    await expect.poll(opened).toBeDefined();
+    const other = opened();
+    if (other === undefined)
+      throw new Error("The second window closed before it could read the shared file.");
     await other.waitForLoadState();
     expect([await SharedFilesFixture.fetchAsync(other, address, "GET"), await SharedFilesFixture.loadAsync(other, address)]).toEqual(["refused", "refused"]);
     expect(mainProcess.acceptFailures(/A shared file was not served: the request came from a window other than the share's\./).length).toBe(2);

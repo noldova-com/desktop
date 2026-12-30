@@ -87,6 +87,7 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   A stated limit: a page that paints no content, such as an empty body, takes no click for up to half a second after its new document starts, as in a web browser on the same engine, since the engine holds a new page's input until its first contentful paint, or for 500 ms when none comes.
   The hold counts from the start of the page's new document, not from its tab showing, so a view whose page loaded behind another tab takes the first click once that time has passed, and a page that paints content takes clicks once it paints.
 - While the person drags a tab or a toolbar item, the views take no pointer, so the drag passes over them.
+  So it is from the press on an edge that resizes a part of the window, such as a dock's, until that drag ends.
 - A press the moment a view shows can come before the engine routes the pointer to the view's page, and the window then gets it on the view's element; the window sends that press on, its button going down and its button coming up, each once, at the same point of the page, straight to that view's page, or to the frame at that point, also one of another site, so the press isn't lost.
   A button coming up is sent on only when the window sent that button's going down to the same view and the button comes up over the view's element, so a press that starts on the window or ends outside the view never gives a page a lone release, which a browser never sends.
   A press that came through the window's [layer](WINDOW.md#menus-above-a-native-view) sends its moves too, and its button coming up wherever that is, since the engine gives the page none of it.
@@ -485,6 +486,16 @@ The mouse's side buttons and the system's keys for back and forward are the pane
      When the window doesn't run the command, because it is disabled at that moment, a dialog holds it or the runtime is starting again, or the window's handling of the press throws, the window says so and the host gives the press back to the page: the page gets a replayed, trusted copy a few milliseconds late, with the person's key, modifiers and repeat state.
      The copy's `code` is the one the engine derives from the key for a US layout, so on another layout a letter's `code` may differ from the person's, such as `KeyA` for an AZERTY `a`.
      The window answers every press it gets, run or not; until it answers, the host holds the view's later key presses and releases, the person's and the relay's, and gives them to the page after the copy, in the order pressed; a key the relay sent passes as the relay's, neither judged again nor counted as the person's input.
+     The keys after a copy wait until the engine tells the host of that copy, since the engine can otherwise give the page a later key first; when it doesn't tell within a second, they go out all the same, in the order pressed.
+     A repeat or a new press of the held shortcut waits with them, and the window is asked about a new press once its turn comes.
+     When the view binds a new page, that page gets the person's waiting keys, never the relay's, whose calls fail with the page before; a navigation in the same page changes nothing about them.
+     The host marks each copy with two or three mouse buttons among its modifiers, which the engine tells the host and never the page, so it never takes a press of the person's for a copy, whenever the shortcut was released and also when the engine never tells of the copy.
+     Copies the engine hasn't told of yet have different marks; once three are missing in one page, each further copy shares a mark, so the keys after it wait the whole second until the engine tells of a missing one or the view binds a new page.
+     A stated limit: where the system names held mouse buttons with a key, a shortcut pressed while two or more of them are held passes as a copy.
+     A dead key, the key after it and a key an input method composes with don't wait, since a copy would lose the accent or the composition: the waiting keys go out first, unless the window hasn't answered the shortcut yet.
+     The exceptions are one of the window's shortcuts and a key the module declares, which wait like any other also while an input method composes.
+     A stated limit: such a key pressed before that answer reaches the page ahead of the shortcut's copy and of the keys that wait.
+     A stated limit: such a key that comes right behind the keys that went out for it can still reach the page before the last of them, since the engine can swap the two.
      Only a press the host itself sent to the window can come back: the window answers with the number the host gave the press, never with a key.
   3. Any other key reaches the page.
      On Windows and Linux, Alt with a letter or digit that the page's own handlers leave unhandled, without `preventDefault`, then goes to the window as Alt with a menu's access letter, which opens that menu as [WINDOW.md](WINDOW.md#keys-and-menus) says.
@@ -801,6 +812,8 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
 - The app's shortcuts pressed in it run as in the app's window, but the key that closes a tab, `Mod+W` or the person's own, which closes the pop-up and leaves its view.
   On macOS the menu bar holds the menus of the pop-up's window while the person types in the pop-up, and its row for that command does the same.
+- When a shortcut closes the pop-up, its renderer exits or its debugger detaches, the app ends the pop-up's access at once and destroys the window only if it still exists after the event handler returns.
+  Destroying it while Electron is giving it focus can crash the app.
 - The module's [filter](#the-filter) works in it as in its view, and is off for it while it is off for the view: the module is asked under the view's id, with `isPopUp`, about the pop-up's own requests and pages.
 - The main process logs that a view opened a pop-up, and never its address.
 

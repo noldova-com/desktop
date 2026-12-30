@@ -86,6 +86,7 @@ declare global {
   var liveMarks: Map<string, Element> | undefined;
   var titlesReconnecting: IInertRecord | undefined;
   var desktopFailureCalls: string[] | undefined;
+  var desktopOutputFailures: string[] | undefined;
   var desktopSecondInstance: boolean | undefined;
   var desktopClosedLoading: boolean | undefined;
   var openedLinks: string[] | undefined;
@@ -99,4 +100,8 @@ declare global {
   var scrollReveals: WeakMap<Element, () => void> | undefined;
   var tabSwitchFrames: ITabSwitchRecorder | undefined;
   var desktopTabHoldLimit: number | undefined;
+  var shownPages: string[] | undefined;
+  var waitForNote: ((instance: string | undefined) => Promise<void>) | undefined;
+  var releaseNote: (() => void) | undefined;
+  var requestedNotes: (string | undefined)[] | undefined;
 }

@@ -44,7 +44,6 @@ describe("PreloadBridgeService", () => {
     isManyWindows: false,
     isTimingStartup: false,
     canBeTranslucent: true,
-    canShowClear: true,
     isElevated: true,
     windowKey: "window-5d1f0c2e",
     notifyReady: (): void => undefined,
@@ -167,7 +166,6 @@ describe("PreloadBridgeService", () => {
     ["no isManyWindows", { ...complete, isManyWindows: "true" }],
     ["no isTimingStartup", { ...complete, isTimingStartup: null }],
     ["no canBeTranslucent", { ...complete, canBeTranslucent: "true" }],
-    ["no canShowClear", { ...complete, canShowClear: null }],
     ["no isElevated", { ...complete, isElevated: 1 }],
     ["no windowKey", { ...complete, windowKey: null }],
     ["no notifyReady", { ...complete, notifyReady: null }],
@@ -297,7 +295,6 @@ describe("PreloadBridgeService", () => {
     expect(TestBed.inject(PreloadBridgeService).isMac).toBe(false);
     expect(TestBed.inject(PreloadBridgeService).windowKey).toBe("window-5d1f0c2e");
     expect(TestBed.inject(PreloadBridgeService).canBeTranslucent).toBe(true);
-    expect(TestBed.inject(PreloadBridgeService).canShowClear).toBe(true);
     expect(TestBed.inject(PreloadBridgeService).isElevated).toBe(true);
   });
 

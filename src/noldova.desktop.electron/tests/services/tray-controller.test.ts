@@ -417,6 +417,25 @@ export class TrayControllerTests {
   }
 
   @TestMethod
+  @TestData("win32", false, undefined)
+  @TestData("win32", false, true)
+  @TestData("win32", true, undefined)
+  @TestData("win32", true, false)
+  @TestData("darwin", false, undefined)
+  @TestData("darwin", false, true)
+  @TestData("darwin", true, undefined)
+  @TestData("darwin", true, false)
+  public async startsWithTheFixedValueAndNotTheDefaultOrTheRememberedChoiceInAnAppThatLeavesTheIconsSettingOut(platform: string, isOn: boolean, isOnByDefault: boolean | undefined): Promise<void> {
+    const fixture = new TrayFixture(platform);
+    fixture.files.state.kept = { trayIcon: !isOn };
+    fixture.connection.deferred.set("desktop.readSetting", () => Promise.withResolvers<Response>().promise);
+
+    await fixture.startAsync(undefined, null, true, true, isOnByDefault, { "desktop.trayIcon": isOn });
+
+    Assert.areEqual(isOn ? 1 : 0, fixture.electron.tray.trays.length);
+  }
+
+  @TestMethod
   public async startsWithTheAppsNewDefaultAfterAResetAndKeepsAChoiceThatEqualsTheOldOne(): Promise<void> {
     for (const isOnBefore of [true, false]) {
       const before = new TrayFixture("win32");

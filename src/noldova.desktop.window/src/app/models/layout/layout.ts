@@ -195,15 +195,20 @@ export class Layout {
     if (Object.isNull(target) || !this.takes(tab, target))
       return this;
     const layout = target.has(tab) ? this : this.close(tab);
-    const moved = layout.withGroup(target.insert(tab, index));
+    const moved = layout.withGroup(target.insert(this.openOf(tab), index));
     return (isRevealing ? moved.reveal(groupId) : moved).focusDocuments(groupId);
+  }
+
+  public withOrder(groupId: number, tabs: readonly Tab[]): Layout {
+    return this.groups.filter(t => t.id === groupId).reduce<Layout>((layout, t) => layout.withGroup(t.ordered(tabs)), this);
   }
 
   public splitGroup(tab: Tab, groupId: number, edge: PanelEdge): Layout {
     if (!this.canSplit(tab, groupId))
       return this;
     const layout = this.close(tab);
-    const added = tab.isMovable ? new TabGroup(layout.nextId, [tab], tab) : new DocumentGroup([tab], tab, null, layout.nextId);
+    const open = this.openOf(tab);
+    const added = open.isMovable ? new TabGroup(layout.nextId, [open], open) : new DocumentGroup([open], open, null, layout.nextId);
     return layout.withRegions(t => t.splitGroup(groupId, added, edge, added.id + 1)).reveal(added.id).focusDocuments(added.id);
   }
 
@@ -215,7 +220,8 @@ export class Layout {
       return this.withDock(this.dock(side).withCollapsed(false));
     const layout = this.close(tab);
     const dock = layout.dock(side);
-    const added = new TabGroup(layout.nextId, [tab], tab);
+    const open = this.openOf(tab);
+    const added = new TabGroup(layout.nextId, [open], open);
     const root = Object.isNull(dock.root) ? added : SplitNode.beside(dock.root, added, Resources.dockEdges[side], added.id + 1);
     return layout.withDock(dock.withRoot(root).withCollapsed(false));
   }
@@ -305,6 +311,10 @@ export class Layout {
 
   private static dockOn(side: DockSide, docks: readonly Dock[]): Dock {
     return docks.find(t => t.side === side) ?? Dock.createEmpty(side);
+  }
+
+  private openOf(tab: Tab): Tab {
+    return this.groupOf(tab)?.tabs.find(t => t.equals(tab)) ?? tab;
   }
 
   private withGroup(group: TabGroup): Layout {

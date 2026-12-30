@@ -15,6 +15,7 @@ import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMe
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
 import { ClockChoice } from "./app/enums/clock-choice.js";
+import { TabSetColor } from "./app/enums/tab-set-color.js";
 import { DockSide } from "./app/enums/dock-side.js";
 import { PageAddress } from "./app/enums/page-address.js";
 import { PanelEdge } from "./app/enums/panel-edge.js";
@@ -438,7 +439,6 @@ export class Resources {
   public static readonly emptyOptionValue: string = "None";
   public static readonly noLanguagesNote: string = "No spelling languages are offered on this device.";
   public static readonly macSpellingNote: string = "On macOS the system chooses the spelling languages.";
-  public static readonly reopenWindowNote: string = "Open this window again to see it clear.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
@@ -736,6 +736,7 @@ export class Resources {
   public static readonly settingsPageLoading: string = "Loading the page";
   public static readonly settingsPageLoadFailed: string = "Its settings page could not be loaded.";
   public static readonly pageLoadFailed: string = "Its page could not be loaded.";
+  public static readonly pageReadinessFailed: string = "The check for the page’s initial data failed.";
   public static readonly openSettingsPageLabel: string = "Open page";
   public static readonly viewOrDocumentKind: string = "view or document";
   public static readonly instanceViewKind: string = "view with instances";
@@ -865,6 +866,54 @@ export class Resources {
   public static readonly tabsSideSetting: string = "desktop.tabsSide";
   public static readonly tabsOnTop: string = "Top";
   public static readonly tabsInPanel: string = "Panel";
+  public static readonly tabSetsField: string = "tabSets";
+  public static readonly colorField: string = "color";
+  public static readonly tabSetColors: Readonly<Record<TabSetColor, string>> = {
+    [TabSetColor.Green]: "light-dark(#1B7A4B, #3FB97A)",
+    [TabSetColor.Blue]: "light-dark(#3451B2, #7C9BFF)",
+    [TabSetColor.Purple]: "light-dark(#7C4DDB, #B79BFF)",
+    [TabSetColor.Orange]: "light-dark(#A85A00, #E3A33B)",
+    [TabSetColor.Red]: "light-dark(#B3261E, #F48771)",
+    [TabSetColor.Grey]: "light-dark(#727272, #9D9D9D)"
+  };
+  public static readonly tabSetColorNames: Readonly<Record<TabSetColor, string>> = {
+    [TabSetColor.Green]: "Green",
+    [TabSetColor.Blue]: "Blue",
+    [TabSetColor.Purple]: "Purple",
+    [TabSetColor.Orange]: "Orange",
+    [TabSetColor.Red]: "Red",
+    [TabSetColor.Grey]: "Gray"
+  };
+  public static readonly colorSteps: ReadonlyMap<string, number> = new Map([["ArrowLeft", -1], ["ArrowUp", -1], ["ArrowRight", 1], ["ArrowDown", 1]]);
+  public static readonly tabSetColorSelector: string = ".nol-tab-set-color";
+  public static readonly tabSetHeadSelector: string = ".nol-tab-set-head";
+  public static readonly tabSetSelector: string = "[data-tab-set]";
+  public static readonly pairableTabSelector: string = "[data-pairs]";
+  public static readonly tabSetData: string = "tabSet";
+  public static readonly tabSetArgument: string = "tabSet";
+  public static readonly tabSetMenu: string = "desktop.tabSet";
+  public static readonly tabSetChoicesMenu: string = "desktop.tabSetChoices";
+  public static readonly tabSetChoicesGroup: string = "desktop.tabSetList";
+  public static readonly addTabToSetCommand: string = "desktop.addTabToGroup";
+  public static readonly addTabToSetTitle: string = "Add the tab to a new group";
+  public static readonly removeTabFromSetCommand: string = "desktop.removeTabFromGroup";
+  public static readonly removeTabFromSetTitle: string = "Take the tab out of its group";
+  public static readonly addToTabSetLabel: string = "Add to group";
+  public static readonly newTabSetLabel: string = "New group";
+  public static readonly leaveTabSetLabel: string = "Remove from group";
+  public static readonly tabSetGlyph: IconName = "library_add";
+  public static readonly leaveTabSetGlyph: IconName = "remove";
+  public static readonly ungroupGlyph: IconName = "layers_clear";
+  public static readonly deleteTabSetGlyph: IconName = "delete";
+  public static readonly foldedTabSetGlyph: IconName = "chevron_right";
+  public static readonly openTabSetGlyph: IconName = "keyboard_arrow_down";
+  public static readonly tabSetCardLabel: string = "Group of tabs";
+  public static readonly tabSetNameLabel: string = "Name of the group";
+  public static readonly tabSetColorLabel: string = "Color";
+  public static readonly ungroupLabel: string = "Ungroup";
+  public static readonly closeTabSetLabel: string = "Close the group and keep it";
+  public static readonly deleteTabSetLabel: string = "Delete the group";
+  public static readonly tabSetEdgeShare: number = 0.3;
   public static readonly paneCorners: ReadonlyMap<string, string> = new Map([...new Map<string, readonly PanelEdge[]>([
     ["Top left", [PanelEdge.Left, PanelEdge.Top]], ["Top right", [PanelEdge.Right, PanelEdge.Top]],
     ["Bottom left", [PanelEdge.Left, PanelEdge.Bottom]], ["Bottom right", [PanelEdge.Right, PanelEdge.Bottom]]
@@ -1850,6 +1899,39 @@ export class Resources {
     return `The layer "${name}" above the page couldn't be opened, so menus and lists stay in the page.`;
   }
 
+  public static formatTabSetInset(id: string, isList: boolean): string {
+    const [start, end] = [`--nol-tab-set-${id}-start`, `--nol-tab-set-${id}-end`];
+    const side = "calc((var(--nol-tab-height) - var(--nol-tab-pill)) / 2 + anchor(";
+    return isList ? `anchor(${start} top) 0 anchor(${end} bottom) 0`
+      : `${side}${start} top)) anchor(${end} right) ${side}${end} bottom)) anchor(${start} left)`;
+  }
+
+  public static formatUnnamedTabSet(count: number): string {
+    return count === 1 ? "1 tab" : `${count} tabs`;
+  }
+
+  public static formatTabSet(title: string, count: number): string {
+    return `Group ${title}, ${Resources.formatUnnamedTabSet(count)}`;
+  }
+
+  public static formatSpokenUnnamedTabSet(count: number): string {
+    return `Group of ${Resources.formatUnnamedTabSet(count)}`;
+  }
+
+  public static formatInTabSet(title: string): string {
+    return `In the group ${title}`;
+  }
+
+  public static formatInUnnamedTabSet(count: number): string {
+    return `In a group of ${Resources.formatUnnamedTabSet(count)}`;
+  }
+
+  public static formatCloseTabSet(count: number, kept: number): string {
+    if (kept > 0)
+      return kept === count ? Resources.closeTabSetLabel : `Close the group and keep ${kept} of its ${count} tabs`;
+    return count === 1 ? "Close this tab" : `Close these ${count} tabs`;
+  }
+
   public static formatGroupHeight(height: number, isAtWindowRow: boolean): string {
     return isAtWindowRow ? `calc(${height}rem + var(--nol-window-row-height))` : `${height}rem`;
   }
@@ -2202,6 +2284,10 @@ export class Resources {
   public static formatSearchPlaceholder(names: readonly string[]): string {
     const listed = names.length < 2 ? names.join(String.empty) : [names.slice(0, -1).join(", "), ...names.slice(-1)].join(" and ");
     return `Search ${listed}`;
+  }
+
+  public static formatTabSetsDropped(reason: string): string {
+    return `The saved groups of tabs could not be read, so their tabs open without them: ${reason}`;
   }
 
   public static formatLayoutDropped(reason: string): string {

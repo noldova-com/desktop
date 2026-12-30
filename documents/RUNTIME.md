@@ -358,6 +358,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   On Windows node-pty reports the exit when the program's output closes, and that close can come before node-pty has the program's exit code, so the exit it reports may have none.
   The runtime keeps a handle to the program's process with the program's job, until the job closes, so it then waits for that process to end, up to five seconds, and reads its exit code from Windows, as the signed number node-pty gives; `exited` resolves with that code.
   When the process still runs at that limit or Windows gives no code, `exited` resolves without a code and the runtime's diagnostics say why.
+  On macOS, a program that exits before the first read can lose its output when the last descriptor on its side of the terminal closes.
+  The runtime and the terminal host each keep a read-only descriptor on that side of the terminals they start until the program reports its exit.
+  If the library supplies no device name or the device cannot be opened, the terminal still runs without that protection.
   On macOS and Linux node-pty reports a program's exit only once the program's output closes, and that close may never come, as when the output was paused as the program ended, so the runtime also checks the program's process: every second while it runs, and every 50 ms while it is being ended.
   These checks stay timed: node-pty doesn't expose the exit its native side already has, and Node.js gives no exit event for a process it didn't start through `child_process`, nor a way to wait on one, so the process can only be asked again.
   Once the process is found gone, the runtime waits for node-pty's report: a second, then one more turn of the event loop, so a report node-pty queued while the loop was busy still arrives first.
@@ -370,8 +373,22 @@ A runtime part starts a program only through its context, and the runtime, not t
   It listens as the runtime does, on loopback TCP on Windows and on `terminal-host.sock` in the discovery folder on macOS and Linux, and publishes its endpoint and a token of its own in `terminal-host.json` beside the runtime's, in the same folder that only the person's account can read; its log is `logs/terminal-host.log`.
   It takes a client only when the peer runs as the same account, and is a runtime of the same installed program, checked as the runtime checks a main process; another account is refused even with the token.
   A known limit: any process of the same account that runs the installed program with `ELECTRON_RUN_AS_NODE` set, as the runtime itself runs, passes that check, since it is the same program in the same mode; the terminal host so trusts the account, as the discovery folder's permissions already do.
+  If the running host refuses the runtime as a peer and its program is in another location, the runtime leaves the host and its shells alone.
+  It posts one `desktop.otherTerminals` warning per start explaining how to reach them from the old folder.
+  New terminals use a separate host with its own discovery file, socket and library copies, named by the installation identifier.
+  On Linux this uses the original AppImage path across changes to its mount folder.
+  Each host takes an exclusive lock in its own folder before listening or clearing library copies, including on Windows where two listeners can get different ports.
+  An update looks for the installation’s separate host even when its runtime has exited.
+  A later start looks for that separate host first, even if the earlier host has since exited.
+  If another installation owns the data directory and this one still has a live terminal host there, the update stops and asks the person to close the other copy.
+  The runtime reports the connected host’s process ID while preparing the update.
+  Before a connection, the runtime and updater use a separate host’s record only while its folder is locked.
+  They still check the original host without a lock so they can find hosts started by earlier versions.
+  A separate host remains reachable when the original discovery file is damaged.
+  The name only locates the host.
+  Every connection still has to pass the same peer, token and build checks.
   A module's lasting pseudo-terminals are keyed by the module and the key, 1 to 256 characters, so a second start with a key the module holds is refused with `PseudoTerminalKeyTakenException`.
-  The terminal host doesn't load node-pty from the module's folder, which an update of the module replaces: it copies the package the URL lies in to `terminal-host/libraries/<module>/<hash>` in the data directory, named by a SHA-256 of the package's files, and loads the copy; a package that holds a symbolic link is refused, since the copy can't make links on every system, apart from `build/node_gyp_bins`, the folder of links node-gyp 9.1 and later leaves in a package it built from source, which the copy and the hash leave out; the copy goes once no held terminal uses it, so copies never pile up across a module's updates, and the terminal host clears what an earlier one left as it starts.
+  The terminal host doesn't load node-pty from the module's folder, which an update of the module replaces: it copies the package the URL lies in to `terminal-host/libraries/<module>/<hash>` in the data directory, named by a SHA-256 of the package's files, and loads the copy; a package that holds a symbolic link is refused, since the copy can't make links on every system, apart from `build/node_gyp_bins`, the folder of links node-gyp 9.1 and later leaves in a package it built from source, which the copy and the hash leave out; the copy goes once no held terminal uses it, so copies never pile up across a module's updates, and the terminal host clears what an earlier one left as it starts, once it listens on its own endpoint, so a second one refused because the first still answers on the socket removes nothing the first uses.
   The program, its environment, size and command line are as for any pseudo-terminal; the start's `signal` doesn't apply, and `stopAsync` ends a lasting one.
   The terminal host keeps the latest 2 MiB of each terminal's output; once it has dropped earlier output, what it keeps starts at the next escape sequence or the next line, whichever comes first, so a replay never begins inside a character, a sequence or a line.
   `listLastingPseudoTerminalsAsync` lists the module's lasting pseudo-terminals, ended ones included until the module forgets them; `attachPseudoTerminalAsync` attaches to one by its key, as after a restart, and gives the kept output to write first, with `isTruncated` when earlier output was dropped, and the terminal's output then continues from right after it, each piece numbered so none is lost or repeated.
@@ -384,6 +401,9 @@ A runtime part starts a program only through its context, and the runtime, not t
   When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
   When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
   When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
+  Asked to end from outside, with SIGTERM, SIGINT or SIGHUP, as when the computer shuts down, it does the same, also while it still starts: it takes no new start, ends the programs it holds at once, waits up to a second for a start already under way, and then ends itself, since whoever sends that expects an end, and a program left without it could never be reached again.
+  Windows has no such signals: ending the terminal host's process there closes its consoles, and Windows ends the programs in them.
+  When a start finds a terminal host published whose process runs but can't be reached, the runtime's log says so, and another is started when one is needed.
   The terminal host answers how the end went, so `stopOutcome` tells a forced end for a lasting pseudo-terminal too; it is `MayStillRun` when the call was rejected or the terminal host no longer held the terminal.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
@@ -705,6 +725,7 @@ SQLite holds every durable record.
   When the file is removed while a batch is being written, that whole batch goes with the removed file, and the lines after it create the file again.
   Closing the runtime's log waits for every line.
   The running runtime's own standard error, its start log or `runtime.errors.log`, is neither timestamped nor redacted, since the runtime writes it without its log, such as when its log can't be written or when Node ends it; it holds what the runtime and its modules' runtime parts write to standard error.
+  In the main process and in the runtime, a write to standard output or standard error that fails, as when the terminal or the script that started the app has ended, is no uncaught error, and nothing more is written to that output; the log goes on.
   What is kept of it, `runtime.previous.errors.log`, is redacted as the log is, so only the running runtime's own file is raw.
   It is limited like the log: every 5 seconds and once more as the runtime stops, a standard error over 1 MiB has its last 1 MiB written, redacted, to `runtime.previous.errors.log` and is emptied, so it passes 1 MiB only by what is written in 5 seconds, and what is written while it is emptied can be lost.
   The check runs on the runtime's event loop, so a runtime part that writes in a synchronous loop isn't cut back until the loop ends.

@@ -28,7 +28,8 @@
   pointer-events: none;
 }
 
-:host(.nol-tab-content-covering) {
+:host(.nol-tab-content-covering),
+:host(.nol-tab-content-painted.nol-tab-content-covering) {
   z-index: 1;
   background-color: var(--nol-panel);
 }

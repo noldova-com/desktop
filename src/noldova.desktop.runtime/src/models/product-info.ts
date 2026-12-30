@@ -44,6 +44,8 @@ export class ProductInfo {
   public readonly isManyWindows: boolean;
   public readonly hasWindowOpacity: boolean;
   public readonly settingDefaults: ReadonlyMap<string, JsonValue>;
+  public readonly fixedSettings: ReadonlyMap<string, JsonValue>;
+  public readonly shownSettings: readonly string[] | null;
   public readonly version: string;
   public readonly build: string;
 
@@ -71,7 +73,9 @@ export class ProductInfo {
     this.tray = reader.hasField(Resources.trayField) ? reader.readObjectArray(Resources.trayField).map(t => ProductTrayItem.fromJson(t.toJson(), t.path)) : null;
     this.isManyWindows = reader.hasField(Resources.manyWindowsField) && reader.readBoolean(Resources.manyWindowsField);
     this.hasWindowOpacity = reader.hasField(Resources.windowOpacityField) && reader.readBoolean(Resources.windowOpacityField);
-    this.settingDefaults = reader.hasField(Resources.settingDefaultsField) ? new Map(Object.entries(reader.readObject(Resources.settingDefaultsField).toJson())) : new Map();
+    this.settingDefaults = ProductInfo.readValues(reader, Resources.settingDefaultsField);
+    this.fixedSettings = ProductInfo.readValues(reader, Resources.fixedSettingsField);
+    this.shownSettings = reader.hasField(Resources.shownSettingsField) ? reader.readStringArray(Resources.shownSettingsField) : null;
     this.version = reader.readNonBlankString(Resources.versionField);
     this.build = reader.readNonBlankString(Resources.buildField);
   }
@@ -99,30 +103,43 @@ export class ProductInfo {
   }
 
   public withAppDefault(definition: SettingDefinition): SettingDefinition {
-    const value = this.settingDefaults.get(definition.name.text);
-    if (Object.isUndefined(value))
+    const name = definition.name.text;
+    const match = definition.shownWhile;
+    const value = this.fixedSettings.has(name) ? this.fixedSettings.get(name) : this.settingDefaults.get(name);
+    const isMatched = !Object.isNull(match) && this.fixedSettings.get(match.setting.text) === match.value;
+    if (Object.isUndefined(value) && !isMatched)
       return definition;
-    return new SettingDefinition(definition.name, definition.title, definition.description, definition.type, value, definition.locality, definition.scopes, definition.page, definition.group,
-      definition.shownWith, definition.shownWhile);
+    return new SettingDefinition(definition.name, definition.title, definition.description, definition.type, Object.isUndefined(value) ? definition.defaultValue : value,
+      definition.locality, definition.scopes, definition.page, definition.group, definition.shownWith, isMatched ? null : match, definition.platforms);
   }
 
   public withHiddenOptions(definition: SettingDefinition): SettingDefinition {
-    if (definition.type.options.every(t => this.shows(t.shownWith)))
+    if (definition.type.options.every(t => this.shows(t.shownWith, definition.name)))
       return definition;
-    const type = SettingType.choice(definition.type.options.map(t => new SettingOption(t.value, t.title, t.shownWith, !this.shows(t.shownWith))));
+    const type = SettingType.choice(definition.type.options.map(t => new SettingOption(t.value, t.title, t.shownWith, !this.shows(t.shownWith, definition.name))));
     return new SettingDefinition(definition.name, definition.title, definition.description, type, definition.defaultValue, definition.locality,
-      definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile);
+      definition.scopes, definition.page, definition.group, definition.shownWith, definition.shownWhile, definition.platforms);
   }
 
-  public hiddenSettings(definitions: readonly SettingDefinition[]): readonly QualifiedName[] {
-    return definitions.filter(t => !this.shows(t.shownWith)).map(t => t.name);
+  public hiddenSettings(definitions: readonly SettingDefinition[], platform: string = process.platform): readonly QualifiedName[] {
+    const name = Resources.modulePlatforms.get(platform) ?? platform;
+    return definitions.filter(t => !this.shows(t.shownWith, t.name) || this.isFixed(t.name) || t.platforms?.includes(name) === false).map(t => t.name);
   }
 
-  private shows(condition: SettingCondition | null): boolean {
-    return Object.isNull(condition) || this.meets(condition);
+  public isFixed(setting: QualifiedName): boolean {
+    return this.fixedSettings.has(setting.text)
+      || (!Object.isNull(this.shownSettings) && Resources.choosableSettings.includes(setting.text) && !this.shownSettings.includes(setting.text));
   }
 
-  private meets(condition: SettingCondition): boolean {
+  private static readValues(reader: JsonReader, field: string): ReadonlyMap<string, JsonValue> {
+    return reader.hasField(field) ? new Map(Object.entries(reader.readObject(field).toJson())) : new Map();
+  }
+
+  private shows(condition: SettingCondition | null, setting: QualifiedName): boolean {
+    return Object.isNull(condition) || this.meets(condition, setting);
+  }
+
+  private meets(condition: SettingCondition, setting: QualifiedName): boolean {
     switch (condition) {
       case SettingCondition.PermissionsModule:
         return !Object.isNull(this.permissionsModule);
@@ -130,6 +147,8 @@ export class ProductInfo {
         return Object.isNull(this.browserModule);
       case SettingCondition.BrowserModule:
         return !Object.isNull(this.browserModule);
+      case SettingCondition.SettingDefault:
+        return this.settingDefaults.has(setting.text);
     }
   }
 }

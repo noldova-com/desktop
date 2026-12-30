@@ -698,6 +698,7 @@ export class RuntimeHost implements IIdleParticipant {
     const diagnostics = this.log.diagnostics;
     const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
       new ClientSettings(), diagnostics.write.bind(diagnostics));
+    terminalHost.notify = this.notifications.post.bind(this.notifications);
     const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
       ProcessClock.create(process.platform), terminalHost);
     this.processes = processes;
@@ -802,9 +803,13 @@ export class RuntimeHost implements IIdleParticipant {
     database.shellSaves.start();
     const store = new WindowStateStore(database, this.log.diagnostics);
     this.windowStates = store;
-    const moduleSettings = this.modules.settingDefinitions.map(t => ProductInfo.current.withHiddenOptions(ProductInfo.current.withAppDefault(t)));
-    const shellSettings = ShellSettings.definitionsFor(this.platform, ProductInfo.current, this.modules.hasToolUpdates);
-    const settings = new SettingsService(database, [...shellSettings, ...moduleSettings], this.log.diagnostics, ProductInfo.current.hiddenSettings(moduleSettings));
+    const product = ProductInfo.current;
+    const definitions = [
+      ...ShellSettings.definitionsFor(this.platform, product, this.modules.hasToolUpdates),
+      ...this.modules.settingDefinitions.map(t => product.withHiddenOptions(product.withAppDefault(t)))
+    ];
+    const settings = new SettingsService(database, definitions, this.log.diagnostics, product.hiddenSettings(definitions, this.platform),
+      definitions.map(t => t.name).filter(t => product.isFixed(t)));
     KeyBindingMoves.move(settings, this.declarations);
     const changed = this.events.declare(ShellEvents.settingsChanged);
     this.notificationSettings = new NotificationSettings(settings);

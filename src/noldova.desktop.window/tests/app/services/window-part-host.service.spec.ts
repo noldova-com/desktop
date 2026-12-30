@@ -193,6 +193,8 @@ class EffectCase {
       EffectCase.of("listOpenDocumentsAsync", t => t.listOpenDocumentsAsync("notes.note"), t => t.openDocument("notes.note", "5", "Note 5")),
       EffectCase.of("readSetting", t => t.readSetting("notes.size"), (_, u) => u.publishEvent("desktop.settingsChanged", { name: "notes.size", value: 14, isSet: true })),
       EffectCase.of("onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined)),
+      EffectCase.of("onTabGroupClosing", t => t.onTabGroupClosing("notes.note", () => undefined)),
+      EffectCase.of("openTabGroup", t => t.openTabGroup("notes.note", { name: "Trip", color: "Blue", instances: ["1"] })),
       EffectCase.of("onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)),
       EffectCase.swapping("markWorking and its disposer", t => t.markWorking("notes.note", "1")),
       EffectCase.swapping("markWaiting and its disposer", t => t.markWaiting("notes.note", "1")),
@@ -2132,6 +2134,67 @@ describe("WindowPartHostService", () => {
     expect(open).toEqual([note("3"), note("4")]);
     expect(heard).toEqual(["1"]);
     expect(log).toEqual(["activate notes", "deactivate notes"]);
+  });
+
+  it("groups documents a part opens while it starts, and ones asked for before the saved layout is read, after the ones opened before the request and without one opened after it", async () => {
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      ["1", "2", "3"].forEach(u => t.openDocument("notes.note", u, `Note ${u}`));
+      t.openTabGroup("notes.note", { name: "Trip", color: "Red", instances: ["1", "3"] });
+    });
+    let read: (value: JsonValue | null) => void = () => undefined;
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockReturnValue(new Promise(resolve => read = resolve));
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    host.openDocument("notes", "notes.note", "4", new DocumentHeading("Note 4"), false);
+    host.openTabGroup("notes", "notes.note", { name: "Home", color: "Blue", instances: ["2", "4", "5"] });
+    host.openTabGroup("notes", "notes.note", { name: "Early", color: "Teal", instances: ["5"] });
+    host.openDocument("notes", "notes.note", "5", new DocumentHeading("Note 5"), false);
+    read(null);
+    await vi.waitFor(() => expect(layout.layout().isOpen(new DocumentTab("notes.note", "5"))).toBe(true));
+    const started = layout.tabSets().sets.map(t => [t.name, t.keys]);
+    host.openTabGroup("notes", "notes.note", { name: "Work", color: "Green", instances: ["4"] });
+
+    expect(layout.tabSets().sets.map(t => [t.name, t.color, t.keys])).toEqual([
+      ["Trip", "Red", [new DocumentTab("notes.note", "1").key, new DocumentTab("notes.note", "3").key]],
+      ["Home", "Blue", [new DocumentTab("notes.note", "2").key]],
+      ["Work", "Green", [new DocumentTab("notes.note", "4").key]]
+    ]);
+    expect(started).toEqual([
+      ["Trip", [new DocumentTab("notes.note", "1").key, new DocumentTab("notes.note", "3").key]],
+      ["Home", [new DocumentTab("notes.note", "2").key, new DocumentTab("notes.note", "4").key]]
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps the saved groups when a part groups its documents again as it starts, and when it fails to start again", async () => {
+    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const saved = ["1", "2", "3"].reduce((current, t) => current.openDocument(note(t)), Layout.createDefault(new ViewRegistry([], [])));
+    let activations = 0;
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      ["1", "2", "3", "4"].forEach(u => t.openDocument("notes.note", u, `Note ${u}`));
+      t.openTabGroup("notes.note", { name: "Trip", color: "Red", instances: ["1", "2"] });
+      t.openTabGroup("notes.note", { name: "Gone", color: "Red", instances: ["4"] });
+      activations++;
+      if (activations > 1)
+        throw new Error("It did not start.");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockResolvedValue(
+      { ...saved.toJson(), tabSets: [{ id: "mine", name: "Mine", color: "Blue", folded: false, tabs: [note("2").key, note("3").key] }] });
+    const sets = (): readonly (readonly [string, readonly string[]])[] => layout.tabSets().sets.map(t => [t.name, t.keys]);
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toHaveLength(3));
+    const started = sets();
+    for (const state of [status("notes", ModuleState.Failed, "It broke."), status("notes")]) {
+      const generation = host.generation();
+      bridge.responses.set("desktop.modules", { payload: { modules: [state] } });
+      bridge.publishStartup({ kind: "Connecting", details: [] });
+      bridge.publishStartup({ kind: "Ready", details: [] });
+      await vi.waitFor(() => expect(host.generation()).toBe(generation + 1));
+    }
+
+    expect([activations, started, sets()]).toEqual([2, [["Mine", [note("2").key, note("3").key]]], [["Mine", [note("2").key, note("3").key]]]]);
   });
 
   it("tells a reactivated part of the document tabs the person closed while it was inactive, and leaves them closed when it reopens them", async () => {

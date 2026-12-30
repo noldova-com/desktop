@@ -102,10 +102,6 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.canBeTranslucent;
   }
 
-  public get canShowClear(): boolean {
-    return this.bridge.canShowClear;
-  }
-
   public get isElevated(): boolean {
     return this.bridge.isElevated;
   }
@@ -899,7 +895,6 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isTimingStartup))) &&
       Object.isString(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.windowKey))) &&
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.canBeTranslucent))) &&
-      Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.canShowClear))) &&
       Object.isBoolean(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isElevated))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyReady))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyAppearance))) &&
