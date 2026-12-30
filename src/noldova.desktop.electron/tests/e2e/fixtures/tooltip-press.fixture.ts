@@ -14,9 +14,6 @@ import type { IPoint } from "./off-cursor-placement.ts";
 import type { SystemMouse } from "./system-mouse.ts";
 
 export class TooltipPressFixture {
-  private static readonly LAYER: string = "desktop-menus";
-  private static readonly BUTTON: string = "nol-tab-group[data-side=Left] .nol-tab-group-hide, body > .nol-tab-group-hide";
-
   public static readonly LISTEN: string = `(() => {
     globalThis.heardPresses = [];
     for (const type of ["mousedown", "mousemove", "mouseup", "dblclick"])
@@ -24,6 +21,9 @@ export class TooltipPressFixture {
     return true;
   })()`;
   public static readonly TAKE: string = "globalThis.heardPresses.splice(0)";
+
+  private static readonly LAYER: string = "desktop-menus";
+  private static readonly BUTTON: string = "nol-tab-group[data-side=Left] .nol-tab-group-hide, body > .nol-tab-group-hide";
 
   private readonly mainProcess: MainProcessFixture;
   private readonly mouse: SystemMouse;
