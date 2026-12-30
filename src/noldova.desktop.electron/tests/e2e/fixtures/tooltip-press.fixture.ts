@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { expect } from "@playwright/test";
+import { type Page, expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import type { IPoint } from "./off-cursor-placement.ts";
@@ -51,6 +51,25 @@ export class TooltipPressFixture {
       }, { timeout: 3000 }).not.toBeNull();
     }).toPass({ timeout: 30000 });
     return places.at(-1) ?? at;
+  }
+
+  public static async watchDragAsync(window: Page): Promise<void> {
+    await window.evaluate(name => {
+      const seen = { layer: false, picture: false };
+      Reflect.set(globalThis, "seenDrag", seen);
+      const look = (): void => {
+        seen.layer ||= Boolean(globalThis.open("", name)?.document.querySelector("nol-docking-guides .nol-drag-label"));
+        seen.picture ||= document.querySelector(".nol-web-view-tools img:not([hidden])") !== null;
+      };
+      const watch = new MutationObserver(look);
+      for (const root of [document.body, globalThis.open("", name)?.document.body])
+        if (root !== undefined)
+          watch.observe(root, { subtree: true, childList: true, attributes: true });
+    }, TooltipPressFixture.LAYER);
+  }
+
+  public static readDragAsync(window: Page): Promise<unknown> {
+    return window.evaluate(() => Reflect.get(globalThis, "seenDrag") as unknown);
   }
 
   private readTooltipAsync(): Promise<IPoint | null> {

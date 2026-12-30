@@ -85,4 +85,33 @@ test.describe("a press through a tooltip in the layer above native views", () =>
     }
     await mainProcess.checkpointAsync("tooltip-pressed");
   });
+
+  test("leaves a tab's drag its own: its guides and label stand in the layer over the docked tools, which stay, and the tab lands on the guide it's dropped on", async ({ mainProcess, systemMouse }) => {
+    test.setTimeout(180000);
+    const window = mainProcess.window;
+    const tools = new DeveloperToolsFixture(mainProcess);
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, "Open the inspecting page");
+    expect(await menus.readAsync("document.title")).toBe("Menus");
+    const tab = window.locator("nol-tab[data-tab-key=\"view/notes.list\"]");
+    const guide = window.locator(".nol-docking-side[data-drop-side=\"Right\"]");
+    const from = await placeAsync(tab, { x: 20, y: 10 });
+    await window.mouse.move(from.x, from.y);
+    await window.mouse.down();
+    await window.mouse.move(from.x + 40, from.y + 40, { steps: 4 });
+    const to = await placeAsync(guide, { x: 12, y: 12 });
+    await window.keyboard.press("Escape");
+    await window.mouse.up();
+    await expect(guide).toHaveCount(0);
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    expect(await tools.dockAsync(id, "Bottom")).toBe(true);
+    await tools.waitUntilOpenAsync();
+    await TooltipPressFixture.watchDragAsync(window);
+
+    await systemMouse.dragAsync(from, { x: to.x - from.x, y: to.y - from.y });
+
+    await expect.poll(async () => (await tab.boundingBox())?.x ?? 0).toBeGreaterThan(from.x + 200);
+    expect(await TooltipPressFixture.readDragAsync(window)).toEqual({ layer: true, picture: false });
+    await expect.poll(async () => (await tools.readBoxAsync())?.isShown).toBe(true);
+    await mainProcess.checkpointAsync("tab-dragged-over-tools");
+  });
 });
