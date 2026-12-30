@@ -2504,6 +2504,25 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("win32", "icon-dark.ico")
+  @TestData("linux", "icon-dark-512.png")
+  @TestData("darwin", null)
+  public async handsANotificationTheAppsIconExceptOnMacosWhichShowsItByItself(platform: string, icon: string | null): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("desktop.notifications", Response.success("r", { notifications: [], isDoNotDisturb: false, mutedModules: [], sequence: 0 }));
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync(platform, launcher);
+    await MainProcessStartFixture.showAsync(electron, platform, MainProcessStartFixture.firstWindow(electron));
+    await MainProcessTests.requestAsync(electron, MainProcessStartFixture.trustedEvent(platform), "desktop.notifications", {});
+
+    launcher.listener?.onEvent(new Event(ShellEvents.notifications,
+      { notifications: [MainProcessTests.wireNotification(1, "Alarm")], quietDevices: [], mutedModules: [], sequence: 1 }));
+
+    const expected = Object.isNull(icon) ? [] : [["icon", MainProcessStartFixture.icon(icon)]];
+    Assert.areEqual(JSON.stringify([expected]), JSON.stringify(electron.notifications.created.map(t => Object.entries(t.options).filter(([name]) => name === "icon"))));
+  }
+
+  @TestMethod
   public async showsTheOperatingSystemANotificationPostedAfterItsWindowsReadWhileNoWindowIsFocusedAndOpensItInTheWindow(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const early = MainProcessTests.wireNotification(1, "Early");
