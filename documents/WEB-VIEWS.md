@@ -485,10 +485,12 @@ The mouse's side buttons and the system's keys for back and forward are the pane
      The copy's `code` is the one the engine derives from the key for a US layout, so on another layout a letter's `code` may differ from the person's, such as `KeyA` for an AZERTY `a`.
      The window answers every press it gets, run or not; until it answers, the host holds the view's later key presses and releases, the person's and the relay's, and gives them to the page after the copy, in the order pressed; a key the relay sent passes as the relay's, neither judged again nor counted as the person's input.
      The keys after a copy wait until the engine tells the host of that copy, since the engine can otherwise give the page a later key first; when it doesn't tell within a second, they go out all the same, in the order pressed.
-     A repeat of the held shortcut waits with them, and a view's new page gets the person's waiting keys, never the relay's, whose calls fail with the page before.
-     The host knows a copy by its key, modifiers and repeat state for two seconds, or until the person releases the key.
-     A stated limit: when the engine never tells of a copy, a new press of the same shortcut in those two seconds, with no release the host saw, reaches the page without the window being asked.
-     A dead key, the key after it and a key an input method composes with never wait, since a copy would lose the accent or the composition: the waiting keys go out first, unless the window hasn't answered the shortcut yet.
+     A repeat or a new press of the held shortcut waits with them, and the window is asked about a new press once its turn comes.
+     When the view binds a new page, that page gets the person's waiting keys, never the relay's, whose calls fail with the page before; a navigation in the same page changes nothing about them.
+     The host marks each copy with a pair of mouse buttons among its modifiers, which the engine tells the host and never the page, so it never takes a press of the person's for a copy, whenever the shortcut was released and also when the engine never tells of the copy.
+     A stated limit: where the system names held mouse buttons with a key, a shortcut pressed while exactly two of them are held passes as a copy.
+     A dead key, the key after it and a key an input method composes with don't wait, since a copy would lose the accent or the composition: the waiting keys go out first, unless the window hasn't answered the shortcut yet.
+     The exceptions are one of the window's shortcuts and a key the module declares, which wait like any other also while an input method composes.
      A stated limit: such a key pressed before that answer reaches the page ahead of the shortcut's copy and of the keys that wait.
      A stated limit: such a key that comes right behind the keys that went out for it can still reach the page before the last of them, since the engine can swap the two.
      Only a press the host itself sent to the window can come back: the window answers with the number the host gave the press, never with a key.

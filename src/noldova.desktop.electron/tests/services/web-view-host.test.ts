@@ -3820,7 +3820,7 @@ export class WebViewHostTests {
     const beforeAnswer = sent();
     WebViewHostTests.answer(electron, platform, window, 1, false);
     const beforeReport = sent();
-    const isReplayPassed = !press({ ...newPage, code: "KeyQ" });
+    const isReplayPassed = !press({ ...newPage, code: "KeyQ", modifiers: contents.inputs[0]?.modifiers ?? [] });
     await setImmediate();
     const replayed = sent();
     const passed = [
@@ -3839,9 +3839,9 @@ export class WebViewHostTests {
 
     Assert.areEqual("true,true,true,true,true", held.join(","));
     Assert.areEqual(String.empty, beforeAnswer);
-    Assert.areEqual(`keyDown t ${mod}`, beforeReport);
+    Assert.areEqual(`keyDown t ${mod}+leftbuttondown+middlebuttondown`, beforeReport);
     Assert.isTrue(isReplayPassed);
-    Assert.areEqual(`keyDown t ${mod},keyDown t ${mod}+isautorepeat,keyUp t ${mod},keyDown a ,char a ,keyUp a `, replayed);
+    Assert.areEqual(`keyDown t ${mod}+leftbuttondown+middlebuttondown,keyDown t ${mod}+isautorepeat,keyUp t ${mod},keyDown a ,char a ,keyUp a `, replayed);
     Assert.areEqual("false,false,false,false,false,false,true,true,true", passed.join(","));
     Assert.areEqual(`keyDown t ${mod}+isautorepeat,keyDown b ,char b `, sent());
     Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify(WebViewHostTests.shortcuts(window).map(t => t["press"])));
@@ -3875,7 +3875,7 @@ export class WebViewHostTests {
     await Condition.waitAsync(() => WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).length === 2);
 
     Assert.areEqual("true,true,false,false", prevented.join(","));
-    Assert.areEqual("keyDown r control", passedOn);
+    Assert.areEqual("keyDown r control+middlebuttondown+rightbuttondown", passedOn);
     Assert.areEqual(0, WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "Key").length);
     Assert.areEqual("false,true", WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).map(t => String(t["hadRecentInput"])).join(","));
   }
@@ -3946,7 +3946,7 @@ export class WebViewHostTests {
     WebViewHostTests.answer(electron, "linux", window, 1, false);
 
     Assert.areEqual(0, beforeAnswer);
-    Assert.areEqual("keyDown t control", contents.inputs.map(t => `${t.type} ${t.keyCode} ${t.modifiers.join("+")}`).join(","));
+    Assert.areEqual("keyDown t control+leftbuttondown+middlebuttondown", contents.inputs.map(t => `${t.type} ${t.keyCode} ${t.modifiers.join("+")}`).join(","));
   }
 
   @TestMethod

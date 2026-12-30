@@ -5503,7 +5503,7 @@ export class OpenWebViewTests {
     if (how === "tells of it at once")
       contents.onInput = () => {
         contents.onInput = () => undefined;
-        contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+        OpenWebViewTests.reportCopy(contents, "k", "KeyK");
       };
 
     harness.answers.forEach(t => t(false));
@@ -5511,7 +5511,7 @@ export class OpenWebViewTests {
     const states = [OpenWebViewTests.readKeysDown(contents)];
     const holds = [type("b", "KeyB")];
     if (how === "tells of it")
-      contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+      OpenWebViewTests.reportCopy(contents, "k", "KeyK");
     states.push(OpenWebViewTests.readKeysDown(contents));
     if (how === "never tells of it")
       harness.waits.elapse(1000);
@@ -5531,7 +5531,7 @@ export class OpenWebViewTests {
     harness.waits.elapse(1000);
     await OpenWebViewTests.drainAsync();
 
-    const isHeld = harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    const isHeld = OpenWebViewTests.reportCopy(harness.contents, "k", "KeyK");
 
     Assert.isFalse(isHeld);
     Assert.areEqual("k", harness.presses.join(","));
@@ -5648,23 +5648,66 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData("released", "k,k")
-  @TestData("two seconds later", "k,k")
-  @TestData("at once", "k")
-  public async asksTheWindowOfAFreshPressOfAShortcutWhoseCopyTheEngineNeverToldOf(when: string, expected: string): Promise<void> {
+  @TestData("before the answer", true)
+  @TestData("before the answer", false)
+  @TestData("while the copy is awaited", true)
+  @TestData("while the copy is awaited", false)
+  @TestData("after the wait", true)
+  @TestData("after the wait", false)
+  @TestData("never", true)
+  @TestData("never", false)
+  public async asksTheWindowOfASecondPressOfADeclinedShortcutWheneverItWasReleased(released: string, isCopyToldOf: boolean): Promise<void> {
     const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    const { contents } = harness;
+    const press = (type: string): boolean => contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true, type));
+    const holds: boolean[] = [];
+    if (released === "before the answer")
+      holds.push(press("keyUp"), press("keyDown"));
+    harness.answers.splice(0).forEach(t => t(false));
+    if (released === "while the copy is awaited")
+      holds.push(press("keyUp"), press("keyDown"));
+    if (released === "never")
+      holds.push(press("keyDown"));
+    const beforeTheCopy = OpenWebViewTests.readKeysDown(contents);
+
+    if (isCopyToldOf)
+      OpenWebViewTests.reportCopy(contents, "k", "KeyK");
+    else
+      harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    if (released === "after the wait")
+      press("keyUp");
+    const isAsked = press("keyDown");
+    const presses = harness.presses.join(",");
     harness.answers.forEach(t => t(false));
+    const isSecondCopyPassed = !OpenWebViewTests.reportCopy(contents, "k", "KeyK");
+
+    Assert.isTrue(holds.every(t => t));
+    Assert.areEqual("k", beforeTheCopy);
+    Assert.areEqual(released === "after the wait" ? "k,a,k" : "k,a,k,k", OpenWebViewTests.readKeysDown(contents));
+    Assert.areEqual("true k,k true", `${isAsked} ${presses} ${isSecondCopyPassed}`);
+    Assert.areEqual(0, harness.waits.count(1000));
+  }
+
+  @TestMethod
+  public async keepsWaitingForASecondCopyOfADeclinedShortcutWhenTheEngineTellsOfTheFirstLate(): Promise<void> {
+    const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    const { contents } = harness;
+    const first = (): readonly string[] => contents.inputs.find(t => t.type === "keyDown" && t.keyCode === "k")?.modifiers ?? [];
+    harness.answers.splice(0).forEach(t => t(false));
     harness.waits.elapse(1000);
     await OpenWebViewTests.drainAsync();
-    if (when === "released")
-      harness.contents.prevent("before-input-event", OpenWebViewTests.input("K", "KeyK", false, "keyUp"));
-    if (when === "two seconds later")
-      harness.time += 2001;
+    contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    contents.prevent("before-input-event", OpenWebViewTests.input("b", "KeyB", false));
+    harness.answers.forEach(t => t(false));
 
-    const isHeld = harness.contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    const isLateHeld = contents.prevent("before-input-event", { ...OpenWebViewTests.input("k", "KeyK", true), modifiers: first() });
+    await OpenWebViewTests.drainAsync();
+    const afterLate = OpenWebViewTests.readKeysDown(contents);
+    await OpenWebViewTests.reportDeclinedAsync(contents);
 
-    Assert.areEqual(expected, harness.presses.join(","));
-    Assert.areEqual(when !== "at once", isHeld);
+    Assert.areEqual("false k,a,k k,a,k,b", `${isLateHeld} ${afterLate} ${OpenWebViewTests.readKeysDown(contents)}`);
+    Assert.areEqual("k,k", harness.presses.join(","));
   }
 
   @TestMethod
@@ -5698,7 +5741,7 @@ export class OpenWebViewTests {
     harness.answers.splice(0).forEach(t => t(false));
     await OpenWebViewTests.drainAsync();
     const second = OpenWebViewTests.readKeysDown(contents);
-    holds.push(type("j", "KeyJ", true));
+    holds.push(OpenWebViewTests.reportCopy(contents, "j", "KeyJ"));
     await OpenWebViewTests.drainAsync();
 
     Assert.areEqual("true,true,false,true,true,false", holds.join(","));
@@ -12028,8 +12071,14 @@ export class OpenWebViewTests {
   }
 
   private static reportDeclinedAsync(contents: FakeWebViewContents): Promise<void> {
-    contents.prevent("before-input-event", OpenWebViewTests.input("k", "KeyK", true));
+    OpenWebViewTests.reportCopy(contents, "k", "KeyK");
     return OpenWebViewTests.drainAsync();
+  }
+
+  private static reportCopy(contents: FakeWebViewContents, key: string, code: string): boolean {
+    const sent = contents.inputs.findLast(t => t.type === "keyDown" && t.keyCode === key);
+    Assert.isDefined(sent);
+    return contents.prevent("before-input-event", { ...OpenWebViewTests.input(key, code, true), modifiers: sent.modifiers });
   }
 
   private static drainAsync(): Promise<void> {

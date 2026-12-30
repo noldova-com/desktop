@@ -21,6 +21,7 @@ import { WebViewBoxKind } from "./enums/web-view-box-kind.js";
 import { WebViewKeyNote } from "./enums/web-view-key-note.js";
 import { WebViewVideoNote } from "./enums/web-view-video-note.js";
 import type { IPreloadChannels } from "./interfaces/i-preload-channels.js";
+import type { IWebViewKeyEvent } from "./interfaces/i-web-view-key-event.js";
 import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js";
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
 
@@ -144,7 +145,10 @@ export class Resources {
   public static readonly webViewZoomMaximum: number = 5;
   public static readonly webViewFindTimeout: number = 10_000;
   public static readonly webViewDeclinedKeyTimeout: number = 1000;
-  public static readonly webViewReplayLifetime: number = 2000;
+  public static readonly copyButtons: IWebViewKeyEvent["modifiers"] = ["leftbuttondown", "middlebuttondown", "rightbuttondown"];
+  public static readonly firstDeclinedCopy: IWebViewKeyEvent["modifiers"] = ["leftbuttondown", "middlebuttondown"];
+  public static readonly secondDeclinedCopy: IWebViewKeyEvent["modifiers"] = ["leftbuttondown", "rightbuttondown"];
+  public static readonly relayedCopy: IWebViewKeyEvent["modifiers"] = ["middlebuttondown", "rightbuttondown"];
   public static readonly deadKey: string = "Dead";
   public static readonly composedKey: string = "Process";
   public static readonly webViewZoomSteps: readonly number[] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
