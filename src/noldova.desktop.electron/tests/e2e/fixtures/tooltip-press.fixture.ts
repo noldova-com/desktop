@@ -15,8 +15,7 @@ import type { SystemMouse } from "./system-mouse.ts";
 
 export class TooltipPressFixture {
   private static readonly LAYER: string = "desktop-menus";
-  private static readonly ITEM: string = "nol-status-bar-item[data-nol-item=\"clock.ticks\"] button";
-  private static readonly REACH: number = 12;
+  private static readonly BUTTON: string = "nol-tab-group[data-side=Left] .nol-tab-group-hide, body > .nol-tab-group-hide";
 
   public static readonly LISTEN: string = `(() => {
     globalThis.heardPresses = [];
@@ -36,19 +35,22 @@ export class TooltipPressFixture {
 
   public async coverAsync(at: IPoint): Promise<IPoint> {
     const window = this.mainProcess.window;
-    const item = window.locator(TooltipPressFixture.ITEM);
-    await item.evaluate((t, [x, y]) => {
-      t.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:8px;height:20px;min-width:0;padding:0;overflow:hidden;z-index:10`;
-    }, [at.x - 24, at.y - 10] as const);
+    await window.locator(TooltipPressFixture.BUTTON).evaluate((t, [x, y]) => {
+      t.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:20px;height:20px;z-index:10`;
+      document.body.append(t);
+    }, [at.x - 10, at.y - 40] as const);
     const places: (IPoint | null)[] = [];
     await expect(async () => {
       await this.mouse.moveAsync({ x: at.x - 60, y: at.y - 60 });
       await expect.poll(() => this.readTooltipAsync(), { timeout: 3000 }).toBeNull();
-      await this.mouse.moveAsync({ x: at.x - 20, y: at.y });
+      await this.mouse.moveAsync({ x: at.x, y: at.y - 30 });
       await expect.poll(async () => {
         places.push(await this.readTooltipAsync());
         return places.at(-1);
       }, { timeout: 3000 }).not.toBeNull();
+      const place = places.at(-1) ?? at;
+      await this.mouse.moveAsync(place);
+      expect(await this.readTooltipAsync()).toEqual(place);
     }).toPass({ timeout: 30000 });
     return places.at(-1) ?? at;
   }
@@ -73,14 +75,14 @@ export class TooltipPressFixture {
   }
 
   private readTooltipAsync(): Promise<IPoint | null> {
-    return this.mainProcess.window.evaluate(([name, reach]) => {
+    return this.mainProcess.window.evaluate(name => {
       const tooltip = globalThis.open("", name)?.document.querySelector("nol-tooltip");
       const root = tooltip?.closest("body > *");
       if (!tooltip || !root)
         return null;
       const box = tooltip.getBoundingClientRect();
       const { left, top } = root.getBoundingClientRect();
-      return { x: Math.round(box.right - left - reach), y: Math.round(box.top - top + box.height / 2) };
-    }, [TooltipPressFixture.LAYER, TooltipPressFixture.REACH] as const);
+      return { x: Math.round(box.left - left + box.width / 2), y: Math.round(box.top - top + box.height / 2) };
+    }, TooltipPressFixture.LAYER);
   }
 }

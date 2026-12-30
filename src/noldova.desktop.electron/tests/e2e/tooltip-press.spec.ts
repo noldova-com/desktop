@@ -45,7 +45,7 @@ test.describe("a press through a tooltip in the layer above native views", () =>
       { name: "the page", part: list, at: { x: 90, y: 90 }, origin: { x: 0, y: 0 }, readAsync: (script: string): Promise<unknown> => window.evaluate(script) },
       { name: "a web page", part: guest, at: { x: 200, y: 110 }, origin: await placeAsync(guest, { x: 0, y: 0 }), readAsync: (script: string): Promise<unknown> => menus.readAsync(script) },
       { name: "a frame of another site", part: guest, at: inFrame, origin: await placeAsync(guest, { x: 0, y: 0 }), readAsync: (script: string): Promise<unknown> => menus.readAsync(script, frame) },
-      { name: "the docked tools", part: area, at: { x: 120, y: 120 }, origin: await placeAsync(area, { x: 0, y: 0 }), readAsync: (script: string): Promise<unknown> => tools.readAsync(script) }
+      { name: "the docked tools", part: area, at: { x: 200, y: 16 }, origin: await placeAsync(area, { x: 0, y: 0 }), readAsync: (script: string): Promise<unknown> => tools.readAsync(script) }
     ];
     for (const { readAsync } of targets)
       await readAsync(TooltipPressFixture.LISTEN);
