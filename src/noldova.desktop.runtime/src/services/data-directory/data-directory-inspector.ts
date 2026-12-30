@@ -38,7 +38,7 @@ export class DataDirectoryInspector {
 
     const destination = Resources.formatMovedFolderName(root, Resources.formatTimestamp(moment));
     await mkdir(destination, { mode: Resources.privateFolderMode });
-    const unclosed = await DataFolder.closeAsync(destination, process.platform, process.env);
+    const unclosed = await DataFolder.closeAsync(destination, process.platform);
     if (!Object.isNull(unclosed))
       log?.(unclosed);
     for (const entry of inspection.entries) {

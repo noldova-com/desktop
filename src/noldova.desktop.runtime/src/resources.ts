@@ -62,6 +62,11 @@ export class Resources {
   public static readonly signalField: string = "signal";
   public static readonly exitCodeField: string = "exitCode";
   public static readonly programField: string = "program";
+  public static readonly processField: string = "process";
+  public static readonly userField: string = "user";
+  public static readonly folderField: string = "folder";
+  public static readonly lockField: string = "lock";
+  public static readonly generationField: string = "generation";
   public static readonly processIdField: string = "processId";
   public static readonly startedField: string = "started";
   public static readonly exitField: string = "exit";
@@ -133,6 +138,9 @@ export class Resources {
   public static readonly waitingSuffix: string = ".waiting";
   public static readonly copyRecordPrefix: string = "copy-";
   public static readonly discoveryFileName: string = "runtime.json";
+  public static readonly ownershipFolderName: string = "ownership";
+  public static readonly ownershipRecordFileName: string = "holder.json";
+  public static readonly ownershipRecordLimit: number = 65_536;
   public static readonly backupsFolderName: string = "backups";
   public static readonly profileFolderName: string = "main";
   public static readonly modulesFolderName: string = "modules";
@@ -149,7 +157,8 @@ export class Resources {
     Resources.workFolderName,
     Resources.logsFolderName,
     Resources.stagedFolderName,
-    Resources.terminalHostFolderName
+    Resources.terminalHostFolderName,
+    Resources.ownershipFolderName
   ];
   public static readonly moduleIdPattern: RegExp = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
   public static readonly migrationIdPattern: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -750,6 +759,8 @@ export class Resources {
   public static readonly utf8ContinuationMask: number = 0xC0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly privateFolderMode: number = 0o700;
+  public static readonly unfinishedFolderMode: number = 0o1700;
+  public static readonly allRightsMask: number = 0o7777;
   public static readonly folderMode: number = 0o777;
   public static readonly temporaryNameLength: number = 6;
   public static readonly temporaryNameCharacters: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -894,7 +905,8 @@ export class Resources {
   public static readonly listCommand: string = "/bin/ls";
   public static readonly listAccessArgument: string = "-led";
   public static readonly macPrivateModePattern: RegExp = /^drwx------[@+]? /;
-  public static readonly macAccessListModePattern: RegExp = /^drwx------\+ /;
+  public static readonly macFolderListingPattern: RegExp = /^d[-a-zA-Z]{9}[@+]? /;
+  public static readonly macAccessListModePattern: RegExp = /^d[-a-zA-Z]{9}\+ /;
   public static readonly macAccessEntryPattern: RegExp = /^ *\d+: (.+?) (?:inherited )?(allow|deny) /;
   public static readonly macUserQualifier: string = "user:";
   public static readonly macDenyKind: string = "deny";
@@ -1249,6 +1261,7 @@ export class Resources {
   public static readonly takeoverInterval: number = 50;
   public static readonly launchTimeout: number = 20_000;
   public static readonly launchLimit: number = 60_000;
+  public static readonly closingNoticeShare: number = 0.25;
   public static readonly stopTimeoutMargin: number = 10_000;
   public static readonly exitLimit: number = 3_000;
   public static readonly heldTerminalStartLimit: number = 1_000;
@@ -1818,7 +1831,9 @@ export class Resources {
   public static readonly processGoneErrorCodes: readonly string[] = ["ENOENT", "ESRCH", "EACCES"];
   public static readonly hungRuntimeStartMargin: number = 2_000;
   public static readonly runtimeNotConfirmed: string = "the system did not confirm the process this app was connected to.";
+  public static readonly runtimeNotRecorded: string = "this app was not connected to it, and no record it can use names its process.";
   public static readonly runtimeProcessRole: string = "runtime";
+  public static readonly processUserArguments: readonly string[] = ["-o", "uid=", "-p"];
   public static readonly runtimeReplaced: string = "another runtime took the data directory over.";
   public static readonly runtimeGone: string = "the runtime this app was connected to is gone.";
   public static readonly environmentSeparator: string = "\0";
@@ -2437,8 +2452,10 @@ export class Resources {
     return `The check of the daily backup ${file} ended without a result: ${reason}\n`;
   }
 
-  public static explainDataFolderRights(folder: string, rights: number): string | null {
-    return rights === Resources.privateFolderMode ? null : Resources.formatDataFolderNotClosed(folder, `its rights stayed ${rights.toString(8)}`);
+  public static explainFolderRights(isOwn: boolean, rights: number): string | null {
+    if (!isOwn)
+      return "it belongs to another user";
+    return rights === Resources.privateFolderMode ? null : `its rights stayed ${rights.toString(8)}`;
   }
 
   public static formatDataFolderNotClosed(folder: string, reason: string): string {
@@ -2890,6 +2907,10 @@ export class Resources {
 
   public static formatRuntimeLeftRunning(reason: string): string {
     return `A runtime still holds the data directory and was left running: ${reason}`;
+  }
+
+  public static formatOwnershipNotRecorded(reason: string): string {
+    return `The runtime could not record that it holds the data directory: ${reason}`;
   }
 
   public static formatRuntimeNotIdentified(reason: string): string {

@@ -17,9 +17,12 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 import { RuntimeHandover } from "@noldova/desktop.protocol";
 import {
-  CapabilityToken, DataDirectory, DiscoveryPublisher, Endpoint, MethodRegistry, Migration, ModuleDatabase, OwnershipLock, RuntimeDiscovery, RuntimeServer, ServerSettings
+  CapabilityToken, DataDirectory, DataFolder, DiscoveryPublisher, Endpoint, MethodRegistry, Migration, ModuleDatabase, ProcessPresence, RuntimeDiscovery,
+  RuntimeServer, ServerSettings
 } from "@noldova/desktop.runtime";
 
+import { OwnershipLock } from "../../src/services/ownership/ownership-lock.js";
+import { OwnershipRecorder } from "../../src/services/ownership/ownership-recorder.js";
 import { FolderProtectorFixture } from "./folder-protector.fixture.js";
 import { RuntimeServerFixture } from "./runtime-server.fixture.js";
 import { SocketFolderFixture } from "./socket-folder.fixture.js";
@@ -150,7 +153,10 @@ export class HungRuntimeFixture implements AsyncDisposable {
   }
 
   private static async publishOwnAsync(root: string, sockets: string, isSilent: boolean): Promise<void> {
+    await DataFolder.closeAsync(root, process.platform);
     const lock = OwnershipLock.acquire(new DataDirectory(root));
+    const recorder = new OwnershipRecorder(lock, process.platform);
+    await recorder.recordAsync(ProcessPresence.create(process.platform), true);
     const held = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000);"], { stdio: "ignore", windowsHide: true });
     try {
       await HungRuntimeFixture.publishEndpointAsync(lock, sockets, isSilent);
@@ -164,8 +170,10 @@ export class HungRuntimeFixture implements AsyncDisposable {
     process.stdin.once("data", () => void HungRuntimeFixture.saveOwnAsync(root, () => lock.release()));
     process.stdin.once("end", () => {
       held.kill("SIGKILL");
-      lock.release();
-      process.exit(0);
+      void recorder.forgetAsync().then(() => {
+        lock.release();
+        process.exit(0);
+      });
     });
     process.stdout.write(`${String(held.pid)}\n`);
   }

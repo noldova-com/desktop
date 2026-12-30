@@ -16,6 +16,8 @@ import {
   ConnectionException,
   type IRuntimeClientListener,
   LaunchException,
+  LaunchLimitReachedException,
+  type LeftoverRuntime,
   PreShellDataFoundException,
   RuntimeHandoverException,
   type UpdateBarrierStatus,
@@ -51,6 +53,7 @@ export class RuntimeStartup {
   private readonly held: Event[] = [];
   private readyAt: number = 0;
   private unstableEnds: number = 0;
+  private leftover: LeftoverRuntime | null = null;
   private barrierChange: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public constructor(
@@ -94,6 +97,10 @@ export class RuntimeStartup {
       await this.attachAsync(StopPolicy.StopWork);
     else if (action === Resources.waitAction && kind === StartupStateKind.WorkInProgress)
       await this.waitForWorkAsync();
+    else if (action === Resources.endLeftoverAction && kind === StartupStateKind.LeftoverRuntime && !Object.isNull(this.leftover))
+      await this.endLeftoverAsync(this.leftover);
+    else if (action === Resources.cancelAction && kind === StartupStateKind.LeftoverRuntime)
+      this.updates.quit();
     else if (action === Resources.retryAction && kind === StartupStateKind.Failed) {
       this.unstableEnds = 0;
       await this.attachAsync(StopPolicy.IfIdle);
@@ -138,6 +145,10 @@ export class RuntimeStartup {
     this.connectionValue = null;
   }
 
+  private get isConnecting(): boolean {
+    return this.state.kind === StartupStateKind.Connecting || this.state.kind === StartupStateKind.Closing;
+  }
+
   private get isClosed(): boolean {
     return this.closing.signal.aborted;
   }
@@ -153,10 +164,14 @@ export class RuntimeStartup {
       isLeaving: () => this.isClosed,
       onStartProgress: (description, elapsed, cancel, explanation) => {
         const waiting = this.state.kind === StartupStateKind.WaitingForWork && description !== String.empty;
-        if (!this.isClosed && listener === this.attaching && (this.state.kind === StartupStateKind.Connecting || waiting)) {
+        if (!this.isClosed && listener === this.attaching && (this.isConnecting || waiting)) {
           this.cancelBackup = cancel;
           this.update(StartupState.connecting(description, elapsed, explanation));
         }
+      },
+      onClosing: isClosing => {
+        if (!this.isClosed && listener === this.attaching && this.isConnecting)
+          this.update(isClosing ? StartupState.closing() : StartupState.connecting());
       },
       onEvent: t => {
         if (listener === this.attaching)
@@ -268,6 +283,10 @@ export class RuntimeStartup {
       if (!this.handOver(error.handover))
         this.update(StartupState.newerBuild(error.handover.identity.productVersion));
     }
+    else if (error instanceof LaunchLimitReachedException) {
+      this.log(Resources.formatRuntimeNotStarted(error.message));
+      this.showLeftover(error.leftover);
+    }
     else if (error instanceof LaunchException || error instanceof ConnectionException) {
       this.log(Resources.formatRuntimeNotStarted(error.message));
       this.update(StartupState.failed(error.message));
@@ -276,6 +295,27 @@ export class RuntimeStartup {
       this.log(Resources.formatRuntimeNotStarted(inspect(error)));
       this.update(StartupState.failed(String(error)));
     }
+  }
+
+  private showLeftover(leftover: LeftoverRuntime | null): void {
+    this.leftover = leftover;
+    if (!Object.isNull(leftover))
+      this.log(Resources.formatLeftoverShown(leftover.process.processId, leftover.program));
+    this.update(StartupState.leftoverRuntime(leftover));
+  }
+
+  private async endLeftoverAsync(leftover: LeftoverRuntime): Promise<void> {
+    this.leftover = null;
+    const isEnded = await this.launcher.endLeftoverAsync(leftover).catch((error: unknown) => {
+      this.log(Resources.formatLeftoverNotEnded(String(error)));
+      return false;
+    });
+    if (this.isClosed)
+      return;
+    if (isEnded)
+      await this.attachAsync(StopPolicy.IfIdle);
+    else
+      this.showLeftover(null);
   }
 
   private async passBarrierAsync(status: UpdateBarrierStatus): Promise<void> {

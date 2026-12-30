@@ -80,7 +80,7 @@ import { FilePresence } from "../files/file-presence.js";
 import { GrantFileMethod } from "../files/grant-file-method.js";
 import { ResolveFileShareMethod } from "../files/resolve-file-share-method.js";
 import { Installation } from "../installation/installation.js";
-import type { ProcessPresence } from "../installation/process-presence.js";
+import { ProcessPresence } from "../installation/process-presence.js";
 import { MainProcessCheck } from "../endpoint/main-process-check.js";
 import { RuntimeServer } from "../endpoint/runtime-server.js";
 import { WindowClosedMethod } from "../endpoint/window-closed-method.js";
@@ -103,6 +103,7 @@ import { NotificationsMethod } from "../notifications/notifications-method.js";
 import { PostNotificationMethod } from "../notifications/post-notification-method.js";
 import { PackageRuntimePartLoader } from "../modules/package-runtime-part-loader.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { OwnershipRecorder } from "../ownership/ownership-recorder.js";
 import { ChildProcessStarter } from "../process/child-process-starter.js";
 import { ProcessClock } from "../process/process-clock.js";
 import { ProcessSupervisor } from "../process/process-supervisor.js";
@@ -365,20 +366,22 @@ export class RuntimeHost implements IIdleParticipant {
     const declarations = await ModuleDeclarationReader.readAsync(options.declarationsFile);
     const noldovaDesktop = await ModuleDeclarationReader.readNoldovaDesktopAsync(options.declarationsFile);
     timeline.mark(Resources.startupDeclarationsRead);
-    const unclosed = await DataFolder.closeAsync(options.dataDirectory.root, platform, environment);
+    const unclosed = await DataFolder.closeAsync(options.dataDirectory.root, platform);
     const lock = await RuntimeHost.acquireAsync(options);
+    const recorder = new OwnershipRecorder(lock, platform);
     timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
     let database: ShellDatabase | null = null;
     let days: BackupDays;
     let progress = StartProgress.none;
     try {
+      const unrecorded = await recorder.recordAsync(ProcessPresence.create(platform), Object.isNull(unclosed));
       if (!Object.isNull(options.startLogName) && !await FilePresence.existsAsync(path.join(lock.dataDirectory.logsFolder, options.startLogName)))
         throw new DataDirectoryOwnedException(lock.dataDirectory.root);
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
-      if (!Object.isNull(unclosed))
-        opened.writeLine(unclosed);
+      for (const line of [unclosed, unrecorded].filter(t => !Object.isNull(t)))
+        opened.writeLine(line);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));
@@ -402,6 +405,7 @@ export class RuntimeHost implements IIdleParticipant {
       await steps.runAsync(() => progress.endAsync());
       await steps.runAsync(() => database?.close());
       await steps.runAsync(() => RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock)));
+      await steps.runAsync(() => recorder.forgetAsync());
       await steps.runAsync(() => lock.release());
       throw error;
     }
@@ -904,6 +908,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.database?.shellSaves.endAsync());
     await steps.runAsync(() => this.database?.close());
     await steps.runAsync(() => this.unsaved?.saveAsync());
+    await steps.runAsync(() => new OwnershipRecorder(this.lock, this.platform).forgetAsync());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
     await steps.runAsync(() => this.lock.release());
     steps.complete();

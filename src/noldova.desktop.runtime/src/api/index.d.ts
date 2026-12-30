@@ -1335,6 +1335,54 @@ export declare class Migration {
 }
 
 /**
+ * A runtime that holds the data directory and doesn't answer, as the person is shown it before it is ended.
+ */
+export declare class LeftoverRuntime {
+  /**
+   * The runtime's process.
+   */
+  public readonly process: UpdateProcess;
+
+  /**
+   * The full path of the program the process runs.
+   */
+  public readonly program: string;
+
+  /**
+   * Creates a leftover runtime.
+   *
+   * @param process The runtime's process.
+   * @param program The full path of the program the process runs.
+   * @example
+   * ```ts
+   * import type { UpdateProcess } from "@noldova/desktop.protocol";
+   * import { LeftoverRuntime } from "@noldova/desktop.runtime";
+   *
+   * export function create(process: UpdateProcess): LeftoverRuntime {
+   *   return new LeftoverRuntime(process, "/opt/sample/sample");
+   * }
+   * ```
+   */
+  public constructor(process: UpdateProcess, program: string);
+
+  /**
+   * Tells whether another reading names the same process, by its id, its start and its program.
+   *
+   * @param other The other reading.
+   * @returns Whether both name the same process.
+   * @example
+   * ```ts
+   * import type { LeftoverRuntime } from "@noldova/desktop.runtime";
+   *
+   * export function hasChanged(shown: LeftoverRuntime, current: LeftoverRuntime): boolean {
+   *   return !shown.isSame(current);
+   * }
+   * ```
+   */
+  public isSame(other: LeftoverRuntime): boolean;
+}
+
+/**
  * The discovery metadata a runtime publishes for its clients.
  */
 export declare class RuntimeDiscovery {
@@ -4408,9 +4456,15 @@ export declare class LaunchLimitReachedException extends LaunchException {
   public readonly milliseconds: number;
 
   /**
+   * The runtime that holds the data directory, when its process, its account and its program could be confirmed, for {@link RuntimeLauncher.endLeftoverAsync}; otherwise null.
+   */
+  public readonly leftover: LeftoverRuntime | null;
+
+  /**
    * Creates the exception.
    *
    * @param milliseconds The launch limit that was reached, in milliseconds; the message gives it in seconds.
+   * @param leftover The runtime that holds the data directory, when it could be confirmed. Defaults to null.
    * @example
    * ```ts
    * import { LaunchLimitReachedException } from "@noldova/desktop.runtime";
@@ -4420,7 +4474,7 @@ export declare class LaunchLimitReachedException extends LaunchException {
    * }
    * ```
    */
-  public constructor(milliseconds: number);
+  public constructor(milliseconds: number, leftover?: LeftoverRuntime | null);
 }
 
 /**
@@ -11204,6 +11258,22 @@ export interface IRuntimeClientListener {
   onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: StartExplanation): void;
 
   /**
+   * Reports that a runtime the launcher didn't start still holds the data directory a quarter of the launch limit after the
+   * launcher found it held, 15 seconds by default, and then that it no longer does.
+   *
+   * @param isClosing Whether the launcher waits for that runtime.
+   * @example
+   * ```ts
+   * import type { IRuntimeClientListener } from "@noldova/desktop.runtime";
+   *
+   * export function clear(listener: IRuntimeClientListener): void {
+   *   listener.onClosing?.(false);
+   * }
+   * ```
+   */
+  onClosing?(isClosing: boolean): void;
+
+  /**
    * Asked once, right after a {@link RuntimeLauncher} gave the connection to its caller: whether the caller is closing and
    * leaves the connection. A runtime that launcher started then stops without its idle grace once the caller's process is
    * gone and nothing else is connected or working. Without this method, the caller always counts as staying.
@@ -14979,8 +15049,8 @@ export declare class RuntimeLauncher {
    * started when it still holds the directory. The runtime is the process this launcher was last connected to, confirmed by the system while the connection was
    * open: the same person's, running the launch settings' executable. It is ended only while that process still runs, the ownership file is the same and the
    * discovery, when there is one, still carries the token of that connection; otherwise nothing is ended and the launcher's log says why. A launcher that never
-   * connected ends the process the discovery names before the wait: one that started no later than the discovery was written and runs the discovery's executable,
-   * and nothing when the discovery is missing or unreadable, or names this process. A runtime another client starts during the wait is left running.
+   * connected ends, on macOS and Linux, the process the runtime's record in the data directory names, under the conditions {@link attachAsync} ends one by itself, and
+   * nothing on Windows. A runtime another client starts during the wait is left running.
    *
    * @param signal Ends the wait without ending anything.
    * @returns A promise of whether a runtime was ended.
@@ -15015,6 +15085,25 @@ export declare class RuntimeLauncher {
    * ```
    */
   public endNowAsync(): Promise<boolean>;
+
+  /**
+   * Ends a runtime that didn't answer and the processes it started, after the person agreed to it. Its process, its start, its account and its program are checked
+   * again right before, and nothing is ended when one of them changed or the directory is free.
+   *
+   * @param leftover The runtime as {@link LaunchLimitReachedException.leftover} gave it.
+   * @returns A promise of whether the runtime was ended.
+   * @throws {ProcessesException} Rejected when the processes can't be listed, and {ProcessTreeEndException} when some of them are still running at the limit,
+   * from `@noldova/context.processes`.
+   * @example
+   * ```ts
+   * import type { LeftoverRuntime, RuntimeLauncher } from "@noldova/desktop.runtime";
+   *
+   * export function endAsync(launcher: RuntimeLauncher, leftover: LeftoverRuntime): Promise<boolean> {
+   *   return launcher.endLeftoverAsync(leftover);
+   * }
+   * ```
+   */
+  public endLeftoverAsync(leftover: LeftoverRuntime): Promise<boolean>;
 }
 
 /**
@@ -18752,8 +18841,8 @@ export declare class ProcessSupervisor {
  */
 export declare class DataFolder {
   /**
-   * Sets the folder's mode to `0700` at once, for a process that uses the folder before it can wait, such as the main process before Electron is ready.
-   * The runtime checks the folder in full with {@link closeAsync} at its start and logs a failure.
+   * Closes the folder to other accounts at once, for a process that uses the folder before it can wait, such as the main process before Electron is ready.
+   * A folder it makes gets mode `0700`; one that was open gets `1700`, which tells the runtime to finish the work with {@link closeAsync} at its start.
    *
    * @param folder The folder's path.
    * @param platform The platform, as `process.platform` names it.
@@ -18771,25 +18860,24 @@ export declare class DataFolder {
   public static close(folder: string, platform: string, isMade?: boolean): boolean;
 
   /**
-   * Makes the folder when it is missing, makes it private and reads the result back.
+   * Makes the folder when it is missing, makes it private and reads the result back. A folder that wasn't private keeps mode `1700` until the runtime's earlier
+   * record in it is removed and no entry gives another account access; when a step fails, that mode stays and the next start tries again.
    *
    * @param folder The folder's path.
    * @param platform The platform, as `process.platform` names it.
-   * @param environment The process's environment.
-   * @param protector What restricts the folder on macOS and Linux. Defaults to the platform's own.
    * @returns A promise of `null`, or of the line to log when the folder could not be made private.
    * @example
    * ```ts
    * import { type DataDirectory, DataFolder } from "@noldova/desktop.runtime";
    *
    * export async function prepareAsync(directory: DataDirectory): Promise<void> {
-   *   const failure = await DataFolder.closeAsync(directory.root, process.platform, process.env);
+   *   const failure = await DataFolder.closeAsync(directory.root, process.platform);
    *   if (failure !== null)
    *     console.error(failure);
    * }
    * ```
    */
-  public static closeAsync(folder: string, platform: string, environment: NodeJS.ProcessEnv, protector?: IFolderProtector): Promise<string | null>;
+  public static closeAsync(folder: string, platform: string): Promise<string | null>;
 }
 
 /**

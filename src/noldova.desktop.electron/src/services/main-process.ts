@@ -121,7 +121,7 @@ import { WindowStorageRecord } from "./window-storage-record.js";
 import { WindowTextLog } from "./window-text-log.js";
 
 export class MainProcess {
-  private static readonly UNOWNED_STATES: readonly StartupStateKind[] = [StartupStateKind.Connecting, StartupStateKind.PreShellData, StartupStateKind.Failed];
+  private static readonly UNOWNED_STATES: readonly StartupStateKind[] = [StartupStateKind.Connecting, StartupStateKind.Closing, StartupStateKind.PreShellData, StartupStateKind.LeftoverRuntime, StartupStateKind.Failed];
 
   private readonly options: IMainProcessOptions;
   private readonly launchArguments: readonly string[];

@@ -41,6 +41,7 @@ import { AppImageSource } from "../../models/app-image-source.js";
 import { AttachOptions } from "../../models/attach-options.js";
 import { Endpoint } from "../../models/endpoint.js";
 import type { LaunchSettings } from "../../models/launch-settings.js";
+import type { LeftoverRuntime } from "../../models/leftover-runtime.js";
 import { ProductInfo } from "../../models/product-info.js";
 import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { StartedRuntime } from "../../models/started-runtime.js";
@@ -64,9 +65,10 @@ import { AppImageExtraction } from "./app-image-extraction.js";
 import { AppImageKeepalive } from "./app-image-keepalive.js";
 import { BuildComparer } from "./build-comparer.js";
 import { ClientSockets } from "./client-sockets.js";
+import { ClosingNotice } from "./closing-notice.js";
 import { ConnectedRuntimeEnder } from "./connected-runtime-ender.js";
 import { ConnectedRuntimeReader } from "./connected-runtime.reader.js";
-import { HungRuntimeEnder } from "./hung-runtime-ender.js";
+import { LeftoverRuntimeEnder } from "./leftover-runtime-ender.js";
 import { RuntimeClient } from "./runtime-client.js";
 
 export class RuntimeLauncher {
@@ -75,7 +77,7 @@ export class RuntimeLauncher {
   private readonly starter: IProcessStarter;
   private readonly installation: Installation;
   private readonly presence: ProcessPresence;
-  private readonly ender: HungRuntimeEnder;
+  private readonly leftovers: LeftoverRuntimeEnder;
   private readonly connectedEnder: ConnectedRuntimeEnder;
   private readonly log: (text: string) => void;
   private isProgressFailureLogged: boolean = false;
@@ -89,7 +91,7 @@ export class RuntimeLauncher {
     this.installation = installation;
     this.log = log;
     this.presence = presence;
-    this.ender = new HungRuntimeEnder(settings.dataDirectory, settings.platform, log);
+    this.leftovers = LeftoverRuntimeEnder.create(settings.dataDirectory, settings.platform, AppImageSource.locateProgram(settings.environment, settings.executablePath), presence, log);
     this.connectedEnder = new ConnectedRuntimeEnder(settings.dataDirectory, settings.platform,
       ConnectedRuntimeReader.create(settings.dataDirectory, settings.platform, settings.executablePath, presence), log);
   }
@@ -132,6 +134,10 @@ export class RuntimeLauncher {
     return OwnershipLock.isOwned(this.settings.dataDirectory) && await (await this.findStoppingAsync())();
   }
 
+  public endLeftoverAsync(leftover: LeftoverRuntime): Promise<boolean> {
+    return this.leftovers.endAsync(leftover);
+  }
+
   private static requireCurrentData(client: RuntimeClient): RuntimeClient {
     const data = client.preShellData;
     if (Object.isNull(data))
@@ -146,8 +152,8 @@ export class RuntimeLauncher {
       const connected = await connecting;
       return () => this.connectedEnder.endFoundAsync(connected, signal);
     }
-    const found = await this.ender.findAsync();
-    return () => this.ender.endFoundAsync(found);
+    const generation = await this.leftovers.readGenerationAsync();
+    return () => this.leftovers.endRecordedAsync(generation, signal);
   }
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
@@ -173,7 +179,15 @@ export class RuntimeLauncher {
       let refusals = 0;
       let isRefusedBefore = false;
       let isStartedAgain = false;
+      let generation = await this.leftovers.readGenerationAsync();
+      const closing = new ClosingNotice(this.settings.launchLimit * Resources.closingNoticeShare, listener);
       for (;;) {
+        const held = await this.leftovers.readGenerationAsync();
+        if (held !== generation) {
+          generation = held;
+          waited = Math.max(waited, this.settings.launchLimit);
+          limit = Math.max(limit, Date.now() + this.settings.launchLimit);
+        }
         if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory)) {
           joining = false;
           deadline = Date.now() + this.settings.launchTimeout;
@@ -257,11 +271,12 @@ export class RuntimeLauncher {
           const cancel = Object.isNull(currentPermit) ? undefined : () => this.cancelBackup(currentPermit);
           listener.onStartProgress?.(activity, elapsed, cancel, current.explanation(this.settings.updateExplanation, now - since));
         }
+        closing.update(now, OwnershipLock.isOwned(this.settings.dataDirectory), activity === String.empty && (Object.isNull(started) || !started.isRunning));
         const checking = activity === Resources.checkingBackup && !Object.isNull(permit) && (existsSync(permit) || existsSync(`${permit}${Resources.quitSuffix}`));
         if (joining && !OwnershipLock.isOwned(this.settings.dataDirectory))
           continue;
         const timeout = checking ? null : this.readTimeout(now, deadline, limit, waited);
-        if (!Object.isNull(timeout) && timeout instanceof LaunchLimitReachedException && await this.ender.endAsync()) {
+        if (!Object.isNull(timeout) && timeout instanceof LaunchLimitReachedException && await this.isPassedAsync(generation)) {
           deadline = Date.now() + this.settings.launchTimeout;
           waited = this.settings.launchLimit;
           limit = Date.now() + waited;
@@ -269,7 +284,7 @@ export class RuntimeLauncher {
         }
         if (!Object.isNull(timeout)) {
           await RuntimeLauncher.forgetAsync(started);
-          throw timeout;
+          throw timeout instanceof LaunchLimitReachedException ? new LaunchLimitReachedException(waited, await this.leftovers.findAsync()) : timeout;
         }
         const remaining = (now < deadline ? deadline : limit) - Date.now();
         await watch.waitAsync(checking ? Resources.startProgressInterval : Math.min(remaining, Resources.startProgressInterval), () => this.isLost(started));
@@ -285,6 +300,10 @@ export class RuntimeLauncher {
       else
         await RuntimeLauncher.removeAsync(waiting);
     }
+  }
+
+  private async isPassedAsync(generation: string): Promise<boolean> {
+    return await this.leftovers.endRecordedAsync(generation) || await this.leftovers.readGenerationAsync() !== generation;
   }
 
   private static async removeAsync(waiting: readonly string[]): Promise<void> {

@@ -13,6 +13,8 @@ import type { StartExplanation } from "../models/start-explanation.js";
 export interface IRuntimeClientListener {
   onStartProgress?(description: string, elapsed: string, cancel?: () => void, explanation?: StartExplanation): void;
 
+  onClosing?(isClosing: boolean): void;
+
   isLeaving?(): boolean;
 
   onEvent(event: Event): void;

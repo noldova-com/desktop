@@ -29,8 +29,12 @@ export class RuntimeStatusComponent {
   private static detailsOf(state: StartupState): readonly string[] {
     const [first = String.empty] = state.details;
     switch (state.kind) {
+      case StartupStateKind.Closing:
+        return [Resources.formatClosingText(ProductName.current)];
       case StartupStateKind.PreShellData:
         return [Resources.formatPreShellDataTitle(ProductName.current), first];
+      case StartupStateKind.LeftoverRuntime:
+        return [Resources.formatLeftoverRuntimeTitle(ProductName.current), first];
       case StartupStateKind.Failed:
         return [Resources.formatFailedTitle(ProductName.current), first];
       case StartupStateKind.WorkInProgress:

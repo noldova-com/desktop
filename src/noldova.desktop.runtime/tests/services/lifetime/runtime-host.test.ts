@@ -42,6 +42,7 @@ import { RestoreSource } from "../../../src/services/database/restore-source.js"
 import type { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
+import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { EventAndResponseFixture } from "../../fixtures/event-and-response.fixture.js";
@@ -279,6 +280,20 @@ export class RuntimeHostTests {
       host.requestStop("test");
       await host.waitForStopAsync();
       Assert.isFalse((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("could not be made private"));
+    });
+  }
+
+  @TestMethod
+  public recordsItselfWhileItHoldsTheDirectoryAndRemovesTheRecordAsItLetsGo(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const records = new OwnershipRecordFile(fixture.dataDirectory.root);
+      const host = await fixture.startAsync();
+      const record = await records.readAsync();
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual(process.platform === "win32" ? undefined : process.pid, record?.process.processId);
+      Assert.isNull(await records.readAsync());
     });
   }
 

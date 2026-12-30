@@ -9,10 +9,16 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   An app's data directory is in the person's home folder, under the name the app's identity gives, unless the runtime is given another; development and test runs never use the person's.
   A `--data-dir=<path>` argument names another for any build.
   Without it, a packaged build uses the one in the home folder, and a development build uses the folder its identity's data-directory variable names, or else the checkout's `_build/data`; a packaged build ignores that variable.
-- On macOS and Linux the data directory is private to the person's account: the main process, the launcher and the runtime make it when it is missing and set mode `0700` on it at every start, before they first use it, also when the folder was there before or a runtime already runs.
+- On macOS and Linux the data directory is private to the person's account: the main process, the launcher and the runtime make it when it is missing and close it to other accounts at every start, before they first use it, also when the folder was there before or a runtime already runs.
+  Private means mode `0700`, the person as its owner and, on macOS, no entry that gives another account access.
+  A folder that isn't private gets mode `1700` first, which closes it and marks the work as unfinished; the runtime then removes the record below, checks the folder and sets `0700`.
+  When a step fails or the app ends in between, the folder keeps `1700`, and the next start does the work again.
   A client told not to start a runtime makes no missing folder.
   The folder that data from before the shell is moved to is made private and checked in the same way, before anything is moved into it.
   When that isn't possible, such as on a disk that knows no such rights, the runtime starts all the same and writes it to its log, once at each start.
+- On macOS and Linux the runtime records that it holds the data directory as soon as it owns it, in `ownership/holder.json`: its process id, start time, account and program, the data directory's and the ownership file's identity on the disk, and a random value.
+  It first removes the record an earlier runtime left, writes the new one only in a private data directory, and removes it just before it gives the directory up.
+  When the record can't be written or removed, the runtime marks the data directory as unfinished, so an earlier record is never used, and writes it to its log.
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
 - A part's stop has no limit, since it may be saving: one still going on after 5 seconds is named in the runtime's log, and so is the time it took once it ends.
@@ -182,6 +188,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
   During a migration the launcher passes a `StartExplanation` with the text from `LaunchSettings.updateExplanation` (by default `desktop.product.updateExplanation`) to the startup listener and marks it visible after three seconds in that operation.
   The launcher checks at least once a second.
+  When a runtime the launcher didn't start still holds the directory after a quarter of the limit, 15 seconds, the window's quiet line says that the app is still closing and opens as soon as that's done.
   A restore of a backup reports once a second as long as it runs, through its copy and its full checks, so it is waited for however large the database is.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
   A separate worker runs the full SQLite integrity check on the read-only temporary online copy; a clone is checked after the start instead.
@@ -204,13 +211,22 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A progress file the launcher can't read, such as one locked or replaced by a folder, counts as no progress, and the 60 seconds stand; the launcher writes why to its log once per wait.
   A missing file is the usual case and isn't logged.
   Whenever the launcher finds that file changed since it last read it, which it does each time it wakes and at least every 60 seconds, the 60 seconds start again, so a large database's backup or migration that keeps moving is waited for however long it takes, while one that stops moving counts as hung within twice that time; the file an earlier start left counts only once it changes.
-  A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung, so the launcher ends it with every process it started and starts a runtime as when none runs.
-  It ends only the process the discovery file names, and only while that process started no later than the file was written and runs the executable the file names, so a process that took the id of one that ended is never touched; on Linux, an executable replaced or removed since the process started, as a package update does, which the process's `/proc` link shows with ` (deleted)` after its path, still counts as the one the file names; when the file is missing or can't be read, or names the launcher itself, it ends nothing and reports the limit as before.
+  A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung.
+  On macOS and Linux the launcher ends it by itself, with every process it started, and starts a runtime as when none runs, but only when the runtime's record proves the process: the data directory is private, its disk keeps the unfinished mark, which the launcher tries in a new folder each time, and the record's process id, start time, account and program, which is this app's own, its data directory and its ownership file all match.
+  It reads all of that again right before it ends the process, and the data directory must still be owned.
+  The 60 seconds count for one record: they start again when the record changes, comes or goes, as when another runtime takes the directory over.
+  Otherwise, and always on Windows, it ends nothing by itself, and the app shows that it is still running in the background and doesn't answer.
+  "End it and open" is there when the process is known, from the record or else from the discovery file, and it started no later than that file was written, belongs to the person and runs this app's own program; the message names its id, and its program when the name differs from the app's, with the full path in the tooltip and in the log.
+  The press checks the same process again right before it ends it, on Windows while it holds the process open, so its id can't pass to another.
+  When it isn't the same any more, or can't be ended, the message has no button and says to restart the computer and open the app again.
+  "Cancel" leaves the process running and quits the app.
+  On Linux, an executable replaced or removed since the process started, as a package update does, which the process's `/proc` link shows with ` (deleted)` after its path, still counts as the same program.
+  The command line reports the limit and ends with its exit code for a failed start.
 - As the app quits, the main process asks the runtime to stop and then waits up to the stop timeout for it to let go of the data directory; a runtime that still owns it then is ended the same way, so a hung reply or command doesn't keep it running.
   The runtime it ends is the one the main process was connected to before the wait, so a runtime another client starts during the wait, such as the command line or an update, is left running.
   A launcher that connects to a runtime asks the system which process is at the other end, and remembers it when it belongs to the same person and runs the app's own program: its id, its start, the connection's token and the ownership file.
   As the app quits, it ends that process only while it still runs, the ownership file is the same one, the directory is still owned, and the discovery file, when there is one, still carries that token; otherwise it leaves the runtime running and writes why to its log.
-  A launcher that never connected ends the process the discovery file names before the wait, under the same conditions as at the 60 seconds above.
+  A launcher that never connected ends, on macOS and Linux, the process the runtime's record names, under the same conditions as at the 60 seconds above and only when the record is the one it read before the wait; on Windows it ends nothing.
   It waits only after a stop the runtime accepted, or one that failed for a reason other than work in progress or a lost connection: a runtime kept for another client, one whose work the person chose to keep, and one the main process can no longer reach are left running, and the next start ends the last if it is hung.
   It watches the data directory's `discovery` folder, or its nearest existing parent until the folder is created, from before its first read, and reads the discovery file again only when that folder changes; once a watch starts it looks again, so a folder created meanwhile moves the watch down to it and the file is read again at once.
   A watch can also miss a change, as a macOS folder watch can under load, so every 100 ms it also compares the folder's entries, each one's name, file ID and modification time, with those it read when its last wait ended.

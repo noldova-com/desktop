@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
+import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { StartupComponent } from "../../../../src/app/components/startup/startup.component";
 import { ProductName } from "../../../../src/app/models/product-name";
@@ -150,6 +152,83 @@ describe("StartupComponent", () => {
 
     expect(bridge.actions).toEqual(["wait", "stopWork"]);
   });
+
+  it("names a runtime that doesn't answer and offers to end it or leave it", async () => {
+    const fixture = await renderAsync("LeftoverRuntime", ["Process 4100", "/opt/sample/sample"]);
+
+    expect(texts(fixture, "h1")).toEqual(["Noldova Desktop Sample is still running in the background and doesn't answer"]);
+    expect(texts(fixture, "p")).toEqual(["Process 4100", "Ending it also stops what it was still doing. Cancel leaves it running."]);
+    expect(texts(fixture, "button")).toEqual(["End it and open", "Cancel"]);
+    expect(buttons(fixture)[1]?.classList.contains("nol-button-secondary")).toBe(true);
+    buttons(fixture)[0]?.click();
+    await fixture.whenStable();
+    buttons(fixture)[1]?.click();
+    await fixture.whenStable();
+
+    expect(bridge.actions).toEqual(["endLeftover", "cancel"]);
+  });
+
+  it("shows the program's full path only in the process's tooltip", async () => {
+    const fixture = await renderAsync("LeftoverRuntime", ["Process 4100 (sample-2)", "/opt/sample/sample-2"]);
+    const directive = fixture.debugElement.query(By.directive(TooltipDirective)).injector.get(TooltipDirective);
+
+    directive.show();
+    await fixture.whenStable();
+    const shown = document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim();
+    directive.hide();
+
+    expect(shown).toBe("/opt/sample/sample-2");
+    expect(DomFixture.host(fixture).textContent).not.toContain("/opt");
+  });
+
+  it("says to restart the computer when the runtime can't be confirmed", async () => {
+    const fixture = await renderAsync("LeftoverRuntime", []);
+
+    expect(texts(fixture, "p")).toEqual(["Restart the computer, then open the app again. If you can't restart now, try again later. It may still finish by itself."]);
+    expect(buttons(fixture)).toEqual([]);
+  });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`keeps a long program name and both buttons inside the card in ${theme.id} and ${mode}`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        const fixture = await renderAsync("LeftoverRuntime", [`Process 4100 (${"Sample".repeat(20)})`, "/opt/sample"]);
+        const host = DomFixture.host(fixture);
+        const card = DomFixture.one(host, "section").getBoundingClientRect();
+
+        for (const element of host.querySelectorAll("h1, p, button")) {
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          expect([left >= card.left, right <= card.right, top >= card.top, bottom <= card.bottom, element.scrollWidth <= element.clientWidth]).toEqual([true, true, true, true, true]);
+        }
+        const [end, cancel] = buttons(fixture).map(t => t.getBoundingClientRect());
+        expect(end?.top).toBe(cancel?.top);
+        expect(end?.height).toBe(cancel?.height);
+      });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`moves nothing when the start says that an earlier app is still closing in ${theme.id} and ${mode}`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        const fixture = await renderAsync("Connecting", []);
+        const host = DomFixture.host(fixture);
+        const measure = (): readonly number[] => {
+          const card = DomFixture.one(host, "section").getBoundingClientRect();
+          const line = document.createRange();
+          line.selectNodeContents(DomFixture.one(host, "p span"));
+          const first = line.getClientRects()[0];
+          return [card.top, card.height, card.left, card.width, first?.top ?? 0, first?.left ?? 0];
+        };
+        const before = measure();
+        expect(texts(fixture, "p")).toEqual(["Starting Noldova Desktop Sample…"]);
+
+        bridge.publishStartup({ kind: "Closing", details: [] });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(texts(fixture, "p")).toEqual(["Noldova Desktop Sample is still closing. It opens as soon as that's done."]);
+        expect(measure()).toEqual(before);
+        expect(buttons(fixture)).toEqual([]);
+      });
 
   it("shows the work it waits for", async () => {
     const fixture = await renderAsync("WaitingForWork", ["A reply"]);

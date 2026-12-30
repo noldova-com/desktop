@@ -1462,6 +1462,11 @@ export class Resources {
   public static readonly waitForWork: string = "Wait for it";
   public static readonly stopWork: string = "Stop the work";
   public static readonly tryAgain: string = "Try again";
+  public static readonly endLeftoverAction: string = "endLeftover";
+  public static readonly cancelAction: string = "cancel";
+  public static readonly endLeftover: string = "End it and open";
+  public static readonly leftoverRuntimeText: string = "Ending it also stops what it was still doing. Cancel leaves it running.";
+  public static readonly leftoverRuntimeKept: string = "Restart the computer, then open the app again. If you can't restart now, try again later. It may still finish by itself.";
   public static readonly missingBridge: string = "The window needs the main process's bridge, which the preload provides.";
   public static readonly missingProductName: string =
     "The window needs the app's product name, desktop.product.name in its root package.json, which the app's build passes to WindowApplication.startAsync.";
@@ -1785,6 +1790,10 @@ export class Resources {
 
   public static readonly startupDuration: string = "This can take several minutes.";
 
+  public static formatClosingText(productName: string): string {
+    return `${productName} is still closing. It opens as soon as that's done.`;
+  }
+
   public static formatStartingTitle(productName: string): string {
     return `Starting ${productName}…`;
   }
@@ -1824,6 +1833,10 @@ export class Resources {
 
   public static formatNewerBuildTitle(productName: string): string {
     return `A newer ${productName} is running`;
+  }
+
+  public static formatLeftoverRuntimeTitle(productName: string): string {
+    return `${productName} is still running in the background and doesn't answer`;
   }
 
   public static formatFailedTitle(productName: string): string {

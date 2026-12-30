@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { stat } from "node:fs/promises";
 import type { Socket } from "node:net";
 
 import "@noldova/context.core";
@@ -17,6 +16,7 @@ import { ConnectedRuntime } from "../../models/connected-runtime.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
+import { FilePlace } from "../files/file-place.js";
 import type { ProcessPresence } from "../installation/process-presence.js";
 import { PosixPeerProcessApi } from "../process/posix-peer-process-api.js";
 import { WindowsPeerProcessApi } from "../process/windows-peer-process-api.js";
@@ -58,8 +58,7 @@ export class ConnectedRuntimeReader {
 
   public async readOwnershipAsync(): Promise<string | null> {
     try {
-      const { dev, ino } = await stat(this.dataDirectory.ownershipDatabase, { bigint: true });
-      return [dev, ino].join(Resources.senderSeparator);
+      return await FilePlace.readAsync(this.dataDirectory.ownershipDatabase);
     }
     catch (error) {
       if (SystemErrorCode.isAny(error, Resources.missingPathCodes))
