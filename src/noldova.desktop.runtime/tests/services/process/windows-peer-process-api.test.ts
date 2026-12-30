@@ -146,7 +146,7 @@ export class WindowsPeerProcessApiTests {
     const listened = server.address();
     Assert.isTrue(Object.isObject(listened), "The server listens on a port.");
     const client = connect(listened.port, "127.0.0.1");
-    const socket = await accepted.promise;
+    const [socket] = await Promise.all([accepted.promise, once(client, "connect")]);
     try {
       const peer = await WindowsPeerProcessApi.create().readAsync(socket);
 
