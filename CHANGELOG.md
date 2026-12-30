@@ -4,6 +4,50 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.99
+
+**Settings**
+
+- An app chooses which of Noldova Desktop's own settings it offers, in its root `package.json`'s `desktop.shownSettings`, such as `["desktop.codeSize", "desktop.trayIcon"]` (#1841).
+  Every app offers the base, such as Mode, Theme and Keyboard shortcuts; [WINDOW.md](documents/WINDOW.md#the-settings-an-app-shows) lists it and the names an app can choose.
+  An app without the list offers them all, as before, and an empty list leaves only the base.
+  A setting an app offers still shows only under its usual conditions, such as its platform.
+  An optional setting left out of the list follows its default, the app's where `desktop.settingDefaults` gives one, also when the person once chose another value.
+- An app can fix the value of a module's setting in `desktop.fixedSettings`, such as `{ "notes.restoreAtStart": true }` (#1841).
+  The setting isn't shown, and the module reads the app's value in every scope and on every device.
+  A module's valid write or reset of it succeeds and changes nothing.
+- In both cases what the person chose stays stored, and applies again once the app offers the setting again or stops fixing it (#1841).
+- A module's setting can name the platforms it shows on, with `platforms` in `settings.json`, such as `["windows", "linux"]` (#1841).
+  On another platform it is hidden and keeps its value.
+  Menus uses it, so it no longer shows on macOS, where it does nothing.
+- A setting's `shownWhile` also takes a switch of the same module, with `true` or `false`, such as `{ "setting": "notes.check", "value": true }` (#1841).
+  Spelling languages uses it, and shows only while Check spelling is on.
+- `SettingMatch.value` in `@noldova/desktop.protocol` is now `string | boolean`: it can be `true` or `false` where it was always text (#1841).
+  TypeScript callers that need a string must first check the value's type.
+- A module that uses `platforms`, or `shownWhile` with a switch, needs Noldova Desktop 0.0.99 or later, since an older version's build refuses its `settings.json` (#1841).
+
+**Tabs**
+
+- A page can say when it is ready: a module gives `DocumentContribution` the new option `whenReady`, which returns a promise that settles once the document's first data is there (#1844).
+  The window calls it when it first shows each tab, also one restored from the last session, with the document's instance, or `undefined` for a document without one; it asks again when the module has restarted.
+  The new tab and its title show at once, and the previous page stays in view for at most one second in total, while the component loads and the data arrives.
+  With no previous page, the new one shows as soon as its component is loaded.
+  With the data already there, return nothing instead of a promise; the page then waits only for its component.
+  A throw or a rejection ends the wait for the data alone, and the window reports it with the module's name.
+  A document without the option behaves as before.
+
+**Web views**
+
+- When the window passes a shortcut it doesn't use back to a web page, the ordinary keys typed after it no longer reach the page first (#1837).
+  They wait up to one second for the engine to report that shortcut, and then go out in the order pressed.
+  A dead key, the key after one and the keys used to compose text can still arrive first.
+  `IWebViewInput` has two new optional members for it, `isComposing` and `modifiers`.
+- A quick drag of an edge beside a web page, such as a dock's, moves it also when the pointer is over the page at once; the drag did nothing (#1833).
+
+**Terminals**
+
+- Fixed a case where a program that ended before the terminal's first read lost its output on macOS (#1839).
+
 ## 0.0.98
 
 **Tabs**
