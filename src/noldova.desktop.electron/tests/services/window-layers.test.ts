@@ -142,6 +142,7 @@ export class WindowLayersTests {
   @TestData("pass,move 40 30,up 40 30", "", true)
   @TestData("gone,down 40 30,pass,up 40 30", "find 40 30", true)
   @TestData("down 40 30,pass,down 50 30,up 50 30,pass", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,find 50 30,focus,mouseDown 50 30 left 1 shift+leftbuttondown,mouseUp 50 30 left 1 shift", true)
+  @TestData("down 40 30,pass,over 60 30,over 70 30", "find 40 30,focus,mouseDown 40 30 left 1 shift+leftbuttondown,mouseUp 60 30 left 1 shift", false)
   @TestData("extra 40 30,wheel 40 30,pass", "", false)
   public sendsAPressThatMeetsNothingInTheLayerOnOnceWithAllThatBelongsToIt(steps: string, expected: string, isKeyboardGivenBack: boolean): void {
     const layer = this.openMenus();
@@ -153,6 +154,8 @@ export class WindowLayersTests {
         layer.hasUnder = false;
       else if (kind === "pass" || kind === "keep")
         this.layers.passPress(WindowLayersTests.MENUS, { isPassed: kind === "pass", modifiers: ["shift", "other"] });
+      else if (kind === "over")
+        layer.mouse("mouseMove", Number(x), Number(y), "none");
       else if (kind === "extra")
         layer.mouse("mouseDown", Number(x), Number(y), "back");
       else
@@ -161,6 +164,37 @@ export class WindowLayersTests {
 
     Assert.areEqual(expected, layer.under.join(","));
     Assert.areEqual(isKeyboardGivenBack, this.window.webContents.calls.includes("focus"));
+  }
+
+  @TestMethod
+  @TestData("mouseUp", "left")
+  @TestData("mouseMove", "none")
+  public hidesALayerThatClosedUnderAHeldPressOnlyOnceTheButtonIsUp(type: string, button: string): void {
+    const layer = this.openMenus();
+    this.place(false);
+
+    layer.mouse("mouseDown", 40, 30);
+    this.layers.place(WindowLayersTests.MENUS, null);
+    layer.mouse("mouseMove", 60, 30);
+    const whileHeld = layer.calls.join(",");
+    layer.mouse(type, 60, 30, button);
+    layer.mouse("mouseMove", 70, 30, "none");
+
+    Assert.areEqual("show 10 5 200 100", whileHeld);
+    Assert.areEqual("show 10 5 200 100,hide", layer.calls.join(","));
+  }
+
+  @TestMethod
+  public keepsALayerThatOpensAgainUnderAHeldPress(): void {
+    const layer = this.openMenus();
+    this.place(false);
+
+    layer.mouse("mouseDown", 40, 30);
+    this.layers.place(WindowLayersTests.MENUS, null);
+    this.place(false, 20);
+    layer.mouse("mouseUp", 40, 30);
+
+    Assert.areEqual("show 10 5 200 100,show 20 5 200 100", layer.calls.join(","));
   }
 
   @TestMethod

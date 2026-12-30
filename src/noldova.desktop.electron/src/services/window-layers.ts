@@ -28,6 +28,7 @@ export class WindowLayers {
   private readonly layers: Map<string, IWindowLayer> = new Map<string, IWindowLayer>();
   private readonly presses: Map<string, LayerPresses> = new Map<string, LayerPresses>();
   private readonly withKeyboard: Set<string> = new Set<string>();
+  private readonly leaving: Set<string> = new Set<string>();
   private isFocusOwed: boolean = false;
 
   public constructor(electron: IElectron, window: IMainProcessWindow, policy: SenderPolicy, log: (text: string) => void) {
@@ -54,12 +55,16 @@ export class WindowLayers {
       return;
     if (Object.isNull(place)) {
       this.release(name);
-      layer.hide();
+      if (this.presses.get(name)?.isHeld === true)
+        this.leaving.add(name);
+      else
+        layer.hide();
       return;
     }
     const read = this.read(place);
     if (Object.isNull(read))
       return;
+    this.leaving.delete(name);
     layer.show(read.bounds);
     if (!read.hasKeyboard)
       this.release(name);
@@ -97,7 +102,11 @@ export class WindowLayers {
     const presses = new LayerPresses((x, y) => layer.findUnder(x, y));
     this.layers.set(frameName, layer);
     this.presses.set(frameName, presses);
-    layer.onMouse(t => presses.note(t));
+    layer.onMouse(t => {
+      presses.note(t);
+      if (!presses.isHeld && this.leaving.delete(frameName))
+        layer.hide();
+    });
     layer.onReleased(() => {
       if (this.layers.get(frameName) === layer && !this.withKeyboard.has(frameName) && !presses.hasPassedLast)
         this.passKeyboard();
@@ -124,6 +133,7 @@ export class WindowLayers {
     this.layers.clear();
     this.presses.clear();
     this.withKeyboard.clear();
+    this.leaving.clear();
     this.isFocusOwed = false;
   }
 }

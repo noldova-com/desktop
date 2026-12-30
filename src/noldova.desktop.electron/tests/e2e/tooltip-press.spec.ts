@@ -61,13 +61,24 @@ test.describe("a press through a tooltip in the layer above native views", () =>
       return heard;
     };
 
+    const untilAsync = async (name: string, last: string, moves: string[] = []): Promise<readonly string[]> => {
+      const heard: string[] = [];
+      await expect.poll(async () => {
+        const presses = await takeAsync(name);
+        moves.push(...presses.filter(t => t.startsWith("mousemove ")));
+        heard.push(...presses.filter(t => !t.startsWith("mousemove ")));
+        return heard.at(-1);
+      }, `the end of a press on ${name}`).toBe(last);
+      return heard;
+    };
+
     for (const { name, part, at, origin } of targets) {
       const over = await placeAsync(part, at);
       const pressed = await tooltip.coverAsync(over);
       const [x, y] = [pressed.x - origin.x, pressed.y - origin.y];
       await takeAsync(name);
       await systemMouse.pressTwiceAsync(pressed);
-      await expect.poll(async () => takeAsync(name), `a double-click on ${name}`).toEqual([
+      expect(await untilAsync(name, `dblclick true ${x} ${y} 0 0 2`)).toEqual([
         `mousedown true ${x} ${y} 0 1 1`, `mouseup true ${x} ${y} 0 0 1`, `mousedown true ${x} ${y} 0 1 2`, `mouseup true ${x} ${y} 0 0 2`, `dblclick true ${x} ${y} 0 0 2`
       ]);
 
@@ -75,13 +86,9 @@ test.describe("a press through a tooltip in the layer above native views", () =>
       const [left, top] = [start.x - origin.x, start.y - origin.y];
       await takeAsync(name);
       await systemMouse.dragAsync(start, { x: -40, y: 10 });
-      const heard: string[] = [];
-      await expect.poll(async () => {
-        heard.push(...await takeAsync(name));
-        return heard.at(-1);
-      }, `a drag on ${name}`).toBe(`mouseup true ${left - 40} ${top + 10} 0 0 1`);
-      expect(heard.filter(t => !t.startsWith("mousemove "))).toEqual([`mousedown true ${left} ${top} 0 1 1`, `mouseup true ${left - 40} ${top + 10} 0 0 1`]);
-      expect(heard.at(-2)).toMatch(new RegExp(`^mousemove true ${left - 40} ${top + 10} \\d+ 1 `, "u"));
+      const moved: string[] = [];
+      expect(await untilAsync(name, `mouseup true ${left - 40} ${top + 10} 0 0 1`, moved)).toEqual([`mousedown true ${left} ${top} 0 1 1`, `mouseup true ${left - 40} ${top + 10} 0 0 1`]);
+      expect(moved.at(-1)).toMatch(new RegExp(`^mousemove true ${left - 40} ${top + 10} \\d+ 1 `, "u"));
     }
     await mainProcess.checkpointAsync("tooltip-pressed");
   });

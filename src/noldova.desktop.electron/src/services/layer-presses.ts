@@ -26,6 +26,10 @@ export class LayerPresses {
     this.findUnder = findUnder;
   }
 
+  public get isHeld(): boolean {
+    return this.held.length > 0;
+  }
+
   public note(input: IWebViewPointerEvent): void {
     const type = Resources.heldMouseTypes.find(t => t === input.type);
     const button = Resources.mouseButtons.find(t => t === input.button);
@@ -36,6 +40,12 @@ export class LayerPresses {
     if (type === Resources.mouseDownType) {
       if (!Object.isUndefined(button))
         this.start(new LayerPress(event));
+      return;
+    }
+    if (input.button === Resources.noMouseButton) {
+      for (const lost of this.held)
+        lost.add({ ...event, type: Resources.mouseUpType });
+      this.held = [];
       return;
     }
     const press = type === Resources.mouseUpType ? this.held.find(t => t.button === button) : this.held.at(-1);
