@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Response } from "@noldova/desktop.protocol";
 
+import { Resources } from "../../src/resources.js";
 import { DeviceState } from "../../src/services/device-state.js";
 import { NotificationBlock } from "../../src/services/notification-block.js";
 import { Condition } from "../fixtures/condition.fixture.js";
@@ -175,6 +176,23 @@ export class NotificationBlockTests {
     await Condition.waitAsync(() => fixture.files.state.kept?.["notificationSent"] === true);
 
     Assert.areEqual("Noldova Desktop Sample is still running", fixture.electron.notifications.created.map(t => t.title).join());
+  }
+
+  @TestMethod
+  public async writesToTheAppsLogWhenItCantReadTheStatus(): Promise<void> {
+    const fixture = new TrayFixture("darwin");
+    fixture.electron.notifications.readStatusAsync = () => Promise.reject(new Error("no answer"));
+    await fixture.startAsync();
+
+    const blocked = await fixture.electron.ipcMain.invoke("desktop:readNotificationsBlocked", MainProcessStartFixture.trustedEvent("darwin"));
+
+    Assert.areEqual(false, blocked);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, "The app can't read whether the system blocks its notifications, so Settings says nothing about it: Error: no answer").length);
+  }
+
+  @TestMethod
+  public namesTheAppsOwnPageOfTheSystemsNotificationSettings(): void {
+    Assert.areEqual("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.example.notes", Resources.formatMacNotificationSettings("com.example.notes"));
   }
 
   @TestMethod
