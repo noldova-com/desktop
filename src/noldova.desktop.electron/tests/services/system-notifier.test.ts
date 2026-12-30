@@ -242,7 +242,7 @@ export class SystemNotifierTests {
     const log = new FakeMainProcessLog();
     const opened: Notification[] = [];
     const focus = { isFocused: false };
-    const notifier = new SystemNotifier(host, log, () => "/noldova-desktop/icon.png", () => focus.isFocused, t => opened.push(t));
+    const notifier = new SystemNotifier(host, log, () => ({ icon: "/noldova-desktop/icon.png" }), () => focus.isFocused, t => opened.push(t));
     return { host, notifier, log, opened, focus };
   }
 

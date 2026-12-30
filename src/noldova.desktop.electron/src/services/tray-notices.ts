@@ -39,7 +39,7 @@ export class TrayNotices {
     if (!this.notifications.isSupported())
       return Promise.resolve(false);
     const shown = Promise.withResolvers<boolean>();
-    const hint = this.notifications.create({ title: Resources.trayCloseHintTitle, body: Resources.formatTrayCloseHintBody(this.platform), icon: this.icons.window, silent: true });
+    const hint = this.notifications.create({ title: Resources.trayCloseHintTitle, body: Resources.formatTrayCloseHintBody(this.platform), ...this.icons.notification, silent: true });
     const release = (): void => {
       if (this.closeHint === hint)
         this.closeHint = undefined;
@@ -80,7 +80,7 @@ export class TrayNotices {
   private showInPlace(title: string, body: string, describeFailure: (reason: string) => string): void {
     if (!this.notifications.isSupported())
       return;
-    const notice = this.notifications.create({ title, body, icon: this.icons.window, silent: true });
+    const notice = this.notifications.create({ title, body, ...this.icons.notification, silent: true });
     const release = (): void => {
       if (this.replaced.get(title) === notice)
         this.replaced.delete(title);

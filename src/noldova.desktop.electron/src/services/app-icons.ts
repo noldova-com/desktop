@@ -9,6 +9,8 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { NotificationConstructorOptions } from "electron";
+
 import { TrayIconState } from "../enums/tray-icon-state.js";
 import type { IThemeHost } from "../interfaces/i-theme-host.js";
 import { Resources } from "../resources.js";
@@ -37,6 +39,10 @@ export class AppIcons {
 
   public get themedWindow(): string {
     return this.themed(this.window, join(this.folder, this.platform === Resources.windowsPlatform ? Resources.lightWindowsIcon : Resources.lightWindowIcon));
+  }
+
+  public get notification(): Pick<NotificationConstructorOptions, "icon"> {
+    return this.platform === Resources.macPlatform ? {} : { icon: this.window };
   }
 
   public get dock(): string {
