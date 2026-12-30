@@ -199,11 +199,14 @@ export class PageFullScreen {
 
   private async coverPageAsync(cover: IWindowCover): Promise<void> {
     clearTimeout(this.coverTimer);
-    this.coverTimer = setTimeout(() => this.uncoverPage(), Resources.fullScreenCoverTimeout).unref();
-    const limit = Promise.withResolvers<void>();
-    const timer = setTimeout(() => limit.resolve(), Resources.fullScreenCoverShowTimeout);
-    await Promise.race([cover.showAsync(), limit.promise]).catch(() => undefined);
+    const end = setTimeout(() => this.uncoverPage(), Resources.fullScreenCoverTimeout).unref();
+    this.coverTimer = end;
+    const limit = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => limit.resolve(false), Resources.fullScreenCoverShowTimeout);
+    const isShown = await Promise.race([cover.showAsync().then(() => true), limit.promise]).catch(() => false);
     clearTimeout(timer);
+    if (!isShown && this.coverTimer === end)
+      this.uncoverPage();
   }
 
   private uncoverPage(): void {

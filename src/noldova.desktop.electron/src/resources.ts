@@ -1122,21 +1122,21 @@ export class Resources {
   public static readonly fullScreenAnswerTimeout: number = 3000;
   public static readonly fullScreenCoverTimeout: number = 2000;
   public static readonly darkLeavingTime: number = 300;
-  public static readonly darkLeavingStyles: string = ":root:not(:fullscreen)::after { content: '' !important; display: block !important; position: fixed !important; inset: 0 !important;"
-    + " width: auto !important; height: auto !important; margin: 0 !important; background: #000 !important; opacity: 1 !important; visibility: visible !important; z-index: 2147483647 !important;"
-    + " pointer-events: none !important; }";
+  public static readonly darkLeavingStyles: string = `@keyframes nol-dark-leaving { from, to { visibility: visible; } } :root:not(:fullscreen, :has(:fullscreen))::after { content: '' !important;`
+    + " display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; background: #000 !important;"
+    + " opacity: 1 !important; z-index: 2147483647 !important; pointer-events: none !important; visibility: hidden;"
+    + ` animation: nol-dark-leaving ${Resources.darkLeavingTime}ms !important; }`;
   public static readonly fullScreenPaintedScript: string = `(() => {
     if (document.fullscreenElement !== null) {
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(${JSON.stringify(Resources.darkLeavingStyles)});
       document.adoptedStyleSheets.push(sheet);
-      const left = new AbortController();
-      document.addEventListener("fullscreenchange", () => {
+      const look = setInterval(() => {
         if (document.fullscreenElement !== null)
           return;
-        left.abort();
+        clearInterval(look);
         setTimeout(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(t => t !== sheet); }, ${Resources.darkLeavingTime});
-      }, { signal: left.signal });
+      }, ${Resources.darkLeavingTime});
     }
     return ${Resources.paintedScript};
   })()`;

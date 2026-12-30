@@ -406,8 +406,9 @@ export class PageFullScreenTests {
 
   @TestMethod
   @TestData("paint", "show|setFullScreen true")
-  @TestData("fail", "show|setFullScreen true")
-  @TestData("limit", "show|setFullScreen true")
+  @TestData("fail", "show|hide|setFullScreen true")
+  @TestData("limit", "show|hide|setFullScreen true")
+  @TestData("late", "show|hide|setFullScreen true")
   @TestData("close", "show")
   @TestData("refuse", "show|hide")
   public async changesTheWindowOnMacosOnceTheCoverHasPaintedOrCantAsync(way: string, expected: string): Promise<void> {
@@ -422,8 +423,12 @@ export class PageFullScreenTests {
       Assert.areEqual("show", window.calls.join("|"));
       if (way === "fail")
         painted.reject(new Error("The cover has gone."));
-      else if (way === "limit")
+      else if (way === "limit" || way === "late") {
         mock.timers.tick(PageFullScreenTests.COVER_SHOW_LIMIT);
+        await setImmediate();
+        if (way === "late")
+          painted.resolve();
+      }
       else {
         if (way === "close")
           window.destroy();

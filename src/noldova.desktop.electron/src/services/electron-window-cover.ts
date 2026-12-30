@@ -22,54 +22,62 @@ export class ElectronWindowCover implements IWindowCover {
   public constructor(windowId: number) {
     this.window = BrowserWindow.fromId(windowId);
     this.window?.once(Resources.closedEvent, () => this.close());
-    this.window?.on(Resources.leaveFullScreenEvent, () => {
-      if (!this.isWanted)
-        this.hide();
-    });
+    this.window?.on(Resources.resizeEvent, () => this.fit());
+    if (process.platform === Resources.macPlatform)
+      this.window?.webContents.once(Resources.didAttachWebviewEvent, () => this.prepare());
   }
 
   public async showAsync(): Promise<void> {
     this.isWanted = true;
-    if (Object.isNull(this.view))
-      this.load();
+    this.prepare();
     const view = this.view;
     await this.loading;
-    if (!this.isWanted || Object.isNull(view) || view !== this.view || this.window?.isDestroyed() !== false)
+    if (!this.isWanted || Object.isNull(view) || view !== this.view)
       return;
-    this.place(view, this.window, false);
+    this.window?.contentView.addChildView(view);
+    this.fit();
+    view.setVisible(true);
     for (let paint = 0; paint < Resources.fullScreenCoverPaints; paint += 1)
       await view.webContents.executeJavaScript(Resources.paintedScript);
   }
 
   public hide(): void {
     this.isWanted = false;
-    if (Object.isNull(this.view) || this.window?.isDestroyed() !== false)
+    if (this.window?.isDestroyed() === false)
+      this.view?.setVisible(false);
+  }
+
+  private prepare(): void {
+    if (!Object.isNull(this.view) || this.window?.isDestroyed() !== false)
       return;
-    if (this.window.isFullScreen()) {
-      this.place(this.view, this.window, true);
+    const view = new WebContentsView({ webPreferences: { sandbox: true, focusOnNavigation: false } });
+    view.setBackgroundColor(Resources.fullScreenCoverColor);
+    view.setVisible(false);
+    this.window.contentView.addChildView(view);
+    this.view = view;
+    view.webContents.once(Resources.renderProcessGoneEvent, () => this.drop(view));
+    this.loading = view.webContents.loadURL(Resources.fullScreenCoverAddress).catch(() => this.drop(view));
+  }
+
+  private fit(): void {
+    if (!this.isWanted || Object.isNull(this.view) || this.window?.isDestroyed() !== false)
       return;
-    }
-    this.window.contentView.removeChildView(this.view);
+    const own = this.window.getBounds();
+    const display = screen.getDisplayMatching(own).bounds;
+    this.view.setBounds({ x: 0, y: 0, width: Math.max(own.width, display.width), height: Math.max(own.height, display.height) });
+  }
+
+  private drop(view: WebContentsView): void {
+    if (view !== this.view)
+      return;
+    if (this.window?.isDestroyed() === false)
+      this.window.contentView.removeChildView(view);
     this.close();
   }
 
-  private load(): void {
-    const view = new WebContentsView({ webPreferences: { sandbox: true, focusOnNavigation: false } });
-    view.setBackgroundColor(Resources.fullScreenCoverColor);
-    this.view = view;
-    this.loading = view.webContents.loadURL(Resources.fullScreenCoverAddress);
-  }
-
-  private place(view: WebContentsView, window: BrowserWindow, isBeside: boolean): void {
-    const own = window.getBounds();
-    const display = screen.getDisplayMatching(own).bounds;
-    const width = Math.max(own.width, display.width);
-    view.setBounds({ x: isBeside ? width : 0, y: 0, width, height: Math.max(own.height, display.height) });
-    window.contentView.addChildView(view);
-  }
-
   private close(): void {
-    this.view?.webContents.close();
+    const view = this.view;
     this.view = null;
+    view?.webContents.close();
   }
 }
