@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserWindow, WebContentsView } from "electron";
+import { BrowserWindow, WebContentsView, screen } from "electron";
 
 import "@noldova/context.core";
 
@@ -32,6 +32,9 @@ export class ElectronWindowCover implements IWindowCover {
     await this.loading;
     if (!this.isWanted || Object.isNull(view) || view !== this.view || this.window?.isDestroyed() !== false)
       return;
+    const own = this.window.getBounds();
+    const { width, height } = screen.getDisplayMatching(own).bounds;
+    view.setBounds({ x: 0, y: 0, width: Math.max(own.width, width), height: Math.max(own.height, height) });
     this.window.contentView.addChildView(view);
     await view.webContents.executeJavaScript(Resources.paintedScript);
   }
@@ -48,7 +51,6 @@ export class ElectronWindowCover implements IWindowCover {
   private load(): void {
     const view = new WebContentsView({ webPreferences: { sandbox: true, focusOnNavigation: false } });
     view.setBackgroundColor(Resources.fullScreenCoverColor);
-    view.setBounds({ ...Resources.fullScreenCoverBounds });
     this.view = view;
     this.loading = view.webContents.loadURL(Resources.fullScreenCoverAddress);
   }
