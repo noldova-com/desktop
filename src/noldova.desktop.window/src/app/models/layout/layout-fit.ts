@@ -32,11 +32,11 @@ export class LayoutFit {
   }
 
   public static of(length: number, chrome: number, docks: readonly Dock[], middleMinimum: number, metrics: LayoutMetrics, railed: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none): LayoutFit {
-    const strip = (dock: Dock): number => railed.has(dock.side) ? 0 : metrics.strip + metrics.gap;
+    const strip = (dock: Dock): number => railed.has(dock.side) ? 0 : metrics.strip + metrics.dockGap;
     const preferred = (dock: Dock): number => dock.isCollapsed && railed.has(dock.side) ? 0 : dock.preferredTrack(metrics, length);
     const wanted = Math.max(middleMinimum, yielded.preferredMiddle);
     const order = [...docks].reverse();
-    const least = (dock: Dock, kept: DockSide | null): number => (dock.side === kept ? dock.groupsMinimumSize(metrics) : dock.minimumSize(metrics)) + metrics.gap;
+    const least = (dock: Dock, kept: DockSide | null): number => (dock.side === kept ? dock.groupsMinimumSize(metrics) : dock.minimumSize(metrics)) + metrics.dockGap;
     const closing = (kept: DockSide | null): Set<DockSide> => {
       const collapsed = new Set<DockSide>();
       const spare = (): number => length - chrome - docks.reduce((sum, t) => sum + (collapsed.has(t.side) ? strip(t) : t.isExpanded ? least(t, kept) : preferred(t)), 0);
@@ -54,7 +54,7 @@ export class LayoutFit {
     const room = (): number => length - chrome - [...tracks.values()].reduce((sum, t) => sum + t, 0);
     for (const dock of order.filter(t => t.isExpanded && !collapsed.has(t.side)))
       tracks.set(dock.side, Math.max(least(dock, yielded.kept), dock.preferredTrack(metrics, length) - Math.max(0, wanted - room())));
-    return new LayoutFit(tracks, collapsed, middleMinimum, metrics.gap, Math.max(0, room()), isKeeping);
+    return new LayoutFit(tracks, collapsed, middleMinimum, metrics.dockGap, Math.max(0, room()), isKeeping);
   }
 
   public track(side: DockSide): number {

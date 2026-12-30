@@ -47,7 +47,7 @@ export class LayoutGeometry {
     const visible = tabbed.spanAroundMaximized();
     const fitYield = Object.isNull(maximized) ? yielded : new DockYield(0, new Set(), null);
     const margin = metrics.margin;
-    const gap = metrics.gap;
+    const gap = metrics.dockGap;
     const sides = [visible.dock(DockSide.Left), visible.dock(DockSide.Right)];
     const railed = new Set(sides.filter(t => iconSides.has(t.side) && !Object.isNull(t.root)).map(t => t.side));
     const rail = (side: DockSide): number => railed.has(side) ? metrics.strip + gap : 0;
@@ -158,7 +158,7 @@ export class LayoutGeometry {
   }
 
   private railTrack(side: DockSide): number {
-    return this.railBounds.has(side) ? this.metrics.strip + this.metrics.gap : 0;
+    return this.railBounds.has(side) ? this.metrics.strip + this.metrics.dockGap : 0;
   }
 
   private fitOf(side: DockSide): LayoutFit {
