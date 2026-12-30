@@ -8136,6 +8136,11 @@ export declare class ShellNotifications {
   public static readonly settingNotSaved: QualifiedName;
 
   /**
+   * The terminals kept by another installation cannot be reached from this one.
+   */
+  public static readonly otherTerminals: QualifiedName;
+
+  /**
    * Every kind above, in this order.
    *
    * @example

@@ -26,6 +26,7 @@ import type { IWebViewMouseEvent } from "./interfaces/i-web-view-mouse-event.js"
 import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
 
 export class Resources {
+  public static readonly otherCopyHoldsDirectory: string = "Another copy of the app is using this folder. Close it before updating so this copy can stop its terminals.";
   public static readonly preventAppSuspension: "prevent-app-suspension" = "prevent-app-suspension";
   public static readonly folderSeparator: string = "/";
   public static readonly restartErrorFile: string = "update-restart.log";

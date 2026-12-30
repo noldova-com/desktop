@@ -84,7 +84,7 @@ export class TerminalHostTests {
     "  return { pid: 5, onData: () => none, onExit: t => { ended = t; return none; }, write() {}, resize() {}, pause() {}, resume() {}, kill() { ended({ exitCode: 0 }); } };",
     "};"
   ].join("\n");
-  private static readonly USAGE: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>]";
+  private static readonly USAGE: string = "Usage: terminal-host-entry --data-dir <absolute path> [--idle-grace <milliseconds>] [--instance <id>]";
 
   @TestMethod
   public async publishesItsEndpointServesTheRuntimeAndStopsOnceIdle(): Promise<void> {
@@ -111,6 +111,33 @@ export class TerminalHostTests {
   }
 
   @TestMethod
+  public async refusesASecondOwnerEvenWhenTheHostUsesAnAutomaticPort(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-th-");
+    const directory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
+    const options = new TerminalHostOptions(directory, 60_000, undefined, "0123456789abcdef");
+    const start = (): Promise<TerminalHost> => TerminalHost.startAsync(options, "win32", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
+    const first = await start();
+    try {
+      const copy = path.join(options.libraryFolder, "notes", "0123456789abcdef");
+      await mkdir(copy, { recursive: true });
+      await Assert.throwsAsync(async () => {
+        const second = await start();
+        second.requestStop();
+        await second.waitForStopAsync();
+      }, EndpointUnavailableException);
+      Assert.isTrue(existsSync(first.discoveryFile));
+      Assert.isTrue(existsSync(copy));
+    }
+    finally {
+      first.requestStop();
+      await first.waitForStopAsync();
+    }
+    const replacement = await start();
+    replacement.requestStop();
+    await replacement.waitForStopAsync();
+  }
+
+  @TestMethod
   public async keepsADiscoveryFileThatAnotherHostReplacedAndStopsOnce(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
@@ -132,7 +159,10 @@ export class TerminalHostTests {
     const otherPlatform = process.platform === "win32" ? "linux" : "win32";
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
     await mkdir(dataDirectory.terminalHostFile);
+    await mkdir(dataDirectory.terminalHostSocket);
 
+    await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(dataDirectory), "linux", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
+    Assert.isTrue(existsSync(dataDirectory.terminalHostSocket));
     await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(unpublished), otherPlatform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
     await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(dataDirectory), "win32", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
 
