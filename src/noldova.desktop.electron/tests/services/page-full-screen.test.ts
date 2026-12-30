@@ -351,25 +351,45 @@ export class PageFullScreenTests {
   }
 
   @TestMethod
-  @TestData(true, "show|show", "show|show|setFullScreen true|setFullScreen false")
-  @TestData(false, "show|setFullScreen true|show|setFullScreen false", "show|setFullScreen true|show|setFullScreen false")
-  public async tellsMacosOfAChangeAtOnceWhileTheWindowMovesAndInOrderWhileTheCoverIsStillComingAsync(isComing: boolean, before: string, after: string): Promise<void> {
+  public async tellsMacosOfAChangeAtOnceWhileTheWindowMovesAsync(): Promise<void> {
+    const { window, full, cover } = new FullScreenWindow("darwin", true);
+    window.reportsFullScreen = false;
+    full.enter(() => undefined);
+    await setImmediate();
+    cover.shown = new Promise(() => undefined);
+    full.leave();
+
+    Assert.areEqual("show|setFullScreen true|show|setFullScreen false", window.calls.join("|"));
+  }
+
+  @TestMethod
+  @TestData("coming,enter,leave,painted", "show|hide")
+  @TestData("coming,enter,leave,enter,painted", "show|hide|show|setFullScreen true")
+  @TestData("enter,entered,coming,leave,enter,painted", "show|setFullScreen true|hide|show|hide")
+  @TestData("enter,entered,coming,leave,enter,leave,painted", "show|setFullScreen true|hide|show|show|setFullScreen false")
+  public async neverTellsMacosOfAChangeThatIsTakenBackWhileTheCoverIsStillComingAsync(steps: string, expected: string): Promise<void> {
     const { window, full, cover } = new FullScreenWindow("darwin", true);
     window.reportsFullScreen = false;
     const painted = Promise.withResolvers<void>();
-    if (isComing)
-      cover.shown = painted.promise;
-    full.enter(() => undefined);
-    await setImmediate();
-    cover.shown = painted.promise;
-    full.leave();
-    await setImmediate();
-    const calls = window.calls.join("|");
-    painted.resolve();
-    await setImmediate();
 
-    Assert.areEqual(before, calls);
-    Assert.areEqual(after, window.calls.join("|"));
+    for (const step of steps.split(",")) {
+      if (step === "entered")
+        await setImmediate();
+      if (step === "coming")
+        cover.shown = painted.promise;
+      else if (step === "enter")
+        full.enter(() => undefined);
+      else if (step === "leave")
+        full.leave();
+      else if (step === "painted")
+        painted.resolve();
+      else
+        window.change("enter-full-screen");
+      if (step === "entered" || step === "painted")
+        await setImmediate();
+    }
+
+    Assert.areEqual(expected, window.calls.join("|"));
   }
 
   @TestMethod

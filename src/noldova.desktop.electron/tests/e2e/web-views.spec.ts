@@ -706,12 +706,20 @@ function noteWindowEventsAsync(mainProcess: MainProcessFixture): Promise<void> {
 }
 
 function leaveAsItEntersAsync(mainProcess: MainProcessFixture): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }) => {
+  return mainProcess.application.evaluate(({ BrowserWindow, webContents }) => {
     const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    guest?.once("enter-html-full-screen", () => {
-      guest.emit("leave-html-full-screen");
-      guest.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
-    });
+    const window = BrowserWindow.getAllWindows()[0];
+    if (guest === undefined || window === undefined)
+      return;
+    const fill = window.setFullScreen.bind(window);
+    window.setFullScreen = isFull => {
+      window.setFullScreen = fill;
+      fill(isFull);
+      setImmediate(() => {
+        guest.emit("leave-html-full-screen");
+        guest.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      });
+    };
   });
 }
 
@@ -4545,6 +4553,29 @@ test.describe("web views", () => {
     }
   });
 
+  test("a page turns dark in the frame it leaves full screen in, until the window is back on macOS", async ({ mainProcess }) => {
+    test.skip(process.platform !== "darwin", "Only macOS moves a window into and out of full screen with an animation.");
+    const server = await startServerAsync();
+    try {
+      await openFullScreenPageAsync(mainProcess.window, `http://${host}:${portOf(server)}`);
+      await fillFromFirstViewAsync(mainProcess);
+      await expect.poll(() => readFirstViewAsync(mainProcess, "document.adoptedStyleSheets.length"), { timeout: 10_000 }).toBe(1);
+      await readFirstViewAsync(mainProcess, `(() => {
+        const read = () => { const s = getComputedStyle(document.documentElement, "::after"); return [s.position, s.width === innerWidth + "px", s.height === innerHeight + "px", s.backgroundColor, s.pointerEvents].join(); };
+        document.addEventListener("fullscreenchange", () => { globalThis.left = read(); }, { once: true });
+      })()`);
+
+      await pressInFirstViewAsync(mainProcess, "Escape");
+
+      await expect.poll(() => readFirstViewAsync(mainProcess, "globalThis.left ?? null")).toBe("fixed,true,true,rgb(0, 0, 0),none");
+      await expect.poll(() => readFirstViewAsync(mainProcess, "[document.adoptedStyleSheets.length, getComputedStyle(document.documentElement, '::after').content].join()")).toBe("0,none");
+      await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(false);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("the keyboard stays in the page as it goes into full screen and as it leaves", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const isMac = process.platform === "darwin";
@@ -4753,9 +4784,8 @@ test.describe("web views", () => {
       const before = await readWindowFillAsync(mainProcess);
       const places = await readPlacesAsync(window);
       await noteWindowEventsAsync(mainProcess);
-      await mainProcess.application.evaluate(({ webContents }, [first, second]) => {
-        const guests = webContents.getAllWebContents().filter(t => t.getType() === "webview");
-        const asker = guests.find(t => t.getURL() === second);
+      await mainProcess.application.evaluate(({ BrowserWindow, webContents }, second) => {
+        const asker = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.getURL() === second);
         const notes: unknown = Reflect.get(globalThis, "windowNotes");
         const note = (outcome: unknown): void => {
           if (Array.isArray(notes))
@@ -4765,8 +4795,16 @@ test.describe("web views", () => {
           note(await asker?.executeJavaScript("globalThis.hasLeft = new Promise(resolve => document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement === null) resolve('out'); })); document.getElementById('v').requestFullscreen().then(() => 'in')", true));
           note(await asker?.executeJavaScript("globalThis.hasLeft"));
         };
-        guests.find(t => t.getURL() === first)?.once("enter-html-full-screen", () => void askAsync().catch(note));
-      }, [firstUrl, sideUrl] as const);
+        const window = BrowserWindow.getAllWindows()[0];
+        if (window === undefined)
+          return;
+        const fill = window.setFullScreen.bind(window);
+        window.setFullScreen = isFull => {
+          window.setFullScreen = fill;
+          fill(isFull);
+          void askAsync().catch(note);
+        };
+      }, sideUrl);
 
       expect(await clickInViewAtAsync(mainProcess, sideUrl, 20, 300)).toBe(true);
       expect(await clickInViewAtAsync(mainProcess, firstUrl, 50, 50)).toBe(true);

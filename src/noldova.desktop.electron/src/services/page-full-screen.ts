@@ -25,7 +25,7 @@ export class PageFullScreen {
   private timer: NodeJS.Timeout | undefined;
   private coverTimer: NodeJS.Timeout | undefined;
   private turn: Promise<void> = Promise.resolve();
-  private waits: number = 0;
+  private waiting: symbol | null = null;
   private whenPaintedAsync: () => Promise<unknown> = PageFullScreen.answerAtOnceAsync;
 
   public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string, cover: IWindowCover | null = null) {
@@ -49,6 +49,11 @@ export class PageFullScreen {
       return;
     this.endPage = endPage;
     this.whenPaintedAsync = whenPaintedAsync;
+    if (this.withdraw()) {
+      this.isFilled = true;
+      this.refreshLater();
+      return;
+    }
     const isReturning = this.moves.length > 0;
     if (this.isFilled || this.window.isDestroyed() || (this.window.isFullScreen() && !isReturning))
       return;
@@ -75,7 +80,9 @@ export class PageFullScreen {
 
   private restore(): void {
     this.isFilled = false;
-    if (!this.window.isDestroyed()) {
+    if (this.withdraw())
+      this.uncoverPage();
+    else if (!this.window.isDestroyed()) {
       this.fill(false);
       if (this.isMac)
         return;
@@ -91,9 +98,10 @@ export class PageFullScreen {
       this.awaitAnswer();
       if (!Object.isNull(this.cover)) {
         const shown = this.coverPageAsync(this.cover);
-        if (this.moves.length === 1 || this.waits > 0) {
-          this.waits += 1;
-          this.turn = this.turn.then(() => shown).then(() => this.fillCovered(isFilled));
+        if (this.moves.length === 1) {
+          const change = Symbol();
+          this.waiting = change;
+          this.turn = this.turn.then(() => shown).then(() => this.fillCovered(isFilled, change));
           return;
         }
       }
@@ -101,11 +109,22 @@ export class PageFullScreen {
     this.window.setFullScreen(isFilled);
   }
 
-  private fillCovered(isFilled: boolean): void {
-    this.waits -= 1;
-    if (this.window.isDestroyed() || this.moves.length === 0)
+  private fillCovered(isFilled: boolean, change: symbol): void {
+    if (this.waiting !== change)
+      return;
+    this.waiting = null;
+    if (this.window.isDestroyed())
       return;
     this.window.setFullScreen(isFilled);
+  }
+
+  private withdraw(): boolean {
+    if (Object.isNull(this.waiting))
+      return false;
+    this.waiting = null;
+    this.moves.length = 0;
+    this.awaitAnswer();
+    return true;
   }
 
   private noteEntered(): void {
@@ -150,6 +169,7 @@ export class PageFullScreen {
     if (this.moves.length === 0 || (this.isFilled && !isRefused))
       return;
     this.moves.length = 0;
+    this.waiting = null;
     this.isFilled = false;
     this.awaitAnswer();
     this.uncoverPage();
