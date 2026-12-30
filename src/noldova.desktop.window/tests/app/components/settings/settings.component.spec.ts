@@ -1418,7 +1418,7 @@ describe("SettingsComponent", () => {
     expect([before, during, note()]).toEqual([undefined, "Said at noon.", undefined]);
   });
 
-  it.each([ThemeMode.Light, ThemeMode.Dark])("moves only the rows below Do not disturb when the line about blocked notifications comes and goes, %s", async mode => {
+  it.each([ThemeMode.Light, ThemeMode.Dark])("moves only the rows below when the line about blocked notifications comes and goes, %s", async mode => {
     render(mode, "40rem");
     await page.getByRole("treeitem", { name: "Notifications", exact: true }).click();
     fixture.detectChanges();

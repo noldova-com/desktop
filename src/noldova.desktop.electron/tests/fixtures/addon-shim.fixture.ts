@@ -36,7 +36,8 @@ export class AddonShimFixture {
     }));
     const runAsync = promisify(execFile);
     await runAsync(process.execPath, [
-      path.join(path.dirname(String(npm)), ...AddonShimFixture.NODE_GYP_SEGMENTS), "rebuild", "--loglevel=error", "--enable-lto=false", "--enable-thin-lto=false",
+      path.join(path.dirname(String(npm)), ...AddonShimFixture.NODE_GYP_SEGMENTS), "rebuild", "--loglevel=error",
+      "--enable-lto=false", "--enable-thin-lto=false",
       ...AddonShimFixture.locateHeaders()
     ], { cwd: folder.path });
     const shim = path.join(folder.path, "build", "Release", `${AddonShimFixture.TARGET}.node`);

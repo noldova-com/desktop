@@ -47,7 +47,6 @@ export class MacNotificationStatusTests {
   public async readsTheStatusTheSystemHoldsAtThatMoment(): Promise<void> {
     const lines = await NotificationStatusShimFixture.playAsync(MacNotificationStatus.locate(process.arch));
 
-    Assert.areEqual(["The notification status addon needs an app that can notify.", "The notification status addon needs a listener.", "status 1", "status 2"].join("|"),
-      lines.join("|"));
+    Assert.areEqual("The notification status addon needs an app that can notify.|The notification status addon needs a listener.|status 1|status 2", lines.join("|"));
   }
 }
