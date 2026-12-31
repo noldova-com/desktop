@@ -24,6 +24,7 @@ export class AddonShimFixture {
   private static readonly LOCAL_HEADERS_SEGMENTS: readonly string[] = ["include", "node", "common.gypi"];
   private static readonly SOURCE: string = "shim.c";
   private static readonly TARGET: string = "shim";
+  private static readonly CHILD_LIMIT: number = 60_000;
 
   public static async playAsync(source: string, script: string, addon: string): Promise<readonly string[]> {
     const npm = process.env["npm_execpath"];
@@ -41,7 +42,7 @@ export class AddonShimFixture {
       ...AddonShimFixture.locateHeaders()
     ], { cwd: folder.path });
     const shim = path.join(folder.path, "build", "Release", `${AddonShimFixture.TARGET}.node`);
-    const { stdout } = await runAsync(process.execPath, ["-e", script, shim, addon]);
+    const { stdout } = await runAsync(process.execPath, ["-e", script, shim, addon], { timeout: AddonShimFixture.CHILD_LIMIT, killSignal: "SIGKILL" });
     return stdout.trim().split("\n");
   }
 

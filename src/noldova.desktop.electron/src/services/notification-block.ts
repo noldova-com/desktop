@@ -20,6 +20,8 @@ export class NotificationBlock {
   private isBlocked: boolean = false;
   private hasFailed: boolean = false;
   private checks: number = 0;
+  private answered: number = 0;
+  private status: number | null = null;
   private earlier: Promise<boolean> | undefined;
   private hasSent: boolean = false;
 
@@ -41,8 +43,17 @@ export class NotificationBlock {
 
   public async checkAsync(): Promise<boolean> {
     const check = ++this.checks;
-    const isBlocked = await this.readAsync();
-    if (check === this.checks && isBlocked !== this.isBlocked) {
+    const status = await this.readAsync();
+    const wasSentEarlier = await this.readSentEarlierAsync();
+    if (status === Resources.notificationsAllowedStatus && (await this.state.readAsync())[Resources.notificationsAllowedKey] !== true)
+      await this.state.rememberAsync(Resources.notificationsAllowedKey, true);
+    const wasAllowed = (await this.state.readAsync())[Resources.notificationsAllowedKey] === true;
+    if (check > this.answered) {
+      this.answered = check;
+      this.status = status;
+    }
+    const isBlocked = this.status === Resources.notificationsDeniedStatus && (wasAllowed || wasSentEarlier);
+    if (isBlocked !== this.isBlocked) {
       this.isBlocked = isBlocked;
       this.onChange(isBlocked);
     }
@@ -62,22 +73,17 @@ export class NotificationBlock {
     }
   }
 
-  private async readAsync(): Promise<boolean> {
+  private async readAsync(): Promise<number | null> {
     if (Object.isUndefined(this.host.readStatusAsync))
-      return false;
+      return null;
     try {
-      const status = await this.host.readStatusAsync();
-      const wasSentEarlier = await this.readSentEarlierAsync();
-      const wasAllowed = (await this.state.readAsync())[Resources.notificationsAllowedKey] === true;
-      if (status === Resources.notificationsAllowedStatus && !wasAllowed)
-        await this.state.rememberAsync(Resources.notificationsAllowedKey, true);
-      return status === Resources.notificationsDeniedStatus && (wasAllowed || wasSentEarlier);
+      return await this.host.readStatusAsync();
     }
     catch (error) {
       if (!this.hasFailed)
         this.log(Resources.formatNotificationStatusNotRead(String(error)));
       this.hasFailed = true;
-      return false;
+      return null;
     }
   }
 

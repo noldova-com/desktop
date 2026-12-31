@@ -23,8 +23,19 @@ export class NotificationBlockService {
 
   public constructor() {
     const errors = inject(ErrorHandler);
-    inject(DestroyRef).onDestroy(this.bridge.onNotificationsBlocked(t => this.show(t)));
-    void this.bridge.readNotificationsBlockedAsync().then(t => this.show(t), (error: unknown) => errors.handleError(error));
+    let isSettled = false;
+    const stop = this.bridge.onNotificationsBlocked(t => {
+      isSettled = true;
+      this.show(t);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      isSettled = true;
+      stop();
+    });
+    void this.bridge.readNotificationsBlockedAsync().then(t => {
+      if (!isSettled)
+        this.show(t);
+    }, (error: unknown) => errors.handleError(error));
   }
 
   public openSettingsAsync(): Promise<boolean> {

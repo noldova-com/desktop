@@ -13,6 +13,7 @@ import { Response } from "@noldova/desktop.protocol";
 import { Resources } from "../../src/resources.js";
 import { DeviceState } from "../../src/services/device-state.js";
 import { NotificationBlock } from "../../src/services/notification-block.js";
+import { SentNotificationHost } from "../../src/services/sent-notification-host.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
 import { FakeNotificationHost } from "../fixtures/fake-notification-host.fixture.js";
@@ -128,6 +129,47 @@ export class NotificationBlockTests {
   }
 
   @TestMethod
+  public async saysThatItIsBlockedOnceAnOlderAnswerShowsThatItWasAllowed(): Promise<void> {
+    const block = this.create();
+    const [first, second] = [Promise.withResolvers<number>(), Promise.withResolvers<number>()];
+    const reads = [first.promise, second.promise];
+    this.host.readStatusAsync = () => reads.shift() ?? Promise.reject(new Error("too many"));
+    const checks = [block.checkAsync(), block.checkAsync()];
+
+    second.resolve(NotificationBlockTests.DENIED);
+    const newer = await checks[1];
+    first.resolve(NotificationBlockTests.ALLOWED);
+
+    Assert.areEqual("false,true", [newer, await checks[0]].join());
+    Assert.areEqual("true", this.told.join());
+    Assert.areEqual(JSON.stringify([{ notificationsAllowed: true }]), JSON.stringify(this.store.writes));
+  }
+
+  @TestMethod
+  public async countsANotificationAsSentOnlyOnceTheSystemWasAskedToShowIt(): Promise<void> {
+    const first = this.create();
+    this.host.readStatusAsync = () => Promise.resolve(NotificationBlockTests.DENIED);
+    const sent = new SentNotificationHost(this.host, () => void first.noteSentAsync());
+    const refused = this.host.create({ title: "Refused" });
+    refused.show = () => {
+      throw new Error("no display");
+    };
+    const create = this.host.create.bind(this.host);
+    this.host.create = () => refused;
+    const broken = sent.create({ title: "Refused" });
+    Assert.areEqual("no display", Assert.throws(() => broken.show(), Error).message);
+    const afterRefusal = await this.checkAsync(this.create(), NotificationBlockTests.DENIED);
+
+    this.host.create = create;
+    const notification = sent.create({ title: "Shown" });
+    const beforeShow = this.store.writes.length;
+    notification.show();
+    await Condition.waitAsync(() => this.store.writes.length === 1);
+
+    Assert.areEqual("false,0,true", [afterRefusal, beforeShow, await this.checkAsync(this.create(), NotificationBlockTests.DENIED)].join());
+  }
+
+  @TestMethod
   public async saysNothingAndOpensNothingWhereTheSystemDoesntTell(): Promise<void> {
     const block = this.create();
     await block.noteSentAsync();
@@ -212,10 +254,11 @@ export class NotificationBlockTests {
     const refused = [await ipcMain.invoke("desktop:readNotificationsBlocked", stranger), await ipcMain.invoke("desktop:openNotificationSettings", stranger)];
     notifications.readStatusAsync = () => Promise.resolve(NotificationBlockTests.ALLOWED);
     window.focus();
-    const after = await ipcMain.invoke("desktop:readNotificationsBlocked", event);
+    await Condition.waitAsync(() => window.webContents.sent.filter(t => t[0] === "desktop:notificationsBlocked").length > 1);
 
-    Assert.areEqual("[true,true,null,false,false]", JSON.stringify([blocked, opened, ...refused, after]));
     Assert.areEqual("[true,false]", JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:notificationsBlocked").map(t => t[1])));
+    const after = await ipcMain.invoke("desktop:readNotificationsBlocked", event);
+    Assert.areEqual("[true,true,null,false,false]", JSON.stringify([blocked, opened, ...refused, after]));
   }
 
   private create(): NotificationBlock {

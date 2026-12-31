@@ -26,7 +26,11 @@ export class SentNotificationHost implements INotificationHost {
 
   public create(options: NotificationConstructorOptions): ISystemNotification {
     const notification = this.host.create(options);
-    this.onSent();
+    const show = notification.show.bind(notification);
+    notification.show = () => {
+      show();
+      this.onSent();
+    };
     return notification;
   }
 }
