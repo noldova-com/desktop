@@ -236,17 +236,26 @@ describe("DockedTools", () => {
 
   it.each([true, false])("tries again by itself without a picture only when the free part isn't shown, shown: %s", async isShown => {
     bridge.developerToolsPicture = String.empty;
-    vi.spyOn(bridge, "showDeveloperToolsPart").mockImplementation((_module, _view, part) => Promise.resolve(Object.isNull(part) || isShown));
+    let asked = 0;
+    vi.spyOn(bridge, "showDeveloperToolsPart").mockImplementation((_module, _view, part) => {
+      if (Object.isNull(part))
+        return Promise.resolve(true);
+      asked++;
+      return Promise.resolve(isShown);
+    });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     open(WebViewToolsDock.Bottom);
     add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
     await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
     await settleAsync();
-    const before = countCaptures();
+    const captures = countCaptures();
+    const askedBefore = asked;
     await vi.advanceTimersByTimeAsync(Resources.toolsPictureWait);
     await settleAsync();
 
-    expect(countCaptures() > before).toBe(!isShown);
+    expect(askedBefore).toBeGreaterThan(0);
+    expect(countCaptures() > captures).toBe(!isShown);
+    expect(asked > askedBefore).toBe(!isShown);
   });
 
   it("puts a new picture in place of the live part while a menu lies over it too, and shows the part again after it", async () => {
