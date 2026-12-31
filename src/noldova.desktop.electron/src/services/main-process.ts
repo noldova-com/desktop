@@ -123,7 +123,7 @@ import { WindowStorageRecord } from "./window-storage-record.js";
 import { WindowTextLog } from "./window-text-log.js";
 
 export class MainProcess {
-  private static readonly UNOWNED_STATES: readonly StartupStateKind[] = [StartupStateKind.Connecting, StartupStateKind.PreShellData, StartupStateKind.Failed];
+  private static readonly UNOWNED_STATES: readonly StartupStateKind[] = [StartupStateKind.Connecting, StartupStateKind.Closing, StartupStateKind.PreShellData, StartupStateKind.LeftoverRuntime, StartupStateKind.Failed];
 
   private readonly options: IMainProcessOptions;
   private readonly launchArguments: readonly string[];
@@ -504,6 +504,8 @@ export class MainProcess {
       ? Resources.formatFeatureList(Resources.splitCacheFeature, Resources.partitionConnectionsFeature) : Resources.splitCacheFeature);
     if (!app.commandLine.hasSwitch(Resources.cacheSizeSwitch))
       app.commandLine.appendSwitch(Resources.cacheSizeSwitch, String(electron.webViews.cacheSize * Resources.bytesPerMegabyte));
+    if (process.platform === Resources.windowsPlatform && !app.commandLine.hasSwitch(Resources.touchControlsSwitch))
+      app.commandLine.appendSwitch(Resources.touchControlsSwitch, Resources.noTouchControls);
     const disabled = [Resources.failureReportsFeature, Resources.localNameFeature, Resources.looseCacheMatchFeature, Resources.signInFeature]
       .reduce((t, u) => Resources.formatFeatureList(t, u));
     MainProcess.addFeature(app, Resources.disableFeaturesSwitch, process.platform === Resources.linuxPlatform

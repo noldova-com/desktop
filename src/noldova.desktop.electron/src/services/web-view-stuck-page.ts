@@ -39,9 +39,9 @@ export class WebViewStuckPage {
     return false;
   }
 
-  public async freeAsync(guest: IWebViewContents): Promise<boolean> {
+  public async freeAsync(guest: IWebViewContents, timeout: number = Resources.stuckPageTimeout): Promise<boolean> {
     const limit = new AbortController();
-    const hasAnswered = await this.isWithinAsync(WebViewStuckPage.askAsync(guest), Resources.stuckPageTimeout, limit.signal);
+    const hasAnswered = await this.isWithinAsync(WebViewStuckPage.askAsync(guest), timeout, limit.signal);
     if (!hasAnswered)
       await this.isWithinAsync(guest.debugger.sendCommand(Resources.endScriptMethod, {}), Resources.stuckPageStep, limit.signal);
     limit.abort();

@@ -12,4 +12,5 @@ export interface IWebViewRedirect {
   readonly redirectURL: string;
   readonly webContentsId?: number;
   readonly ip?: string;
+  readonly fromCache?: boolean;
 }

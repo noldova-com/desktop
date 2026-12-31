@@ -26,7 +26,7 @@ import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, No
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
-  LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
+  LaunchException, type LaunchSettings, type LeftoverRuntime, type ProcessPresence, type ProductTrayItem, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
 } from "@noldova/desktop.runtime";
 
 export { LinkPolicy } from "@noldova/desktop.protocol";
@@ -39,6 +39,11 @@ export declare enum StartupStateKind {
    * The main process is starting or attaching to the runtime.
    */
   Connecting = "Connecting",
+
+  /**
+   * The main process waits for a runtime that is still closing, or doesn't answer, to give up the data directory.
+   */
+  Closing = "Closing",
 
   /**
    * The data directory holds data from before the shell; the person may move it aside.
@@ -59,6 +64,11 @@ export declare enum StartupStateKind {
    * A newer build's runtime owns the data directory and this build cannot start it.
    */
   NewerBuild = "NewerBuild",
+
+  /**
+   * A runtime that doesn't answer holds the data directory; the person may end it when it could be confirmed.
+   */
+  LeftoverRuntime = "LeftoverRuntime",
 
   /**
    * The runtime could not be started or reached; the person may try again.
@@ -3763,6 +3773,24 @@ export interface IRuntimeLauncher {
    * ```
    */
   endNowAsync(): Promise<boolean>;
+
+  /**
+   * Ends a runtime that didn't answer, after the person agreed to it, as `RuntimeLauncher.endLeftoverAsync` does.
+   *
+   * @param leftover The runtime the person was shown.
+   * @returns A promise of whether the runtime was ended.
+   * @throws The rejections of `RuntimeLauncher.endLeftoverAsync`.
+   * @example
+   * ```ts
+   * import type { IRuntimeLauncher } from "@noldova/desktop.electron";
+   * import type { LeftoverRuntime } from "@noldova/desktop.runtime";
+   *
+   * export function endAsync(launcher: IRuntimeLauncher, leftover: LeftoverRuntime): Promise<boolean> {
+   *   return launcher.endLeftoverAsync(leftover);
+   * }
+   * ```
+   */
+  endLeftoverAsync(leftover: LeftoverRuntime): Promise<boolean>;
 }
 
 /**
@@ -6207,9 +6235,10 @@ export interface IWebViewContents {
   takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
 
   /**
-   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too.
+   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too; for one page, whether that page itself runs in this page's process.
    *
-   * @returns True when another page has.
+   * @param other The web contents' id of the one page to ask about; any other page when left out.
+   * @returns True when another page has, or when the one page runs there.
    * @example
    * ```ts
    * import type { IWebViewContents } from "@noldova/desktop.electron";
@@ -6219,7 +6248,7 @@ export interface IWebViewContents {
    * }
    * ```
    */
-  sharesProcess(): boolean;
+  sharesProcess(other?: number): boolean;
 
   /**
    * Ends the page's process at once, which lets a page that no longer responds load again.
@@ -6495,7 +6524,7 @@ export interface IWebViewContents {
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
 
   /**
-   * Listens for a page that refuses to be left, with `beforeunload`; the page stays.
+   * Listens for a page that refuses to be left, with `beforeunload`; the page stays unless the listener prevents the event.
    *
    * @param event The event's name.
    * @param listener Runs on each refusal.
@@ -6509,7 +6538,7 @@ export interface IWebViewContents {
    * }
    * ```
    */
-  on(event: "will-prevent-unload", listener: () => void): unknown;
+  on(event: "will-prevent-unload", listener: (event: IPreventableEvent) => void): unknown;
 
   /**
    * Listens for a frame about to navigate, which the listener may cancel.
@@ -7538,6 +7567,11 @@ export interface IWebViewRedirect {
    * The IP address the response came from, when the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * Whether the response is one the profile's cache kept.
+   */
+  readonly fromCache?: boolean;
 }
 
 /**
@@ -10611,6 +10645,19 @@ export declare class StartupState {
   public static connecting(description?: string, elapsed?: string, explanation?: StartExplanation): StartupState;
 
   /**
+   * The state while another runtime that still holds the data directory is waited for.
+   *
+   * @returns The state.
+   * @example
+   * ```ts
+   * import { StartupState } from "@noldova/desktop.electron";
+   *
+   * export const state: StartupState = StartupState.closing();
+   * ```
+   */
+  public static closing(): StartupState;
+
+  /**
    * The state when data from before the shell must be moved aside first.
    *
    * @param location Where the data is.
@@ -10665,6 +10712,21 @@ export declare class StartupState {
    * ```
    */
   public static newerBuild(version: string): StartupState;
+
+  /**
+   * The state when a runtime that doesn't answer holds the data directory.
+   * Its details are the process, with its program's name when that differs from the app's, and the program's full path.
+   *
+   * @param leftover The runtime the person may end, or null when it could not be confirmed.
+   * @returns The state.
+   * @example
+   * ```ts
+   * import { StartupState } from "@noldova/desktop.electron";
+   *
+   * export const state: StartupState = StartupState.leftoverRuntime(null);
+   * ```
+   */
+  public static leftoverRuntime(leftover: LeftoverRuntime | null): StartupState;
 
   /**
    * The state when the runtime could not be started or reached.

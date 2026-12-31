@@ -177,8 +177,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     });
   }
 
-  public sharesProcess(): boolean {
+  public sharesProcess(other?: number): boolean {
     const page = this.page.getOSProcessId();
+    if (!Object.isUndefined(other))
+      return webContents.fromId(other)?.getOSProcessId() === page;
     const host = this.page.hostWebContents;
     const others = webContents.getAllWebContents().filter(t => t.id !== this.id && t.id !== host?.id && !t.isDestroyed());
     return others.some(t => WebViewFrameValues.read(() => t.mainFrame.framesInSubtree, frame => frame.osProcessId).includes(page));

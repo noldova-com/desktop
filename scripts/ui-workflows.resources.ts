@@ -49,7 +49,7 @@ export class UiWorkflowsResources {
     ["dock-yield.spec.ts", 28], ["empty-window.spec.ts", 28], ["virtual-list.spec.ts", 26], ["web-view-sleep.spec.ts", 25],
     ["window-state.spec.ts", 25], ["menu-bar.spec.ts", 24], ["web-view-uploads.spec.ts", 24], ["window-look.spec.ts", 24],
     ["web-view-local.spec.ts", 23], ["web-view-sound.spec.ts", 22], ["zoom.spec.ts", 21], ["activity-bar.spec.ts", 20],
-    ["title-bar-browser-tabs.spec.ts", 20], ["view-toolbars.spec.ts", 20]
+    ["title-bar-browser-tabs.spec.ts", 20], ["view-toolbars.spec.ts", 20], ["web-view-devices-ended.spec.ts", 19]
   ]);
   public static readonly listArguments: readonly string[] = ["--list", "--reporter=list"];
   public static readonly listTimeout: number = 300000;

@@ -43,6 +43,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public isFormPage: boolean = false;
   public staysOnPage: boolean = false;
   public isProcessShared: boolean = false;
+  public processPeers: readonly number[] = [];
   public processStarts: number = 0;
   public destroyed: boolean = false;
   public isAudible: boolean = false;
@@ -231,8 +232,8 @@ export class FakeWebViewContents implements IWebViewContents {
     this.cancelDialogs();
   }
 
-  public sharesProcess(): boolean {
-    return this.isProcessShared;
+  public sharesProcess(other?: number): boolean {
+    return Object.isUndefined(other) ? this.isProcessShared || this.processPeers.length > 0 : this.processPeers.includes(other);
   }
 
   public endProcess(): void {

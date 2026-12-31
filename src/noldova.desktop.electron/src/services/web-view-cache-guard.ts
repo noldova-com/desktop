@@ -11,6 +11,7 @@ import { isIP } from "node:net";
 
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
+import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { WebViewCacheUse } from "../models/web-view-cache-use.js";
@@ -77,14 +78,14 @@ export class WebViewCacheGuard {
       use?.pass();
   }
 
-  public noteStarted(response: IWebViewRequest): void {
+  public noteStarted(response: IWebViewRequest | IWebViewRedirect): void {
     const address = WebViewCacheGuard.addressOf(response.url);
     const isUnproven = this.needsProof && response.fromCache !== true && String.isNullOrWhitespace(response.ip ?? String.empty);
     if (isUnproven && !Object.isNull(address) && this.running.get(response.id)?.goesPastCache !== true)
       void this.clearAsync(new URL(address).origin);
   }
 
-  public refusesStored(response: IWebViewRequest): boolean {
+  public refusesStored(response: IWebViewRequest | IWebViewRedirect): boolean {
     const ip = response.ip ?? String.empty;
     if (response.fromCache !== true || String.isNullOrWhitespace(ip) || this.check.allowsConnection(response.url, [], ip))
       return false;
@@ -93,8 +94,9 @@ export class WebViewCacheGuard {
     return true;
   }
 
-  public noteRedirect(requestId: number): void {
-    this.forget(requestId);
+  public noteRedirect(redirect: IWebViewRedirect): void {
+    this.noteStarted(redirect);
+    this.forget(redirect.id);
   }
 
   public async endAsync(requestId: number, error: string | null): Promise<void> {

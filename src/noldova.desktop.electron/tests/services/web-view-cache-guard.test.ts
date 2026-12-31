@@ -16,6 +16,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { ProfileNotClearedException } from "../../src/exceptions/profile-not-cleared.exception.js";
 import type { IWebViewHeadersAnswer } from "../../src/interfaces/i-web-view-headers-answer.js";
+import type { IWebViewRedirect } from "../../src/interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
 import { WebViewCacheGuard } from "../../src/services/web-view-cache-guard.js";
 import { WebViewCacheSign } from "../../src/services/web-view-cache-sign.js";
@@ -127,6 +128,22 @@ export class WebViewCacheGuardTests {
     guard.noteStarted({ ...WebViewCacheGuardTests.request(1), ...answer });
 
     Assert.areEqual(isCleared ? "https://example.com" : "", this.session.clearedAnswers.join(","));
+  }
+
+  @TestMethod
+  @TestData("a new redirect without an address", {}, {}, "https://example.com")
+  @TestData("a new redirect with an empty address", {}, { ip: "", fromCache: false }, "https://example.com")
+  @TestData("a stored redirect", {}, { fromCache: true }, "")
+  @TestData("a new redirect from the site", {}, { ip: "203.0.113.7", fromCache: false }, "")
+  @TestData("a new redirect of a request that went past the cache", { Range: "bytes=0-1" }, {}, "")
+  public async clearsInAnAppWithoutAgentsTheOriginThatRedirectsWithoutShowingItIsOnTheInternet(_name: string, requestHeaders: Readonly<Record<string, string>>,
+    answer: { readonly ip?: string; readonly fromCache?: boolean }, cleared: string): Promise<void> {
+    const guard = this.guardWithoutAgents();
+    await guard.sendAsync({ ...WebViewCacheGuardTests.request(1), requestHeaders }, { cancel: false });
+
+    guard.noteRedirect({ ...WebViewCacheGuardTests.redirect(1), ...answer });
+
+    Assert.areEqual(cleared, this.session.clearedAnswers.join(","));
   }
 
   @TestMethod
@@ -346,7 +363,7 @@ export class WebViewCacheGuardTests {
   public async forgetsARedirectOnceItLedOn(): Promise<void> {
     await this.marksAsync(1);
     await this.passAsync(1);
-    this.guard.noteRedirect(1);
+    this.guard.noteRedirect(WebViewCacheGuardTests.redirect(1));
     await this.guard.endAsync(1, WebViewCacheGuardTests.ABORTED);
 
     Assert.isFalse(await this.marksAsync(2));
@@ -550,6 +567,10 @@ export class WebViewCacheGuardTests {
 
   private static request(id: number, url: string = WebViewCacheGuardTests.URL): IWebViewRequest {
     return { id, url, resourceType: "script" };
+  }
+
+  private static redirect(id: number): IWebViewRedirect {
+    return { id, url: WebViewCacheGuardTests.URL, redirectURL: "https://other.example/b.js" };
   }
 
   private static isMarked(answer: IWebViewHeadersAnswer): boolean {

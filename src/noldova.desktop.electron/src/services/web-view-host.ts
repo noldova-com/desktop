@@ -56,6 +56,7 @@ import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
+import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestJudge } from "../interfaces/i-web-view-request-judge.js";
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
@@ -124,7 +125,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
     WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
@@ -1217,13 +1218,17 @@ export class WebViewHost {
       else
         void open.judgeResponseAsync(request).then(callback);
     });
-    session.onResponseStarted(response => {
-      cache.noteStarted(response);
+    const stopStored = (response: IWebViewRequest | IWebViewRedirect): void => {
       if (cache.refusesStored(response))
         (this.findPopUp(response.webContentsId) ?? this.findByContents(response.webContentsId))?.contents?.stop();
+    };
+    session.onResponseStarted(response => {
+      cache.noteStarted(response);
+      stopStored(response);
     });
     session.onBeforeRedirect(redirect => {
-      cache.noteRedirect(redirect.id);
+      cache.noteRedirect(redirect);
+      stopStored(redirect);
       (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect);
     });
     session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false, error = null) => {
@@ -1263,9 +1268,15 @@ export class WebViewHost {
 
   private bookOf(module: string, profileKey: string): WebViewPermissionBook {
     const id = Resources.formatWebViewPartition(module, profileKey);
-    const book = this.permissionBooks.get(id) ?? new WebViewPermissionBook(this.profiles.locate(module, profileKey), module, this.log);
+    const book = this.permissionBooks.get(id) ?? new WebViewPermissionBook(this.profiles.locate(module, profileKey), module, this.log,
+      (origin, permissions) => this.endDevicesAsync(module, profileKey, origin, permissions));
     this.permissionBooks.set(id, book);
     return book;
+  }
+
+  private async endDevicesAsync(module: string, profileKey: string, origin: string | null, permissions: readonly WebViewPermission[]): Promise<void> {
+    await Promise.all(this.viewsOf(module, profileKey).map(open => open.endDevicesAsync(origin, permissions,
+      () => [...this.views.values()].filter(t => t !== open && t.contents?.isDestroyed() === false && open.contents?.sharesProcess(t.contents.id) === true))));
   }
 
   private async findBookAsync(module: unknown, profileKey: unknown): Promise<WebViewPermissionBook | null> {

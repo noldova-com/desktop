@@ -12,10 +12,12 @@ export class ConnectedRuntime {
   public readonly process: UpdateProcess;
   public readonly token: string;
   public readonly ownership: string;
+  public readonly generation: string | null;
 
-  public constructor(process: UpdateProcess, token: string, ownership: string) {
+  public constructor(process: UpdateProcess, token: string, ownership: string, generation: string | null) {
     this.process = process;
     this.token = token;
     this.ownership = ownership;
+    this.generation = generation;
   }
 }
