@@ -469,7 +469,24 @@ export class LastingPseudoTerminalsTests {
     await processes.endLastingExceptAsync(new Set());
     await processes.stopAllAsync(true);
 
-    Assert.areEqual(3, settings.diagnostics.text.split("The lasting pseudo-terminals could not be ended: Error: The terminal host could not be read.").length - 1);
+    Assert.areEqual(3, settings.diagnostics.text.split("The lasting pseudo-terminals could not be ended: ").length - 1);
+    Assert.areEqual(3, settings.diagnostics.text.split("[cause]: Error: The terminal host could not be read.").length - 1);
+  }
+
+  @TestMethod
+  public async tellsWhichHostHoldsTheTerminalsOnlyWhileOneRuns(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using host = await HeldTerminalLinkFixture.createAsync();
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+
+    const running = await processes.readLastingPseudoTerminalHostAsync();
+    await processes.stopAllAsync(true);
+    await host.host.waitForStopAsync();
+    const ended = await LastingPseudoTerminalsTests.create(settings, host).readLastingPseudoTerminalHostAsync();
+
+    Assert.isNotNull(running);
+    Assert.areEqual(1, running.runtimeRuns);
+    Assert.isNull(ended);
   }
 
   private static async countAsync(processes: ProcessSupervisor): Promise<string> {

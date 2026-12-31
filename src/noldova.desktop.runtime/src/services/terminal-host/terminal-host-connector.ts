@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -36,6 +37,7 @@ import { TerminalHostEntry } from "./terminal-host-entry.js";
 export class TerminalHostConnector implements ITerminalHostConnector {
   public notify: ((post: NotificationPost) => void) | null = null;
 
+  private readonly clientName: string = Resources.formatTerminalHostClient(randomUUID());
   private readonly separate: TerminalHostOptions;
   private readonly primary: TerminalHostOptions;
   private connected: readonly [RuntimeClient, number] | null = null;
@@ -160,7 +162,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
   }
 
   private async openAsync(discovery: RuntimeDiscovery, listener: IRuntimeClientListener): Promise<RuntimeClient> {
-    const client = await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
+    const client = await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, this.clientName, listener, this.settings);
     this.connected = [client, discovery.processId];
     return client;
   }

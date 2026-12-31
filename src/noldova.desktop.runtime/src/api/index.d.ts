@@ -10922,6 +10922,30 @@ export interface IRuntimePartContext {
   listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
 
   /**
+   * Reads which terminal host holds the lasting pseudo-terminals and how many
+   * runs of the runtime have connected to it. A module that keeps something
+   * about its lasting pseudo-terminals at its end keeps this with it: at the
+   * next start the same id with a number one higher says that no other run
+   * was connected in between. After a crash the number is higher than that.
+   *
+   * @returns A promise of the terminal host, or `null` while none runs; it
+   * starts none.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext, LastingPseudoTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(context: IRuntimePartContext): Promise<LastingPseudoTerminalHost | null> {
+   *   return context.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
+
+  /**
    * Attaches to the module's lasting pseudo-terminal with the key, such as
    * after the runtime restarted. The attachment's replay holds the output the
    * terminal host kept, and the terminal's output continues right after it,
@@ -14104,6 +14128,39 @@ export declare class LastingPseudoTerminalOptions {
 }
 
 /**
+ * The terminal host that holds the lasting pseudo-terminals, and how many runs
+ * of the runtime have connected to it. A module that keeps both at its end
+ * can tell at its next start whether another run was connected in between.
+ */
+export declare class LastingPseudoTerminalHost {
+  /**
+   * The terminal host's id, a new one each time a terminal host starts.
+   */
+  public readonly id: string;
+
+  /**
+   * How many runs of the runtime have connected to the terminal host, this
+   * one included. A run counts once, before it can do anything with a
+   * lasting pseudo-terminal, however often it connects.
+   */
+  public readonly runtimeRuns: number;
+
+  /**
+   * Creates the terminal host's description.
+   *
+   * @param id The terminal host's id.
+   * @param runtimeRuns How many runs of the runtime have connected to it.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export const host = new LastingPseudoTerminalHost("7b0c6d0e-6d0f-4b43-9d0b-3a3c0b5f1f5e", 2);
+   * ```
+   */
+  public constructor(id: string, runtimeRuns: number);
+}
+
+/**
  * A lasting pseudo-terminal the terminal host holds for a module.
  */
 export declare class LastingPseudoTerminalRecord {
@@ -16152,6 +16209,25 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * ```
    */
   public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * See {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}.
+   *
+   * @returns A promise of the terminal host, or `null` while none runs.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalHost, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(context: ModuleContext): Promise<LastingPseudoTerminalHost | null> {
+   *   return context.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
 
   /**
    * See {@link IRuntimePartContext.attachPseudoTerminalAsync}.
@@ -18675,6 +18751,24 @@ export declare class ProcessSupervisor {
    * ```
    */
   public listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * Reads which terminal host holds the lasting pseudo-terminals; see
+   * {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}.
+   *
+   * @returns A promise of the terminal host, or `null` without one.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalHost, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(processes: ProcessSupervisor): Promise<LastingPseudoTerminalHost | null> {
+   *   return processes.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
 
   /**
    * Attaches to a module's lasting pseudo-terminal; see

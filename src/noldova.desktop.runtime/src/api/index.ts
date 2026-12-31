@@ -246,6 +246,7 @@ export { PermissionQuestion } from "../models/permission-question.js";
 export { PermissionRecord } from "../models/permission-record.js";
 export { PermissionRevocation } from "../models/permission-revocation.js";
 export { LastingPseudoTerminalOptions } from "../models/lasting-pseudo-terminal-options.js";
+export { LastingPseudoTerminalHost } from "../models/lasting-pseudo-terminal-host.js";
 export { LastingPseudoTerminalRecord } from "../models/lasting-pseudo-terminal-record.js";
 export { LaunchSettings } from "../models/launch-settings.js";
 export { LeftoverRuntime } from "../models/leftover-runtime.js";

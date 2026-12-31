@@ -25,6 +25,7 @@ import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-co
 import { HeldTerminalAttach } from "../../models/held-terminal-attach.js";
 import { HeldTerminalAttachment } from "../../models/held-terminal-attachment.js";
 import { HeldTerminalExit } from "../../models/held-terminal-exit.js";
+import { HeldTerminalHost } from "../../models/held-terminal-host.js";
 import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import { HeldTerminalName } from "../../models/held-terminal-name.js";
 import { HeldTerminalOutput } from "../../models/held-terminal-output.js";
@@ -67,6 +68,11 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   public async listAsync(moduleId: string): Promise<HeldTerminalRecord[]> {
     const records = await this.callAsync(HeldTerminalMethods.list, { [Resources.moduleField]: moduleId }, null, false);
     return Array.isArray(records) ? records.map(t => HeldTerminalRecord.fromJson(t)) : [];
+  }
+
+  public async readHostAsync(): Promise<HeldTerminalHost | null> {
+    const host = await this.callAsync(HeldTerminalMethods.host, null, null, false);
+    return Object.isNull(host) ? null : HeldTerminalHost.fromJson(host);
   }
 
   public async listModulesAsync(): Promise<string[]> {

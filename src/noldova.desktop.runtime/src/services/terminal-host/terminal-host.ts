@@ -20,6 +20,7 @@ import type { IIdleParticipant } from "../../interfaces/i-idle-participant.js";
 import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
+import { HeldTerminalHost } from "../../models/held-terminal-host.js";
 import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
@@ -43,6 +44,7 @@ export class TerminalHost implements IIdleParticipant {
   private readonly platform: string;
   private readonly server: TerminalHostServer;
   private readonly token: CapabilityToken = CapabilityToken.generate();
+  private readonly id: string = randomUUID();
   private readonly idle: IdleMonitor;
   private readonly copies: LibraryCopies;
   private readonly terminals: HeldTerminals;
@@ -63,6 +65,7 @@ export class TerminalHost implements IIdleParticipant {
     this.copies = new LibraryCopies(options.libraryFolder, diagnostics);
     this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check(), ender);
     this.terminals.register(this.methods);
+    this.methods.register(HeldTerminalMethods.host, { handleAsync: () => Promise.resolve(new HeldTerminalHost(this.id, this.server.runtimeRuns).toJson()) });
     this.methods.register(HeldTerminalMethods.end, { handleAsync: async () => await this.endAsync() });
   }
 

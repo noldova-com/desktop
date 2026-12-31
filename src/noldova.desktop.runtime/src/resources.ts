@@ -71,6 +71,8 @@ export class Resources {
   public static readonly startedField: string = "started";
   public static readonly exitField: string = "exit";
   public static readonly isEndingField: string = "isEnding";
+  public static readonly hostIdField: string = "id";
+  public static readonly runtimeRunsField: string = "runtimeRuns";
   public static readonly replayField: string = "replay";
   public static readonly isTruncatedField: string = "isTruncated";
   public static readonly terminalField: string = "terminal";
@@ -1930,6 +1932,7 @@ export class Resources {
   public static readonly killMember: string = "kill";
   public static readonly forgetMember: string = "forget";
   public static readonly modulesMember: string = "modules";
+  public static readonly hostMember: string = "host";
   public static readonly endMember: string = "end";
   public static readonly outputMember: string = "output";
   public static readonly exitedMember: string = "exited";
@@ -2257,6 +2260,10 @@ export class Resources {
 
   public static formatLibraryLinkRefused(link: string): string {
     return `The library holds a symbolic link, ${link}, which the terminal host does not copy; a lasting pseudo-terminal needs a library of plain files and folders.`;
+  }
+
+  public static formatTerminalHostClient(run: string): string {
+    return `${Resources.terminalHostClientName}-${run}`;
   }
 
   public static formatTerminalHostUnreachable(processId: number, reason: string): string {

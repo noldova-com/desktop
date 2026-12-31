@@ -11,6 +11,7 @@ import type { LauncherEntry, NotificationPost, WaitingItem, WorkKind } from "@no
 import type { AttachedPseudoTerminal } from "../models/attached-pseudo-terminal.js";
 import type { ClientClosure } from "../models/client-closure.js";
 import type { EventChannel } from "../models/event-channel.js";
+import type { LastingPseudoTerminalHost } from "../models/lasting-pseudo-terminal-host.js";
 import type { LastingPseudoTerminalRecord } from "../models/lasting-pseudo-terminal-record.js";
 import type { NotificationHandle } from "../models/notification-handle.js";
 import type { OwnedProcess } from "../models/owned-process.js";
@@ -81,6 +82,8 @@ export interface IRuntimePartContext {
   startPseudoTerminalAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal>;
 
   listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
 
   attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
 

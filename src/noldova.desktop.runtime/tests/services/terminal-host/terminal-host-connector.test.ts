@@ -40,6 +40,7 @@ import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.
 import { TerminalHostConnector } from "../../../src/services/terminal-host/terminal-host-connector.js";
 import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-host-entry.js";
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
+import { CapturingConnector } from "../../fixtures/capturing-connector.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
@@ -117,7 +118,52 @@ export class TerminalHostConnectorTests {
       Assert.areEqual(process.execPath, starter.starts[0]?.executable);
       Assert.areEqual(JSON.stringify([TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "30000"]), JSON.stringify(starter.starts[0]?.launchArguments));
       Assert.areEqual(dataDirectory.terminalHostLog, starter.starts[0]?.errorFile);
-      Assert.areEqual("runtime", first.clientName);
+      Assert.isTrue(first.clientName.startsWith("runtime-"), first.clientName);
+      Assert.areEqual(first.clientName, second.clientName);
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
+  public async countsEachRunOfTheRuntimeOnceBeforeItCanAskAnythingAndGivesTheHostsId(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    const createRun = (): CapturingConnector => new CapturingConnector(TerminalHostConnectorTests.create(dataDirectory, starter, 1_000));
+    const link = (run: CapturingConnector): HeldTerminalLink => new HeldTerminalLink(run, new PassThrough());
+    let id: string | undefined;
+    const read = async (from: HeldTerminalLink): Promise<string> => {
+      const host = await from.readHostAsync();
+      return Object.isNull(host) ? "none" : `${host.id === id} ${host.runtimeRuns}`;
+    };
+    try {
+      const run = createRun();
+      const first = link(run);
+      const before = await read(first);
+      (await run.connectAsync(new ClientListenerFixture())).close();
+      id = (await first.readHostAsync())?.id;
+      const atFirst = await read(first);
+      await first.closeAsync();
+      const again = await read(first);
+      const crashing = createRun();
+      const second = link(crashing);
+      await second.listAsync("notes");
+      crashing.latest?.close();
+      const third = link(createRun());
+      const afterCrash = await read(third);
+      const firstLate = await read(first);
+      for (const open of [first, second, third])
+        await open.closeAsync();
+      await starter.stopAsync();
+      const next = link(createRun());
+      (await createRun().connectAsync(new ClientListenerFixture())).close();
+      const atNextHost = await read(next);
+      await next.closeAsync();
+
+      Assert.areEqual("none", before);
+      Assert.areEqual("true 1|true 1|true 3|true 3|false 2", [atFirst, again, afterCrash, firstLate, atNextHost].join("|"));
     }
     finally {
       await starter.stopAsync();
