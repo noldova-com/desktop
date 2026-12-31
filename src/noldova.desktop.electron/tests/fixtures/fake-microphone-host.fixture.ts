@@ -15,12 +15,19 @@ import type { IMicrophoneListener } from "../../src/interfaces/i-microphone-list
 export class FakeMicrophoneHost implements IMicrophoneHost {
   public readonly scheme: CustomScheme = { scheme: "desktop-microphone" };
   public readonly receiver: string = "recorder";
+  public readonly owner: string = "this account, this folder";
+  public readonly folders: string[] = [];
   public readonly listeners: IMicrophoneListener[] = [];
   public openCount: number = 0;
   public openFailure: Error | null = null;
 
   public get last(): IMicrophoneListener | undefined {
     return this.listeners.at(-1);
+  }
+
+  public readOwnerAsync(deviceFolder: string): Promise<string> {
+    this.folders.push(deviceFolder);
+    return Promise.resolve(this.owner);
   }
 
   public open(listener: IMicrophoneListener): IMicrophoneCapture {

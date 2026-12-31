@@ -535,6 +535,7 @@ export class Resources {
   public static readonly webViewEventsMember: string = "webViewEvents";
   public static readonly webViewBlockedPortsMember: string = "webViewBlockedPorts";
   public static readonly microphoneMember: string = "microphone";
+  public static readonly microphoneReceiverLostMember: string = "microphoneReceiverLost";
   public static readonly attemptField: string = "attempt";
   public static readonly samplesField: string = "samples";
   public static readonly maximumSamplesLength: number = 131_072;

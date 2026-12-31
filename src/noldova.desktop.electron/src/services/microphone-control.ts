@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { MicrophoneEvent, MicrophoneEventKind, ShellMethods } from "@noldova/desktop.protocol";
+import type { JsonValue } from "@noldova/context.json";
+import { MicrophoneEvent, MicrophoneEventKind, MicrophoneReceiverLost, ShellEvents, ShellMethods } from "@noldova/desktop.protocol";
 
 import { MicrophoneEnd } from "../enums/microphone-end.js";
 import { MicrophoneState } from "../enums/microphone-state.js";
@@ -44,7 +45,7 @@ export class MicrophoneControl {
 
   public follow(open: OpenWindow): void {
     const { window } = open;
-    const button = new MicrophoneButton(window, this.now, () => void this.startAsync(open));
+    const button = new MicrophoneButton(window, this.now, () => this.canStart(open), () => void this.startAsync(open));
     this.buttons.set(open, button);
     window.webContents.on(Resources.beforeMouseEvent, (_event, input) => button.note(input));
     window.webContents.on(Resources.inputEvent, (_event, input) => {
@@ -84,7 +85,19 @@ export class MicrophoneControl {
     return this.stateFor(open);
   }
 
+  public loseReceiver(payload: JsonValue): void {
+    try {
+      const { attempt } = MicrophoneReceiverLost.fromJson(payload);
+      if (this.current?.id === attempt)
+        this.end(MicrophoneEnd.ReceiverLost);
+    }
+    catch (error) {
+      this.log(Resources.formatEventNotForwarded(ShellEvents.microphoneReceiverLost.text, String(error)));
+    }
+  }
+
   public end(reason: MicrophoneEnd): void {
+    this.dropPresses();
     const attempt = this.current;
     if (Object.isNull(attempt))
       return;
@@ -96,8 +109,9 @@ export class MicrophoneControl {
   }
 
   private async startAsync(open: OpenWindow): Promise<void> {
-    if (!Object.isNull(this.current) || !this.isAllowed() || !MicrophoneControl.isInFront(open))
+    if (!this.canStart(open))
       return;
+    this.dropPresses();
     const attempt = new MicrophoneAttempt(++this.attempts, open, this.runtime.pinned());
     this.current = attempt;
     this.show(MicrophoneState.Starting);
@@ -108,6 +122,10 @@ export class MicrophoneControl {
     }
     if (this.current !== attempt)
       return;
+    if (!this.isAllowed() || !MicrophoneControl.isInFront(open)) {
+      this.end(this.isAllowed() ? MicrophoneEnd.WindowLeft : MicrophoneEnd.Stopped);
+      return;
+    }
     try {
       attempt.capture = this.host.open({
         onOpened: () => {
@@ -121,6 +139,15 @@ export class MicrophoneControl {
     catch (error) {
       this.fail(attempt, String(error));
     }
+  }
+
+  private canStart(open: OpenWindow): boolean {
+    return Object.isNull(this.current) && this.isAllowed() && MicrophoneControl.isInFront(open);
+  }
+
+  private dropPresses(): void {
+    for (const button of this.buttons.values())
+      button.dropPress();
   }
 
   private fail(attempt: MicrophoneAttempt, reason: string): void {

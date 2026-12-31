@@ -17,6 +17,7 @@ import type { IMicrophoneCapture } from "../interfaces/i-microphone-capture.js";
 import type { IMicrophoneHost } from "../interfaces/i-microphone-host.js";
 import type { IMicrophoneListener } from "../interfaces/i-microphone-listener.js";
 import { Resources } from "../resources.js";
+import { DeviceFolderOwner } from "./device-folder-owner.js";
 
 export class ElectronMicrophone implements IMicrophoneHost {
   public readonly scheme: CustomScheme = { scheme: Resources.microphoneScheme, privileges: { standard: true, secure: true } };
@@ -24,6 +25,10 @@ export class ElectronMicrophone implements IMicrophoneHost {
 
   public constructor(receiver: string) {
     this.receiver = receiver;
+  }
+
+  public readOwnerAsync(deviceFolder: string): Promise<string> {
+    return DeviceFolderOwner.readAsync(deviceFolder);
   }
 
   public open(listener: IMicrophoneListener): IMicrophoneCapture {

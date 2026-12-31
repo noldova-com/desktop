@@ -15,21 +15,21 @@ import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.
 @TestClass
 export class MicrophoneConsentTests {
   @TestMethod
-  public async isGivenOnlyForTheModuleItWasGivenTo(): Promise<void> {
-    const kept: (JsonObject | null)[] = [{ receiver: "recorder" }, { receiver: "notes" }, null];
+  public async isGivenOnlyForTheModuleTheAccountAndTheFolderItWasGivenTo(): Promise<void> {
+    const kept: (JsonObject | null)[] = [{ receiver: "recorder", owner: "ada" }, { receiver: "notes", owner: "ada" }, { receiver: "recorder", owner: "bob" }, null];
     const given: boolean[] = [];
     const logs: string[] = [];
 
     for (const saved of kept) {
       const store = new FakeDeviceFileStore();
       store.kept = saved;
-      const consent = new MicrophoneConsent(store, "recorder", t => logs.push(t));
+      const consent = new MicrophoneConsent(store, "recorder", () => Promise.resolve("ada"), t => logs.push(t));
       Assert.isFalse(consent.isGiven);
       await consent.readAsync();
       given.push(consent.isGiven);
     }
 
-    Assert.areEqual("true,false,false", given.join(","));
+    Assert.areEqual("true,false,false,false", given.join(","));
     Assert.areEqual(0, logs.length);
   }
 
@@ -39,15 +39,33 @@ export class MicrophoneConsentTests {
     unreadable.readFailure = new Error("The disk is gone.");
     const wrong = new FakeDeviceFileStore();
     wrong.kept = { receiver: true };
+    const unowned = new FakeDeviceFileStore();
+    unowned.kept = { receiver: "recorder" };
+    const unknown = new FakeDeviceFileStore();
+    unknown.kept = { receiver: "recorder", owner: "ada" };
 
-    for (const store of [unreadable, wrong]) {
+    for (const store of [unreadable, wrong, unowned, unknown]) {
       const logs: string[] = [];
-      const consent = new MicrophoneConsent(store, "recorder", t => logs.push(t));
+      const consent = new MicrophoneConsent(store, "recorder", () => Promise.reject(new Error("No folder.")), t => logs.push(t));
       await consent.readAsync();
 
       Assert.isFalse(consent.isGiven);
       Assert.areEqual(1, logs.length);
       Assert.isTrue(logs[0]?.startsWith("Whether the microphone may be used could not be read, so it stays off: ") === true, logs[0]);
     }
+  }
+
+  @TestMethod
+  public async isTakenBackWhenItsFileCanNoLongerBeRead(): Promise<void> {
+    const store = new FakeDeviceFileStore();
+    store.kept = { receiver: "recorder", owner: "ada" };
+    const consent = new MicrophoneConsent(store, "recorder", () => Promise.resolve("ada"), () => undefined);
+    await consent.readAsync();
+    const before = consent.isGiven;
+
+    store.readFailure = new Error("The disk is gone.");
+    await consent.readAsync();
+
+    Assert.areEqual("true,false", [before, consent.isGiven].join(","));
   }
 }

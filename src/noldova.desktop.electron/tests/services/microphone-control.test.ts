@@ -209,6 +209,101 @@ export class MicrophoneControlTests {
   }
 
   @TestMethod
+  @TestData("starting", "stop")
+  @TestData("starting", "time")
+  @TestData("listening", "stop")
+  @TestData("listening", "time")
+  @TestData("listening", "lost")
+  @TestData("idle", "stop")
+  @TestData("idle", "lock")
+  public async startsNothingAtAPressThatBeganBeforeAnEnd(state: string, end: string): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      using fixture = new MicrophoneFixture();
+      const open = fixture.open(1);
+      const other = fixture.open(2);
+      const contents = fixture.contents(open);
+      if (state !== "idle")
+        await fixture.pressAsync(open);
+      if (state === "listening")
+        fixture.host.last?.onOpened();
+      const before = fixture.host.listeners.length;
+
+      for (const pressed of [contents, fixture.contents(other)])
+        pressed.pressMouse("mouseDown", "left", 110, 210);
+      if (end === "time")
+        mock.timers.tick(300_000);
+      else if (end === "lost")
+        fixture.control.loseReceiver({ attempt: 1 });
+      else
+        fixture.control.end(end === "lock" ? MicrophoneEnd.ScreenLocked : MicrophoneEnd.Stopped);
+      for (const released of [contents, fixture.contents(other)])
+        released.pressMouse("mouseUp", "left", 110, 210);
+      await setImmediate();
+      const after = fixture.host.listeners.length;
+      await fixture.pressAsync(open);
+
+      Assert.areEqual([before, before, before + 1].join(","), [before, after, fixture.host.listeners.length].join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async dropsAPressHeldInAnotherWindowWhenOneStarts(): Promise<void> {
+    using fixture = new MicrophoneFixture();
+    const open = fixture.open(1);
+    const other = fixture.open(2);
+
+    fixture.contents(other).pressMouse("mouseDown", "left", 110, 210);
+    await fixture.pressAsync(open);
+    fixture.answer(false);
+    fixture.host.last?.onSound(MicrophoneControlTests.SOUND);
+    await setImmediate();
+    fixture.answer(true);
+    fixture.contents(other).pressMouse("mouseUp", "left", 110, 210);
+    await setImmediate();
+
+    Assert.areEqual(1, fixture.host.listeners.length);
+  }
+
+  @TestMethod
+  @TestData("notAllowed", "Stopped")
+  @TestData("unfocused", "WindowLeft")
+  public async opensNoMicrophoneWhenItMayNoLongerStartOnceTheRuntimeAnswered(state: string, reason: string): Promise<void> {
+    const fixture = new MicrophoneFixture();
+    const open = fixture.open(1);
+    const answer = Promise.withResolvers<Response>();
+    fixture.connection.deferred.set(ShellMethods.microphone.text, () => answer.promise);
+
+    await fixture.pressAsync(open);
+    fixture.isAllowed = state !== "notAllowed";
+    fixture.window(open).isFocusedNow = state !== "unfocused";
+    answer.resolve(Response.success("r", true));
+    await setImmediate();
+
+    Assert.areEqual(0, fixture.host.listeners.length);
+    Assert.areEqual(`The microphone was closed: ${reason}.`, fixture.logs.join("|"));
+  }
+
+  @TestMethod
+  public async endsBeforeAnySoundWhenItsOwnReceiverIsLost(): Promise<void> {
+    const fixture = new MicrophoneFixture();
+    await fixture.pressAsync(fixture.open(1));
+
+    fixture.control.loseReceiver({ attempt: 2 });
+    fixture.control.loseReceiver({ attempt: "1" });
+    const kept = fixture.host.openCount;
+    fixture.control.loseReceiver({ attempt: 1 });
+
+    Assert.areEqual("1,0", [kept, fixture.host.openCount].join(","));
+    Assert.areEqual(2, fixture.logs.length);
+    Assert.isTrue(fixture.logs[0]?.startsWith("The runtime's event desktop.microphoneReceiverLost could not be passed to the window") === true, fixture.logs[0]);
+    Assert.areEqual("The microphone was closed: ReceiverLost.", fixture.logs[1]);
+  }
+
+  @TestMethod
   public async opensNoMicrophoneWhenTheRuntimeDoesNotTakeIt(): Promise<void> {
     const refused = new MicrophoneFixture();
     refused.answer(false);

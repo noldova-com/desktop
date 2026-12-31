@@ -261,7 +261,7 @@ export class MainProcess {
     const { microphone } = electron;
     this.microphoneConsent = Object.isUndefined(microphone) || settings.platform === Resources.linuxPlatform
       ? null
-      : new MicrophoneConsent(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.microphoneConsentFile, settings.isElevated)), microphone.receiver, t => log.write(t));
+      : new MicrophoneConsent(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.microphoneConsentFile, settings.isElevated)), microphone.receiver, () => microphone.readOwnerAsync(options.deviceFolder), t => log.write(t));
     this.microphone = Object.isUndefined(microphone) || Object.isNull(this.microphoneConsent)
       ? null
       : new MicrophoneControl(microphone, this.windows, this.runtime, () => this.microphoneConsent?.isGiven === true && !this.quits.isQuitting && !this.phase.isExiting, t => log.write(t));
@@ -335,6 +335,7 @@ export class MainProcess {
       updateChecks: this.updates.checks,
       answerWebView: t => void this.webViews.answerAsync(t),
       blockWebViewPorts: t => void this.webViews.blockPortsAsync(t),
+      loseMicrophoneReceiver: t => this.microphone?.loseReceiver(t),
       quitForRuntime: () => this.quits.quitForRuntime()
     }, t => log.write(t));
   }
@@ -956,6 +957,7 @@ export class MainProcess {
       void this.sendWindowKeysAsync();
     }
     else if (!isReady) {
+      this.microphone?.end(MicrophoneEnd.ReceiverLost);
       this.webViews.disconnect();
       this.surface.disconnect();
       this.agents.disconnect();

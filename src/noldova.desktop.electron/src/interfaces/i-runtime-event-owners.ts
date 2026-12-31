@@ -34,5 +34,6 @@ export interface IRuntimeEventOwners {
 
   answerWebView(payload: JsonValue): void;
   blockWebViewPorts(payload: JsonValue): void;
+  loseMicrophoneReceiver(payload: JsonValue): void;
   quitForRuntime(): void;
 }

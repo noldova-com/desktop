@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
+import { stat, writeFile } from "node:fs/promises";
+import { userInfo } from "node:os";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
@@ -21,43 +24,94 @@ export class MicrophoneFixture {
 
   private static readonly LISTENER: string = "desktop-microphone:";
   private static readonly PLACE: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } = { x: 640, y: 400, width: 32, height: 32 };
+  private static readonly TIME_LIMIT: number = 300_000;
   private static readonly HEAR_METHOD: string = "clock.hear";
 
   private readonly mainProcess: MainProcessFixture;
+  private readonly other: Page | null;
 
-  public constructor(mainProcess: MainProcessFixture) {
+  public constructor(mainProcess: MainProcessFixture, other: Page | null = null) {
     this.mainProcess = mainProcess;
+    this.other = other;
   }
 
-  public static keptYes(): Readonly<Record<string, string>> {
-    const kept = JSON.stringify({ receiver: MicrophoneFixture.receiver });
-    return Object.fromEntries(["microphone.json", "elevated-microphone.json"].map(t => [path.join("..", "device", t), kept]));
+  private get window(): Page {
+    return this.other ?? this.mainProcess.window;
+  }
+
+  public static async allowAsync(mainProcess: MainProcessFixture): Promise<void> {
+    const { ino, birthtimeNs } = await stat(mainProcess.deviceDirectory, { bigint: true });
+    const { uid, username } = userInfo();
+    const owner = createHash("sha256").update(JSON.stringify([uid, username, String(ino), String(birthtimeNs)])).digest("hex");
+    await writeFile(path.join(mainProcess.deviceDirectory, mainProcess.instanceFileOf("microphone.json")), JSON.stringify({ receiver: MicrophoneFixture.receiver, owner }));
+    await mainProcess.reopenAsync();
+  }
+
+  public async openOtherAsync(): Promise<MicrophoneFixture> {
+    const opened = this.mainProcess.application.waitForEvent("window");
+    await this.window.keyboard.press("ControlOrMeta+Shift+N");
+    const other = await opened;
+    await expect(other.locator("[data-fixture-content=notes-list]")).toBeVisible();
+    return new MicrophoneFixture(this.mainProcess, other);
+  }
+
+  public async closeWindowAsync(): Promise<void> {
+    const closed = this.window.waitForEvent("close");
+    await (await this.mainProcess.application.browserWindow(this.window)).evaluate(t => t.close());
+    await closed;
+  }
+
+  public async endWindowPageAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(({ dialog }) => {
+      dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+    });
+    await (await this.mainProcess.application.browserWindow(this.window)).evaluate(t => t.webContents.forcefullyCrashRenderer());
   }
 
   public async bringInFrontAsync(): Promise<void> {
-    await this.mainProcess.application.evaluate(({ app, BrowserWindow }) => {
-      const [shown] = BrowserWindow.getAllWindows().filter(t => t.webContents.getURL().startsWith("desktop-window:"));
-      if (shown?.isMinimized() === true)
-        shown.restore();
-      shown?.show();
-      app.focus({ steal: true });
-      shown?.focus();
+    const shown = await this.mainProcess.application.browserWindow(this.window);
+    await shown.evaluate(t => {
+      if (t.isMinimized())
+        t.restore();
+      t.show();
     });
-    await expect.poll(() => this.mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.webContents.getURL().startsWith("desktop-window:") ?? false),
-      { message: "The app's window is in front" }).toBe(true);
+    await this.mainProcess.application.evaluate(({ app }) => app.focus({ steal: true }));
+    await shown.evaluate(t => t.focus());
+    await expect.poll(() => shown.evaluate(t => t.isFocused()), { message: "The app's window is in front" }).toBe(true);
+  }
+
+  public async holdTimeLimitAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate((_electron, limit) => {
+      const start = globalThis.setTimeout;
+      Reflect.set(globalThis, "setTimeout", (act: () => void, milliseconds?: number, ...values: unknown[]) => {
+        if (milliseconds === limit)
+          Reflect.set(globalThis, "microphoneTimeOver", act);
+        return Reflect.apply(start, globalThis, [act, milliseconds, ...values]);
+      });
+    }, MicrophoneFixture.TIME_LIMIT);
+  }
+
+  public async passTimeLimitAsync(): Promise<void> {
+    expect(await this.mainProcess.application.evaluate(() => {
+      const act: unknown = Reflect.get(globalThis, "microphoneTimeOver");
+      if (typeof act !== "function")
+        return false;
+      act();
+      return true;
+    })).toBe(true);
   }
 
   public async placeAsync(): Promise<void> {
-    await this.mainProcess.window.evaluate(({ x, y, width, height }) => {
+    await this.window.evaluate(({ x, y, width, height }) => {
       const button = document.body.appendChild(document.createElement("button"));
       button.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px;z-index:9999`;
     }, MicrophoneFixture.PLACE);
-    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, place) => t.placeMicrophone(place), MicrophoneFixture.PLACE);
+    await PageBridgeFixture.evaluateAsync(this.window, (t, place) => t.placeMicrophone(place), MicrophoneFixture.PLACE);
   }
 
   public async pressAsync(): Promise<void> {
     const { x, y, width, height } = MicrophoneFixture.PLACE;
-    await this.mainProcess.window.mouse.click(x + width / 2, y + height / 2);
+    await this.window.mouse.click(x + width / 2, y + height / 2);
   }
 
   public async startAsync(): Promise<void> {
@@ -71,15 +125,19 @@ export class MicrophoneFixture {
   }
 
   public async stopAsync(): Promise<void> {
-    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, t => t.stopMicrophone());
+    await PageBridgeFixture.evaluateAsync(this.window, t => t.stopMicrophone());
   }
 
   public readStateAsync(): Promise<unknown> {
-    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, t => t.readMicrophone());
+    return PageBridgeFixture.evaluateAsync(this.window, t => t.readMicrophone());
   }
 
   public async readHeardAsync(name: string): Promise<number> {
-    return JsonReader.fromValue(await PageBridgeFixture.payloadAsync(this.mainProcess.window, MicrophoneFixture.HEAR_METHOD, null)).readInteger(name);
+    return JsonReader.fromValue(await PageBridgeFixture.payloadAsync(this.window, MicrophoneFixture.HEAR_METHOD, null)).readInteger(name);
+  }
+
+  public async stopHearingAsync(): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.window, "clock.stopHearing", null);
   }
 
   public countListenersAsync(): Promise<number> {

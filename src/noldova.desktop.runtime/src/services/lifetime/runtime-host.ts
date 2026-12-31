@@ -299,7 +299,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.daily = new DailyBackups(lock.dataDirectory, log.diagnostics,
       (t, u, v) => this.meetDamage(t, new DatabaseDamagedException(this.nameOf(t), u, Resources.sqliteCorruptCode, v)),
       () => new Date(), () => this.work.isEmpty);
-    const microphone = new MicrophoneCenter(options.microphoneModule, this.server.closures, log.diagnostics);
+    const microphone = new MicrophoneCenter(options.microphoneModule, this.server.closures, log.diagnostics, this.events.declare(ShellEvents.microphoneReceiverLost));
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(options.permissionsModule),

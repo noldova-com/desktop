@@ -157,6 +157,8 @@ export class Resources {
   public static readonly microphoneFailedChannel: string = "desktop:microphoneFailed";
   public static readonly microphoneConsentFile: string = "microphone.json";
   public static readonly receiverField: string = "receiver";
+  public static readonly ownerField: string = "owner";
+  public static readonly deviceFolderOwnerHash: string = "sha256";
   public static readonly lockScreenEvent: "lock-screen" = "lock-screen";
   public static readonly suspendEvent: "suspend" = "suspend";
   public static readonly microphoneScheme: string = "desktop-microphone";

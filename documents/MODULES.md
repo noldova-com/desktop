@@ -383,9 +383,10 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
 An app can take the microphone for its own window: it names one module in `desktop.product.microphoneModule` ([BUILD.md](BUILD.md)), and that module's runtime part gets the sound.
 An app that names none never uses the microphone for its own window.
 
-- The runtime part takes the sound with its context's `microphone.receive`, which calls `onStarted` with the window's id, `onSound` with each piece, signed 16-bit samples of one channel at 16,000 a second, and `onEnded` once, whatever ended it.
+- The runtime part takes the sound with its context's `microphone.receive`, which calls `onStarted` with the window's id, `onSound` with each piece, signed 16-bit samples of one channel at 16,000 a second, and `onEnded` once when it ends.
+  A receiver that ends its own receiving, or throws in `onStarted` or `onSound`, gets no `onEnded` for that start and cleans up itself.
   Any other module's call is refused, and so is a second receiver.
-- While no part receives, a microphone that starts is closed at once; a receiver that throws ends that start.
+- While no part receives, a microphone that starts is closed at once; a receiver that throws or ends its receiving ends that start, before the first sound too.
 - A window part never gets the sound and can't start the microphone.
   It says which element is the button with its context's `microphone.placeButton`, and the main process starts at a real press there, as [WINDOW.md](WINDOW.md#the-apps-own-microphone) says.
 - The window part reads what the microphone does in `microphone.state`, a signal of `Unavailable`, `Off`, `Starting`, `Listening` or `Elsewhere`, for another window's, and how loud it is in `microphone.loudness`, from 0 to 1.

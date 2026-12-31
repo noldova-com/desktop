@@ -9,17 +9,18 @@
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
+import { MicrophonePageFixture } from "./fixtures/microphone-page.fixture.ts";
 import { MicrophoneFixture } from "./fixtures/microphone.fixture.ts";
 
 const test = base.extend<{ microphoneModule: string | null; microphone: MicrophoneFixture }>({
   microphoneModule: [MicrophoneFixture.receiver, { option: true }],
-  mainProcessDataFiles: MicrophoneFixture.keptYes(),
   mainProcessArguments: async ({ microphoneModule }, use) => {
     if (microphoneModule !== null)
       await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), microphoneModule }));
     await use([MicrophoneFixture.madeUpSound]);
   },
   microphone: async ({ mainProcess }, use) => {
+    await MicrophoneFixture.allowAsync(mainProcess);
     await expect(mainProcess.window.locator("[data-fixture-content=notes-list]")).toBeVisible();
     await use(new MicrophoneFixture(mainProcess));
   }
@@ -34,7 +35,8 @@ const ends: Readonly<Record<string, (microphone: MicrophoneFixture, mainProcess:
     new BrowserWindow({ width: 300, height: 200, title: "Other" }).focus();
   }),
   "a locked screen": (_microphone, { application }) => application.evaluate(({ powerMonitor }) => powerMonitor.emit("lock-screen")),
-  "a computer that goes to sleep": (_microphone, { application }) => application.evaluate(({ powerMonitor }) => powerMonitor.emit("suspend"))
+  "a computer that goes to sleep": (_microphone, { application }) => application.evaluate(({ powerMonitor }) => powerMonitor.emit("suspend")),
+  "five minutes": microphone => microphone.passTimeLimitAsync()
 };
 
 test.describe("the microphone of an app that names its receiver", () => {
@@ -65,6 +67,7 @@ test.describe("the microphone of an app that names its receiver", () => {
   for (const [name, endAsync] of Object.entries(ends))
     test(`${name} closes the real microphone, no sound arrives after it, and a new press starts it again`, async ({ mainProcess, microphone }) => {
       expect(await microphone.readHeardAsync("started")).toBe(0);
+      await microphone.holdTimeLimitAsync();
       await microphone.startAsync();
       await expect.poll(() => microphone.readHeardAsync("pieces")).toBeGreaterThan(0);
 
@@ -82,6 +85,74 @@ test.describe("the microphone of an app that names its receiver", () => {
       await expect.poll(() => microphone.readHeardAsync("ended")).toBe(2);
       expect(mainProcess.acceptFailures(MicrophoneFixture.closedLine)).toHaveLength(2);
     });
+
+  for (const [name, isPageOnly] of [["closing the window that started it", false], ["the end of that window's page", true]] as const)
+    test(`${name} closes the real microphone, as another window sees, and a press there starts it again`, async ({ mainProcess, microphone }) => {
+      await mainProcess.stopTracingAsync();
+      expect(await microphone.readHeardAsync("started")).toBe(0);
+      const other = await microphone.openOtherAsync();
+      await other.startAsync();
+      await expect.poll(() => microphone.readHeardAsync("pieces")).toBeGreaterThan(0);
+      expect(await microphone.readStateAsync()).toBe("Elsewhere");
+
+      await (isPageOnly ? other.endWindowPageAsync() : other.closeWindowAsync());
+
+      await expect.poll(() => microphone.countListenersAsync()).toBe(0);
+      await expect.poll(() => microphone.readHeardAsync("ended")).toBe(1);
+      const pieces = await microphone.readHeardAsync("pieces");
+      expect(await microphone.readStateAsync()).toBe("Off");
+      await microphone.bringInFrontAsync();
+      expect(await microphone.readHeardAsync("pieces")).toBe(pieces);
+      await microphone.startAsync();
+      expect(await microphone.readHeardAsync("started")).toBe(2);
+      expect(await microphone.readHeardAsync("late")).toBe(0);
+      await microphone.stopAsync();
+      await expect.poll(() => microphone.readHeardAsync("ended")).toBe(2);
+      expect(mainProcess.acceptFailures(MicrophoneFixture.closedLine)).toHaveLength(2);
+      expect(mainProcess.acceptFailures(/^main: \S+ The (?:window's page stopped|person chose Reload)/)).toHaveLength(isPageOnly ? 2 : 0);
+    });
+
+  test("a part that stops receiving closes the real microphone, and a new press starts it once the part receives again", async ({ mainProcess, microphone }) => {
+    expect(await microphone.readHeardAsync("started")).toBe(0);
+    await microphone.startAsync();
+    await expect.poll(() => microphone.readHeardAsync("pieces")).toBeGreaterThan(0);
+
+    await microphone.stopHearingAsync();
+
+    await expect.poll(() => microphone.countListenersAsync()).toBe(0);
+    expect(await microphone.readStateAsync()).toBe("Off");
+    const pieces = await microphone.readHeardAsync("pieces");
+    await microphone.bringInFrontAsync();
+    expect(await microphone.readHeardAsync("pieces")).toBe(pieces);
+    await microphone.startAsync();
+    expect(await microphone.readHeardAsync("started")).toBe(2);
+    await expect.poll(() => microphone.readHeardAsync("pieces")).toBeGreaterThan(pieces);
+    await microphone.stopAsync();
+    await expect.poll(() => microphone.readHeardAsync("ended")).toBe(1);
+    expect(mainProcess.acceptFailures(MicrophoneFixture.closedLine)).toHaveLength(2);
+  });
+
+  test("a web view's page without a grant of its own stays refused before and while the app listens, and one the person allowed gets its own", async ({ mainProcess, microphone }) => {
+    expect(await microphone.readHeardAsync("started")).toBe(0);
+    await using page = await MicrophonePageFixture.openAsync(mainProcess);
+
+    await page.askAsync();
+    await page.dismissAsync();
+    await expect.poll(() => page.readAnswerAsync()).toBe("NotAllowedError");
+    await microphone.startAsync();
+    await page.askAsync();
+    await page.dismissAsync();
+    await expect.poll(() => page.readAnswerAsync()).toBe("NotAllowedError");
+    expect(await microphone.readStateAsync()).toBe("Listening");
+    await page.allowAsync();
+    await page.askAsync();
+    await expect.poll(() => page.readAnswerAsync()).toBe("given");
+
+    expect(await microphone.countListenersAsync()).toBe(1);
+    await microphone.stopAsync();
+    await expect.poll(() => microphone.readStateAsync()).toBe("Off");
+    expect(mainProcess.acceptFailures(MicrophoneFixture.closedLine)).toHaveLength(1);
+  });
 });
 
 test.describe("the microphone of an app that names no receiver", () => {

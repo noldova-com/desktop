@@ -91,4 +91,9 @@ export class ShellEventsTests {
   public namesTheWebViewBlockedPortsEvent(): void {
     Assert.areEqual("desktop.webViewBlockedPorts", ShellEvents.webViewBlockedPorts.text);
   }
+
+  @TestMethod
+  public namesTheLostMicrophoneReceiverEvent(): void {
+    Assert.areEqual("desktop.microphoneReceiverLost", ShellEvents.microphoneReceiverLost.text);
+  }
 }

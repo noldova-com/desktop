@@ -15,12 +15,14 @@ import { Resources } from "../resources.js";
 export class MicrophoneConsent {
   private readonly store: Pick<IDeviceFileStore, "readAsync">;
   private readonly receiver: string;
+  private readonly readOwnerAsync: () => Promise<string>;
   private readonly log: (text: string) => void;
   private isOn: boolean = false;
 
-  public constructor(store: Pick<IDeviceFileStore, "readAsync">, receiver: string, log: (text: string) => void) {
+  public constructor(store: Pick<IDeviceFileStore, "readAsync">, receiver: string, readOwnerAsync: () => Promise<string>, log: (text: string) => void) {
     this.store = store;
     this.receiver = receiver;
+    this.readOwnerAsync = readOwnerAsync;
     this.log = log;
   }
 
@@ -29,9 +31,13 @@ export class MicrophoneConsent {
   }
 
   public async readAsync(): Promise<void> {
+    this.isOn = false;
     try {
       const saved = await this.store.readAsync();
-      this.isOn = !Object.isNull(saved) && JsonReader.fromValue(saved).readString(Resources.receiverField) === this.receiver;
+      if (Object.isNull(saved))
+        return;
+      const kept = JsonReader.fromValue(saved);
+      this.isOn = kept.readString(Resources.receiverField) === this.receiver && kept.readString(Resources.ownerField) === await this.readOwnerAsync();
     }
     catch (error) {
       this.log(Resources.formatMicrophoneConsentNotRead(String(error)));

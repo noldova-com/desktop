@@ -3053,6 +3053,64 @@ export declare class MicrophoneEvent {
 }
 
 /**
+ * The payload of `desktop.microphoneReceiverLost`: the start whose runtime part no longer receives the microphone.
+ */
+export declare class MicrophoneReceiverLost {
+  /**
+   * The start's number, a positive integer.
+   */
+  public readonly attempt: number;
+
+  /**
+   * Creates the payload.
+   *
+   * @param attempt The start's number, a positive integer.
+   * @throws ArgumentOutOfRangeException synchronously when the number is not a positive integer.
+   *
+   * @example
+   * ```ts
+   * import { MicrophoneReceiverLost } from "@noldova/desktop.protocol";
+   *
+   * export const lost: MicrophoneReceiverLost = new MicrophoneReceiverLost(1);
+   * ```
+   */
+  public constructor(attempt: number);
+
+  /**
+   * Reads a payload from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The payload.
+   * @throws JsonException synchronously when the number is missing or not a positive integer, or a field is unknown; its
+   * path names the field.
+   *
+   * @example
+   * ```ts
+   * import { MicrophoneReceiverLost } from "@noldova/desktop.protocol";
+   *
+   * export const lost: MicrophoneReceiverLost = MicrophoneReceiverLost.fromJson({ attempt: 1 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): MicrophoneReceiverLost;
+
+  /**
+   * Gives the payload's wire form.
+   *
+   * @returns The JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { MicrophoneReceiverLost } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new MicrophoneReceiverLost(1).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The payload of `desktop.windowClosed`: a window of the asking main process
  * closed for good.
  */
@@ -8249,6 +8307,12 @@ export declare class ShellEvents {
    * `WebViewBlockedPorts`, which the main process acknowledges with `desktop.webViewPortsBlocked` once it refuses them.
    */
   public static readonly webViewBlockedPorts: QualifiedName;
+
+  /**
+   * `desktop.microphoneReceiverLost`: the runtime part that heard the app's microphone no longer receives it; the runtime
+   * sends it to the main process that started the microphone only, and its payload is a `MicrophoneReceiverLost`.
+   */
+  public static readonly microphoneReceiverLost: QualifiedName;
 }
 
 /**

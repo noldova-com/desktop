@@ -124,11 +124,27 @@ export class MicrophoneButtonTests {
     }, window));
   }
 
+  @TestMethod
+  public takesNoPressThatBeganWhileNothingCouldStart(): void {
+    let canStart = false;
+
+    const count = MicrophoneButtonTests.presses((t, wait) => {
+      wait(1000);
+      t(MicrophoneButtonTests.DOWN, 110, 210);
+      canStart = true;
+      t(MicrophoneButtonTests.UP, 110, 210);
+      t(MicrophoneButtonTests.DOWN, 110, 210);
+      t(MicrophoneButtonTests.UP, 110, 210);
+    }, undefined, () => canStart);
+
+    Assert.areEqual(1, count);
+  }
+
   private static presses(act: (press: (type: string, x: number, y: number, button?: string) => void, wait: (milliseconds: number) => void, button: MicrophoneButton) => void,
-    window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 1)): number {
+    window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 1), canStart: () => boolean = () => true): number {
     let time = 5000;
     let count = 0;
-    const button = new MicrophoneButton(window, () => time, () => count++);
+    const button = new MicrophoneButton(window, () => time, canStart, () => count++);
     button.tell(new MicrophonePlace(100, 200, 32, 32));
     act((type, x, y, pressed = "left") => button.note({ type, x, y, button: pressed }), t => time += t, button);
     return count;

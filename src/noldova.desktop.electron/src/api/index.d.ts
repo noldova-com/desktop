@@ -10111,6 +10111,23 @@ export interface IMicrophoneHost {
   readonly receiver: string;
 
   /**
+   * Reads whose device folder this is: the account that runs the app and the folder on this disk, as one text. The
+   * person's yes counts only while the text stays the same, so a copy of the folder holds none.
+   *
+   * @param deviceFolder The device folder's full path.
+   * @returns A promise of the text; it rejects when the folder can't be read.
+   * @example
+   * ```ts
+   * import type { IMicrophoneHost } from "@noldova/desktop.electron";
+   *
+   * export function readOwnerAsync(host: IMicrophoneHost): Promise<string> {
+   *   return host.readOwnerAsync("/home/ada/.notes/device");
+   * }
+   * ```
+   */
+  readOwnerAsync(deviceFolder: string): Promise<string>;
+
+  /**
    * Opens the microphone.
    *
    * @param listener What is told when it opened, heard sound or failed.

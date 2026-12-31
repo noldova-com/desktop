@@ -15,5 +15,6 @@ export interface IMicrophoneHost {
   readonly scheme: CustomScheme;
   readonly receiver: string;
 
+  readOwnerAsync(deviceFolder: string): Promise<string>;
   open(listener: IMicrophoneListener): IMicrophoneCapture;
 }

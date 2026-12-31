@@ -878,12 +878,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 An app that names a module for it takes the microphone for its own window ([MODULES.md](MODULES.md#the-apps-own-microphone)); in every other app none of this is there.
 
 - The window's page never gets the microphone: its session refuses it, and a hidden page of the main process's own, in a session of its own, opens it.
-- The microphone starts only once the person said yes, which the main process keeps in `microphone.json` in the device folder, for that module alone; without that file, or with one it can't read, it stays off.
+- The microphone starts only once the person said yes, which the main process keeps in `microphone.json` in the device folder, for that module, that account and that folder alone; without that file, with a copy from elsewhere, or with one it can't read, it stays off.
 - It starts at a press of the left mouse button and its release, both inside the button's place, which the page told before.
   The place counts when it is at most 64 pixels wide and high, lies wholly in the window, and neither it nor the window moved, zoomed or changed its size for a second.
+  A button that is hidden, covered or partly out of sight has no place.
+  A press counts only when the microphone could start as it began, and every start and every end drops the presses under way.
   A press is dropped when the pointer leaves the place, another key or button comes between, the window leaves the front, or the page goes; a touch and what the system makes of it count for nothing.
 - One window at a time has the microphone in the whole app, and the runtime part must take the start before the microphone opens.
-- It ends when a window asks, when its window is hidden, minimized, closed or no longer in front, when its page reloads or crashes, when the screen locks or the computer sleeps, when the runtime part no longer takes the sound or falls behind, when it fails, and after five minutes.
+- It ends when a window asks, when its window is hidden, minimized, closed or no longer in front, when its page reloads or crashes, when the screen locks or the computer sleeps, when the runtime part stops receiving or falls behind, when the runtime's connection ends, when it fails, and after five minutes.
   Nothing starts it again but another press.
 - It is there on macOS and Windows, not on Linux, where Electron doesn't report a locked screen.
 

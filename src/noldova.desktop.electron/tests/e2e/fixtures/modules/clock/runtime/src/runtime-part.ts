@@ -25,7 +25,8 @@ export class RuntimePart implements IRuntimePart {
   public readonly settlesRestore: boolean = true;
   private ticks: number = 0;
   private isPaused: boolean = false;
-  private heard: HeardSound | null = null;
+  private readonly heard: HeardSound = new HeardSound();
+  private stopHearing: (() => void) | null = null;
   private readonly work: WorkItem[] = [];
   private readonly awake: WorkItem[] = [];
   private readonly programs: (OwnedProcess | PseudoTerminal)[] = [];
@@ -55,11 +56,15 @@ export class RuntimePart implements IRuntimePart {
     });
     context.registerMethod(Resources.hearMethod, {
       handleAsync: async () => {
-        if (Object.isNull(this.heard)) {
-          this.heard = new HeardSound();
-          context.microphone.receive(this.heard);
-        }
+        this.stopHearing ??= context.microphone.receive(this.heard);
         return this.heard.toJson();
+      }
+    });
+    context.registerMethod(Resources.stopHearingMethod, {
+      handleAsync: async () => {
+        this.stopHearing?.();
+        this.stopHearing = null;
+        return null;
       }
     });
     const ticked = context.declareEvent(Resources.tickedEvent);

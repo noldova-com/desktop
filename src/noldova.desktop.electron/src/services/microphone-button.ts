@@ -16,15 +16,17 @@ import { Resources } from "../resources.js";
 export class MicrophoneButton {
   private readonly window: Pick<IMainProcessWindow, "getContentBounds" | "webContents">;
   private readonly now: () => number;
+  private readonly canStart: () => boolean;
   private readonly onPress: () => void;
   private place: MicrophonePlace | null = null;
   private zoom: number = 1;
   private settledAt: number = 0;
   private isHeld: boolean = false;
 
-  public constructor(window: Pick<IMainProcessWindow, "getContentBounds" | "webContents">, now: () => number, onPress: () => void) {
+  public constructor(window: Pick<IMainProcessWindow, "getContentBounds" | "webContents">, now: () => number, canStart: () => boolean, onPress: () => void) {
     this.window = window;
     this.now = now;
+    this.canStart = canStart;
     this.onPress = onPress;
   }
 
@@ -49,7 +51,7 @@ export class MicrophoneButton {
     this.followZoom();
     const isHeld = this.isHeld;
     const isLeftInside = input.button === Resources.mainMouseButton && this.isInside(input);
-    this.isHeld = isLeftInside && (input.type === Resources.mouseDownType ? !isHeld && this.now() >= this.settledAt : input.type === Resources.mouseMoveType && isHeld);
+    this.isHeld = isLeftInside && (input.type === Resources.mouseDownType ? !isHeld && this.now() >= this.settledAt && this.canStart() : input.type === Resources.mouseMoveType && isHeld);
     if (isHeld && isLeftInside && input.type === Resources.mouseUpType)
       this.onPress();
   }

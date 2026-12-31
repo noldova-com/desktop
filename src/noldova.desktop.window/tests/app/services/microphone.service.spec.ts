@@ -32,6 +32,7 @@ describe("MicrophoneService", () => {
 
   afterEach(() => {
     document.body.replaceChildren();
+    PreloadBridgeFixture.remove();
   });
 
   it("shows the state the main process gives, first and then as it changes, and is silent unless it listens", async () => {
@@ -91,7 +92,7 @@ describe("MicrophoneService", () => {
     await paintAsync();
     const moved = bridge.microphonePlaces.at(-1);
     surroundings.style.left = "60px";
-    button.dispatchEvent(new PointerEvent("pointerenter"));
+    button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     const entered = bridge.microphonePlaces.at(-1);
     surroundings.style.top = "5px";
     surroundings.dispatchEvent(new Event("scroll"));
@@ -99,7 +100,7 @@ describe("MicrophoneService", () => {
     leave();
     const count = bridge.microphonePlaces.length;
     leave();
-    button.dispatchEvent(new PointerEvent("pointerenter"));
+    button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     surroundings.dispatchEvent(new Event("scroll"));
     surroundings.style.width = "140px";
     await paintAsync();
@@ -110,7 +111,7 @@ describe("MicrophoneService", () => {
     expect([bridge.microphonePlaces.at(-1), bridge.microphonePlaces.length]).toEqual([null, count]);
   });
 
-  it("tells an empty place once its button leaves the page", async () => {
+  it("takes its place back once its button leaves the page", async () => {
     const service = TestBed.inject(MicrophoneService);
     const button = createButton();
     service.placeButton(button);
@@ -119,7 +120,7 @@ describe("MicrophoneService", () => {
     button.remove();
     await paintAsync();
 
-    expect(bridge.microphonePlaces.at(-1)).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+    expect(bridge.microphonePlaces.at(-1)).toBeNull();
   });
 
   it("follows one button, and an earlier one's end leaves the later one", async () => {
@@ -130,7 +131,7 @@ describe("MicrophoneService", () => {
     service.placeButton(later);
     await paintAsync();
 
-    earlier.dispatchEvent(new PointerEvent("pointerenter"));
+    earlier.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     leaveEarlier();
 
     expect(bridge.microphonePlaces.at(-1)).toEqual({ x: 100, y: 21, width: 32, height: 31 });

@@ -10284,7 +10284,8 @@ export interface IRuntimeMicrophone {
 
 /**
  * What a runtime part gives {@link IRuntimeMicrophone.receive}. The calls of one start come in order: `onStarted`, any
- * number of `onSound`, then `onEnded` once. When one of them throws, that start ends and nothing more of it comes.
+ * number of `onSound`, then `onEnded` once. When `onStarted` or `onSound` throws, or the receiving ends during a start,
+ * that start ends and nothing more of it comes, `onEnded` included: the receiver then cleans up itself.
  */
 export interface IMicrophoneReceiver {
   /**
@@ -18269,6 +18270,7 @@ export declare class MicrophoneCenter {
    * @param moduleId The id of the module that may receive the microphone, or `null` when none may.
    * @param closures The runtime's closed connections; a microphone ends with the connection it came by.
    * @param diagnostics The stream a receiver's error is written to.
+   * @param lost The event that tells the main process that a start lost its receiver; none by default.
    * @example
    * ```ts
    * import { ClientClosures, MicrophoneCenter } from "@noldova/desktop.runtime";
@@ -18278,7 +18280,7 @@ export declare class MicrophoneCenter {
    * }
    * ```
    */
-  public constructor(moduleId: string | null, closures: ClientClosures, diagnostics: Writable);
+  public constructor(moduleId: string | null, closures: ClientClosures, diagnostics: Writable, lost?: EventChannel | null);
 
   /**
    * Makes a module's receiver the one that hears the microphone, until the registration is disposed.

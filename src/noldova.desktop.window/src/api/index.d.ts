@@ -5187,7 +5187,9 @@ export interface IWindowMicrophone {
    * Tells the main process where the button that starts it is, and follows it
    * as it moves. The window has one such button, and a new one replaces the
    * one before. A click counts once the button has been in its place for a
-   * second and is at most 64 pixels wide and high.
+   * second and is at most 64 pixels wide and high. A button that is hidden,
+   * covered or partly out of sight has no place, and the second starts again
+   * once it is back.
    *
    * @param button The button's element.
    * @returns A function that takes the button away again.

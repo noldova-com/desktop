@@ -140,6 +140,7 @@ export { WebViewDownloadRules } from "../models/web-view-download-rules.js";
 export { WebViewHistoryRules } from "../models/web-view-history-rules.js";
 export { WebViewEvent } from "../models/web-view-event.js";
 export { MicrophoneEvent } from "../models/microphone-event.js";
+export { MicrophoneReceiverLost } from "../models/microphone-receiver-lost.js";
 export { WebViewEvents } from "../models/web-view-events.js";
 export { WebViewFailure } from "../models/web-view-failure.js";
 export { WebViewFilterDeclaration } from "../models/web-view-filter-declaration.js";

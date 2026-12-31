@@ -174,7 +174,9 @@ export class Resources {
   public static readonly dropPlateSelector: string = "[data-drop-plate]";
   public static readonly directionSelector: string = "[data-direction]";
   public static readonly scrollEvent: "scroll" = "scroll";
-  public static readonly pointerEnterEvent: "pointerenter" = "pointerenter";
+  public static readonly pointerOverEvent: "pointerover" = "pointerover";
+  public static readonly buttonPlaceThresholds: number[] = [0, 0.25, 0.5, 0.75, 1];
+  public static readonly buttonPlaceWhole: number = 0.98;
   public static readonly directionData: string = "direction";
   public static readonly tabIndexSelector: string = "[data-tab-index]";
   public static readonly tabIndexData: string = "tabIndex";

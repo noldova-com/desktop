@@ -11,6 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { MicrophoneEvent, MicrophoneEventKind } from "@noldova/desktop.protocol";
 
 import { ClientClosure } from "../../../src/models/client-closure.js";
+import { EventChannel } from "../../../src/models/event-channel.js";
 import { ClientClosures } from "../../../src/services/endpoint/client-closures.js";
 import { MicrophoneCenter } from "../../../src/services/microphone/microphone-center.js";
 import { MicrophoneReceiverFixture } from "../../fixtures/microphone-receiver.fixture.js";
@@ -21,8 +22,10 @@ export class MicrophoneCenterTests {
   private static readonly SOUND: string = Buffer.from(Int8Array.from([1, 0, -2, -1])).toString("base64");
 
   private readonly output: TextOutputFixture = new TextOutputFixture();
+  private readonly lost: string[] = [];
   private readonly closures: ClientClosures = new ClientClosures(this.output);
-  private readonly center: MicrophoneCenter = new MicrophoneCenter("recorder", this.closures, this.output);
+  private readonly center: MicrophoneCenter = new MicrophoneCenter("recorder", this.closures, this.output,
+    new EventChannel((payload, connection, window) => this.lost.push(`${connection} ${window} ${JSON.stringify(payload)}`), () => undefined));
   private readonly receiver: MicrophoneReceiverFixture = new MicrophoneReceiverFixture();
 
   @TestMethod
@@ -105,6 +108,67 @@ export class MicrophoneCenterTests {
   }
 
   @TestMethod
+  public tellsTheMainProcessAtOnceThatAStartLostItsReceiverAndNothingWithoutAStart(): void {
+    const idle = this.center.receive("recorder", this.receiver);
+    idle[Symbol.dispose]();
+    const receiving = this.center.receive("recorder", this.receiver);
+    this.start(4);
+    const before = this.lost.length;
+
+    receiving[Symbol.dispose]();
+    receiving[Symbol.dispose]();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual("7 null {\"attempt\":4}", this.lost.join("|"));
+    Assert.areEqual("started 3", this.receiver.heard.join("|"));
+  }
+
+  @TestMethod
+  @TestData("started")
+  @TestData("sound")
+  public refusesAStartWhoseReceiverLeavesInsideItsOwnCallback(kind: string): void {
+    const receiving = this.center.receive("recorder", this.receiver);
+    this.receiver.acts.set(kind, () => receiving[Symbol.dispose]());
+
+    const taken = [this.start(1), this.hear(1)];
+
+    Assert.areEqual(kind === "started" ? "false,false" : "true,false", taken.join(","));
+    Assert.areEqual("7 null {\"attempt\":1}", this.lost.join("|"));
+  }
+
+  @TestMethod
+  public givesTheNextStartToTheReceiverThatCameWhileTheEarlierOneEnded(): void {
+    const receiving = this.center.receive("recorder", this.receiver);
+    const next = new MicrophoneReceiverFixture();
+    this.receiver.acts.set("ended", () => {
+      receiving[Symbol.dispose]();
+      this.center.receive("recorder", next);
+    });
+    this.start(1);
+
+    const taken = [this.start(2), this.hear(2), this.end(2)];
+
+    Assert.areEqual("true,true,true", taken.join(","));
+    Assert.areEqual("started 3|ended", this.receiver.heard.join("|"));
+    Assert.areEqual("started 3|1,-2|ended", next.heard.join("|"));
+  }
+
+  @TestMethod
+  public keepsASecondReceivingOfTheSameReceiverWhenTheFirstIsEndedAgain(): void {
+    const first = this.center.receive("recorder", this.receiver);
+    first[Symbol.dispose]();
+    this.center.receive("recorder", this.receiver);
+    this.start(1);
+
+    first[Symbol.dispose]();
+    const taken = [this.hear(1), this.end(1)];
+
+    Assert.areEqual("true,true", taken.join(","));
+    Assert.areEqual("started 3|1,-2|ended", this.receiver.heard.join("|"));
+    Assert.areEqual(0, this.lost.length);
+  }
+
+  @TestMethod
   @TestData("started")
   @TestData("sound")
   @TestData("ended")
@@ -117,6 +181,7 @@ export class MicrophoneCenterTests {
     const again = this.start(2);
 
     Assert.areEqual(1, taken.filter((t, i) => !t && taken.slice(0, i).every(u => u)).length);
+    Assert.areEqual(kind === "ended" ? 1 : 0, this.receiver.heard.filter(t => t === "ended").length);
     Assert.isTrue(again);
     Assert.isTrue(this.output.text.startsWith("The part that receives the sound from the microphone failed, so it ended: "), this.output.text);
   }
