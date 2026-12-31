@@ -139,6 +139,7 @@ Windows keeps the record for this comparison only.
 - On macOS and Linux each end asks the system which account the other end's process runs as, right after the connection opens and before it sends or reads a byte.
   Only the person's own account passes: root doesn't, nor does an account that can't be read, or a process whose real and effective accounts differ.
   The runtime closes such a connection without an answer and writes why to its diagnostics, and a client or a launcher ends with that reason and neither tries again nor starts or ends a runtime.
+  The window shows the reason, and the command line ends with exit code 5, `DataDirectoryUnusable`.
   On Windows the loopback connection has no such check.
 - On macOS and Linux a launcher connects only to the socket in the data directory it was given, whatever path the endpoint file names, and so does the runtime with its terminal hosts.
   A published address that is a loopback port, a relative path or another file name, and a socket that is a symbolic link, end the connection the same way before it is made.
