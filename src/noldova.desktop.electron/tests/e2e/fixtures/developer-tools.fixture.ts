@@ -65,8 +65,9 @@ export class DeveloperToolsFixture {
 
   public pressLinksAsync(addresses: readonly string[]): Promise<boolean> {
     return this.mainProcess.application.evaluate(({ webContents }, urls) => {
-      const page = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.listenerCount("devtools-open-url") > 0);
-      return urls.every(t => page?.emit("devtools-open-url", {}, t) === true);
+      const engineListeners = 1;
+      const pages = webContents.getAllWebContents().filter(t => t.getType() === "webview" && t.listenerCount("devtools-open-url") > engineListeners);
+      return pages.length === 1 && urls.every(t => pages[0]?.emit("devtools-open-url", {}, t) === true);
     }, addresses);
   }
 

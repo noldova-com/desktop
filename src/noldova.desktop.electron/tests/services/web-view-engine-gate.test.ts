@@ -252,7 +252,7 @@ export class WebViewEngineGateTests {
   public async showsAnObjectOfTheEngineAsOneAndWhatItsPageAnswersWhole(): Promise<void> {
     const { SHOWN, WHOLE } = WebViewEngineGateTests;
     const frame = new EngineFrame(WHOLE, new EngineFrame(WHOLE));
-    const shown = new WebViewEngineGate(true).guard({ readFrame: () => frame, readBytes: () => Buffer.from(WHOLE), readNothing: () => null });
+    const shown = new WebViewEngineGate(true).guard({ readFrame: () => frame, readBytes: () => Buffer.from(WHOLE), readNothing: () => null, onBeforeRequest: () => WHOLE });
 
     const [first, second] = [shown.readFrame(), shown.readFrame()];
 
@@ -262,6 +262,7 @@ export class WebViewEngineGateTests {
     Assert.areEqual(`title ${WHOLE}`, await first.executeJavaScript("title"));
     Assert.areEqual(WHOLE, shown.readBytes().toString());
     Assert.isNull(shown.readNothing());
+    Assert.areEqual(WHOLE, shown.onBeforeRequest());
   }
 
   @TestMethod
