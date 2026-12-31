@@ -161,7 +161,7 @@ LICENSE file in the root directory of this source tree.
           [nolTooltip]="maximizeLabel" [nolTooltipSide]="below" (click)="layout.toggleMaximized(side)"></button>
       }
       <button type="button" nol-icon-button class="nol-tab-group-hide" [icon]="resources.hideDockGlyphs[side]" [label]="resources.hideDockLabels[side]"
-        [nolTooltip]="resources.hideDockLabels[side]" [nolTooltipSide]="below" (click)="layout.toggleDock(side)"></button>
+        [nolTooltip]="resources.hideDockLabels[side]" [nolTooltipSide]="below" (click)="autoHide.toggle(side)"></button>
     }
   </ng-template>
   <div #bodyElement class="nol-tab-group-body" [class.nol-tab-group-below-row]="isBelowWindowRow()" [attr.role]="header() ? resources.regionRole : resources.tabPanelRole" [attr.id]="panelId()" [attr.aria-labelledby]="activeTabId()">

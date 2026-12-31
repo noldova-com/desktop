@@ -3539,6 +3539,17 @@ export interface IDeveloperToolsWindow {
   place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void;
 
   /**
+   * Shows only a part of the tools that are away, beside a panel that covers the rest of their place. They keep their layout,
+   * and each thing in the part stands where it stands in their whole place.
+   *
+   * @param part The part in the window, inside the place given last, or null to have them away whole again.
+   * @returns A promise that resolves once they have painted that way, or after a short wait when they are hidden or slow to paint, so it doesn't
+   * promise the paint. It resolves at once, changing nothing, while the tools stand in a window of their own, have no place or are closed, and it
+   * rejects when they can't be shown that way.
+   */
+  showPartAsync(part: Rectangle | null): Promise<void>;
+
+  /**
    * Takes a picture of the tools, which stands in for them while they are away.
    *
    * @returns The picture as a data address, or an empty text once they are closed.
@@ -5292,6 +5303,12 @@ export interface IWebViewEngine {
   readonly cacheSize: number;
 
   /**
+   * Whether the engine opens an address with a user name or a password in it, and leaves both out of everything it reports.
+   * With an engine that doesn't say so, every such address is refused.
+   */
+  readonly takesLogins?: boolean;
+
+  /**
    * Reads a profile's session, persistent and with an HTTP cache of its own, unless the app's own switches turn off the feature that keeps the cache apart for each site.
    *
    * @param partition The profile's partition, `persist:<module>.<profile key>`, or without `persist:` for a session kept only in memory.
@@ -5532,9 +5549,14 @@ export interface ILoginDetails {
  */
 export interface IWindowOpenDetails {
   /**
-   * The address the page asked to open, resolved against the page.
+   * The address the page asked to open, resolved against the page, without the user name and password that `loginUrl` holds.
    */
   readonly url: string;
+
+  /**
+   * The whole address, only when a user name or a password was taken out of `url`; no module gets it.
+   */
+  readonly loginUrl?: string;
 
   /**
    * The referrer the engine would send with it; its address is empty when the page sends none.
@@ -13213,6 +13235,7 @@ export declare class WebViewOriginCheck {
    * @param areSitesOpen Whether sites may load at all: when `false`, every HTTP, HTTPS and WebSocket address is refused; `true` by default.
    * @param isUnlimited Whether no kind of address is refused but the app's own endpoints, as in an app without agents; `false` by default.
    * @param waitForPortsAsync Waits until the ports of the app's own endpoints are known, or can't be read; at once by default.
+   * @param takesLogins Whether an address with a user name or a password in it is allowed too, which counts only when `isUnlimited` is `true`; `false` by default.
    * @example
    * ```ts
    * import { WebViewOriginCheck } from "@noldova/desktop.electron";
@@ -13221,12 +13244,17 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public constructor(localOrigins?: readonly string[], neverAllowedPorts?: readonly number[] | (() => ReadonlySet<number> | null),
-    areSitesOpen?: boolean, isUnlimited?: boolean, waitForPortsAsync?: () => Promise<void>);
+    areSitesOpen?: boolean, isUnlimited?: boolean, waitForPortsAsync?: () => Promise<void>, takesLogins?: boolean);
 
   /**
    * Whether no kind of address is refused but the app's own endpoints.
    */
   public readonly isUnlimited: boolean;
+
+  /**
+   * Whether an address with a user name or a password in it is allowed too.
+   */
+  public readonly takesLogins: boolean;
 
   /**
    * Classifies an IP address, judging an IPv6 address that carries an IPv4 address, IPv4-mapped, IPv4-compatible or NAT64, as that IPv4

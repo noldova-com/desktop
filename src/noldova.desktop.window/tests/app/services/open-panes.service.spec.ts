@@ -75,6 +75,16 @@ describe("OpenPanesService", () => {
     expect([dialog, service.isOpen()]).toEqual([false, true]);
   });
 
+  it("tells who listens of the page a press was in, until they stop", () => {
+    const pages: Element[] = [];
+    const stop = service.onPagePress(t => pages.push(t));
+    service.noteOutsidePress(document.body);
+    stop();
+    service.noteOutsidePress(document.documentElement);
+
+    expect(pages).toEqual([document.body]);
+  });
+
   it("tells each open pane of a press the window can't see, the last opened first, and none that has closed or that no press outside closes", () => {
     const pressed: string[] = [];
     const listen = (name: string, pane: OverlayRef): OverlayRef => {
@@ -86,7 +96,7 @@ describe("OpenPanesService", () => {
     listen("closed", open("nol-menu-pane")).detach();
     listen("tooltip", open("nol-tooltip-pane"));
 
-    service.noteOutsidePress();
+    service.noteOutsidePress(document.body);
 
     expect(pressed).toEqual(["list null", "box null"]);
   });

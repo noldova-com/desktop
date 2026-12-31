@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { DialogRef } from "@angular/cdk/dialog";
 import { OverlayContainer } from "@angular/cdk/overlay";
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, PendingTasks, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, signal, viewChild, viewChildren } from "@angular/core";
+import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, PendingTasks, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild, viewChildren } from "@angular/core";
 
 import { AppearanceService, DialogService, IconButtonComponent, type IconName, MenuBarComponent, MenuBarItemComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
@@ -243,6 +243,11 @@ export class WindowRowComponent {
           observer.observe(element);
     });
     inject(DestroyRef).onDestroy(() => observer.disconnect());
+    afterRenderEffect(() => {
+      this.documentTabs.listEnd();
+      if (this.documentTabs.isRowShared())
+        untracked(() => this.measureOverList());
+    });
     inject(DestroyRef).onDestroy(this.menuBar.setOpener(t => this.openMenuOf(t)));
     if (this.isMac) {
       effect(() => this.bridge.setMenuBar(this.menuBar.tree()));
@@ -429,11 +434,12 @@ export class WindowRowComponent {
     const rem = parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize);
     const widthOf = (element: HTMLElement | undefined): number => Object.isUndefined(element) ? 0 : WindowRowComponent.outerWidth(element);
     const documentsStart = this.documentTabs.documentsStart() * rem;
+    const listEnd = this.documentTabs.listEnd() * rem;
     const start = parseFloat(style.paddingLeft) + widthOf(this.start().nativeElement);
     const bar = this.bar()?.nativeElement;
-    this.foldedValue.set(!Object.isUndefined(bar) && start + WindowRowComponent.outerWidth(bar) > documentsStart);
+    this.foldedValue.set(!Object.isUndefined(bar) && start + WindowRowComponent.outerWidth(bar) > listEnd);
     const menu = widthOf(this.isFolded() ? this.menuButton()?.nativeElement : bar ?? this.menuButton()?.nativeElement);
-    this.placeIdentity(documentsStart - start - menu, rem);
+    this.placeIdentity(listEnd - start - menu, rem);
     const lead = start + menu + (this.hasIdentity && this.isIdentityShown() ? widthOf(this.identity()?.nativeElement) : 0);
     const tail = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(this.end().nativeElement) + widthOf(this.controls()?.nativeElement);
     this.documentTabs.reserveRow(Math.max(0, lead - documentsStart), Math.max(0, tail - this.documentTabs.documentsEnd() * rem),

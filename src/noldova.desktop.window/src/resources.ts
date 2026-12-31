@@ -627,6 +627,29 @@ export class Resources {
   };
   public static readonly maximizeDockGlyph: IconName = "crop_square";
   public static readonly restoreDockGlyph: IconName = "filter_none";
+  public static readonly autoHideDockCommand: string = "desktop.autoHideDock";
+  public static readonly autoHideDockTitle: string = "Auto-hide the dock";
+  public static readonly autoHideDockLabel: string = "Auto-hide";
+  public static readonly autoHideDockGlyph: IconName = "keep_off";
+  public static readonly autoHideDockGroup: string = "desktop.autoHideDock";
+  public static readonly autoHideField: string = "autoHide";
+  public static readonly touchPointerType: string = "touch";
+  public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
+  public static readonly dockSlideDuration: number = 150;
+  public static readonly leastGlide: number = 0.5;
+  public static readonly dockSlideEasing: string = "ease-out";
+  public static readonly keptFill: FillMode = "forwards";
+  public static readonly noFill: FillMode = "none";
+  public static readonly noTransform: string = "none";
+  public static readonly dockOverSelector: string = ".nol-dock-over";
+  public static readonly dockOverPartsSelector: string = ".nol-dock-over, .nol-dock-sash-slid";
+  public static readonly tabSelector: string = "nol-tab";
+  public static readonly dockOutsideSelector: string = ".nol-dock-outside";
+  public static readonly foldedTabListSelector: string = ".nol-dock-strip .nol-dock-strip-tabs";
+  public static readonly autoHideRestDelay: number = 200;
+  public static readonly autoHideLeaveDelay: number = 150;
+  public static readonly overGroupSelector: string = "nol-tab-group[data-over]";
+  public static readonly sideAttribute: string = "data-side";
   public static readonly maximizeDockCommand: string = "desktop.maximizeDock";
   public static readonly maximizeDockTitle: string = "Maximize or restore the dock";
   public static readonly maximizeDockLabels: Readonly<Record<DockSide, string>> = {
@@ -839,6 +862,8 @@ export class Resources {
   public static readonly windowFocusEvent: "focus" = "focus";
   public static readonly windowBlurEvent: "blur" = "blur";
   public static readonly pointerDownEvent: "pointerdown" = "pointerdown";
+  public static readonly pointerPlaceEvents: readonly ("pointerdown" | "pointermove" | "pointerover")[] = ["pointerdown", "pointermove", "pointerover"];
+  public static readonly windowEdgeEvents: readonly ("pointerenter" | "pointerleave")[] = ["pointerenter", "pointerleave"];
   public static readonly pointerEndEvents: readonly ("lostpointercapture" | "pointercancel" | "pointerup")[] = ["pointerup", "pointercancel", "lostpointercapture"];
   public static readonly sashSelector: string = "[role=separator][tabindex]";
   public static readonly overlaySelector: string = ".cdk-overlay-container";
@@ -1616,6 +1641,7 @@ export class Resources {
   public static readonly webViewPageCheckLimit: number = 15;
   public static readonly webViewGuestAttachedEvent: string = "did-attach";
   public static readonly webViewLoadCommitEvent: string = "load-commit";
+  public static readonly loginInText: RegExp = /(?<=(?:https?|wss?):\/\/)[^\s\/?#"<>]*@/gi;
   public static readonly webViewFrameClass: string = "nol-web-view";
   public static readonly behindWebViewClass: string = "nol-web-view-behind";
   public static readonly webViewGuestClass: string = "nol-web-view-guest";
@@ -1662,7 +1688,7 @@ export class Resources {
   public static readonly toolsRightStyle: Readonly<Record<string, string>> = { inset: "0 0 0 auto", height: "auto", "flex-direction": "row" };
   public static readonly toolsPlaceStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1", "min-width": "0", "min-height": "0", overflow: "hidden" };
   public static readonly toolsPictureStyle: Readonly<Record<string, string>> = { position: "absolute", "max-width": "none" };
-  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, .nol-drag-label, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
+  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, .nol-drag-label, .nol-dock-over, .nol-dock-sash-slid, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
   public static readonly pageCoverAttributes: readonly string[] = ["class", "style", "popover", "hidden", "open"];
   public static readonly pageCoverEvents: readonly string[] = ["transitionend", "animationend", "toggle"];
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
@@ -1949,6 +1975,46 @@ export class Resources {
 
   public static formatNotificationDismissSelector(id: string): string {
     return `[data-notification="${CSS.escape(id)}"] .nol-notifications-dismiss`;
+  }
+
+  public static formatDockParts(side: DockSide): string {
+    return `nol-dock[data-side="${side}"], [data-over="${side}"]`;
+  }
+
+  public static formatDockToggles(side: DockSide): string {
+    return Resources.formatAttributeSelector(Resources.commandAttribute, Resources.toggleDockCommands[side]);
+  }
+
+  public static formatSlidParts(side: DockSide): string {
+    return `:is(${Resources.dockOverSelector}, ${Resources.overGroupSelector})[data-over="${side}"]`;
+  }
+
+  public static formatListParts(side: DockSide): string {
+    return `:is(nol-tab-group, nol-dock)[data-side="${side}"] .nol-tab-list-part`;
+  }
+
+  public static formatDockGroups(side: DockSide): string {
+    return `nol-tab-group[data-side="${side}"]`;
+  }
+
+  public static formatFoldedTabList(side: DockSide): string {
+    return `nol-dock[data-side="${side}"] ${Resources.foldedTabListSelector}`;
+  }
+
+  public static formatTabList(side: DockSide): string {
+    return `${Resources.formatDockGroups(side)} nol-tab-list`;
+  }
+
+  public static formatGlide(distance: number): string {
+    return `0px ${distance}px`;
+  }
+
+  public static formatShift(x: number, y: number): string {
+    return `translate(${x}px, ${y}px)`;
+  }
+
+  public static formatListEnd(spare: number): string | null {
+    return spare === 0 ? null : `calc(var(--nol-view-padding-block) + ${spare}px)`;
   }
 
   public static formatAttributeSelector(attribute: string, value: string): string {

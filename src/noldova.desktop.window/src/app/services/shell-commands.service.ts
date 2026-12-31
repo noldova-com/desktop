@@ -54,6 +54,7 @@ import { RegionFocusService } from "./region-focus.service.js";
 import { SettingsPageService } from "./settings-page.service.js";
 import { SupportService } from "./support.service.js";
 import { TabMoveService } from "./tab-move.service.js";
+import { AutoHideService } from "./auto-hide.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { ToolbarService } from "./toolbar.service.js";
@@ -135,7 +136,7 @@ export class ShellCommandsService {
     new CommandContribution(Resources.focusPreviousRegionCommand, Resources.focusPreviousRegionTitle, Resources.focusPreviousRegionGlyph, null, () => this.done(() => this.regions.move(-1)),
       () => this.regions.hasStops()),
     ...Object.values(DockSide).map(side => new CommandContribution(Resources.toggleDockCommands[side], Resources.toggleDockTitles[side], Resources.hideDockGlyphs[side], null,
-      () => this.done(() => this.layout.toggleDock(side)), () => this.layout.canToggleDock(side), () => this.layout.isDockShown(side))),
+      () => this.done(() => this.toggleDock(side)), () => this.layout.canToggleDock(side), () => this.layout.isDockShown(side))),
     new CommandContribution(Resources.maximizeDockCommand, Resources.maximizeDockTitle, Resources.maximizeDockGlyph, null,
       commandArguments => this.done(() => {
         const side = this.maximizableDockOf(commandArguments);
@@ -147,6 +148,18 @@ export class ShellCommandsService {
         const side = this.dockOf(commandArguments);
         return !Object.isNull(side) && this.layout.layout().maximizedSide === side;
       }),
+    new CommandContribution(Resources.autoHideDockCommand, Resources.autoHideDockTitle, Resources.autoHideDockGlyph, null,
+      commandArguments => this.done(() => {
+        const side = this.dockOf(commandArguments);
+        if (!Object.isNull(side))
+          this.environment.get(AutoHideService).switch(side);
+      }),
+      commandArguments => !Object.isNull(this.dockOf(commandArguments)),
+      commandArguments => {
+        const side = this.dockOf(commandArguments);
+        return !Object.isNull(side) && this.layout.layout().dock(side).isAutoHide;
+      },
+      commandArguments => !Object.isNull(this.dockOf(commandArguments))),
     ...Object.values(EditAction).map(action => new CommandContribution(Resources.editCommands[action], Resources.editTitles[action], Resources.editGlyphs[action], null,
       () => this.editAsync(action), () => this.canEdit(action))),
     new CommandContribution(Resources.copyAsMarkdownCommand, Resources.copyAsMarkdownTitle, Resources.copyAsMarkdownGlyph, null,
@@ -421,6 +434,15 @@ export class ShellCommandsService {
       return Object.values(DockSide).find(t => t === named) ?? null;
     const group = this.groupOf(commandArguments);
     return Object.isNull(group) ? null : this.layout.layout().sideOf(group);
+  }
+
+  private toggleDock(side: DockSide): void {
+    const autoHide = this.environment.get(AutoHideService);
+    autoHide.toggle(side);
+    const layout = this.layout.layout();
+    const group = layout.groups.find(t => layout.sideOf(t.id) === side);
+    if (this.layout.geometry().isOver(side) && !autoHide.leaving().has(side) && !Object.isNullOrUndefined(group?.active))
+      this.tabFocus.focusContent(group.active);
   }
 
   private maximizableDockOf(commandArguments: JsonValue): DockSide | null {

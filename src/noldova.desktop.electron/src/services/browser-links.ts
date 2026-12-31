@@ -16,6 +16,7 @@ import type { IBrowserLink } from "../interfaces/i-browser-link.js";
 import { ErrorCode } from "../models/error-code.js";
 import { Resources } from "../resources.js";
 import { LaunchLink } from "./launch-link.js";
+import { WebViewLogins } from "./web-view-logins.js";
 
 export class BrowserLinks {
   private readonly folder: string;
@@ -23,9 +24,11 @@ export class BrowserLinks {
   private startupFile: string | null = null;
 
   private readonly failed: () => void;
+  private readonly takesLogins: boolean;
 
-  public constructor(profile: string, failed: () => void) {
+  public constructor(profile: string, failed: () => void, takesLogins: boolean = false) {
     this.failed = failed;
+    this.takesLogins = takesLogins;
     this.folder = join(profile, Resources.browserLinksFolder);
   }
 
@@ -34,13 +37,13 @@ export class BrowserLinks {
   }
 
   public keep(address: string, isStartup: boolean = false): boolean {
-    const url = LaunchLink.accept(address);
+    const url = LaunchLink.accept(address, this.takesLogins);
     if (Object.isNull(url))
       return false;
     try {
       const first = isStartup && Object.isNull(this.startupFile);
       const name = Resources.formatBrowserLink(Date.now(), first, randomUUID());
-      if (url.startsWith(Resources.fileProtocol)) {
+      if (BrowserLinks.isHanded(url)) {
         this.pages.set(name, url);
         if (first)
           this.startupFile = name;
@@ -59,6 +62,10 @@ export class BrowserLinks {
       this.failed();
       return false;
     }
+  }
+
+  public keepHanded(address: string): boolean {
+    return LaunchLink.accept(address, this.takesLogins) === address && BrowserLinks.isHanded(address) && this.keep(address);
   }
 
   public take(): IBrowserLink[] {
@@ -84,6 +91,10 @@ export class BrowserLinks {
         links.push({ address, isStartup: file === this.startupFile });
     }
     return links;
+  }
+
+  private static isHanded(url: string): boolean {
+    return url.startsWith(Resources.fileProtocol) || WebViewLogins.holdsLogin(url);
   }
 
   private read<T>(action: () => T): T | null {

@@ -12,10 +12,14 @@ import type { WebViewSentForm } from "./web-view-sent-form.js";
 export class WebViewKeptForm {
   private readonly keptAt: number;
 
-  public readonly form: WebViewSentForm;
+  public readonly address: string;
+  public readonly form: WebViewSentForm | null;
+  public readonly loginUrl: string | null;
 
-  public constructor(form: WebViewSentForm, keptAt: number) {
+  public constructor(address: string, form: WebViewSentForm | null, loginUrl: string | null, keptAt: number) {
+    this.address = address;
     this.form = form;
+    this.loginUrl = loginUrl;
     this.keptAt = keptAt;
   }
 

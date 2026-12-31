@@ -10,6 +10,7 @@ import type { IWindowOpenBody } from "./i-window-open-body.js";
 
 export interface IWindowOpenDetails {
   readonly url: string;
+  readonly loginUrl?: string;
   readonly referrer: { readonly url: string };
   readonly disposition?: string;
   readonly features?: string;

@@ -1375,10 +1375,10 @@ export interface IWebViewNavigateOptions {
   readonly pageOrigin?: string | null;
 
   /**
-   * The form of the new-window request, as its event names it. The view then sends the form to the address instead of only
-   * opening it. It counts once, together with {@link IWebViewNavigateOptions.pageOrigin}, for exactly the event's address
+   * What the page sent with the new-window request, as its event's `form` names it: a form, a user name and password in the
+   * address, or both. The view then sends them to the address instead of only opening it. It counts once, together with {@link IWebViewNavigateOptions.pageOrigin}, for exactly the event's address
    * and in a view of the same module and profile, while the view that asked is open. Without it, or when it no longer counts, the address opens
-   * without the form.
+   * without them.
    */
   readonly form?: string;
 }
