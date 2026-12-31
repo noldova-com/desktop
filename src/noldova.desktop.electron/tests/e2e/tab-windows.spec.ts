@@ -34,10 +34,19 @@ async function placeAsync(mainProcess: MainProcessFixture, window: Page, place: 
   }, place);
 }
 
+async function awaitWindowAsync(mainProcess: MainProcessFixture, openAsync: () => Promise<void>): Promise<Page> {
+  const before = new Set(mainProcess.application.windows());
+  const find = (): Page | undefined => mainProcess.application.windows().find(t => !before.has(t) && t.url() === mainProcess.window.url());
+  await openAsync();
+  await expect.poll(() => find() !== undefined, { timeout: 20_000 }).toBe(true);
+  const opened = find();
+  if (opened === undefined)
+    throw new Error("The new window closed before the test could use it.");
+  return opened;
+}
+
 async function openSecondAsync(mainProcess: MainProcessFixture): Promise<Page> {
-  const opened = mainProcess.application.waitForEvent("window");
-  await mainProcess.window.keyboard.press("ControlOrMeta+Shift+N");
-  const second = await opened;
+  const second = await awaitWindowAsync(mainProcess, () => mainProcess.window.keyboard.press("ControlOrMeta+Shift+N"));
   await expect(TabDragFixture.tab(second, secondNote)).toBeVisible();
   return second;
 }
@@ -79,11 +88,10 @@ test.describe("a tab that moves to another window", () => {
     const area = await placeAsync(mainProcess, window, places[0]);
     await expect.poll(() => window.evaluate(() => innerWidth)).toBe(area.width);
     await fillAsync(window);
-    const opened = mainProcess.application.waitForEvent("window");
+    const from = await TabDragFixture.centerOfAsync(TabDragFixture.tab(window, pageKey));
 
-    await new SystemMouse(mainProcess).dragAsync(await TabDragFixture.centerOfAsync(TabDragFixture.tab(window, pageKey)), { x: area.width, y: 200 });
+    const second = await awaitWindowAsync(mainProcess, () => new SystemMouse(mainProcess).dragAsync(from, { x: area.width, y: 200 }));
 
-    const second = await opened;
     await expect(TabDragFixture.tab(second, pageKey)).toBeVisible();
     await expect(TabDragFixture.tab(window, pageKey)).toHaveCount(0);
     expect(await mainProcess.readWindowIdsAsync()).toHaveLength(2);
