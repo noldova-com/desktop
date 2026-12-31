@@ -60,7 +60,7 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment("win32"));
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker,FileSystemAccessLocal", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
+      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch top-chrome-touch-ui disabled", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker,FileSystemAccessLocal", "requestSingleInstanceLock", "enableSandbox", `setAppUserModelId ${MainProcessStartFixture.DEVELOPMENT_APP_ID}`]),
       JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.windows.length);
   }
@@ -102,7 +102,7 @@ export class MainProcessTests {
     await electron.app.becomeReadyAsync();
 
     Assert.areEqual(
-      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker,FileSystemAccessLocal", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
+      JSON.stringify(["setName Noldova Desktop Sample", ...MainProcessTests.CACHE_SWITCHES, "appendSwitch top-chrome-touch-ui disabled", "appendSwitch disable-features NetworkErrorLogging,WebRtcHideLocalIpsWithMdns,HttpCacheNoVarySearch,FedCm", `appendSwitch host-resolver-rules ${MainProcessTests.CALL_NAME_RULES}`, "appendSwitch disable-blink-features WebBluetooth,SharedWorker,FileSystemAccessLocal", "requestSingleInstanceLock", "exit 0"]), JSON.stringify(electron.app.calls.filter(t => !t.startsWith("setPath"))));
     Assert.areEqual(0, electron.app.count("window-all-closed"));
     Assert.areEqual(0, electron.windows.length);
     Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "Another main process owns this data directory, so this one (1000) quits and asks that one to show its window.").length);
@@ -2129,6 +2129,21 @@ export class MainProcessTests {
     await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
 
     Assert.areEqual(call, electron.app.calls.filter(t => t.startsWith("appendSwitch disable-features")).join(","));
+  }
+
+  @TestMethod
+  @TestData("win32", null, "appendSwitch top-chrome-touch-ui disabled")
+  @TestData("win32", "enabled", "")
+  @TestData("linux", null, "")
+  @TestData("darwin", null, "")
+  public async keepsTheRestoreButtonOnWhereTheEngineSeesATabletUnlessThePersonChose(platform: string, chosen: string | null, call: string): Promise<void> {
+    const electron = new FakeElectron(true, true);
+    if (!Object.isNull(chosen))
+      electron.app.switches.set("top-chrome-touch-ui", chosen);
+
+    await MainProcessStartFixture.startAsync(electron, new FakeMainProcessEnvironment(platform));
+
+    Assert.areEqual(call, electron.app.calls.filter(t => t.startsWith("appendSwitch top-chrome-touch-ui")).join(","));
   }
 
   @TestMethod

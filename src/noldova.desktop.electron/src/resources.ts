@@ -2053,6 +2053,8 @@ export class Resources {
   public static readonly signInFeature: string = "FedCm";
   public static readonly featureDetailPattern: RegExp = /^\*|[<:].*$/gu;
   public static readonly cacheSizeSwitch: string = "disk-cache-size";
+  public static readonly touchControlsSwitch: string = "top-chrome-touch-ui";
+  public static readonly noTouchControls: string = "disabled";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker,FileSystemAccessLocal";
