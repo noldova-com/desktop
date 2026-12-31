@@ -19,6 +19,8 @@ import { ConnectionClosedException } from "../../../src/exceptions/connection-cl
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../../src/exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../../src/exceptions/pseudo-terminal-not-found.exception.js";
+import { TerminalHostUnreachableException } from "../../../src/exceptions/terminal-host-unreachable.exception.js";
+import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal-host-unreached.exception.js";
 import type { IPseudoTerminalExit } from "../../../src/interfaces/i-pseudo-terminal-exit.js";
 import { ClientSettings } from "../../../src/models/client-settings.js";
 import { Endpoint } from "../../../src/models/endpoint.js";
@@ -229,7 +231,7 @@ export class HeldTerminalLinkTests {
     }), new PassThrough());
     const name = new HeldTerminalName("notes", "shell-1");
 
-    await Assert.throwsAsync(() => link.listAsync("notes"), Error);
+    const unread = await Assert.throwsAsync(() => link.listAsync("notes"), TerminalHostUnreachableException);
     const listed = await link.listAsync("notes");
     const modules = await link.listModulesAsync();
     const unattached = await Assert.throwsAsync(() => link.attachAsync(name), PseudoTerminalNotFoundException);
@@ -239,12 +241,52 @@ export class HeldTerminalLinkTests {
     await Assert.throwsAsync(() => link.startAsync(new HeldTerminalStart(name, "file:///pty/index.js", "/bin/sh", [], null, 80, 24, "/", {}, false)), Error);
     await link.closeAsync();
 
+    Assert.isTrue(String(unread.cause).includes("The terminal host could not be read."), String(unread.cause));
     Assert.areEqual(0, listed.length);
     Assert.areEqual(0, modules.length);
     Assert.areEqual("shell-1", unattached.key);
     Assert.areEqual("shell-1", unforgotten.key);
     Assert.areEqual(0, startsBefore);
     Assert.areEqual(1, starts);
+  }
+
+  @TestMethod
+  public async tellsAHostThatCannotBeReachedFromNoneInEachCallAndStillStarts(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const unreachable = Promise.withResolvers<null>();
+    let starts = 0;
+    const link = new HeldTerminalLink(new ScriptedConnectorFixture(t => {
+      starts++;
+      return fixture.connectAsync(t);
+    }, () => unreachable.promise), new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+
+    const refused = Promise.all([() => link.listAsync("notes"), () => link.attachAsync(name), () => link.forgetAsync(name), () => link.endAllAsync()]
+      .map(t => Assert.throwsAsync(t, TerminalHostUnreachableException)));
+    const starting = link.startAsync(fixture.createStart(new HeldTerminalName("notes", "shell-2")));
+    unreachable.reject(new Error("no answer"));
+    const failures = await refused;
+    await starting;
+    const listed = await link.listAsync("notes");
+    await link.closeAsync();
+
+    Assert.areEqual(4, failures.length);
+    Assert.areEqual(1, starts);
+    Assert.areEqual("shell-2", listed.map(t => t.key).join());
+  }
+
+  @TestMethod
+  public async failsAListThatWaitsForAStartThatFailsWithItsOwnError(): Promise<void> {
+    const connecting = Promise.withResolvers<never>();
+    const link = new HeldTerminalLink(new ScriptedConnectorFixture(() => connecting.promise, () => Promise.resolve(null)), new PassThrough());
+
+    const starting = Assert.throwsAsync(() => link.startAsync(new HeldTerminalStart(new HeldTerminalName("notes", "shell-1"), "file:///pty/index.js", "/bin/sh", [],
+      null, 80, 24, "/", {}, false)), TerminalHostUnreachedException);
+    const listing = Assert.throwsAsync(() => link.listAsync("notes"), TerminalHostUnreachableException);
+    connecting.reject(new TerminalHostUnreachedException());
+    const [, unread] = await Promise.all([starting, listing]);
+
+    Assert.isTrue(unread.cause instanceof TerminalHostUnreachedException);
   }
 
   @TestMethod
@@ -259,16 +301,16 @@ export class HeldTerminalLinkTests {
 
     const started = await link.startAsync(new HeldTerminalStart(name, stubborn, "/bin/sh", [], null, 80, 24, fixture.folder, {}, false));
     const forgetting = other.forgetAsync(name);
-    while ((await link.listAsync("notes")).length > 0)
+    while (!(await link.listAsync("notes")).some(t => t.isEnding))
       await Promise.resolve();
+    ender.release();
+    await forgetting;
     const reported = HeldTerminalLinkTests.readOnceAsync(diagnostics);
     started.write("refused");
     const report = await reported;
     const unattached = await Assert.throwsAsync(() => link.attachAsync(name), PseudoTerminalNotFoundException);
     const isOpen = started.isOpen;
-    ender.release();
     await link.endAllAsync();
-    await forgetting;
     await other.closeAsync();
 
     Assert.areEqual("shell-1", unattached.key);

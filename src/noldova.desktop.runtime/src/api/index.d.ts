@@ -4955,6 +4955,28 @@ export declare class PseudoTerminalNotFoundException extends RuntimeException {
 }
 
 /**
+ * The exception thrown when a module lists, attaches to or forgets a lasting
+ * pseudo-terminal while a terminal host runs that can't be reached. It says
+ * nothing about what the terminal host holds, so programs may still run.
+ */
+export declare class TerminalHostUnreachableException extends RuntimeException {
+  /**
+   * Creates the exception.
+   *
+   * @param options Why the terminal host can't be reached, as the cause.
+   * @example
+   * ```ts
+   * import { TerminalHostUnreachableException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new TerminalHostUnreachableException();
+   * }
+   * ```
+   */
+  public constructor(options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a batch file is to start through `cmd.exe` but `SystemRoot` is not set, so
  * `cmd.exe` cannot be found.
  */
@@ -10877,10 +10899,15 @@ export interface IRuntimePartContext {
   /**
    * Lists the module's lasting pseudo-terminals the terminal host holds,
    * those whose program has exited and that the module has not forgotten
-   * included.
+   * included. One that is being ended stays in the list, with
+   * {@link LastingPseudoTerminalRecord.isEnding} set, until its end is known,
+   * so a key that isn't in the list has no program the terminal host still
+   * runs.
    *
    * @returns A promise of the records, empty while no terminal host runs;
    * it starts none.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10907,6 +10934,8 @@ export interface IRuntimePartContext {
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10930,6 +10959,8 @@ export interface IRuntimePartContext {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -14112,6 +14143,12 @@ export declare class LastingPseudoTerminalRecord {
   public readonly exit: PseudoTerminalExit | null;
 
   /**
+   * Whether the terminal host is ending the pseudo-terminal. It keeps its key
+   * and stays listed until its end is known, or until its end failed.
+   */
+  public readonly isEnding: boolean;
+
+  /**
    * Creates the record.
    *
    * @param key The key.
@@ -14121,6 +14158,7 @@ export declare class LastingPseudoTerminalRecord {
    * @param columns The width, in columns.
    * @param rows The height, in rows.
    * @param exit How the program ended, or `null`.
+   * @param isEnding Whether the terminal host is ending it, `false` by default.
    * @example
    * ```ts
    * import { LastingPseudoTerminalRecord } from "@noldova/desktop.runtime";
@@ -14128,7 +14166,8 @@ export declare class LastingPseudoTerminalRecord {
    * export const record = new LastingPseudoTerminalRecord("shell-1", "/bin/bash", 4120, new Date(), 80, 24, null);
    * ```
    */
-  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null);
+  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null,
+    isEnding?: boolean);
 }
 
 /**
@@ -16099,6 +16138,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}.
    *
    * @returns A promise of the module's lasting pseudo-terminals.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16119,6 +16160,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16140,6 +16183,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -18618,6 +18663,8 @@ export declare class ProcessSupervisor {
    *
    * @param moduleId The module.
    * @returns A promise of the records, empty without a terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @example
    * ```ts
    * import type { LastingPseudoTerminalRecord, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18638,6 +18685,8 @@ export declare class ProcessSupervisor {
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @example
    * ```ts
    * import type { AttachedPseudoTerminal, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18659,6 +18708,8 @@ export declare class ProcessSupervisor {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached.
    * @example
    * ```ts
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";

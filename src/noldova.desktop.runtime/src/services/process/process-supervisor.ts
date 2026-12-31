@@ -206,7 +206,7 @@ export class ProcessSupervisor {
   public async listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]> {
     const records = Object.isNull(this.lasting) ? [] : await this.lasting.listAsync(moduleId);
     return records.map(t => new LastingPseudoTerminalRecord(t.key, t.program, t.processId, t.started, t.columns, t.rows,
-      Object.isNull(t.exit) ? null : PseudoTerminalExit.from(t.exit)));
+      Object.isNull(t.exit) ? null : PseudoTerminalExit.from(t.exit), t.isEnding));
   }
 
   public async attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal> {

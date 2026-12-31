@@ -147,6 +147,7 @@ export { StopRefusedException } from "../exceptions/stop-refused.exception.js";
 export { StopTimedOutException } from "../exceptions/stop-timed-out.exception.js";
 export { SystemCommandException } from "../exceptions/system-command.exception.js";
 export { SystemRootMissingException } from "../exceptions/system-root-missing.exception.js";
+export { TerminalHostUnreachableException } from "../exceptions/terminal-host-unreachable.exception.js";
 export { ToolEndpointException } from "../exceptions/tool-endpoint.exception.js";
 export { ToolFailureException } from "../exceptions/tool-failure.exception.js";
 export { ToolRegisteredException } from "../exceptions/tool-registered.exception.js";

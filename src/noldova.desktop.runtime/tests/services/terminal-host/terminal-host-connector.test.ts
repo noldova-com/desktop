@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { type Server, createServer } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -23,6 +23,7 @@ import { ClientSettings } from "../../../src/models/client-settings.js";
 import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
 import { DiscoveryUnreadableException } from "../../../src/exceptions/discovery-unreadable.exception.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
+import { RuntimeUnreachableException } from "../../../src/exceptions/runtime-unreachable.exception.js";
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import type { IProcessStarter } from "../../../src/interfaces/i-process-starter.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
@@ -178,6 +179,28 @@ export class TerminalHostConnectorTests {
     Assert.areEqual(1, lines.length);
     Assert.isTrue(lines[0]?.startsWith(`The terminal host, process ${process.pid}, can't be reached though a process with its ID runs, so terminals it may still hold `
       + "don't come back: RuntimeUnreachableException: ") === true, lines[0]);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async failsAFindWhileAPublishedHostHoldsItsFolderButCannotBeReached(isSeparate: boolean): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const id = isSeparate ? path.basename(Installation.locate(dataDirectory.root, process.execPath, "win32")) : undefined;
+    const options = new TerminalHostOptions(dataDirectory, 1_000, undefined, id);
+    const connector = TerminalHostConnectorTests.create(dataDirectory, new InProcessStarter(), 1_000);
+    using owner = OwnershipLock.acquire(new DataDirectory(path.dirname(options.libraryFolder)));
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, process.pid);
+    if (isSeparate)
+      await rename(dataDirectory.terminalHostFile, options.discoveryFile);
+
+    const whenHeld = await Assert.throwsAsync(() => connector.findAsync(new ClientListenerFixture()), RuntimeUnreachableException);
+    owner.release();
+    const whenLeft = await connector.findAsync(new ClientListenerFixture());
+
+    Assert.isNotNull(whenHeld);
+    Assert.isNull(whenLeft);
   }
 
   @TestMethod

@@ -15,7 +15,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
   LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, PseudoTerminalKeyTakenException,
-  PseudoTerminalNotFoundException, PseudoTerminalRequest, PseudoTerminalStopOutcome, UpdatePreparingException, WindowsProcessApi
+  PseudoTerminalNotFoundException, PseudoTerminalRequest, PseudoTerminalStopOutcome, TerminalHostUnreachableException, UpdatePreparingException, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
 import type { ITerminalHostConnector } from "../../../src/interfaces/i-terminal-host-connector.js";
@@ -25,6 +25,7 @@ import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixtu
 import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
 import { ProcessSupervisorFixture } from "../../fixtures/process-supervisor.fixture.js";
 import { RecordingProcessEnderFixture } from "../../fixtures/recording-process-ender.fixture.js";
+import { ScriptedConnectorFixture } from "../../fixtures/scripted-connector.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
 @TestClass
@@ -104,6 +105,53 @@ export class LastingPseudoTerminalsTests {
     Assert.areEqual(0, exit.code);
     Assert.areEqual(0, left.length);
     Assert.areEqual(0, processes.programs.length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async listsATerminalWhileItIsEndedUntilItsEndIsKnown(ends: boolean): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const ender = new RecordingProcessEnderFixture(ends ? 30_000 : 300);
+    await using host = await HeldTerminalLinkFixture.createAsync(ender);
+    const processes = LastingPseudoTerminalsTests.create(settings, host);
+    const stubborn = await HeldTerminalLinkFixture.writeLibraryAsync(host.folder, String.empty, "stubborn-pty");
+    const list = async (): Promise<string> => (await processes.listLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE)).map(t => `${t.key} ${t.isEnding}`).join();
+
+    await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, LastingPseudoTerminalsTests.request(host, "shell-1", stubborn));
+    const before = await list();
+    const forgetting = Promise.allSettled([processes.forgetPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, "shell-1")]);
+    const during = await list();
+    if (ends)
+      ender.release();
+    const [forgotten] = await forgetting;
+    const after = await list();
+    ender.release();
+    await processes.stopAllAsync(true);
+
+    Assert.areEqual("shell-1 false", before);
+    Assert.areEqual("shell-1 true", during);
+    Assert.areEqual(ends ? "fulfilled" : "rejected", forgotten.status);
+    Assert.areEqual(ends ? String.empty : "shell-1 false", after);
+  }
+
+  @TestMethod
+  public async tellsAModuleThatTheTerminalHostCannotBeReachedApartFromHoldingNothing(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    let isReachable = false;
+    const processes = LastingPseudoTerminalsTests.create(settings, new ScriptedConnectorFixture(() => Promise.reject(new Error("no answer")),
+      () => isReachable ? Promise.resolve(null) : Promise.reject(new Error("no answer"))));
+    const moduleId = ProcessSupervisorFixture.MODULE;
+
+    await Assert.throwsAsync(() => processes.listLastingPseudoTerminalsAsync(moduleId), TerminalHostUnreachableException);
+    await Assert.throwsAsync(() => processes.attachPseudoTerminalAsync(moduleId, "shell-1"), TerminalHostUnreachableException);
+    await Assert.throwsAsync(() => processes.forgetPseudoTerminalAsync(moduleId, "shell-1"), TerminalHostUnreachableException);
+    isReachable = true;
+    const listed = await processes.listLastingPseudoTerminalsAsync(moduleId);
+    await Assert.throwsAsync(() => processes.forgetPseudoTerminalAsync(moduleId, "shell-1"), PseudoTerminalNotFoundException);
+    await processes.stopAllAsync();
+
+    Assert.areEqual(0, listed.length);
   }
 
   @TestMethod

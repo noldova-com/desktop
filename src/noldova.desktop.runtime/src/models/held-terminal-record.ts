@@ -15,7 +15,7 @@ import { HeldTerminalEnd } from "./held-terminal-end.js";
 
 export class HeldTerminalRecord {
   private static readonly FIELDS: readonly string[] = [Resources.keyField, Resources.programField, Resources.processIdField, Resources.startedField,
-    Resources.columnsField, Resources.rowsField, Resources.exitField];
+    Resources.columnsField, Resources.rowsField, Resources.exitField, Resources.isEndingField];
 
   public readonly key: string;
   public readonly program: string;
@@ -24,8 +24,10 @@ export class HeldTerminalRecord {
   public readonly columns: number;
   public readonly rows: number;
   public readonly exit: HeldTerminalEnd | null;
+  public readonly isEnding: boolean;
 
-  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: HeldTerminalEnd | null) {
+  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: HeldTerminalEnd | null,
+    isEnding: boolean) {
     this.key = key;
     this.program = program;
     this.processId = processId;
@@ -33,6 +35,7 @@ export class HeldTerminalRecord {
     this.columns = columns;
     this.rows = rows;
     this.exit = exit;
+    this.isEnding = isEnding;
   }
 
   public static fromJson(value: unknown): HeldTerminalRecord {
@@ -45,7 +48,8 @@ export class HeldTerminalRecord {
       new Date(reader.readNonBlankString(Resources.startedField)),
       reader.readInteger(Resources.columnsField),
       reader.readInteger(Resources.rowsField),
-      Object.isNull(reader.readValue(Resources.exitField)) ? null : HeldTerminalEnd.fromJson(reader.readValue(Resources.exitField))));
+      Object.isNull(reader.readValue(Resources.exitField)) ? null : HeldTerminalEnd.fromJson(reader.readValue(Resources.exitField)),
+      reader.readBoolean(Resources.isEndingField)));
   }
 
   public toJson(): JsonObject {
@@ -56,7 +60,8 @@ export class HeldTerminalRecord {
       [Resources.startedField]: this.started.toISOString(),
       [Resources.columnsField]: this.columns,
       [Resources.rowsField]: this.rows,
-      [Resources.exitField]: this.exit?.toJson() ?? null
+      [Resources.exitField]: this.exit?.toJson() ?? null,
+      [Resources.isEndingField]: this.isEnding
     };
   }
 }

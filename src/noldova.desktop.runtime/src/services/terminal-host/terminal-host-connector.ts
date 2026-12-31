@@ -77,7 +77,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
   }
 
   public async findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
-    const found = await this.locateAsync(listener);
+    const found = await this.locateAsync(listener, true);
     return found instanceof TerminalHostOptions ? null : found;
   }
 
@@ -92,15 +92,15 @@ export class TerminalHostConnector implements ITerminalHostConnector {
   }
 
   private async readSeparateAsync(): Promise<RuntimeDiscovery | null> {
-    if (!OwnershipLock.isOwned(new DataDirectory(path.dirname(this.separate.libraryFolder))))
+    if (!TerminalHostConnector.isHeld(this.separate))
       return null;
     return DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
   }
 
-  private async locateAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | TerminalHostOptions> {
+  private async locateAsync(listener: IRuntimeClientListener, onlyFinds: boolean = false): Promise<RuntimeClient | TerminalHostOptions> {
     const own = await this.readSeparateAsync();
     if (!Object.isNull(own)) {
-      const client = await this.tryConnectAsync(own, listener);
+      const client = await this.tryConnectAsync(own, this.separate, listener, onlyFinds);
       if (!Object.isNull(client)) {
         const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform).catch(() => {
           this.log(Resources.primaryHostUnreadable);
@@ -115,7 +115,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     if (Object.isNull(running))
       return this.primary;
     try {
-      return await this.tryConnectAsync(running, listener) ?? this.primary;
+      return await this.tryConnectAsync(running, this.primary, listener, onlyFinds) ?? this.primary;
     }
     catch (error) {
       if (!(error instanceof ConnectionRefusedException) || error.failure?.code !== FailureCode.Unauthorized
@@ -155,18 +155,24 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     }
   }
 
+  private static isHeld(options: TerminalHostOptions): boolean {
+    return OwnershipLock.isOwned(new DataDirectory(path.dirname(options.libraryFolder)));
+  }
+
   private async openAsync(discovery: RuntimeDiscovery, listener: IRuntimeClientListener): Promise<RuntimeClient> {
     const client = await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
     this.connected = [client, discovery.processId];
     return client;
   }
 
-  private async tryConnectAsync(discovery: RuntimeDiscovery, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+  private async tryConnectAsync(discovery: RuntimeDiscovery, options: TerminalHostOptions, listener: IRuntimeClientListener, onlyFinds: boolean): Promise<RuntimeClient | null> {
     try {
       return await this.openAsync(discovery, listener);
     }
     catch (error) {
       if (error instanceof RuntimeUnreachableException) {
+        if (onlyFinds && TerminalHostConnector.isHeld(options))
+          throw error;
         if (ProcessSignals.isRunning(discovery.processId))
           this.log(Resources.formatTerminalHostUnreachable(discovery.processId, String(error)));
         return null;

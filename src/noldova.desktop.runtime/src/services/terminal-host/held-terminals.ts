@@ -42,8 +42,7 @@ export class HeldTerminals {
   private readonly terminals: Map<string, Map<string, HeldTerminal>> = new Map();
   private readonly spawning: Map<Promise<void>, string> = new Map();
   private readonly starting: Map<string, PromiseWithResolvers<void>> = new Map();
-  private readonly ending: Set<HeldTerminal> = new Set();
-  private readonly ends: Set<Promise<readonly HeldTerminal[]>> = new Set();
+  private readonly ending: Map<HeldTerminal, Promise<readonly HeldTerminal[]>> = new Map();
   private readonly ender: HeldTerminalEnder;
   private isEnded: boolean = false;
 
@@ -57,7 +56,7 @@ export class HeldTerminals {
   }
 
   public get count(): number {
-    return [...this.terminals.values()].reduce((t, u) => t + u.size, this.starting.size + this.ending.size);
+    return [...this.terminals.values()].reduce((t, u) => t + u.size, this.starting.size);
   }
 
   public register(methods: MethodRegistry): void {
@@ -121,8 +120,9 @@ export class HeldTerminals {
       this.hold(terminal);
       finishSpawn();
       await HeldTerminals.waitForProcessAsync(handle, terminal);
-      if (!this.isEnded)
-        this.find(name);
+      await this.ending.get(terminal);
+      if (!this.isEnded && terminal.isEnding)
+        throw HeldTerminals.notFound(name);
       this.ender.follow(terminal, requested);
       if (this.isEnded)
         await this.endAsync([terminal]);
@@ -139,11 +139,11 @@ export class HeldTerminals {
 
   public async endAllAsync(): Promise<void> {
     this.isEnded = true;
-    const terminals = [...this.terminals.values()].flatMap(t => [...t.values()]);
-    this.terminals.clear();
-    void this.endAsync(terminals);
+    void this.endAsync([...this.terminals.values()].flatMap(t => [...t.values()]));
     await ProcessSignals.waitForAsync(Promise.all([...this.starting.values()].map(t => t.promise)), Resources.heldTerminalStartLimit);
-    await Promise.all(this.ends);
+    await Promise.all(this.ending.values());
+    this.terminals.clear();
+    this.changed();
   }
 
   public list(moduleId: string): HeldTerminalRecord[] {
@@ -160,16 +160,21 @@ export class HeldTerminals {
   }
 
   private hold(terminal: HeldTerminal): void {
-    this.keep(terminal);
+    const name = terminal.name;
+    const module = this.terminals.get(name.moduleId) ?? new Map<string, HeldTerminal>();
+    module.set(name.key, terminal);
+    this.terminals.set(name.moduleId, module);
     void terminal.whenReleased.then(() => this.copies.releaseAsync(terminal.libraryFolder));
   }
 
-  private keep(terminal: HeldTerminal): void {
+  private drop(terminal: HeldTerminal): void {
     const name = terminal.name;
-    const module = this.terminals.get(name.moduleId) ?? new Map<string, HeldTerminal>();
-    if (!module.has(name.key))
-      module.set(name.key, terminal);
-    this.terminals.set(name.moduleId, module);
+    const module = this.terminals.get(name.moduleId);
+    if (module?.get(name.key) !== terminal)
+      return;
+    module.delete(name.key);
+    if (module.size === 0)
+      this.terminals.delete(name.moduleId);
   }
 
   private write(text: HeldTerminalText): null {
@@ -186,30 +191,32 @@ export class HeldTerminals {
 
   private async forgetAsync(name: HeldTerminalName): Promise<string> {
     const terminal = this.find(name);
-    const module = this.terminals.get(name.moduleId);
-    module?.delete(name.key);
-    if (module?.size === 0)
-      this.terminals.delete(name.moduleId);
     const unended = await this.endAsync([terminal]);
-    if (unended.length > 0) {
-      this.keep(terminal);
-      this.changed();
+    if (unended.includes(terminal))
       throw new MethodFailureException(new Failure(FailureCode.Internal, Resources.formatHeldTerminalNotEnded(name.key)));
-    }
+    this.drop(terminal);
     terminal.release();
+    this.changed();
     return terminal.stopOutcome;
   }
 
   private async endAsync(terminals: readonly HeldTerminal[]): Promise<readonly HeldTerminal[]> {
+    const started = terminals.filter(t => !this.ending.has(t));
+    const end = this.startEndAsync(started);
+    for (const terminal of started)
+      this.ending.set(terminal, end);
+    const earlier = [...this.ending].filter(([t]) => terminals.includes(t)).map(([, u]) => u);
+    return (await Promise.all(new Set([end, ...earlier]))).flat();
+  }
+
+  private async startEndAsync(terminals: readonly HeldTerminal[]): Promise<readonly HeldTerminal[]> {
     for (const terminal of terminals)
-      this.ending.add(terminal);
-    const end = this.ender.endAsync(terminals);
-    this.ends.add(end);
-    const unended = await end;
-    this.ends.delete(end);
+      terminal.isEnding = true;
+    const unended = await this.ender.endAsync(terminals);
     for (const terminal of terminals)
       this.ending.delete(terminal);
-    this.changed();
+    for (const terminal of unended)
+      terminal.isEnding = false;
     return unended;
   }
 
@@ -221,8 +228,12 @@ export class HeldTerminals {
   private find(name: HeldTerminalName): HeldTerminal {
     const terminal = this.terminals.get(name.moduleId)?.get(name.key);
     if (Object.isUndefined(terminal))
-      throw new MethodFailureException(new Failure(FailureCode.NotFound, Resources.formatHeldTerminalNotFound(name.key)));
+      throw HeldTerminals.notFound(name);
     return terminal;
+  }
+
+  private static notFound(name: HeldTerminalName): MethodFailureException {
+    return new MethodFailureException(new Failure(FailureCode.NotFound, Resources.formatHeldTerminalNotFound(name.key)));
   }
 
   private static readModule(payload: JsonValue): string {

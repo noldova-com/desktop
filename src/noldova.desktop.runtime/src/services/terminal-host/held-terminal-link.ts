@@ -10,6 +10,7 @@ import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import { type Event, type Failure, FailureCode, type QualifiedName, type Response } from "@noldova/desktop.protocol";
 
@@ -18,6 +19,7 @@ import { ConnectionClosedException } from "../../exceptions/connection-closed.ex
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
+import { TerminalHostUnreachableException } from "../../exceptions/terminal-host-unreachable.exception.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
 import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-connector.js";
 import { HeldTerminalAttach } from "../../models/held-terminal-attach.js";
@@ -167,9 +169,28 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   }
 
   private async findClientAsync(starts: boolean): Promise<RuntimeClient | null> {
-    const pending = this.client ?? this.connect(starts ? this.connector.connectAsync(this) : this.connector.findAsync(this));
-    const client = await pending;
+    const pending = this.client ?? this.connect(starts ? this.connector.connectAsync(this) : this.findRunningAsync());
+    let client: RuntimeClient | null;
+    try {
+      client = await pending;
+    }
+    catch (error) {
+      if (!starts)
+        throw HeldTerminalLink.unreachable(error);
+      if (!(error instanceof TerminalHostUnreachableException))
+        throw error;
+      client = null;
+    }
     return Object.isNull(client) && starts ? this.findClientAsync(true) : client;
+  }
+
+  private async findRunningAsync(): Promise<RuntimeClient | null> {
+    try {
+      return await this.connector.findAsync(this);
+    }
+    catch (error) {
+      throw HeldTerminalLink.unreachable(error);
+    }
   }
 
   private connect(connecting: Promise<RuntimeClient | null>): Promise<RuntimeClient | null> {
@@ -213,6 +234,10 @@ export class HeldTerminalLink implements IRuntimeClientListener {
         return null;
       throw error;
     }
+  }
+
+  private static unreachable(error: unknown): TerminalHostUnreachableException {
+    return error instanceof TerminalHostUnreachableException ? error : new TerminalHostUnreachableException(new ExceptionOptions(error));
   }
 
   private static formatKey(name: HeldTerminalName): string {

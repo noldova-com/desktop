@@ -70,6 +70,7 @@ export class Resources {
   public static readonly processIdField: string = "processId";
   public static readonly startedField: string = "started";
   public static readonly exitField: string = "exit";
+  public static readonly isEndingField: string = "isEnding";
   public static readonly replayField: string = "replay";
   public static readonly isTruncatedField: string = "isTruncated";
   public static readonly terminalField: string = "terminal";
@@ -1378,6 +1379,7 @@ export class Resources {
   public static readonly handshakeRequired: string = "A connection must begin with a handshake.";
   public static readonly unauthorized: string = "The capability token is not valid for this runtime.";
   public static readonly mainProcessRefused: string = "Only the app's main process may connect as the main process.";
+  public static readonly terminalHostUnreachable: string = "The terminal host could not be reached, so what it holds is not known.";
   public static readonly terminalHostUnreached: string = "The terminal host did not start in time.";
   public static readonly terminalHostClientName: string = "runtime";
   public static readonly runtimeRefused: string = "Only the runtime of the same person and app may connect to the terminal host.";
