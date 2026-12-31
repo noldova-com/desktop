@@ -142,6 +142,7 @@ describe("PlaceMenuComponent", () => {
     const note = MenuItem.ofNote("Loading…");
     const first = MenuItem.ofCommand("notes.show", { week: 1 }, "Week 1");
     const second = MenuItem.ofCommand("notes.show", { week: 2 }, "Week 2");
+    const third = MenuItem.ofCommand("notes.show", { week: 3 }, "Week 3");
     const items = signal<readonly MenuItem[]>([]);
     let fixture: ComponentFixture<HostComponent>;
 
@@ -186,19 +187,19 @@ describe("PlaceMenuComponent", () => {
       expect(runs).toEqual([JSON.stringify({ week: label === "Week 1" ? 1 : 2 })]);
     });
 
-    it("gives the menu the focus when the focused command goes, so Enter runs no other one and the arrow keys go on", () => {
-      items.set([first, second]);
+    it("gives the first row the focus when the focused command goes, and Enter runs that row with its own arguments", () => {
+      items.set([first, second, third]);
       const menu = open(fixture);
       focus(menu, "Week 1");
-      show([second]);
-      const focused = document.activeElement;
-      press("Enter", 13);
-      const ran = [...runs];
+      show([second, third]);
+      const focused = document.activeElement?.querySelector(".nol-menu-item-label")?.textContent;
       press("ArrowDown", 40);
+      const next = document.activeElement?.querySelector(".nol-menu-item-label")?.textContent;
+      press("ArrowUp", 38);
+      press("Enter", 13);
 
-      expect(focused).toBe(menu);
-      expect(ran).toEqual([]);
-      expect(document.activeElement?.textContent).toContain("Week 2");
+      expect([focused, next]).toEqual(["Week 2", "Week 3"]);
+      expect(runs).toEqual([JSON.stringify({ week: 2 })]);
     });
 
     it("gives the menu the focus once only a note remains, which describes it, and Escape closes it", () => {

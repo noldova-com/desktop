@@ -396,7 +396,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A null or blank count shows none, and a row without one keeps its layout; the menu bar's native menus and a tab row's buttons show no count.
 - A window part's dynamic group may hold notes, each a `MenuNoteContribution`, among its rows or alone: a short text that is no row, such as "No commands yet", drawn with the kit's `nol-menu-note` on the edge of the rows' labels.
   A group with only a note shows, and the menu, submenu or choice that holds it opens; the arrow keys pass over a note, a screen reader reads it with its menu, and nothing runs it.
-  While a menu is open, a focused command keeps the focus as notes and other rows come and go; when that command itself goes, the menu takes the focus, so Enter runs no other one.
+  While a menu is open, a focused command keeps the focus as notes and other rows come and go; when that command itself goes, the first row takes the focus, or the menu when only a note remains.
   In macOS's own menu bar, which the system draws, a note is a greyed row of its own on one line, in its place among the rows, since the system has no part for a text that is no row; it can't be chosen.
   A toolbar, its overflow menu, a tab row's buttons and search show no notes, so a toolbar's group with only a note shows nothing there.
 - The layout menu, the place `desktop.layoutMenu`, shows or hides each dock and each view the window lists, except views with instances, a view opening in its dock, and resets the layout.
