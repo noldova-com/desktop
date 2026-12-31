@@ -556,6 +556,31 @@ describe("SettingsComponent", () => {
     expect([field.value, sitesMessage(), field.getAttribute("aria-invalid"), settings.calls]).toEqual(["git hub.com", "Enter hosts only.", "true", ["set clock.sites \"github.com\""]]);
   });
 
+  it("keeps a refused entry when an earlier save fails and restores the stored text on Escape", async () => {
+    const field = await renderSitesAsync("example.org");
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+    field.value = "github.com";
+    field.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+    field.value = "git hub.com";
+    field.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    fixture.detectChanges();
+    const refused = [field.value, sitesMessage()];
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    expect(refused).toEqual(["git hub.com", "Enter hosts only."]);
+    expect([field.value, sitesMessage()]).toEqual(["example.org", String.empty]);
+  });
+
   it("stops showing a stored text's refusal once the person commits a text the check accepts, before and after it is saved", async () => {
     const field = await renderSitesAsync("git hub.com");
     let save = (): void => undefined;
@@ -777,6 +802,66 @@ describe("SettingsComponent", () => {
 
     expect(boxes).toEqual([["Notes notifications", true], ["Reminder notifications", true]]);
     expect(settings.calls).toEqual(["set desktop.mutedModules [\"notes\"]"]);
+  });
+
+  it("takes the next arrow press from the latest opacity while an earlier save answers", async () => {
+    settings.definitions.set([...SettingsFixture.all, SettingsFixture.windowOpacity]);
+    const host = render();
+    await page.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+    fixture.detectChanges();
+    const thumb = DomFixture.one(host, "[data-setting='desktop.windowOpacity'] [role=slider]");
+    const press = (): void => {
+      thumb.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+    let first = (): void => undefined;
+    let second = (): void => undefined;
+    settings.held = new Promise<void>(resolve => {
+      first = resolve;
+    });
+    press();
+    await vi.waitFor(() => expect(settings.calls).toEqual(["set desktop.windowOpacity 95"]));
+    settings.held = new Promise<void>(resolve => {
+      second = resolve;
+    });
+    press();
+    first();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+    fixture.detectChanges();
+    const waiting = thumb.getAttribute("aria-valuenow");
+    press();
+    second();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(3));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(waiting).toBe("90");
+    expect(settings.calls).toEqual(["set desktop.windowOpacity 95", "set desktop.windowOpacity 90", "set desktop.windowOpacity 85"]);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("85");
+  });
+
+  it("shows Unlimited while saving null and restores the saved number when the save fails", async () => {
+    settings.definitions.set([SettingsFixture.define("chat.depth", "Depth", "How deep work goes.", SettingType.number(2, 100, 1, false, true), 3, "Chat", "Replies")]);
+    settings.values.set(new Map([["chat.depth", 7]]));
+    const host = render();
+    await page.getByRole("treeitem", { name: "Chat", exact: true }).click();
+    fixture.detectChanges();
+    const field = DomFixture.oneOf(host, "[data-setting='chat.depth'] input[type=number]", HTMLInputElement);
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+
+    await page.getByRole("checkbox", { name: "Unlimited Depth" }).click();
+    fixture.detectChanges();
+    const waiting = [field.disabled, field.value];
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    fixture.detectChanges();
+
+    expect(waiting).toEqual([true, String.empty]);
+    expect([field.disabled, field.value]).toEqual([false, "7"]);
   });
 
   it("keeps both of two quick changes to a list while the first is still on its way, and shows what is stored again when a change fails", async () => {

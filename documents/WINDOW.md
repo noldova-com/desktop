@@ -992,7 +992,8 @@ A web view needs no layer: it is a part of the page.
   It isn't posted as a notification, since the runtime that would show it may be what failed.
   A part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
-  A list, such as the muted modules or the spelling languages, shows each change at once and builds the next one on it, and shows what the runtime has again when a change isn't saved.
+  Each setting shows the latest change while earlier saves finish, so the next change builds on it.
+  If the last save fails, the setting shows the value the runtime has again.
   Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
