@@ -144,14 +144,14 @@ export class BackupRetentionTests {
     for (const name of names)
       await BackupRetentionTests.writeBackupAsync(folder.path, name);
     const output = new TextOutputFixture();
-    const matchesAsync = BackupRecord.matchesAsync;
+    const readAsync = BackupRecord.readAsync;
     let isRemoving = false;
-    const reading = mock.method(BackupRecord, "matchesAsync", async (...values: Parameters<typeof BackupRecord.matchesAsync>): Promise<boolean> => {
+    const reading = mock.method(BackupRecord, "readAsync", async (file: string): Promise<BackupRecord> => {
       if (!isRemoving) {
         isRemoving = true;
         await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set(["notes"]));
       }
-      return matchesAsync(...values);
+      return readAsync(file);
     });
     let moment: Date | null;
     try {
