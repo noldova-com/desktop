@@ -136,8 +136,9 @@ Windows keeps the record for this comparison only.
 - On macOS and Linux the launcher makes that folder private before it reads the token, connects or starts a runtime, and the runtime makes it private again before it opens a database, starts a part or listens.
   Private means a real folder, no link, that belongs to the person, with mode `0700` and, on macOS, no access control entry that lets another account in.
   A folder that isn't gets mode `0700` and, on macOS, loses its access control entries, also those inherited from a parent folder, and is then checked again; one that is private already isn't changed.
+  A disk that keeps no such entries can't remove any either, so there the second check alone decides.
   A launcher told not to start a runtime makes no missing folder.
-  When the folder still isn't private, or a repair or a check fails, nothing starts and nothing is connected to: the window names the folder and shows it on request ([WINDOW.md](WINDOW.md#when-the-runtime-starts-again)), and the command line ends with the same sentences and exit code 5, `DataDirectoryUnusable`.
+  When the folder still isn't private, or its mode can't be set or a check fails, nothing starts and nothing is connected to: the window names the folder and shows it on request ([WINDOW.md](WINDOW.md#when-the-runtime-starts-again)), and the command line ends with the same sentences and exit code 5, `DataDirectoryUnusable`.
   The runtime's own refusal stands in its start log with the folder and the reason, and the launcher reads it there, so both say the same when only the runtime's check refuses.
   A folder that belongs to another account is refused as it is: neither its mode nor its entries are changed.
   A folder that isn't there and can't be made, as on a disk that takes no writes, stops the start with the system's own reason, unless the data directory belongs to another account.

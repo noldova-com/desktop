@@ -116,8 +116,9 @@ export class KeyFolder {
       if (Object.isNull(reason) || !await this.isOwnAsync(handle))
         return reason;
       await handle.chmod(Resources.privateFolderMode);
-      await this.removeEntriesAsync(folder);
-      return await this.explainAsync(handle, folder);
+      const failure = await this.removeEntriesAsync(folder).then(() => null, String);
+      const left = await this.explainAsync(handle, folder);
+      return Object.isNull(left) || Object.isNull(failure) ? left : `${left}; ${failure}`;
     }
     finally {
       await handle.close();

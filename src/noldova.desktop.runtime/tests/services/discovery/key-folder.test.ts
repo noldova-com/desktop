@@ -71,6 +71,21 @@ export class KeyFolderTests {
   }
 
   @TestMethod
+  @TestData(0o700, "")
+  @TestData(0o755, "its rights stayed 755; Error: Operation not supported")
+  public async letsTheSecondCheckDecideWhenADiskKeepsNoEntriesToRemove(kept: number, reason: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const handle = new FolderHandleFixture(0o755, {}, () => kept);
+    const closing = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.reject(new Error("Operation not supported")), FolderHandleFixture.USER,
+      t => handle.openAsync(t), () => Promise.resolve(FolderHandleFixture.USER), KeyFolderTests.DISKS).closeAsync(true);
+
+    const refused = await closing.then(() => String.empty, (error: unknown) => error instanceof KeyFolderNotPrivateException ? error.reason : String(error));
+
+    Assert.areEqual(reason, refused);
+    Assert.areEqual("700,close", handle.steps.join());
+  }
+
+  @TestMethod
   @TestData("darwin", "/bin/chmod -N /data/discovery")
   @TestData("linux", "")
   public async asksTheSystemToRemoveEntriesOnMacOSAlone(platform: string, expected: string): Promise<void> {
