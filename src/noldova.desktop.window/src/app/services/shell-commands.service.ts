@@ -439,7 +439,8 @@ export class ShellCommandsService {
   private toggleDock(side: DockSide): void {
     const autoHide = this.environment.get(AutoHideService);
     autoHide.toggle(side);
-    const [group] = this.layout.layout().dock(side).root?.groups ?? [];
+    const layout = this.layout.layout();
+    const group = layout.groups.find(t => layout.sideOf(t.id) === side);
     if (this.layout.geometry().isOver(side) && !autoHide.leaving().has(side) && !Object.isNullOrUndefined(group?.active))
       this.tabFocus.focusContent(group.active);
   }
