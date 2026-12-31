@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import type { IDeviceFileStore } from "../interfaces/i-device-file-store.js";
 import { Resources } from "../resources.js";
@@ -24,9 +24,14 @@ export class DeviceState {
     this.state = undefined;
   }
 
-  public readAsync(): Promise<JsonObject> {
-    this.state ??= this.loadAsync();
-    return this.state;
+  public async readAsync(): Promise<JsonObject> {
+    try {
+      return await this.openAsync();
+    }
+    catch (error) {
+      this.log(Resources.formatDeviceStateNotRead(String(error)));
+      return {};
+    }
   }
 
   public async showOnceAsync(key: string, showAsync: () => Promise<boolean>): Promise<void> {
@@ -41,11 +46,16 @@ export class DeviceState {
 
   public rememberAsync(key: string, value: JsonValue): Promise<void> {
     this.writing = this.writing.then(async () => {
-      const state = { ...await this.readAsync(), [key]: value };
+      const state = { ...await this.openAsync(), [key]: value };
       this.state = Promise.resolve(state);
       await this.store.writeAsync(state);
     }).catch((error: unknown) => this.log(Resources.formatDeviceStateUnsaved(key, String(error))));
     return this.writing;
+  }
+
+  private openAsync(): Promise<JsonObject> {
+    this.state ??= this.loadAsync();
+    return this.state;
   }
 
   private async loadAsync(): Promise<JsonObject> {
@@ -53,6 +63,10 @@ export class DeviceState {
       return await this.store.readAsync() ?? {};
     }
     catch (error) {
+      if (!(error instanceof JsonException)) {
+        this.state = undefined;
+        throw error;
+      }
       this.log(Resources.formatDeviceStateNotRead(String(error)));
       return {};
     }

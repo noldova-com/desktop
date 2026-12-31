@@ -12869,8 +12869,8 @@ export declare class DeviceState {
   public constructor(store: IDeviceFileStore, log: (text: string) => void);
 
   /**
-   * Reads the state, from the file the first time and from memory after that. A file that is missing or cannot be read
-   * counts as empty.
+   * Reads the state, from the file the first time and from memory after that. A file that is missing or damaged counts as
+   * empty. One that cannot be read now does too, but is read again the next time and never written over until then.
    *
    * @returns A promise of the state, which never rejects.
    * @example
@@ -13018,9 +13018,9 @@ export declare class DeviceFileStore implements IDeviceFileStore {
   public constructor(folder: string, fileName: string);
 
   /**
-   * Reads the object kept last, after any write still in progress.
+   * Reads the object kept last, after any write still in progress. A read that fails is tried again twice, shortly after.
    *
-   * @returns A promise of the object, or `null` when the file does not exist.
+   * @returns A promise of the object, or `null` when the file does not exist; it rejects when the file is there but cannot be read.
    * @throws {JsonException} Asynchronously when the file is not JSON or holds JSON that is not an object.
    * @example
    * ```ts

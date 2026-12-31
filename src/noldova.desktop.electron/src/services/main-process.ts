@@ -982,6 +982,8 @@ export class MainProcess {
   }
 
   private async sendWindowKeysAsync(): Promise<void> {
+    if (this.list.isUnread)
+      return;
     this.webViews.sessions.keepWindows(this.list.all);
     const failure = (await this.runtime.callAsync(ShellMethods.windowKeys, new WindowKeyList(this.list.all).toJson())).failure;
     if (!Object.isUndefined(failure) && failure.code !== FailureCode.Disconnected)

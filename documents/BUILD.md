@@ -502,6 +502,7 @@ The main process owns updates: it checks, downloads, validates and installs, and
   The ready version stays installable until the newer one has passed every check above; then the newer one takes its place, its record is written, and the older package is deleted.
   A ready version that is no newer than the running app, such as after the person installed a newer one by hand, is never offered, and its package is deleted.
   So the disk never holds more than the ready package and the one being downloaded, and an app that ends in between finds its ready package in either folder at the next start.
+  A record of the ready version that can't be read now is never replaced or deleted, nor is a package: a check ends there without asking the feed, and the next one tries again.
   Without room for the newer package and once more for the ready one, which installing may copy, nothing is downloaded.
   When the newer version can't be downloaded or fails a check, the ready one stays; an automatic check only logs why, and one the person asked for shows it in About.
   Restart to update ends such a download and installs the version that is ready; it holds the check's lock until it ends, so no other main process of the installation replaces the package meanwhile.

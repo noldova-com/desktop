@@ -851,6 +851,7 @@ export class Resources {
   public static readonly markField: string = "mark";
   public static readonly networkFolder: string = "Network";
   public static readonly cookiesFile: string = "Cookies";
+  public static readonly existingDatabaseSearch: string = "?mode=rw";
   public static readonly cookieMarksQuery: string = "SELECT DISTINCT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS mark FROM cookies WHERE is_persistent = 1 AND length(encrypted_value) > 0";
   public static readonly entriesField: string = "entries";
   public static readonly hostsField: string = "hosts";
@@ -1965,6 +1966,8 @@ export class Resources {
   public static readonly executablePathParameter: string = "executablePath";
   public static readonly temporarySuffix: string = ".tmp";
   public static readonly appearanceLimit: number = 4096;
+  public static readonly deviceFileReadLimit: number = 3;
+  public static readonly deviceFileReadDelay: number = 50;
   public static readonly appearanceTooLarge: string = "The appearance preferences are larger than 4096 characters.";
   public static readonly keepAppearanceChannel: string = "desktop:keepAppearance";
   public static readonly readSpellingChannel: string = "desktop:readSpelling";
@@ -5643,6 +5646,12 @@ export class Resources {
 
   public static formatUpdateInstalled(version: string): string {
     return `version ${version} is no newer than the installed one`;
+  }
+
+  public static readonly updateRecordUnread: string = "The ready update's record could not be read.";
+
+  public static formatUpdateRecordUnread(reason: string): string {
+    return `The ready update's record could not be read, so it stays, and no update is looked for until it can be: ${reason}`;
   }
 
   public static formatUpdateRecordDropped(reason: string): string {
