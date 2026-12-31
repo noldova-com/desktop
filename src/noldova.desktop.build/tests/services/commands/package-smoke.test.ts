@@ -790,6 +790,9 @@ export class PackageSmokeTests {
       Assert.areEqual(0, result.exitCode, result.output);
       Assert.areEqual(1, runner.started.length);
       Assert.areEqual(!signed, runner.started.join("|").includes(" --use-mock-keychain"), runner.started.join("|"));
+      const lines = result.output.split("\n").filter(t => t.includes("keychain"));
+      Assert.areEqual(1, lines.length, result.output);
+      Assert.areEqual(signed ? "Starting the app with the login keychain." : "Starting the app with Chromium's mock keychain.", lines[0]);
     }
   }
 
@@ -973,6 +976,7 @@ export class PackageSmokeTests {
       Resources.formatOutputLine(Resources.engineLicensesVerified),
       Resources.formatOutputLine(Resources.formatPackagedOnce(0, 0)),
       Resources.formatSmokeNoRuntimeBeforeStart(SmokeRunnerFixture.SLUG),
+      Resources.smokeMockKeychain,
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentAfterStart, "1.2.3", result.data),
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),

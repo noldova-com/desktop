@@ -755,6 +755,8 @@ export class Resources {
   public static readonly errorCallField: "syscall" = "syscall";
   public static readonly errorOutputField: "stdout" = "stdout";
   public static readonly chromiumMockKeychainOption: string = "--use-mock-keychain";
+  public static readonly smokeLoginKeychain: string = "Starting the app with the login keychain.\n";
+  public static readonly smokeMockKeychain: string = "Starting the app with Chromium's mock keychain.\n";
   public static readonly chromiumNoSandboxOption: string = "--no-sandbox";
   public static readonly chromiumTypePrefix: string = "--type=";
   public static readonly chromiumRendererType: string = "renderer";
