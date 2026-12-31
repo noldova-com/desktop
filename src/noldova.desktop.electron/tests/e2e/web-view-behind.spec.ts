@@ -27,8 +27,8 @@ const grabbing = `<!doctype html><title>Behind</title><input id="field" autofocu
   setInterval(grab, 20);
 </script>`;
 const asking = `<!doctype html><title>Asking</title><script>
-  alert("Welcome");
-  document.title = \`Told \${confirm("Go on?")} \${prompt("Name?")}\`;
+  const box = new URLSearchParams(location.search).get("box");
+  document.title = \`\${box} \${globalThis[box]("Go on?")}\`;
 </script>`;
 
 class BehindPage {
@@ -51,7 +51,7 @@ class BehindPage {
   public static async startAsync(mainProcess: MainProcessFixture, html: string): Promise<BehindPage> {
     const asked: string[] = [];
     const sessions = await WebViewSessionsFixture.startAsync(mainProcess, (request, response) => {
-      if (request.url !== "/behind")
+      if (request.url?.split("?")[0] !== "/behind")
         return false;
       asked.push(request.url);
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
@@ -77,13 +77,18 @@ class BehindPage {
     await this.sessions.stopAsync();
   }
 
-  public async openAsync(): Promise<void> {
+  public async openAsync(address: string = "/behind"): Promise<void> {
     const { window } = this.mainProcess;
     await window.evaluate(() => dispatchEvent(new Event("pages-open-behind")));
     await expect(this.title).toHaveAttribute("data-view", /./);
-    const view = await this.title.getAttribute("data-view") ?? String.empty;
     await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.sessions.origin]);
-    expect(await PageBridgeFixture.evaluateAsync(window, (t, [id, url]) => t.navigateWebView("pages", id, url, false), [view, `${this.sessions.origin}/behind`] as const))
+    await this.goAsync(address);
+  }
+
+  public async goAsync(address: string): Promise<void> {
+    const view = await this.title.getAttribute("data-view") ?? String.empty;
+    const url = `${this.sessions.origin}${address}`;
+    expect(await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, target]) => t.navigateWebView("pages", id, target, false), [view, url] as const))
       .toMatchObject({ kind: "Started" });
   }
 
@@ -158,10 +163,16 @@ test("a page made behind another tab gets no for its alert, confirm and prompt a
   await using page = await BehindPage.startAsync(mainProcess, asking);
   await page.enterFrontPageAsync();
 
-  await Promise.all([window.keyboard.type("typed while the page asks", { delay: 30 }), page.openAsync()]);
-  await expect(page.title).toHaveText("Told false null");
-  await expect.poll(() => page.readRefusedAsync()).toEqual(new Array<string>(3).fill(`box ${page.sessions.origin}`));
-  await expect.poll(async () => (await page.sessions.readStateAsync()).text).toBe("typed while the page asks");
+  let typed = String.empty;
+  for (const [index, [box, answer]] of Object.entries({ alert: "undefined", confirm: "false", prompt: "null" }).entries()) {
+    const address = `/behind?box=${box}`;
+    const text = `typed while the page asks by ${box}, `;
+    await Promise.all([window.keyboard.type(text, { delay: 30 }), index === 0 ? page.openAsync(address) : page.goAsync(address)]);
+    typed += text;
+    await expect(page.title).toHaveText(`${box} ${answer}`);
+    await expect.poll(() => page.readRefusedAsync()).toEqual(new Array<string>(index + 1).fill(`box ${page.sessions.origin}`));
+  }
+  await expect.poll(async () => (await page.sessions.readStateAsync()).text).toBe(typed);
   await page.showAsync();
   await expect(page.content.locator("webview").first()).toBeVisible();
 
