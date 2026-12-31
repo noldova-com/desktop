@@ -1760,7 +1760,12 @@ export interface IWebViewHandle {
 
   /**
    * Answers an `AppLinkRequested` event with what the person chose. The app
-   * opens only after `AllowOnce` or `Allow`.
+   * opens only after `AllowOnce` or `Allow`, and only when the system still
+   * opens the link with the app the question named; otherwise a new
+   * `AppLinkRequested` event asks for the other one.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
    *
    * @param question The event's `id`.
    * @param answer What the person chose.
@@ -1772,12 +1777,12 @@ export interface IWebViewHandle {
    * import { WebViewPermissionAnswer } from "@noldova/desktop.protocol";
    * import type { IWebViewHandle } from "@noldova/desktop.window";
    *
-   * export function openOnceAsync(view: IWebViewHandle, question: string): Promise<boolean> {
-   *   return view.answerAppLinkAsync(question, WebViewPermissionAnswer.AllowOnce);
+   * export async function openOnceAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return await view.answerAppLinkAsync?.(question, WebViewPermissionAnswer.AllowOnce) ?? false;
    * }
    * ```
    */
-  answerAppLinkAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
+  answerAppLinkAsync?(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
   /**
    * Answers a `SecurityKeyRequested` event: with `null` when the person
@@ -5580,6 +5585,9 @@ export interface IWindowWebViews {
    * Reads which apps the links of a profile's sites may open, as the person
    * chose. A site and an app that aren't listed have to ask.
    *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
    * @param profileKey The profile's key, as {@link IWindowWebViews.openAsync}
    * takes it.
    * @returns A promise of the choices; none once the part has ended, or when
@@ -5589,15 +5597,22 @@ export interface IWindowWebViews {
    * import type { IWindowPartContext } from "@noldova/desktop.window";
    *
    * export async function opensApps(context: IWindowPartContext): Promise<boolean> {
-   *   return (await context.webViews.appLinksAsync("workspace-1")).length > 0;
+   *   return (await context.webViews.appLinksAsync?.("workspace-1") ?? []).length > 0;
    * }
    * ```
    */
-  appLinksAsync(profileKey: string): Promise<readonly WebViewSiteApp[]>;
+  appLinksAsync?(profileKey: string): Promise<readonly WebViewSiteApp[]>;
 
   /**
    * Keeps whether a site's links may open an app; `Ask` forgets an earlier
    * choice. It holds from the next link on.
+   *
+   * `Allow` is kept only for the app the system opens such a link with now, or
+   * for one the choice was already kept for, and only where the system tells
+   * that app from every other.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
    *
    * @param profileKey The profile's key.
    * @param choice The site, the link's scheme, the app and what the person
@@ -5608,12 +5623,12 @@ export interface IWindowWebViews {
    * import { WebViewPermissionSetting, WebViewSiteApp } from "@noldova/desktop.protocol";
    * import type { IWindowPartContext } from "@noldova/desktop.window";
    *
-   * export function askAgainAsync(context: IWindowPartContext, known: WebViewSiteApp): Promise<boolean> {
-   *   return context.webViews.setAppLinkAsync("workspace-1", new WebViewSiteApp(known.origin, known.scheme, known.app, WebViewPermissionSetting.Ask));
+   * export async function askAgainAsync(context: IWindowPartContext, known: WebViewSiteApp): Promise<boolean> {
+   *   return await context.webViews.setAppLinkAsync?.("workspace-1", new WebViewSiteApp(known.origin, known.scheme, known.app, WebViewPermissionSetting.Ask)) ?? false;
    * }
    * ```
    */
-  setAppLinkAsync(profileKey: string, choice: WebViewSiteApp): Promise<boolean>;
+  setAppLinkAsync?(profileKey: string, choice: WebViewSiteApp): Promise<boolean>;
 }
 
 /**

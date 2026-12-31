@@ -126,6 +126,7 @@ import { WebViewPermissionGate } from "./web-view-permission-gate.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import { WebViewPopUpBoxes } from "./web-view-pop-up-boxes.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
+import { WebViewPressProof } from "./web-view-press-proof.js";
 import { WebViewPdfViewer } from "./web-view-pdf-viewer.js";
 import { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
@@ -276,8 +277,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private navigationCount: number = 0;
   private leaveCount: number = 0;
   private pressCount: number = 0;
-  private linkedPress: number = 0;
-  private isPageNavigation: boolean = false;
+  private readonly usedPresses: Set<string> = new Set();
   private askedCount: number = 0;
   private loadedAsk: number = 0;
   private askedLoad: WebViewAskedLoad | null = null;
@@ -1889,7 +1889,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const guest = this.guest;
     const address = request.externalURL;
     return !Object.isNull(guest) && request.isMainFrame && !Object.isUndefined(address)
-      && this.followsAppLink(guest, address, this.isPageNavigation ? Promise.resolve(true) : null, () => this.refuseQuietly(Resources.openExternalPermission));
+      && this.followsAppLink(guest, address, this.pendingLoad?.press ?? null, null, () => this.refuseQuietly(Resources.openExternalPermission));
   }
 
   public async whenPaintedAsync(): Promise<void> {
@@ -2274,6 +2274,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       void this.favicon.noteStopAsync(guest);
       if (guest.isLoading())
         return;
+      this.pendingLoad?.dropPress();
       this.loads.noteStop();
       if (this.loadDroppedAgain())
         return;
@@ -3378,9 +3379,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy, local) : this.permitsFrame(navigation.url, this.policy, local)) {
       this.local.startNavigation(navigation, local);
       if (navigation.isMainFrame) {
-        this.pendingLoad = new WebViewPendingLoad(null);
+        this.pendingLoad = new WebViewPendingLoad(null, false, isOwn ? this.provePress(guest) : null);
         this.loadingPolicy = this.policy;
-        this.isPageNavigation = isOwn;
         const initiator = WebViewFrameValues.readOne(() => navigation.initiator?.origin) ?? String.empty;
         const target = this.check.findLocalOrigin(navigation.url);
         if (!Object.isNull(target) && Object.isNull(this.check.findLocalOrigin(initiator)))
@@ -3398,7 +3398,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     navigation.preventDefault();
     if (navigation.isMainFrame) {
       this.focus.noteRefused(guest, null);
-      if (!this.followsAppLink(guest, navigation.url, isOwn ? Promise.resolve(true) : null, () => this.emitRefusedNavigation(navigation.url, false, false)))
+      if (!this.followsAppLink(guest, navigation.url, isOwn ? this.provePress(guest) : null, null, () => this.emitRefusedNavigation(navigation.url, false, false)))
         this.answerInOrder(guest, this.readLink(guest, navigation.url), isFromPress => this.emitRefusedNavigation(navigation.url, false, isFromPress));
     }
     else
@@ -3469,7 +3469,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private askForWindow(guest: IWebViewContents, details: IWindowOpenDetails): void {
-    if (this.followsAppLink(guest, details.url, this.readWindowLink(guest, details), () => this.refuse(Resources.newWindowRequest)))
+    if (this.followsWindowLink(guest, details.url))
       return;
     const now = this.now();
     if (!this.takesWindowRequest(details.url, now))
@@ -3626,33 +3626,46 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.appLinks?.leave();
   }
 
-  private readWindowLink(guest: IWebViewContents, details: IWindowOpenDetails): Promise<boolean> | null {
-    if (Object.isNull(this.appLinks) || WebViewAppLinkPolicy.judge(details.url) === WebViewAppLinkKind.Refused)
-      return null;
-    return URL.parse(details.referrer.url)?.origin === this.readOrigin() ? Promise.resolve(true) : this.readLink(guest, details.url);
+  private followsWindowLink(guest: IWebViewContents, address: string): boolean {
+    const proof = this.hasLinkPress() && WebViewAppLinkPolicy.judge(address) !== WebViewAppLinkKind.Refused ? this.provePress(guest) : null;
+    return this.followsAppLink(guest, address, proof, () => this.takeLinkAsync(guest, address), () => this.refuse(Resources.newWindowRequest));
   }
 
-  private followsAppLink(guest: IWebViewContents, address: string, isOwn: Promise<boolean> | null, refuse: () => void): boolean {
+  private provePress(guest: IWebViewContents): WebViewPressProof | null {
+    const pressedAt = this.lastPagePress;
+    if (Object.isNull(this.appLinks) || Object.isUndefined(pressedAt) || !this.isPagePressed())
+      return null;
+    const [documents, relays, presses, controls] = [this.documentCount, this.relays, this.pressCount, this.permissions.controlCount];
+    const press = this.frameSessions.readPagePressAsync(guest).then(t =>
+      this.pressCount === presses && !Object.isNull(t) && pressedAt <= this.now() - t.age + Resources.pagePressLag ? t : null);
+    return new WebViewPressProof(press, () => this.isBound(guest) && this.documentCount === documents && this.relays === relays && this.permissions.controlCount === controls
+      && !this.isControlAsked && this.isRecent(pressedAt));
+  }
+
+  private followsAppLink(guest: IWebViewContents, address: string, proof: WebViewPressProof | null, takeLinkAsync: (() => Promise<boolean>) | null, refuse: () => void): boolean {
     const links = this.appLinks;
     const origin = this.readOrigin();
-    if (Object.isNull(links) || Object.isNull(isOwn) || Object.isNull(origin) || !WebViewOriginCheck.isSiteOrigin(origin)
-      || WebViewAppLinkPolicy.judge(address) === WebViewAppLinkKind.Refused || !this.isPagePressed() || this.linkedPress === this.pressCount)
+    if (Object.isNull(links) || Object.isNull(proof) || Object.isNull(origin) || !WebViewOriginCheck.isSiteOrigin(origin)
+      || WebViewAppLinkPolicy.judge(address) === WebViewAppLinkKind.Refused || !proof.isCurrent)
       return false;
-    this.linkedPress = this.pressCount;
     this.lastPress = undefined;
-    void this.followAppLinkAsync(guest, links, address, isOwn, refuse);
+    void this.followAppLinkAsync(guest, links, address, proof, takeLinkAsync, refuse);
     return true;
   }
 
-  private async followAppLinkAsync(guest: IWebViewContents, links: WebViewAppLinks, address: string, isOwn: Promise<boolean>, refuse: () => void): Promise<void> {
+  private async followAppLinkAsync(guest: IWebViewContents, links: WebViewAppLinks, address: string, proof: WebViewPressProof,
+    takeLinkAsync: (() => Promise<boolean>) | null, refuse: () => void): Promise<void> {
     const documents = this.documentCount;
-    const isPressed = await isOwn && await this.wasFramePressedAsync({ requestingUrl: guest.getURL(), isMainFrame: true });
-    if (!this.isBound(guest) || this.documentCount !== documents)
-      return;
-    if (isPressed && this.isPagePressed())
-      await links.followAsync(address);
-    else
+    const isTaken = (await takeLinkAsync?.() ?? true) && await proof.takeAsync(this.usedPresses);
+    this.forgetOldPresses();
+    const isFollowed = isTaken && await links.followAsync(address, () => proof.isCurrent);
+    if (!isFollowed && this.isBound(guest) && this.documentCount === documents)
       refuse();
+  }
+
+  private forgetOldPresses(): void {
+    for (const press of [...this.usedPresses].slice(0, -Resources.pagePressMemory))
+      this.usedPresses.delete(press);
   }
 
   private async focusPageAsync(): Promise<void> {

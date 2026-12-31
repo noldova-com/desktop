@@ -1580,19 +1580,24 @@ A module whose `webViews.json` says `"appLinks": true` lets the person's own pre
   | `Dismiss` | Doesn't open it this time. |
 
 - An answer holds for that app only: when the system opens the scheme with another app, the next link asks again.
+  The host tells apps apart by where the app is on macOS and Windows, and by its desktop entry on Linux, never by the name alone.
+  It looks again when the person answers: when another app would open the link by then, it opens and remembers nothing, and asks for that app instead.
+  Where the system doesn't tell the app from others, such as a Windows program that only runs another one, `canRemember` is `false`, and `Allow` opens it once.
 - One question is open in a view at a time; a newer link's takes its place.
   A question ends when the page goes, the view closes or an agent takes control; an `AppLinkSettled` event then tells the window part to take it away.
 - `appLinksAsync` and `setAppLinkAsync` read and change what the person chose for the sites of a profile, and `Ask` forgets it.
-  The choices are kept beside the [permissions](#asking-the-person-for-a-page) and are cleared with them.
+  `setAppLinkAsync` keeps an `Allow` only for the app the system opens such a link with, or for the one the choice was already kept for.
+  The choices are kept beside the [permissions](#asking-the-person-for-a-page) and are cleared with them, also once the module no longer says `"appLinks": true`.
 - When the system knows no app for the link, or doesn't open it, the view raises `RequestRefused` with `appMissing`, so the module can say so.
 - Only the person's own press in the page itself opens or asks, within 5 seconds, and each press once.
   A link in a frame, a script without a press, a page without a site of its own and a pop-up open nothing.
   An agent's press never does either, nor does any press while an agent controls the view or within 5 seconds of its input.
-  Each refused one goes the way it went before, as `NavigationRefused`, `NewWindowRequested` or `RequestRefused`.
+  A press in a frame doesn't count for the page around it, nor does an earlier one in the page after it.
+  Each refused navigation raises `NavigationRefused`, as without `appLinks`, and a refused redirect raises nothing.
 - In a page an agent has used, an earlier `Allow` doesn't count and a new one isn't remembered, as for a [permission](#asking-the-person-for-a-page).
-- A redirect of a navigation the page started counts as the page's own link.
-- A new window counts when the engine names the page as the one that asked, or when the person pressed that very link in the page.
-  A script's `window.open` on a page over `https` is neither, since the engine sends no referrer to such an address, and stays a new-window request, a stated limit.
+- A redirect of a navigation the page started counts as the page's own link, as long as that navigation loads and its press counts.
+- A new window counts only when the person pressed that very link in the page, since the engine doesn't say which frame asked for one.
+  A script's `window.open` for such an address opens nothing, a stated limit: within 5 seconds of the person's press the view raises `RequestRefused` with `newWindow`, and otherwise the request goes the way of every [new window](#new-windows), as `NewWindowRequested` or `RequestRefused`.
 - The log names a link's scheme when the system doesn't open it, never its address, which can hold a name or a secret.
 
 These schemes never open an app, and no answer changes that:

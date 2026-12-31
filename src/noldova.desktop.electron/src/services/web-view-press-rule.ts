@@ -11,12 +11,23 @@ import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
+import { WebViewPagePress } from "../models/web-view-page-press.js";
 import { Resources } from "../resources.js";
 
 export class WebViewPressRule {
   public static wasPressedAsync(contents: IWebViewContents, request: IWebViewPermissionRequest, sessions: readonly string[]): Promise<boolean> {
     const asked = request.isMainFrame ? [undefined] : [undefined, ...sessions];
     return WebViewPressRule.findAsync(asked.map(t => WebViewPressRule.wasPressedInAsync(contents, request, t)));
+  }
+
+  public static async readPagePressAsync(contents: IWebViewContents): Promise<WebViewPagePress | null> {
+    try {
+      const tree = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.getFrameTreeMethod, {})).readObject(Resources.frameTreeField);
+      return WebViewPagePress.fromJson(await WebViewPressRule.evaluateAsync(contents, tree.readObject(Resources.frameField).readString(Resources.idField), Resources.pagePressScript));
+    }
+    catch {
+      return null;
+    }
   }
 
   public static findAsync(answers: readonly Promise<boolean>[]): Promise<boolean> {
@@ -48,19 +59,23 @@ export class WebViewPressRule {
 
   private static async wasFramePressedAsync(contents: IWebViewContents, frame: string, session: string | undefined): Promise<boolean> {
     try {
-      const world = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.createIsolatedWorldMethod,
-        { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.fileWorld }, session));
-      const answer = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.evaluateMethod, {
-        [Resources.contextIdField]: world.readNumber(Resources.executionContextIdField),
-        [Resources.expressionField]: Resources.framePressedScript,
-        [Resources.returnByValueField]: true,
-        [Resources.silentField]: true
-      }, session));
-      return answer.readObject(Resources.resultField).readBoolean(Resources.valueField);
+      return await WebViewPressRule.evaluateAsync(contents, frame, Resources.framePressedScript, session) === true;
     }
     catch {
       return false;
     }
+  }
+
+  private static async evaluateAsync(contents: IWebViewContents, frame: string, script: string, session?: string): Promise<unknown> {
+    const world = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.createIsolatedWorldMethod,
+      { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.fileWorld }, session));
+    const answer = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.evaluateMethod, {
+      [Resources.contextIdField]: world.readNumber(Resources.executionContextIdField),
+      [Resources.expressionField]: script,
+      [Resources.returnByValueField]: true,
+      [Resources.silentField]: true
+    }, session));
+    return answer.readObject(Resources.resultField).readValue(Resources.valueField);
   }
 
   private static readInner(tree: JsonReader): readonly JsonReader[] {

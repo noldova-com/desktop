@@ -425,14 +425,16 @@ export class WebViewHostTests {
       const main = new FakeWebViewFrame(1, "https://example.com");
       const pressAsync = async (): Promise<boolean> => {
         contents.inputInPage("mouseDown");
+        presses += 1;
         contents.navigateFrame("https://example.com/go", true, main);
         return session.askPermissionAsync(contents.id, "openExternal", { requestingUrl: "https://example.com/", isMainFrame: true, externalURL: "meetings:join" });
       };
-      electron.webViews.appName = "Example Meetings";
+      let presses = 0;
+      electron.webViews.appName = "example-meetings.desktop";
       contents.origin = "https://example.com";
       contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" } } }));
       contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
-      contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: true } }));
+      contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: { id: String(presses), age: 0 } } }));
 
       const isGranted = await pressAsync();
       await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => JSON.stringify(t).includes("AppLinkRequested")));
@@ -444,7 +446,7 @@ export class WebViewHostTests {
 
       Assert.areEqual("false,false,false,true,false,false", [...refused, isTaken, isGranted, isGrantedAgain].join(","));
       Assert.areEqual("meetings:join|meetings:join", electron.webViews.openedApps.join("|"));
-      Assert.areEqual('[{"origin":"https://example.com","scheme":"meetings","app":"Example Meetings","setting":"Allow"}]', await callAsync("webViewAppLinks", "browser", "workspace-1"));
+      Assert.areEqual('[{"origin":"https://example.com","scheme":"meetings","app":"example-meetings","setting":"Allow"}]', await callAsync("webViewAppLinks", "browser", "workspace-1"));
     });
   }
 
@@ -490,6 +492,52 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async allowsOnlyTheAppTheSystemOpensOrTheOneThePersonChoseFor(): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ appLinks: true }) }, "linux", fake);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const setAsync = (app: string, setting: string): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewAppLinkSet", event, "browser", "workspace-1",
+        { origin: "https://example.com", scheme: "meetings", app, setting }));
+
+      electron.webViews.appName = "Example Meetings";
+      const untold = await setAsync("Example Meetings", "Allow");
+      electron.webViews.appName = "example-meetings.desktop";
+      const answers = [untold, await setAsync("another-app", "Allow"), await setAsync("example-meetings", "Allow")];
+      electron.webViews.appName = "another-app.desktop";
+      answers.push(await setAsync("example-meetings", "Block"), await setAsync("example-meetings", "Allow"), await setAsync("example-meetings", "Ask"), await setAsync("example-meetings", "Allow"));
+
+      Assert.areEqual("false,false,true,true,true,true,false", answers.join(","));
+    });
+  }
+
+  @TestMethod
+  @TestData("appLinks", true)
+  @TestData("appLinks", false)
+  @TestData("nothing", true)
+  public async clearsTheAppsOfAModuleThatNoLongerLetsLinksOpenThem(withdrawn: string, isOneSite: boolean): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const declared = { appLinks: true, permissions: ["Camera"] };
+      const choice = { origin: "https://example.com", scheme: "meetings", app: "example-meetings", setting: "Block" };
+      const startAsync = async (declaration: object): Promise<FakeElectron> => {
+        const next = new FakeElectron();
+        next.app.sessionData = fake.app.sessionData;
+        const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson(declaration) }, "linux", next);
+        return electron;
+      };
+      const first = await startAsync(declared);
+      const isSet = await first.ipcMain.invoke("desktop:webViewAppLinkSet", event, "browser", "workspace-1", choice);
+
+      const later = await startAsync(withdrawn === "nothing" ? {} : { permissions: ["Camera"] });
+      const isCleared = await later.ipcMain.invoke("desktop:webViewPermissionsClear", event, "browser", "workspace-1", isOneSite ? choice.origin : null);
+
+      const last = await startAsync(declared);
+      Assert.areEqual("true,true", [isSet, isCleared].join(","));
+      Assert.areEqual("[]", JSON.stringify(await last.ipcMain.invoke("desktop:webViewAppLinks", event, "browser", "workspace-1")));
+    });
+  }
+
+  @TestMethod
   public async setsListsAndClearsWhatThePersonChoseForASiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
     await WebViewHostTests.runWithProfilesAsync(async fake => {
       const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }), notes: new WebViewDeclaration() }, "linux", fake);
@@ -501,7 +549,7 @@ export class WebViewHostTests {
         await callAsync("webViewPermissionSet", "notes", "workspace-1", choice), await callAsync("webViewPermissionSet", "other", "workspace-1", choice),
         await callAsync("webViewPermissionSet", "browser", "../workspace-1", choice), await callAsync("webViewPermissionSet", "browser", 1, choice),
         await callAsync("webViewPermissionSet", 1, "workspace-1", choice), await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, origin: "ftp://example.com" }),
-        await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, setting: "Maybe" }), await callAsync("webViewPermissionsClear", "notes", "workspace-1", null),
+        await callAsync("webViewPermissionSet", "browser", "workspace-1", { ...choice, setting: "Maybe" }), await callAsync("webViewPermissionsClear", "other", "workspace-1", null),
         await callAsync("webViewPermissionsClear", "browser", "workspace-1", 1)
       ];
       const unknown = await callAsync("webViewPermissions", "notes", "workspace-1");
@@ -5859,6 +5907,7 @@ export class WebViewHostTests {
       await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
       const camera = { origin: "https://example.com", permission: "Camera", setting: "Allow" };
       const app = { origin: "https://example.com", scheme: "notes", app: "Notes", setting: "Allow" };
+      harness.engine.appName = "Notes.desktop";
       const isSet = await harness.host.setPermissionAsync("browser", "workspace-1", camera) && await harness.host.setAppLinkAsync("browser", "workspace-1", app);
       const guest = await harness.openAsync("tab-1");
       await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");

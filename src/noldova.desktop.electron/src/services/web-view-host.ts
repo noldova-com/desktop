@@ -28,6 +28,7 @@ import {
   WebViewNavigationKind,
   WebViewPane,
   WebViewPermissionAnswer,
+  WebViewPermissionSetting,
   WebViewPrivacy,
   WebViewSiteApp,
   WebViewSitePermission,
@@ -234,7 +235,7 @@ export class WebViewHost {
     this.isConnected = isConnected;
     this.deliver = deliver;
     this.log = log;
-    this.appShell = Object.isUndefined(engine.apps) ? null : new WebViewAppLinkShell(engine.apps, log);
+    this.appShell = Object.isUndefined(engine.apps) ? null : new WebViewAppLinkShell(engine.apps, platform, log);
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
     this.readWindowPlace = readWindowPlace;
@@ -431,7 +432,8 @@ export class WebViewHost {
   public async clearPermissionsAsync(module: unknown, profileKey: unknown, origin: unknown): Promise<boolean> {
     if (!Object.isNull(origin) && !Object.isString(origin))
       return false;
-    const books = [await this.findBookAsync(module, profileKey), await this.findAppLinksAsync(module, profileKey)].filter(t => !Object.isNull(t));
+    const books = [await this.findChoicesAsync(module, profileKey, () => true, (t, key) => this.bookOf(t, key)),
+      await this.findChoicesAsync(module, profileKey, () => true, (t, key) => this.appLinksOf(t, key))].filter(t => !Object.isNull(t));
     const answers = await Promise.all(books.map(t => t.clearAsync(origin)));
     return answers.length > 0 && !answers.includes(false);
   }
@@ -450,7 +452,10 @@ export class WebViewHost {
   public async setAppLinkAsync(module: unknown, profileKey: unknown, choice: unknown): Promise<boolean> {
     const book = await this.findAppLinksAsync(module, profileKey);
     const chosen = WebViewHost.read(() => WebViewSiteApp.fromJson(choice));
-    return !Object.isNull(book) && !Object.isNull(chosen) && WebViewOriginCheck.isSiteOrigin(chosen.origin) && book.setAsync(chosen);
+    if (Object.isNull(book) || Object.isNull(chosen) || !WebViewOriginCheck.isSiteOrigin(chosen.origin))
+      return false;
+    const app = chosen.setting === WebViewPermissionSetting.Ask ? null : await this.appShell?.findAppAsync(`${chosen.scheme}${Resources.addressSchemeEnd}`) ?? null;
+    return book.setAsync(chosen, book.findHandler(chosen) ?? (app?.name === chosen.app ? app.handler : null));
   }
 
   public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown, explainAsync: () => Promise<void>): Promise<IBrowserLink | null> {

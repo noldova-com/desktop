@@ -7,7 +7,9 @@
  */
 
 export interface IWebViewAppHost {
+  readonly programs: readonly string[];
   readName(address: string): string;
+  readPathAsync(address: string): Promise<string>;
   isOwn(scheme: string): boolean;
   openAsync(address: string): Promise<void>;
 }

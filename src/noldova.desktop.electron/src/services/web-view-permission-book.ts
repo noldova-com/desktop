@@ -21,7 +21,8 @@ export class WebViewPermissionBook {
   public constructor(folder: string | null, module: string, log: (text: string) => void,
     takeBackAsync: (origin: string | null, permissions: readonly WebViewPermission[]) => Promise<void>) {
     this.file = new WebViewChoiceFile(folder, Resources.webViewPermissionsFile, Resources.permissionsField, (value, path) => WebViewSitePermission.fromJson(value, path), t => t.toJson(),
-      t => WebViewPermissionBook.format(t.origin, t.permission), t => log(Resources.formatWebViewPermissionsUnread(module, t)), t => log(Resources.formatWebViewPermissionsUnsaved(module, t)));
+      t => WebViewPermissionBook.format(t.origin, t.permission), t => t.setting !== WebViewPermissionSetting.Ask,
+      t => log(Resources.formatWebViewPermissionsUnread(module, t)), t => log(Resources.formatWebViewPermissionsUnsaved(module, t)));
     this.takeBackAsync = takeBackAsync;
   }
 
@@ -47,7 +48,7 @@ export class WebViewPermissionBook {
 
   public clearAsync(origin: string | null = null): Promise<boolean> {
     const saved = Object.isNull(origin) ? this.file.clearAsync()
-      : this.file.changeAsync([], WebViewPermissionBook.PERMISSIONS.map(t => WebViewPermissionBook.format(origin, t)));
+      : this.file.removeAsync(t => t.origin === origin);
     return WebViewPermissionBook.whenEndedAsync(saved, [this.takeBackAsync(origin, WebViewPermissionBook.PERMISSIONS)]);
   }
 

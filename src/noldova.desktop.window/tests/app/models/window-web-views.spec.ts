@@ -11,7 +11,10 @@ import { QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState,
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import type { IOwnedWebView } from "../../../src/app/interfaces/i-owned-web-view";
 import type { IWebViewHandle } from "../../../src/app/interfaces/i-web-view-handle";
+import type { IWindowWebViews } from "../../../src/app/interfaces/i-window-web-views";
 import { WindowWebViews } from "../../../src/app/models/window-web-views";
+import { FakeWindowWebViews } from "../../../src/testing/models/fake-window-web-views";
+import { FakeWebViewHandle } from "../../fixtures/fake-web-view-handle.fixture";
 import { WebViewHandleFixture } from "../../fixtures/web-view-handle.fixture";
 import { WindowPartContextHostFixture } from "../../fixtures/window-part-context-host.fixture";
 
@@ -137,6 +140,16 @@ describe("WindowWebViews", () => {
     expect(calls).toEqual(["listDownloads notes", "download notes 1 Allow", "download notes 1 Pause", "download notes 1 Resume", "download notes 1 Cancel", "download notes 1 Open",
       "download notes 1 ShowInFolder", "download notes 1 Remove", "download notes 1 Pause"]);
     expect([late, host.calls]).toEqual([[[], false], []]);
+  });
+
+  it("is still implemented by a type written before links opened apps", () => {
+    const before: Omit<IWindowWebViews, "appLinksAsync" | "setAppLinkAsync"> = new FakeWindowWebViews();
+    const handleBefore: Omit<IWebViewHandle, "answerAppLinkAsync"> = new FakeWebViewHandle();
+
+    const webViews: IWindowWebViews = before;
+    const handle: IWebViewHandle = handleBefore;
+
+    expect([webViews, handle]).toEqual([before, handleBefore]);
   });
 
   it("lists and sets which apps the links of the module's sites open, and does neither once withdrawn", async () => {

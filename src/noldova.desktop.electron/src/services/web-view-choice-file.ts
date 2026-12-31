@@ -23,22 +23,25 @@ export class WebViewChoiceFile<TChoice> {
   private readonly read: (value: JsonObject, path: string) => TChoice;
   private readonly write: (choice: TChoice) => JsonObject;
   private readonly formatKey: (choice: TChoice) => string;
+  private readonly isKept: (choice: TChoice) => boolean;
   private readonly noteUnread: (error: string) => void;
   private readonly noteUnsaved: (error: string) => void;
   private readonly choices: Map<string, TChoice> = new Map();
   private readonly decided: Set<string> = new Set();
+  private removals: readonly ((choice: TChoice) => boolean)[] = [];
   private loading: Promise<void> | null = null;
   private work: Promise<unknown> = Promise.resolve();
   private isUnread: boolean = false;
 
   public constructor(folder: string | null, name: string, field: string, read: (value: JsonObject, path: string) => TChoice, write: (choice: TChoice) => JsonObject,
-    formatKey: (choice: TChoice) => string, noteUnread: (error: string) => void, noteUnsaved: (error: string) => void) {
+    formatKey: (choice: TChoice) => string, isKept: (choice: TChoice) => boolean, noteUnread: (error: string) => void, noteUnsaved: (error: string) => void) {
     this.folder = folder;
     this.name = name;
     this.field = field;
     this.read = read;
     this.write = write;
     this.formatKey = formatKey;
+    this.isKept = isKept;
     this.noteUnread = noteUnread;
     this.noteUnsaved = noteUnsaved;
   }
@@ -69,10 +72,32 @@ export class WebViewChoiceFile<TChoice> {
     return this.saveAsync();
   }
 
+  public removeAsync(isRemoved: (choice: TChoice) => boolean): Promise<boolean> {
+    this.remove(isRemoved);
+    return this.saveAsync();
+  }
+
   public clearAsync(): Promise<boolean> {
-    this.choices.clear();
+    this.remove(() => true);
     this.isUnread = false;
     return this.saveAsync();
+  }
+
+  private remove(isRemoved: (choice: TChoice) => boolean): void {
+    this.removals = [...this.removals, isRemoved];
+    for (const [key, choice] of this.choices)
+      if (isRemoved(choice))
+        this.choices.delete(key);
+  }
+
+  private take(choice: TChoice): void {
+    const key = this.formatKey(choice);
+    if (this.decided.has(key))
+      return;
+    if (this.isKept(choice) && !this.removals.some(t => t(choice)))
+      this.choices.set(key, choice);
+    else
+      this.choices.delete(key);
   }
 
   private async readAsync(): Promise<void> {
@@ -83,8 +108,7 @@ export class WebViewChoiceFile<TChoice> {
       return;
     try {
       for (const choice of JsonReader.parse(text).readObjectArray(this.field).map(t => this.read(t.toJson(), t.path)))
-        if (!this.decided.has(this.formatKey(choice)))
-          this.choices.set(this.formatKey(choice), choice);
+        this.take(choice);
     }
     catch (error) {
       this.noteUnread(String(error));

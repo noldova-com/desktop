@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { WebViewPermission } from "@noldova/desktop.protocol";
+import { ProductInfo } from "@noldova/desktop.runtime";
 import { app, session, shell, systemPreferences, webContents, type Session } from "electron";
 
 import type { ScrollPhase } from "../enums/scroll-phase.js";
@@ -34,7 +35,9 @@ export class ElectronWebViewEngine implements IWebViewEngine {
   public readonly cacheSize: number;
 
   public readonly apps: IWebViewAppHost = {
+    programs: [process.execPath, ProductInfo.current.applicationId + Resources.mainProcessFileSuffix],
     readName: t => app.getApplicationNameForProtocol(t),
+    readPathAsync: async t => (await app.getApplicationInfoForProtocol(t)).path,
     isOwn: t => app.isDefaultProtocolClient(t),
     openAsync: t => shell.openExternal(t)
   };

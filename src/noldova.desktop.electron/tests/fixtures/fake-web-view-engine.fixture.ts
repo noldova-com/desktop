@@ -29,6 +29,7 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public attached: (windowId: number, contents: IWebViewContents) => void = () => undefined;
   public readonly openedApps: string[] = [];
   public appName: string = String.empty;
+  public appPath: string = "/Applications/Example Meetings.app";
   public readonly apps?: IWebViewAppHost;
   public readonly systemAsks: WebViewPermission[] = [];
   public answerSystem: () => Promise<boolean> = () => Promise.resolve(true);
@@ -42,7 +43,9 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public constructor(hasApps: boolean = true) {
     if (hasApps)
       this.apps = {
+        programs: ["/Applications/Desktop.app/Contents/MacOS/Desktop", "desktop.desktop"],
         readName: () => this.appName,
+        readPathAsync: () => Promise.resolve(this.appPath),
         isOwn: () => false,
         openAsync: t => {
           this.openedApps.push(t);

@@ -2601,12 +2601,12 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
    * import type { IWindowWebViews } from "@noldova/desktop.window";
    * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
    *
-   * export function answerAppLinksAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["appLinksAsync"]>>): void {
+   * export function answerAppLinksAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<NonNullable<IWindowWebViews["appLinksAsync"]>>>): void {
    *   fake.answer("appLinksAsync", () => Promise.resolve(value));
    * }
    * ```
    */
-  public readonly appLinksAsync: IWindowWebViews["appLinksAsync"];
+  public readonly appLinksAsync: NonNullable<IWindowWebViews["appLinksAsync"]>;
 
   /**
    * Stands in for {@link IWindowWebViews.setAppLinkAsync}. Records each call,
@@ -2623,12 +2623,12 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
    * import type { IWindowWebViews } from "@noldova/desktop.window";
    * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
    *
-   * export function answerSetAppLinkAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["setAppLinkAsync"]>>): void {
+   * export function answerSetAppLinkAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<NonNullable<IWindowWebViews["setAppLinkAsync"]>>>): void {
    *   fake.answer("setAppLinkAsync", () => Promise.resolve(value));
    * }
    * ```
    */
-  public readonly setAppLinkAsync: IWindowWebViews["setAppLinkAsync"];
+  public readonly setAppLinkAsync: NonNullable<IWindowWebViews["setAppLinkAsync"]>;
 
   /**
    * Tells each listener of {@link IWindowWebViews.onDownload} that a download

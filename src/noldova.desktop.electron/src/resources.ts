@@ -450,6 +450,12 @@ export class Resources {
   public static readonly appLinksField: string = "appLinks";
   public static readonly schemeField: string = "scheme";
   public static readonly appField: string = "app";
+  public static readonly ageField: string = "age";
+  public static readonly handlerField: string = "handler";
+  public static readonly sharedAppPrograms: readonly string[] = [
+    "cmd.exe", "conhost.exe", "cscript.exe", "dllhost.exe", "explorer.exe", "java.exe", "javaw.exe", "launchwinapp.exe", "mshta.exe", "openwith.exe", "powershell.exe", "pwsh.exe",
+    "rundll32.exe", "wscript.exe"
+  ];
   public static readonly refusedAppLinkPrefixes: readonly string[] = ["chrome", "local+", "ms-cxh", "ms-settings", "x-apple.systempreferences"];
   public static readonly webViewPartitionPrefix: string = "persist:";
   public static readonly webViewPartitionSeparator: string = ".";
@@ -1277,14 +1283,20 @@ export class Resources {
     isTold = true;
   };
   const press = event => {
-    if (event.isTrusted)
-      globalThis.noldovaPressedAt = performance.now();
+    if (!event.isTrusted)
+      return;
+    globalThis.noldovaPressedAt = performance.now();
+    if (event.type === "pointerdown" || (!event.repeat && !${JSON.stringify(Resources.nonActivatingKeys)}.includes(event.key)))
+      globalThis.noldovaPagePress = { id: [performance.timeOrigin, event.timeStamp].join(" "), at: performance.now() };
   };
   const listeners = { pointerdown: press, keydown: press, dragstart: begin, dragend: end, mousedown: end, mousemove: end, mouseup: end, dragenter: refuse, dragover: refuse, dragleave: refuse, drop: refuse };
   for (const [type, listener] of Object.entries(listeners))
     addEventListener(type, listener, true);
 })()`;
   public static readonly framePressedScript: string = `performance.now() - globalThis.noldovaPressedAt <= ${Resources.recentInputMilliseconds}`;
+  public static readonly pagePressScript: string = "(() => { const press = globalThis.noldovaPagePress; return press === undefined ? null : { id: press.id, age: performance.now() - press.at }; })()";
+  public static readonly pagePressLag: number = 250;
+  public static readonly pagePressMemory: number = 100;
   public static readonly readFileFieldScript: string = `function () {
   if (!(this instanceof HTMLInputElement) || this.type !== "file" || this.ownerDocument !== document)
     return undefined;

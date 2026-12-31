@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSiteApp } from "@noldova/desktop.protocol";
 
+import { WebViewApp } from "../../src/models/web-view-app.js";
 import { WebViewAppLinkBook } from "../../src/services/web-view-app-link-book.js";
 import { WebViewAppLinks } from "../../src/services/web-view-app-links.js";
 
@@ -19,19 +21,33 @@ class AppLinksHarness {
   public readonly links: WebViewAppLinks;
   public origin: string | null = "https://example.com";
   public app: string | null = "Example Meetings";
+  public handler: string | null = "/Applications/Example Meetings.app";
+  public isCurrent: boolean = true;
+  public onFind: () => void = () => undefined;
   public isControlled: boolean = false;
   public canRemember: boolean = true;
   public isTaken: boolean = true;
 
   public constructor() {
     this.links = new WebViewAppLinks(this.book, {
-      findApp: () => this.app,
+      findAppAsync: () => {
+        this.onFind();
+        return Promise.resolve(Object.isNull(this.app) ? null : new WebViewApp(this.app, this.handler));
+      },
       openAsync: t => {
         this.opened.push(t);
         return Promise.resolve(this.isTaken);
       }
     }, () => ({ origin: this.origin, isControlled: this.isControlled, canRemember: this.canRemember }), (reason, origin) => this.told.push(`refused ${reason} ${origin}`),
     (kind, details) => this.told.push(`${kind} ${JSON.stringify(details)}`));
+  }
+
+  public followAsync(address: string): Promise<boolean> {
+    return this.links.followAsync(address, () => this.isCurrent);
+  }
+
+  public allowAsync(): Promise<boolean> {
+    return this.book.setAsync(new WebViewSiteApp("https://example.com", "meetings", "Example Meetings", WebViewPermissionSetting.Allow), "/Applications/Example Meetings.app");
   }
 
   public get report(): string {
@@ -52,7 +68,7 @@ export class WebViewAppLinksTests {
     const harness = new AppLinksHarness();
     harness.canRemember = false;
 
-    await harness.links.followAsync(address);
+    await harness.followAsync(address);
 
     Assert.areEqual(`opened ${address}`, harness.report);
   }
@@ -65,14 +81,14 @@ export class WebViewAppLinksTests {
   public async asksForAnotherAppAndDoesWhatThePersonAnswers(answer: WebViewPermissionAnswer, opens: boolean, kept: WebViewPermissionSetting): Promise<void> {
     const harness = new AppLinksHarness();
 
-    await harness.links.followAsync(WebViewAppLinksTests.LINK);
+    await harness.followAsync(WebViewAppLinksTests.LINK);
     const before = harness.report;
     const isAnswered = await harness.links.answerAsync("1", answer);
 
     Assert.areEqual(WebViewAppLinksTests.QUESTION, before);
     Assert.isTrue(isAnswered);
     Assert.areEqual(opens ? WebViewAppLinksTests.LINK : "", harness.opened.join("|"));
-    Assert.areEqual(kept, harness.book.find("https://example.com", "meetings", "Example Meetings"));
+    Assert.areEqual(kept, harness.book.find("https://example.com", "meetings", new WebViewApp("Example Meetings", "/Applications/Example Meetings.app")));
     Assert.isFalse(await harness.links.answerAsync("1", WebViewPermissionAnswer.Allow));
   }
 
@@ -81,9 +97,9 @@ export class WebViewAppLinksTests {
   @TestData(WebViewPermissionSetting.Block, "")
   public async followsAKeptAnswerWithoutAQuestion(setting: WebViewPermissionSetting, expected: string): Promise<void> {
     const harness = new AppLinksHarness();
-    await harness.book.setAsync(new WebViewSiteApp("https://example.com", "meetings", "Example Meetings", setting));
+    await harness.book.setAsync(new WebViewSiteApp("https://example.com", "meetings", "Example Meetings", setting), harness.handler);
 
-    await harness.links.followAsync(WebViewAppLinksTests.LINK);
+    await harness.followAsync(WebViewAppLinksTests.LINK);
 
     Assert.areEqual(expected, harness.report);
   }
@@ -91,11 +107,11 @@ export class WebViewAppLinksTests {
   @TestMethod
   public async asksAgainWhereAnAnswerCannotBeKeptAndKeepsNone(): Promise<void> {
     const harness = new AppLinksHarness();
-    await harness.book.setAsync(new WebViewSiteApp("https://example.com", "meetings", "Example Meetings", WebViewPermissionSetting.Allow));
+    await harness.allowAsync();
     await harness.book.clearAsync();
     harness.canRemember = false;
 
-    await harness.links.followAsync(WebViewAppLinksTests.LINK);
+    await harness.followAsync(WebViewAppLinksTests.LINK);
     await harness.links.answerAsync("1", WebViewPermissionAnswer.Allow);
 
     Assert.areEqual(`${WebViewAppLinksTests.QUESTION.replace("true", "false")}|opened ${WebViewAppLinksTests.LINK}`, harness.report);
@@ -105,10 +121,10 @@ export class WebViewAppLinksTests {
   @TestMethod
   public async opensNothingByAKeptAnswerWhereAnAgentTouchedThePage(): Promise<void> {
     const harness = new AppLinksHarness();
-    await harness.book.setAsync(new WebViewSiteApp("https://example.com", "meetings", "Example Meetings", WebViewPermissionSetting.Allow));
+    await harness.allowAsync();
     harness.canRemember = false;
 
-    await harness.links.followAsync(WebViewAppLinksTests.LINK);
+    await harness.followAsync(WebViewAppLinksTests.LINK);
 
     Assert.areEqual(WebViewAppLinksTests.QUESTION.replace("true", "false"), harness.report);
   }
@@ -124,7 +140,7 @@ export class WebViewAppLinksTests {
     harness.origin = origin;
     harness.isControlled = isControlled;
 
-    await harness.links.followAsync(address);
+    await harness.followAsync(address);
 
     Assert.areEqual("", harness.report);
   }
@@ -133,10 +149,10 @@ export class WebViewAppLinksTests {
   public async saysThatNoAppOpensTheLink(): Promise<void> {
     const harness = new AppLinksHarness();
     harness.app = null;
-    await harness.links.followAsync(WebViewAppLinksTests.LINK);
+    await harness.followAsync(WebViewAppLinksTests.LINK);
     harness.app = "Example Mail";
     harness.isTaken = false;
-    await harness.links.followAsync("mailto:ada@example.com");
+    await harness.followAsync("mailto:ada@example.com");
 
     Assert.areEqual("refused appMissing https://example.com|refused appMissing https://example.com|opened mailto:ada@example.com", harness.report);
   }
@@ -144,8 +160,8 @@ export class WebViewAppLinksTests {
   @TestMethod
   public async endsItsQuestionWithThePageOrWithTheNextLink(): Promise<void> {
     const harness = new AppLinksHarness();
-    await harness.links.followAsync(WebViewAppLinksTests.LINK);
-    await harness.links.followAsync(WebViewAppLinksTests.LINK);
+    await harness.followAsync(WebViewAppLinksTests.LINK);
+    await harness.followAsync(WebViewAppLinksTests.LINK);
     const first = await harness.links.answerAsync("1", WebViewPermissionAnswer.Allow);
     harness.links.leave();
     harness.links.leave();
@@ -153,5 +169,73 @@ export class WebViewAppLinksTests {
 
     Assert.areEqual([WebViewAppLinksTests.QUESTION, "AppLinkSettled {\"id\":\"1\"}", WebViewAppLinksTests.QUESTION.replace("\"1\"", "\"2\""), "AppLinkSettled {\"id\":\"2\"}"].join("|"), harness.report);
     Assert.isFalse(first || second);
+  }
+
+  @TestMethod
+  @TestData(WebViewPermissionAnswer.Allow, "Another App", "/Applications/Example Meetings.app")
+  @TestData(WebViewPermissionAnswer.Allow, "Example Meetings", "/tmp/Example Meetings.app")
+  @TestData(WebViewPermissionAnswer.AllowOnce, "Example Meetings", "/tmp/Example Meetings.app")
+  @TestData(WebViewPermissionAnswer.AllowOnce, "Example Meetings", null)
+  public async asksAgainWhenTheSystemOpensAnotherAppByTheTimeOfTheAnswer(answer: WebViewPermissionAnswer, app: string, handler: string | null): Promise<void> {
+    const harness = new AppLinksHarness();
+    await harness.followAsync(WebViewAppLinksTests.LINK);
+    harness.app = app;
+    harness.handler = handler;
+
+    const isAnswered = await harness.links.answerAsync("1", answer);
+
+    Assert.isTrue(isAnswered);
+    Assert.areEqual(0, harness.opened.length + harness.book.all.length);
+    Assert.areEqual(`${WebViewAppLinksTests.QUESTION}|${WebViewAppLinksTests.QUESTION.replace("\"1\"", "\"2\"").replace("Example Meetings", app).replace("true", String(!Object.isNull(handler)))}`, harness.report);
+  }
+
+  @TestMethod
+  public async opensNothingWhenTheLinkWouldComeBackToThisAppByTheTimeOfTheAnswer(): Promise<void> {
+    const harness = new AppLinksHarness();
+    await harness.followAsync(WebViewAppLinksTests.LINK);
+    harness.app = null;
+
+    await harness.links.answerAsync("1", WebViewPermissionAnswer.Allow);
+
+    Assert.areEqual(`${WebViewAppLinksTests.QUESTION}|refused appMissing https://example.com`, harness.report);
+    Assert.areEqual(0, harness.book.all.length);
+  }
+
+  @TestMethod
+  public async opensNothingWhenThePageLeavesWhileTheAnswerIsChecked(): Promise<void> {
+    const harness = new AppLinksHarness();
+    await harness.followAsync(WebViewAppLinksTests.LINK);
+    harness.onFind = () => harness.links.leave();
+
+    await harness.links.answerAsync("1", WebViewPermissionAnswer.Allow);
+
+    Assert.areEqual(WebViewAppLinksTests.QUESTION, harness.report);
+    Assert.areEqual(0, harness.book.all.length);
+  }
+
+  @TestMethod
+  @TestData("meetings:join?room=42")
+  @TestData("mailto:ada@example.com")
+  public async opensAndAsksNothingOnceThePressNoLongerCounts(address: string): Promise<void> {
+    const harness = new AppLinksHarness();
+    await harness.allowAsync();
+    harness.onFind = () => harness.isCurrent = false;
+
+    const isFollowed = await harness.followAsync(address);
+
+    Assert.isFalse(isFollowed);
+    Assert.areEqual("", harness.report);
+  }
+
+  @TestMethod
+  public async offersToRememberNoAppTheSystemDoesNotTellFromOthers(): Promise<void> {
+    const harness = new AppLinksHarness();
+    harness.handler = null;
+
+    await harness.followAsync(WebViewAppLinksTests.LINK);
+    await harness.links.answerAsync("1", WebViewPermissionAnswer.Allow);
+
+    Assert.areEqual(`${WebViewAppLinksTests.QUESTION.replace("true", "false")}|opened ${WebViewAppLinksTests.LINK}`, harness.report);
+    Assert.areEqual(0, harness.book.all.length);
   }
 }

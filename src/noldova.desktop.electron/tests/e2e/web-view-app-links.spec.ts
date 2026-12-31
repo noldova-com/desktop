@@ -31,7 +31,7 @@ const test = base.extend<{ server: Server }>({
       if (request.url === "/join")
         response.writeHead(302, { Location: "meetings:join?room=2" }).end();
       else
-        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page(request.url === "/"));
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(request.url === "/passing" ? passingPage : request.url === "/passed" ? passedPage : page(request.url === "/"));
     });
     server.listen(0);
     await once(server, "listening");
@@ -51,6 +51,13 @@ ${link(0, "Mail", "mailto:ada@example.com")}${link(100, "Meeting", "meetings:joi
 ${link(400, "Settings", "ms-settings:privacy")}${frame}</body>`;
 }
 
+const passingPage = `<!doctype html><title>Links</title><body style="margin:0">
+<a style="position:absolute;left:0;top:0;width:95px;height:30px;background:#ddd" href="mailto:ada@example.com">Mail</a>
+<iframe src="/passed" style="position:absolute;left:${frameLeft}px;top:0;width:200px;height:75px;border:0"></iframe>
+<script>addEventListener("message", () => { location.href = "mailto:frame@example.com"; });</script></body>`;
+
+const passedPage = `<!doctype html><title>Frame</title><body style="margin:0"><button style="width:190px;height:60px" onclick="parent.postMessage('go', '*')">Pass on</button></body>`;
+
 function originOf(server: Server): string {
   const address = server.address();
   if (Object.isNull(address) || Object.isString(address))
@@ -58,16 +65,18 @@ function originOf(server: Server): string {
   return `http://127.0.0.1:${address.port}`;
 }
 
-async function openAsync(mainProcess: MainProcessFixture, server: Server): Promise<void> {
+async function openAsync(mainProcess: MainProcessFixture, server: Server, path: string = "/"): Promise<void> {
   const window = mainProcess.window;
-  await mainProcess.application.evaluate(({ app, shell }) => {
+  await mainProcess.application.evaluate(({ app, nativeImage, shell }) => {
     const opened: string[] = [];
     globalThis.openedLinks = opened;
     shell.openExternal = (url: string): Promise<void> => {
       opened.push(url);
       return Promise.resolve();
     };
-    app.getApplicationNameForProtocol = (url: string): string => url.startsWith("unknown-app:") ? "" : "Example App";
+    globalThis.openedAppName = "example-app";
+    app.getApplicationNameForProtocol = (url: string): string => url.startsWith("unknown-app:") ? "" : `${globalThis.openedAppName}.desktop`;
+    app.getApplicationInfoForProtocol = url => Promise.resolve({ name: app.getApplicationNameForProtocol(url), path: `/apps/${globalThis.openedAppName}`, icon: nativeImage.createEmpty() });
   });
   await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
   await CommandSearchFixture.searchAsync(window, "Open the page");
@@ -75,8 +84,8 @@ async function openAsync(mainProcess: MainProcessFixture, server: Server): Promi
   await window.keyboard.press("Enter");
   await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
   await PageBridgeFixture.payloadAsync(window, "pages.allow", [originOf(server)]);
-  expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${originOf(server)}/` })).toEqual({ kind: "Started", origin: null });
-  await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-address", `${originOf(server)}/`);
+  expect(await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${originOf(server)}${path}` })).toEqual({ kind: "Started", origin: null });
+  await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-address", `${originOf(server)}${path}`);
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Links");
   await expect.poll(() => mainProcess.application.evaluate(async ({ webContents }) => {
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
@@ -114,7 +123,7 @@ test.describe("links that open an app", () => {
     await expect(questions(mainProcess)).toHaveCount(0);
     await pressAsync(mainProcess, meeting);
     await expect(questions(mainProcess)).toHaveAttribute("data-origin", originOf(server));
-    await expect(questions(mainProcess)).toHaveAttribute("data-app", "Example App");
+    await expect(questions(mainProcess)).toHaveAttribute("data-app", "example-app");
     await mainProcess.checkpointAsync("web-view-app-link-question");
     expect(await readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com"]);
     await questions(mainProcess).getByRole("button", { name: "Allow", exact: true }).click();
@@ -124,6 +133,37 @@ test.describe("links that open an app", () => {
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com", "meetings:join?room=1", "meetings:join?room=2"]);
     await expect(questions(mainProcess)).toHaveCount(0);
     await expect(mainProcess.window.locator("[data-fixture-content=pages-view-0]")).toHaveAttribute("data-address", `${originOf(server)}/`);
+  });
+
+  test("an answer opens no other app than the one the question named", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server);
+    await pressAsync(mainProcess, meeting);
+    await expect(questions(mainProcess)).toHaveAttribute("data-app", "example-app");
+    await mainProcess.application.evaluate(() => {
+      globalThis.openedAppName = "other-app";
+    });
+
+    await questions(mainProcess).getByRole("button", { name: "Allow", exact: true }).click();
+
+    await expect(questions(mainProcess)).toHaveAttribute("data-app", "other-app");
+    expect(await readOpenedAsync(mainProcess)).toEqual([]);
+    await mainProcess.checkpointAsync("web-view-app-link-other-app");
+    await questions(mainProcess).getByRole("button", { name: "Allow", exact: true }).click();
+    await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["meetings:join?room=1"]);
+  });
+
+  test("a press in a frame opens nothing for the page around it, also after a press in the page", async ({ mainProcess, server }) => {
+    await openAsync(mainProcess, server, "/passing");
+    await pressAsync(mainProcess, frameLeft + mail);
+    await expect.poll(() => countAsync(mainProcess, "NavigationRefused")).toBe(1);
+    await pressAsync(mainProcess, mail);
+    await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com"]);
+
+    await pressAsync(mainProcess, frameLeft + mail);
+
+    await expect.poll(() => countAsync(mainProcess, "NavigationRefused")).toBe(2);
+    expect(await readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com"]);
+    await mainProcess.checkpointAsync("web-view-app-link-frame-press");
   });
 
   test("a link without an app says so, and a refused kind, a frame's link and an agent's click open nothing and ask nothing", async ({ mainProcess, server }) => {

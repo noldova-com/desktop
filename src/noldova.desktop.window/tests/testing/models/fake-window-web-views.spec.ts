@@ -28,8 +28,8 @@ const MEMBERS: Readonly<Record<keyof IWindowWebViews, FakeMember<IWindowWebViews
   setPermissionAsync: FakeMember.answered(t => t.setPermissionAsync("workspace-1",
     new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow))),
   clearPermissionsAsync: FakeMember.answered(t => t.clearPermissionsAsync("workspace-1")),
-  appLinksAsync: FakeMember.answered(t => t.appLinksAsync("workspace-1")),
-  setAppLinkAsync: FakeMember.answered(t => t.setAppLinkAsync("workspace-1", new WebViewSiteApp("https://example.com", "notes", "Notes", WebViewPermissionSetting.Allow)))
+  appLinksAsync: FakeMember.answered(t => t.appLinksAsync?.("workspace-1")),
+  setAppLinkAsync: FakeMember.answered(t => t.setAppLinkAsync?.("workspace-1", new WebViewSiteApp("https://example.com", "notes", "Notes", WebViewPermissionSetting.Allow)))
 };
 
 describe("FakeWindowWebViews", () => {

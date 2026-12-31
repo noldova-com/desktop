@@ -38,7 +38,7 @@ export interface IWindowWebViews {
 
   clearPermissionsAsync(profileKey: string, origin?: string): Promise<boolean>;
 
-  appLinksAsync(profileKey: string): Promise<readonly WebViewSiteApp[]>;
+  appLinksAsync?(profileKey: string): Promise<readonly WebViewSiteApp[]>;
 
-  setAppLinkAsync(profileKey: string, choice: WebViewSiteApp): Promise<boolean>;
+  setAppLinkAsync?(profileKey: string, choice: WebViewSiteApp): Promise<boolean>;
 }

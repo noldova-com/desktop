@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WebViewApp } from "../models/web-view-app.js";
+
 export interface IWebViewAppLinkShell {
-  findApp(address: string): string | null;
+  findAppAsync(address: string): Promise<WebViewApp | null>;
   openAsync(address: string): Promise<boolean>;
 }
