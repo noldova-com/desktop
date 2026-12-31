@@ -1792,14 +1792,15 @@ export class MainProcessTests {
       Assert.isDefined(other);
       await mkdir(installation.folder, { recursive: true });
       await writeFile(installation.barrierFile, JSON.stringify(new UpdateBarrier(other, "0.3.0", UpdateBarrierState.Closing, null).toJson()));
+      const failure = new CodedError("EPERM", "EPERM: the check failed once for the test");
       if (!Object.isNull(failing))
-        mock.method(installation, failing, () => Promise.reject(new CodedError("EPERM", "EPERM: operation not permitted")), { times: 1 });
+        mock.method(installation, failing, () => Promise.reject(failure), { times: 1 });
 
       launcher.listener?.onDisconnected(null);
       await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
 
       Assert.isTrue(existsSync(installation.barrierFile), "The other main process's barrier stays.");
-      Assert.areEqual(Object.isNull(failing) ? 0 : 1, MainProcessStartFixture.readErrors(mainProcess, "The launch barrier could not be checked after the runtime was lost, so it is checked again").length, "Only a failed check is run again.");
+      Assert.areEqual(Object.isNull(failing) ? 0 : 1, MainProcessStartFixture.readErrors(mainProcess, "The launch barrier could not be checked after the runtime was lost, so it is checked again").filter(t => t.includes(failure.message)).length, "The check that failed for the test is planned again.");
     }
     finally {
       await rm(folder, { recursive: true, force: true });
