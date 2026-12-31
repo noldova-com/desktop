@@ -207,6 +207,18 @@ export class KeyFolderTests {
   }
 
   @TestMethod
+  @TestData("darwin")
+  @TestData("linux")
+  public async passesAMissingRealFolderThatIsNotToBeMade(platform: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "missing"));
+
+    await KeyFolder.requirePrivateAsync(directory, false, platform);
+
+    Assert.isFalse(existsSync(directory.root));
+  }
+
+  @TestMethod
   public async checksOnMacOSAndLinuxOnly(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(folder.path);
