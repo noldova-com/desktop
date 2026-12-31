@@ -17,9 +17,11 @@ import {
 import {
   ConnectionClosedException,
   ConnectionRefusedException,
+  EndpointRefusedException,
   LaunchLimitReachedException,
   LaunchTimedOutException,
   LeftoverRuntime,
+  PeerAccountException,
   PreShellDataFoundException,
   RuntimeHandoverException,
   StartExplanation,
@@ -364,6 +366,18 @@ export class RuntimeStartupTests {
         "The runtime could not be started or reached, so the window offers to try again: The runtime refused the connection."
       ]),
       JSON.stringify(this.logged));
+  }
+
+  @TestMethod
+  public async saysWhyAConnectionWasRefusedForItsAddressOrAccount(): Promise<void> {
+    const errors = [new EndpointRefusedException("tcp://127.0.0.1:4100"), new PeerAccountException("Another account.")];
+    const startup = this.create(new FakeRuntimeLauncher(...errors));
+
+    await startup.startAsync();
+    const first = startup.current.toJson();
+    await startup.actAsync("retry");
+
+    Assert.areEqual(JSON.stringify(errors.map(t => ({ kind: "Failed", details: [t.message] }))), JSON.stringify([first, startup.current.toJson()]));
   }
 
   @TestMethod

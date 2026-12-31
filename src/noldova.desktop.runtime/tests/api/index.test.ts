@@ -45,6 +45,8 @@ export class RuntimeApiTests {
       "ConnectionClosedException",
       "ConnectionRefusedException",
       "EndpointUnavailableException",
+      "EndpointRefusedException",
+      "PeerAccountException",
       "HandshakeClosedException",
       "HandshakeIdentityMismatchException",
       "HandshakeTimedOutException",

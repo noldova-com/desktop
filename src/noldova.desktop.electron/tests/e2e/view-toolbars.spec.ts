@@ -72,7 +72,7 @@ test.describe("view toolbar bands", () => {
     await expect(ViewToolbarsFixture.bandOf(window, ViewToolbarsFixture.viewBand)).toHaveCount(0);
     await group.locator(".nol-tab-group-menu").click();
     const menu = window.locator(".cdk-overlay-container nol-menu[data-place=\"desktop.tab\"]");
-    await expect(menu.getByRole("menuitemcheckbox")).toHaveCount(2);
+    await expect(menu.getByRole("menuitemcheckbox")).toHaveCount(3);
     await expect(menu.getByRole("menuitemcheckbox", { name: "Board" })).toHaveAttribute("aria-checked", "false");
     await menu.getByRole("menuitemcheckbox", { name: "Board" }).click();
 

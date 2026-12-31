@@ -16,6 +16,7 @@ import { Resources } from "../../resources.js";
 @Injectable({ providedIn: "root" })
 export class OpenPanesService extends OverlayOutsideClickDispatcher {
   private readonly panes: Set<OverlayRef> = new Set<OverlayRef>();
+  private readonly pressed: Set<(page: Element) => void> = new Set<(page: Element) => void>();
   private readonly open: WritableSignal<boolean> = signal(false);
 
   public readonly isOpen: Signal<boolean> = this.open.asReadonly();
@@ -34,7 +35,14 @@ export class OpenPanesService extends OverlayOutsideClickDispatcher {
     this.open.set(this.panes.size > 0);
   }
 
-  public noteOutsidePress(): void {
+  public onPagePress(listener: (page: Element) => void): () => void {
+    this.pressed.add(listener);
+    return () => this.pressed.delete(listener);
+  }
+
+  public noteOutsidePress(page: Element): void {
+    for (const listener of [...this.pressed])
+      listener(page);
     const press = new MouseEvent(Resources.contextMenuEvent);
     for (const overlay of [...this.panes].reverse())
       overlay._outsidePointerEvents.next(press);

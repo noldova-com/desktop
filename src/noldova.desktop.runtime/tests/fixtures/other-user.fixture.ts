@@ -27,6 +27,18 @@ export class OtherUserFixture {
     "setTimeout(() => socket.destroy(), 10000).unref();"
   ].join(" ");
 
+  private static readonly SERVER: string = [
+    "const [socketPath] = process.argv.slice(1);",
+    "const server = require(\"node:net\").createServer(socket => {",
+    "let count = 0;",
+    "socket.on(\"data\", chunk => { count += chunk.length; });",
+    "socket.on(\"error\", error => process.stderr.write(String(error)));",
+    "socket.on(\"close\", () => { process.stdout.write(String(count)); server.close(); });",
+    "});",
+    "server.listen(socketPath, () => { require(\"node:fs\").chmodSync(socketPath, 0o666); process.stdout.write(\"\\n\"); });",
+    "setTimeout(() => process.exit(1), 10000).unref();"
+  ].join(" ");
+
   public static readonly user: string | null = OtherUserFixture.find();
 
   public static available(): (value: Function) => void {
@@ -44,6 +56,24 @@ export class OtherUserFixture {
       });
     client.stdin?.end(text);
     return answer.promise;
+  }
+
+  public static async serveAsync(socketPath: string): Promise<{ readonly received: Promise<number> }> {
+    const listening = Promise.withResolvers<void>();
+    const received = Promise.withResolvers<number>();
+    const server = execFile(OtherUserFixture.SUDO, [...OtherUserFixture.asOther(String(OtherUserFixture.user)), "-e", OtherUserFixture.SERVER, socketPath],
+      { timeout: OtherUserFixture.LIMIT_MILLISECONDS }, (error, stdout, stderr) => {
+        if (Object.isNull(error))
+          received.resolve(Number(stdout));
+        else {
+          const failure = new Error(`The other account's server failed: ${error.message}\n${stderr}`);
+          listening.reject(failure);
+          received.reject(failure);
+        }
+      });
+    server.stdout?.once("data", () => listening.resolve());
+    await Promise.race([listening.promise, received.promise]);
+    return { received: received.promise };
   }
 
   private static find(): string | null {

@@ -261,11 +261,24 @@ export class PosixPeerProcessApiTests {
     await using fake = await AddonModuleFixture.createAsync("{ peerUserId: () => 501 }");
     const create = (): PosixPeerProcessApi => new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, ["peerUserId"]), "linux", "/proc");
 
-    const own = PosixPeerProcessApiTests.withUserId(() => 501, create);
-    const none = PosixPeerProcessApiTests.withUserId(undefined, create);
+    const own = PosixPeerProcessApiTests.withUserId(() => 501, () => 501, create);
+    const none = PosixPeerProcessApiTests.withUserId(undefined, undefined, create);
+    const raised = PosixPeerProcessApiTests.withUserId(() => 501, () => 0, create);
+    const lowered = PosixPeerProcessApiTests.withUserId(() => 0, () => 501, create);
 
     Assert.isTrue(await own.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
-    Assert.isFalse(await none.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
+    for (const api of [none, raised, lowered])
+      Assert.isFalse(await api.isSameUserAsync(PosixPeerProcessApiTests.socket({ fd: 7 })));
+  }
+
+  @TestMethod
+  public async takesRootOnlyWhenTheProcessItselfRunsAsRoot(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync("{ peerUserId: () => 0 }");
+    const create = (user: number): PosixPeerProcessApi => PosixPeerProcessApiTests.withUserId(() => user, () => user,
+      () => new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, ["peerUserId"]), "linux", "/proc"));
+
+    Assert.isTrue(create(0).isSameUser(PosixPeerProcessApiTests.socket({ fd: 7 })));
+    Assert.isFalse(create(501).isSameUser(PosixPeerProcessApiTests.socket({ fd: 7 })));
   }
 
   @TestMethod
@@ -286,16 +299,21 @@ export class PosixPeerProcessApiTests {
     });
   }
 
-  private static withUserId<T>(getuid: (() => number) | undefined, create: () => T): T {
-    const descriptor = Object.getOwnPropertyDescriptor(process, "getuid");
-    Object.defineProperty(process, "getuid", { configurable: true, writable: true, value: getuid });
+  private static withUserId<T>(getuid: (() => number) | undefined, geteuid: (() => number) | undefined, create: () => T): T {
+    const kept = Object.entries({ getuid, geteuid }).map(([name, value]) => {
+      const descriptor = Object.getOwnPropertyDescriptor(process, name);
+      Object.defineProperty(process, name, { configurable: true, writable: true, value });
+      return [name, descriptor] as const;
+    });
     try {
       return create();
     }
     finally {
-      Reflect.deleteProperty(process, "getuid");
-      if (!Object.isUndefined(descriptor))
-        Object.defineProperty(process, "getuid", descriptor);
+      for (const [name, descriptor] of kept) {
+        Reflect.deleteProperty(process, name);
+        if (!Object.isUndefined(descriptor))
+          Object.defineProperty(process, name, descriptor);
+      }
     }
   }
 

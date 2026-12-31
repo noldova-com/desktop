@@ -30,7 +30,7 @@ export class PosixPeerProcessApi implements IPeerIdApi, IPeerProcessApi, IPeerUs
   private readonly userId: number;
 
   public constructor(addon: NativeAddon<IPosixProcessAddon>, platform: string = process.platform, processFolder: string = Resources.processFolder,
-    userId: number = process.getuid?.() ?? Resources.unknownUserId) {
+    userId: number = PosixPeerProcessApi.readOwnUser()) {
     this.addon = addon;
     this.platform = platform;
     this.processFolder = processFolder;
@@ -42,6 +42,11 @@ export class PosixPeerProcessApi implements IPeerIdApi, IPeerProcessApi, IPeerUs
       ? [Resources.peerProcessIdFunction, Resources.peerUserIdFunction]
       : [Resources.peerTokenFunction, Resources.peerUserIdFunction, Resources.readProcessPathFunction, Resources.readEnvironmentFunction];
     return new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(NativeAddon.locate(Resources.posixAddonFile), functions), platform);
+  }
+
+  private static readOwnUser(): number {
+    const user = process.getuid?.();
+    return Object.isUndefined(user) || user !== process.geteuid?.() ? Resources.unknownUserId : user;
   }
 
   private static isStrings(value: unknown): value is readonly string[] | null {
@@ -78,6 +83,16 @@ export class PosixPeerProcessApi implements IPeerIdApi, IPeerProcessApi, IPeerUs
     return Promise.try(() => this.isSameUser(socket));
   }
 
+  public isSameUser(socket: Socket): boolean {
+    const descriptor = PosixPeerProcessApi.findDescriptor(socket);
+    if (Object.isNull(descriptor) || this.userId === Resources.unknownUserId)
+      return false;
+    const addon = this.addon.load();
+    if (Object.isUndefined(addon.peerUserId))
+      throw new AddonIncompleteException(this.addon.name);
+    return this.addon.expect(addon.peerUserId(descriptor), (t): t is number => Object.isNumber(t) && Number.isInteger(t)) === this.userId;
+  }
+
   public readProcessId(socket: Socket): number | null {
     return this.platform === Resources.linuxPlatform ? this.findProcessId(socket) : this.readToken(socket)?.[0] ?? null;
   }
@@ -94,16 +109,6 @@ export class PosixPeerProcessApi implements IPeerIdApi, IPeerProcessApi, IPeerUs
       return null;
     const processId = this.findProcessId(socket);
     return Object.isNull(processId) ? null : LinuxProcessStart.read(this.processFolder, processId);
-  }
-
-  private isSameUser(socket: Socket): boolean {
-    const descriptor = PosixPeerProcessApi.findDescriptor(socket);
-    if (Object.isNull(descriptor))
-      return false;
-    const addon = this.addon.load();
-    if (Object.isUndefined(addon.peerUserId))
-      throw new AddonIncompleteException(this.addon.name);
-    return this.addon.expect(addon.peerUserId(descriptor), (t): t is number => Object.isNumber(t) && Number.isInteger(t)) === this.userId;
   }
 
   private findProcessId(socket: Socket): number | null {

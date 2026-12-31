@@ -20,6 +20,8 @@ import { BuildRelation } from "../../enums/build-relation.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
 import { BuildMismatchException } from "../../exceptions/build-mismatch.exception.js";
 import { ConnectionException } from "../../exceptions/connection.exception.js";
+import { EndpointRefusedException } from "../../exceptions/endpoint-refused.exception.js";
+import { HandshakeClosedException } from "../../exceptions/handshake-closed.exception.js";
 import { LaunchLimitReachedException } from "../../exceptions/launch-limit-reached.exception.js";
 import { LaunchSpaceException } from "../../exceptions/launch-space.exception.js";
 import { LaunchTimedOutException } from "../../exceptions/launch-timed-out.exception.js";
@@ -39,7 +41,6 @@ import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { AttachOptions } from "../../models/attach-options.js";
-import { Endpoint } from "../../models/endpoint.js";
 import type { LaunchSettings } from "../../models/launch-settings.js";
 import type { LeftoverRuntime } from "../../models/leftover-runtime.js";
 import { ProductInfo } from "../../models/product-info.js";
@@ -60,6 +61,7 @@ import { ProcessPresence } from "../installation/process-presence.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { ChildProcessStarter } from "../process/child-process-starter.js";
 import { PosixProcessApi } from "../process/posix-process-api.js";
+import { ProcessSignals } from "../process/process-signals.js";
 import { AppImageCopyLaunch } from "./app-image-copy-launch.js";
 import { AppImageExtraction } from "./app-image-extraction.js";
 import { AppImageKeepalive } from "./app-image-keepalive.js";
@@ -69,6 +71,7 @@ import { ClosingNotice } from "./closing-notice.js";
 import { ConnectedRuntimeEnder } from "./connected-runtime-ender.js";
 import { ConnectedRuntimeReader } from "./connected-runtime.reader.js";
 import { LeftoverRuntimeEnder } from "./leftover-runtime-ender.js";
+import { OwnEndpoint } from "./own-endpoint.js";
 import { RuntimeClient } from "./runtime-client.js";
 
 export class RuntimeLauncher {
@@ -80,6 +83,8 @@ export class RuntimeLauncher {
   private readonly leftovers: LeftoverRuntimeEnder;
   private readonly connectedEnder: ConnectedRuntimeEnder;
   private readonly log: (text: string) => void;
+  private readonly answering: Set<string> = new Set();
+  private isAnswerUnplaced: boolean = false;
   private isProgressFailureLogged: boolean = false;
   private progressWritten: number = 0;
 
@@ -183,6 +188,7 @@ export class RuntimeLauncher {
       const closing = new ClosingNotice(this.settings.launchLimit * Resources.closingNoticeShare, listener);
       for (;;) {
         const held = await this.leftovers.readGenerationAsync();
+        this.placeAnswer(held);
         if (held !== generation) {
           generation = held;
           waited = Math.max(waited, this.settings.launchLimit);
@@ -197,7 +203,7 @@ export class RuntimeLauncher {
         joining ||= Object.isNull(started) && this.readActivity(progress).description !== String.empty;
         const discovery = await DiscoveryReader.readAsync(this.settings.dataDirectory);
         if (!Object.isNull(discovery) && OwnershipLock.isOwned(this.settings.dataDirectory)) {
-          const client = await this.tryConnectAsync(discovery, clientName, listener).catch(async (error: unknown) => {
+          const client = await this.tryConnectAsync(discovery, generation, clientName, listener).catch(async (error: unknown) => {
             if (refusals >= Resources.refusedTokenRetries || !await this.isRepublishedAsync(error, discovery))
               throw error;
             refusals++;
@@ -303,7 +309,14 @@ export class RuntimeLauncher {
   }
 
   private async isPassedAsync(generation: string): Promise<boolean> {
-    return await this.leftovers.endRecordedAsync(generation) || await this.leftovers.readGenerationAsync() !== generation;
+    return !this.isAnswerUnplaced && !this.answering.has(generation) && await this.leftovers.endRecordedAsync(generation) || await this.leftovers.readGenerationAsync() !== generation;
+  }
+
+  private placeAnswer(generation: string): void {
+    if (!this.isAnswerUnplaced || !LeftoverRuntimeEnder.isWhole(generation))
+      return;
+    this.answering.add(generation);
+    this.isAnswerUnplaced = false;
   }
 
   private static async removeAsync(waiting: readonly string[]): Promise<void> {
@@ -444,11 +457,18 @@ export class RuntimeLauncher {
     return String.isNullOrWhitespace(reason) ? new RuntimeExitedWithoutReasonException() : new RuntimeExitedException(reason);
   }
 
-  private async tryConnectAsync(discovery: RuntimeDiscovery, clientName: string, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+  private async tryConnectAsync(discovery: RuntimeDiscovery, generation: string, clientName: string, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     try {
-      return await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, clientName, listener, this.settings.clientSettings);
+      const endpoint = await OwnEndpoint.resolveAsync(discovery.endpoint, this.settings.dataDirectory.runtimeSocket);
+      return await RuntimeClient.connectAsync(endpoint, discovery.token, this.identity, clientName, listener, this.settings.clientSettings);
     }
     catch (error) {
+      if (error instanceof HandshakeClosedException) {
+        this.answering.add(generation);
+        this.isAnswerUnplaced ||= !LeftoverRuntimeEnder.isWhole(generation) || await this.leftovers.readGenerationAsync() !== generation;
+      }
+      if (error instanceof EndpointRefusedException && !ProcessSignals.isRunning(discovery.processId))
+        return null;
       if (error instanceof ConnectionException && Object.isNull(error.failure))
         return null;
       throw error;
