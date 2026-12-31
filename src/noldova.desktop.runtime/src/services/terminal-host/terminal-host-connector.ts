@@ -13,6 +13,7 @@ import { type BuildIdentity, FailureCode, NotificationPost, NotificationSeverity
 
 import { ConnectionException } from "../../exceptions/connection.exception.js";
 import { ConnectionRefusedException } from "../../exceptions/connection-refused.exception.js";
+import { EndpointRefusedException } from "../../exceptions/endpoint-refused.exception.js";
 import { RuntimeUnreachableException } from "../../exceptions/runtime-unreachable.exception.js";
 import { TerminalHostUnreachedException } from "../../exceptions/terminal-host-unreached.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -172,7 +173,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
           this.log(Resources.formatTerminalHostUnreachable(discovery.processId, String(error)));
         return null;
       }
-      if (error instanceof ConnectionException && Object.isNull(error.failure) && !ProcessSignals.isRunning(discovery.processId))
+      if ((error instanceof EndpointRefusedException || error instanceof ConnectionException && Object.isNull(error.failure)) && !ProcessSignals.isRunning(discovery.processId))
         return null;
       throw error;
     }

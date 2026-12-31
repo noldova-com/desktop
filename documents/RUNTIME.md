@@ -137,12 +137,17 @@ Windows keeps the record for this comparison only.
   It refuses as well a folder on a volume mounted with ownership ignored, where every account acts as the owner of every file, and names the volume, which it reads with `statfs` through its POSIX addon.
   Binding to loopback alone is not authentication.
 - On macOS and Linux each end asks the system which account the other end's process runs as, right after the connection opens and before it sends or reads a byte.
-  Only the person's own account passes: root doesn't, nor does an account that can't be read, or a process whose real and effective accounts differ.
+  It compares that process's effective account with its own and takes the connection only when they are the same.
+  So root is refused by an app that doesn't run as root itself, and so is an account that can't be read.
+  A process whose own real and effective accounts differ takes no connection at all.
+  The terminal host does the same with the runtime, before it checks the program.
   The runtime closes such a connection without an answer and writes why to its diagnostics, and a client or a launcher ends with that reason and neither tries again nor starts or ends a runtime.
   The window shows the reason, and the command line ends with exit code 5, `DataDirectoryUnusable`.
   On Windows the loopback connection has no such check.
 - On macOS and Linux a launcher connects only to the socket in the data directory it was given, whatever path the endpoint file names, and so does the runtime with its terminal hosts.
-  A published address that is a loopback port, a relative path or another file name, and a socket that is a symbolic link, end the connection the same way before it is made.
+  The published path must name that very folder, in any spelling of it, and the socket's own file name.
+  A published address that is a loopback port, a relative path, another folder or another file name, and a socket that is a symbolic link, end the connection the same way before it is made.
+  A record like that whose process has ended is a leftover, as after a data directory was moved, and doesn't stop a start.
 - The window gets neither the token nor the socket; the main process speaks for it.
 - The token keeps out other clients, not other programs running as the same person.
 - A part tells the main process's requests apart with `context.client === ShellClients.mainProcess`; what that proves differs by platform, as below.

@@ -20,6 +20,7 @@ import { BuildRelation } from "../../enums/build-relation.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
 import { BuildMismatchException } from "../../exceptions/build-mismatch.exception.js";
 import { ConnectionException } from "../../exceptions/connection.exception.js";
+import { EndpointRefusedException } from "../../exceptions/endpoint-refused.exception.js";
 import { HandshakeClosedException } from "../../exceptions/handshake-closed.exception.js";
 import { LaunchLimitReachedException } from "../../exceptions/launch-limit-reached.exception.js";
 import { LaunchSpaceException } from "../../exceptions/launch-space.exception.js";
@@ -199,7 +200,7 @@ export class RuntimeLauncher {
         joining ||= Object.isNull(started) && this.readActivity(progress).description !== String.empty;
         const discovery = await DiscoveryReader.readAsync(this.settings.dataDirectory);
         if (!Object.isNull(discovery) && OwnershipLock.isOwned(this.settings.dataDirectory)) {
-          const client = await this.tryConnectAsync(discovery, clientName, listener).catch(async (error: unknown) => {
+          const client = await this.tryConnectAsync(discovery, generation, clientName, listener).catch(async (error: unknown) => {
             if (refusals >= Resources.refusedTokenRetries || !await this.isRepublishedAsync(error, discovery))
               throw error;
             refusals++;
@@ -446,14 +447,16 @@ export class RuntimeLauncher {
     return String.isNullOrWhitespace(reason) ? new RuntimeExitedWithoutReasonException() : new RuntimeExitedException(reason);
   }
 
-  private async tryConnectAsync(discovery: RuntimeDiscovery, clientName: string, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+  private async tryConnectAsync(discovery: RuntimeDiscovery, generation: string, clientName: string, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     try {
       const endpoint = await OwnEndpoint.resolveAsync(discovery.endpoint, this.settings.dataDirectory.runtimeSocket);
       return await RuntimeClient.connectAsync(endpoint, discovery.token, this.identity, clientName, listener, this.settings.clientSettings);
     }
     catch (error) {
       if (error instanceof HandshakeClosedException)
-        this.answering.add(await this.leftovers.readGenerationAsync());
+        this.answering.add(generation);
+      if (error instanceof EndpointRefusedException && !RuntimeLauncher.isRunning(discovery.processId))
+        return null;
       if (error instanceof ConnectionException && Object.isNull(error.failure))
         return null;
       throw error;

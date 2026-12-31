@@ -378,7 +378,7 @@ export class RuntimeServer implements IEventSink {
     }
     const connection = this.nextConnection++;
     try {
-      this.accounts.requireSameAccount(socket);
+      PeerAccountCheck.require(this.accounts, socket);
     }
     catch (error) {
       socket.destroy();

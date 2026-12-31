@@ -40,9 +40,9 @@ export class FakeRuntimeFixture implements AsyncDisposable {
     this.server = server;
   }
 
-  public static async startAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string): Promise<FakeRuntimeFixture> {
+  public static async startAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string, processId: number = process.pid): Promise<FakeRuntimeFixture> {
     const fake = await FakeRuntimeFixture.ownAsync();
-    await fake.publishAsync(token, endpoint);
+    await fake.publishAsync(token, endpoint, processId);
     return fake;
   }
 
@@ -53,13 +53,13 @@ export class FakeRuntimeFixture implements AsyncDisposable {
     return new FakeRuntimeFixture(folder, dataDirectory, lock, new RuntimeServerFixture());
   }
 
-  public async publishAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string): Promise<void> {
+  public async publishAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string, processId: number = process.pid): Promise<void> {
     const identity = RuntimeServerFixture.IDENTITY;
     this.server.endpoint ??= await LocalEndpointFixture.listenAsync(this.server.server, this.dataDirectory.runtimeSocket);
     const discovery = new RuntimeDiscovery(
       endpoint ?? String(this.server.endpoint),
       token,
-      process.pid,
+      processId,
       process.execPath,
       identity.productVersion,
       identity.protocolVersion,

@@ -272,6 +272,16 @@ export class PosixPeerProcessApiTests {
   }
 
   @TestMethod
+  public async takesRootOnlyWhenTheProcessItselfRunsAsRoot(): Promise<void> {
+    await using fake = await AddonModuleFixture.createAsync("{ peerUserId: () => 0 }");
+    const create = (user: number): PosixPeerProcessApi => PosixPeerProcessApiTests.withUserId(() => user, () => user,
+      () => new PosixPeerProcessApi(new NativeAddon<IPosixProcessAddon>(fake.file, ["peerUserId"]), "linux", "/proc"));
+
+    Assert.isTrue(create(0).isSameUser(PosixPeerProcessApiTests.socket({ fd: 7 })));
+    Assert.isFalse(create(501).isSameUser(PosixPeerProcessApiTests.socket({ fd: 7 })));
+  }
+
+  @TestMethod
   public async refusesAnAddonWithoutThePeerUserFunction(): Promise<void> {
     await using fake = await AddonModuleFixture.createAsync("{ peerProcessId: () => 4120 }");
 

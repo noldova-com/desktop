@@ -15538,24 +15538,23 @@ export interface IEventSink {
  */
 export interface IPeerAccountCheck {
   /**
-   * Returns when the other end runs as this process's own account.
+   * Tells whether the other end runs as this process's own account. Any answer but `true` closes the connection, a promise too.
    *
    * @param socket The connection, just opened, before anything is read or sent.
-   * @throws {PeerAccountException} When it runs as another account, or its account can't be read.
+   * @returns Whether both ends run as the same account.
+   * @throws {PeerAccountException} When the account at the other end can't be read, which closes the connection as well.
    * @example
    * ```ts
    * import type { Socket } from "node:net";
    *
-   * import { type IPeerAccountCheck, PeerAccountException } from "@noldova/desktop.runtime";
+   * import type { IPeerAccountCheck } from "@noldova/desktop.runtime";
    *
    * export const none: IPeerAccountCheck = {
-   *   requireSameAccount: (_socket: Socket) => {
-   *     throw new PeerAccountException("No connection is taken.");
-   *   }
+   *   isSameAccount: (_socket: Socket) => false
    * };
    * ```
    */
-  requireSameAccount(socket: Socket): void;
+  isSameAccount(socket: Socket): boolean;
 }
 
 /**

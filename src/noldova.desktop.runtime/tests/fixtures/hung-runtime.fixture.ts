@@ -36,7 +36,7 @@ export class HungRuntimeFixture implements AsyncDisposable {
   public static readonly NOTES: Migration = new Migration("create-notes", ["CREATE TABLE notes (id INTEGER PRIMARY KEY) STRICT"]);
 
   private static readonly UNREAD: IPeerAccountCheck = {
-    requireSameAccount: () => {
+    isSameAccount: () => {
       throw new PeerAccountException("The account could not be read.");
     }
   };
