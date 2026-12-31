@@ -227,13 +227,13 @@ describe("A dock with Auto-hide", () => {
     await settleAsync();
   }
 
-  function press(element: Element): void {
-    element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+  function press(element: Element, pointerId: number = 1, button: number = 0): void {
+    element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerId, button }));
   }
 
-  function release(element: HTMLElement): void {
-    element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, composed: true }));
-    element.click();
+  function release(element: Element, pointerId: number = 1): void {
+    for (const type of ["pointerup", "click"])
+      element.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, pointerId }));
   }
 
   async function openAndLeaveAsync(): Promise<HTMLElement> {
@@ -397,6 +397,9 @@ describe("A dock with Auto-hide", () => {
         if (isHeld) {
           advance(Resources.autoHideLeaveDelay);
           await settleAsync();
+          button.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+          press(document.body, 2);
+          release(document.body, 2);
         }
         const atRelease = isOpen(DockSide.Left);
         release(button);
@@ -440,14 +443,30 @@ describe("A dock with Auto-hide", () => {
     expect([isLeaving, isOpen(DockSide.Left)]).toEqual([true, true]);
   });
 
-  it.each(["pointerup", "keydown"])("forgets a press on its button that ended elsewhere, on %s", async type => {
+  it("opens on its key while its button is held, and closes when that is released", async () => {
     const button = await openAndLeaveAsync();
     press(button);
     advance(Resources.autoHideLeaveDelay);
     await settleAsync();
     const isShut = !isOpen(DockSide.Left);
-    document.body.dispatchEvent(type === "keydown" ? new KeyboardEvent(type, { key: "Tab", bubbles: true }) : new PointerEvent(type, { bubbles: true }));
     TestBed.inject(AutoHideService).toggle(DockSide.Left);
+    await settleAsync();
+    const isOpened = isOpen(DockSide.Left);
+    release(button);
+    await settleAsync();
+
+    expect([isShut, isOpened, isOpen(DockSide.Left)]).toEqual([true, true, false]);
+  });
+
+  it.each([["released elsewhere", 0, "pointerup"], ["cancelled", 0, "pointercancel"], ["made with another button", 2, null]] as const)("forgets a press on its button that was %s", async (_, pressed, end) => {
+    const button = await openAndLeaveAsync();
+    press(button, 1, pressed);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+    const isShut = !isOpen(DockSide.Left);
+    if (end !== null)
+      document.body.dispatchEvent(new PointerEvent(end, { bubbles: true, pointerId: 1 }));
+    release(button);
     await settleAsync();
 
     expect([isShut, isOpen(DockSide.Left)]).toEqual([true, true]);
