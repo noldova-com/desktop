@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { constants, type Dirent } from "node:fs";
+import { constants, type Dirent, type Stats } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -16,7 +16,9 @@ import { ExceptionOptions } from "@noldova/context.exceptions";
 
 import { PseudoTerminalLibraryException } from "../../exceptions/pseudo-terminal-library.exception.js";
 import { RuntimeException } from "../../exceptions/runtime.exception.js";
+import { PackagedPath } from "../../models/packaged-path.js";
 import { Resources } from "../../resources.js";
+import { FilePresence } from "../files/file-presence.js";
 
 export class LibraryFiles {
   private readonly root: string;
@@ -93,8 +95,12 @@ export class LibraryFiles {
     return path.relative(root, path.join(item.parentPath, item.name));
   }
 
+  private static async describeAsync(file: string): Promise<Stats> {
+    return await FilePresence.unlessMissingAsync(lstat(PackagedPath.unpacked(file))) ?? await lstat(file);
+  }
+
   private static async isSameFileAsync(file: string, copy: string): Promise<boolean> {
-    const [own, other] = await Promise.all([lstat(file), lstat(copy)]);
+    const [own, other] = await Promise.all([LibraryFiles.describeAsync(file), lstat(copy)]);
     return other.isFile() && own.size === other.size && (own.mode & Resources.runRightsMask) === (other.mode & Resources.runRightsMask)
       && (await readFile(file)).equals(await readFile(copy));
   }
