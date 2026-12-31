@@ -25,6 +25,7 @@ import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
 import { ShellViews } from "../../../../src/app/models/shell-views";
+import { AutoHideService } from "../../../../src/app/services/auto-hide.service";
 import { CommandService } from "../../../../src/app/services/command.service";
 import type { LayoutService } from "../../../../src/app/services/layout.service";
 import { OpenPanesService } from "../../../../src/app/services/open-panes.service";
@@ -299,6 +300,40 @@ describe("A dock with Auto-hide", () => {
 
     expect([opening, leaving]).toEqual([2, [2, true, true]]);
     expect([isOpen(DockSide.Left), DomFixture.one(root, groupSelector(DockSide.Left)).inert]).toEqual([true, false]);
+  });
+
+  it("stays open when one of its views is shown while it slides in", async () => {
+    await renderAsync(closed(DockSide.Left));
+    await clickAsync(icon(DockSide.Left));
+    icon(DockSide.Left).click();
+    await drawAsync();
+    const isLeaving = DomFixture.one(root, groupSelector(DockSide.Left)).inert;
+    layout.activate(files);
+    await settleAsync();
+
+    expect([isLeaving, isOpen(DockSide.Left), DomFixture.one(root, groupSelector(DockSide.Left)).inert]).toEqual([true, true, false]);
+  });
+
+  it("closes alone when another one is opened, whose slide goes on, and only at the end of its own slide", async () => {
+    await renderAsync(closed(DockSide.Left, DockSide.Right));
+    await clickAsync(icon(DockSide.Left));
+    TestBed.inject(AutoHideService).finish(DockSide.Left);
+    await drawAsync();
+    const isKept = isOpen(DockSide.Left);
+    press(icon(DockSide.Right));
+    icon(DockSide.Right).click();
+    await drawAsync();
+    const both = [DockSide.Left, DockSide.Right].map(isOpen);
+    const slide = DomFixture.one(root, `${groupSelector(DockSide.Right)}[data-over]`).children[0]?.getAnimations()[0];
+    for (const leaving of DomFixture.all(root, `[data-over="${DockSide.Left}"]`).flatMap(t => [t, ...t.children]).flatMap(t => t.getAnimations()))
+      leaving.finish();
+    await drawAsync();
+    await drawAsync();
+    const after = [isOpen(DockSide.Left), isOpen(DockSide.Right), slide?.playState];
+    await settleAsync();
+
+    expect([isKept, both, after]).toEqual([true, [true, true], [false, true, "running"]]);
+    expect(isOpen(DockSide.Right)).toBe(true);
   });
 
   it.each(sides)("comes from its own edge: %s", async side => {

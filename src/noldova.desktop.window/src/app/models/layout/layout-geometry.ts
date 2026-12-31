@@ -34,7 +34,7 @@ export class LayoutGeometry {
   private readonly yielded: DockYield;
   private readonly railBounds: ReadonlyMap<DockSide, Bounds>;
   private readonly rooms: ReadonlyMap<DockSide, number>;
-  private readonly overHandles: ReadonlySet<SplitHandle>;
+  private readonly overHandles: ReadonlyMap<SplitHandle, DockSide>;
   public readonly width: number;
   public readonly metrics: LayoutMetrics;
   public readonly area: Bounds;
@@ -115,11 +115,15 @@ export class LayoutGeometry {
     const middle = isMaximized ? new Bounds(fitted.x, 0, 0, 0) : fitted;
     if (isMaximized)
       this.dockBounds = { ...this.dockBounds, [maximized]: this.dockBounds[maximized].union(fitted) };
-    const overHandles: SplitHandle[] = [];
-    for (const dock of visible.docks.filter(t => !this.isCollapsed(t.side)))
-      dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, dock.isOver ? overHandles : handles, metrics);
-    handles.push(...overHandles);
-    this.overHandles = new Set(overHandles);
+    const overHandles = new Map<SplitHandle, DockSide>();
+    for (const dock of visible.docks.filter(t => !this.isCollapsed(t.side))) {
+      const own: SplitHandle[] = [];
+      dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, dock.isOver ? own : handles, metrics);
+      for (const handle of own)
+        overHandles.set(handle, dock.side);
+    }
+    handles.push(...overHandles.keys());
+    this.overHandles = overHandles;
     visible.middle.arrange(isMaximized ? area : middle, null, pages, isMaximized ? [] : handles, metrics);
     if (!isMaximized)
       frames.push(...pages);
@@ -162,8 +166,8 @@ export class LayoutGeometry {
     return this.layout.dock(side).isOver;
   }
 
-  public isOverHandle(handle: SplitHandle): boolean {
-    return this.overHandles.has(handle);
+  public overSideOf(handle: SplitHandle): DockSide | null {
+    return this.overHandles.get(handle) ?? null;
   }
 
   public coversStrip(side: DockSide): boolean {

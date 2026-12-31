@@ -44,10 +44,7 @@ export class SplitSashComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly autoHide: AutoHideService = inject(AutoHideService);
-  protected readonly over: Signal<DockSide | null> = computed(() => {
-    const { split } = this.handle();
-    return this.layout.geometry().isOverHandle(this.handle()) ? this.layout.layout().docks.find(t => t.root?.nodeIds.includes(split.id) === true)?.side ?? null : null;
-  });
+  protected readonly over: Signal<DockSide | null> = computed(() => this.layout.geometry().overSideOf(this.handle()));
   protected readonly orientation: Signal<SashOrientation> = computed(() => this.handle().split.axis === SplitAxis.Horizontal ? SashOrientation.Vertical : SashOrientation.Horizontal);
   protected readonly value: Signal<number> = computed(() => this.pixels(this.handle().leadingLength));
 

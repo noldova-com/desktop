@@ -121,8 +121,7 @@ export class TabListComponent {
   }
 
   private align(): void {
-    const folded = this.host.ownerDocument.querySelector(Resources.foldedTabListSelector);
-    if (!Object.isNull(folded))
+    for (const folded of this.host.ownerDocument.querySelectorAll(Resources.foldedTabListSelector))
       this.top.set(Math.max(0, folded.getBoundingClientRect().top - this.host.getBoundingClientRect().top));
   }
 
