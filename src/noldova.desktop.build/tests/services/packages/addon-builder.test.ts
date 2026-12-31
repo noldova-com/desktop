@@ -284,7 +284,8 @@ export class AddonBuilderTests {
       await builder.buildAsync(manifest, output);
       const json = await readFile(path.join(directory, "package.json"), "utf8");
       await writeFile(path.join(output, "package.json"), json.replaceAll("__VERSION__", "1.0.0"));
-      await run("npm", ["pack", "--ignore-scripts", "--pack-destination", root], { cwd: output });
+      const env = { ...process.env, TMPDIR: root, NODE_DISABLE_COMPILE_CACHE: "1" };
+      await run("npm", ["pack", "--ignore-scripts", "--pack-destination", root], { cwd: output, env });
       await run("tar", ["-xzf", "noldova-desktop.runtime-1.0.0.tgz"], { cwd: root });
 
       const native = path.join(root, "package", "native");

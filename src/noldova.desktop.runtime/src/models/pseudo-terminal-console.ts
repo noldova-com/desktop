@@ -41,8 +41,6 @@ export class PseudoTerminalConsole {
     let folder: string | undefined;
     try {
       accessSync(helper, constants.X_OK);
-      // node-pty can return a handle even when exec fails in its child.
-      // Check each installed copy once, before handing it a real command.
       const status = statSync(helper, { bigint: true });
       const identity = `${helper} ${status.ino} ${status.ctimeNs}`;
       if (identity !== PseudoTerminalConsole.checkedHelper) {

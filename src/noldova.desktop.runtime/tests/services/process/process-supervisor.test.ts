@@ -28,6 +28,9 @@ import {
 
 import { CrashingRuntimeFixture } from "../../fixtures/crashing-runtime.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
+import { Resources } from "../../../src/resources.js";
+import { PseudoTerminalConsole } from "../../../src/models/pseudo-terminal-console.js";
+import { NativeAddon } from "../../../src/services/native/native-addon.js";
 import { HeldTerminalEnder } from "../../../src/services/terminal-host/held-terminal-ender.js";
 import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
@@ -696,28 +699,22 @@ export class NodePtyTerminalsTests {
     const library: IPseudoTerminalLibrary = {
       spawn(file, args, options) {
         const writer = pty.spawn(file, args, options);
-        // Keep the event loop from reading until the child has exited or reached Desktop’s start helper.
         execFileSync("/bin/sh", ["-c", `
-          while kill -0 "$1" 2>/dev/null; do
-            case "$(/bin/ps -p "$1" -o comm=)" in *terminal-start) break ;; esac
+          while state=$(/bin/ps -p "$1" -o state= -o comm=); do
+            case "$state" in ""|Z*|" "Z*|*terminal-start) break ;; esac
           done
         `, "wait", String(writer.pid)], { timeout: ProgramFixture.LAUNCH_MILLISECONDS });
         return writer;
       }
     };
-    // A child may still be exiting while the master has unread data. Observe the
-    // close of its terminal descriptors directly, before letting Node read.
-    const program = "/bin/sh";
-    const args = (word: string): string[] => ["-c", 'printf %s "$1"; exec 0<&- 1>&- 2>&-; : > "$2"', "write", word, path.join(folder.path, word)];
+    const program = "/usr/bin/printf";
     const environment = NodePtyTerminalsTests.ENVIRONMENT;
-    const request = new PseudoTerminalRequest(library, program, args("printed"), folder.path, 80, 24, environment);
+    const request = new PseudoTerminalRequest(library, program, ["printed"], folder.path, 80, 24, environment);
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request);
     const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "short");
     const held = NodePtyTerminalsTests.heldIn(folder.path, library);
     try {
-      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, args("held"), null, 80, 24, folder.path, environment, false), 1);
-      execFileSync("/bin/sh", ["-c", "until [ -f printed ] && [ -f held ]; do :; done"],
-        { cwd: folder.path, timeout: ProgramFixture.LAUNCH_MILLISECONDS });
+      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, ["held"], null, 80, 24, folder.path, environment, false), 1);
       const exit = await terminal.exited;
       await ProcessSupervisorFixture.waitForAsync(() => held.list(name.moduleId).some(t => !Object.isNull(t.exit)));
       const attached = held.attach(name, 1);
@@ -765,9 +762,45 @@ export class NodePtyTerminalsTests {
     }
   }
 
-  private static heldIn(folder: string, library: IPseudoTerminalLibrary): HeldTerminals {
+  @TestMethod
+  public async startsBothTerminalsDirectlyAndReportsAMissingHelper(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const diagnostics = new TextOutputFixture();
+    const library = new PseudoTerminalLibraryFixture();
+    const held = NodePtyTerminalsTests.heldIn(folder.path, library, diagnostics);
+    const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "direct");
+    const program = process.execPath;
+    const args = [ProgramFixture.file, ProgramFixture.EXIT, "17"];
+    const environment = NodePtyTerminalsTests.ENVIRONMENT;
+    const spawn = PseudoTerminalConsole.spawn;
+    const mac = mock.method(PseudoTerminalConsole, "spawn", (...[copy, file, parameters, options, , report]: Parameters<typeof spawn>) =>
+      spawn(copy, file, parameters, options, "darwin", report));
+    const locate = NativeAddon.locate;
+    const missing = mock.method(NativeAddon, "locate", (file: string, platform?: string, architecture?: string) =>
+      file === Resources.terminalStartProgram ? path.join(folder.path, file) : locate(file, platform, architecture));
+    try {
+      const request = new PseudoTerminalRequest(library, program, args, folder.path, 80, 24, environment);
+      const terminal = await processes.startPseudoTerminalAsync(name.moduleId, request);
+      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, args, null, 80, 24, folder.path, environment, false), 1);
+      Assert.areEqual(17, (await ProcessSupervisorFixture.exitedAsync(terminal)).code);
+      await ProcessSupervisorFixture.waitForAsync(() => held.list(name.moduleId).some(t => !Object.isNull(t.exit)));
+      Assert.areEqual(17, held.attach(name, 1).record.exit?.exitCode);
+      Assert.isTrue(settings.diagnostics.text.includes(Resources.terminalStartUnavailable));
+      Assert.isTrue(diagnostics.text.includes(Resources.terminalStartUnavailable));
+      await ProcessSupervisorFixture.programsLeftAsync(processes);
+    }
+    finally {
+      missing.mock.restore();
+      mac.mock.restore();
+      await held.endAllAsync();
+    }
+  }
+
+  private static heldIn(folder: string, library: IPseudoTerminalLibrary, diagnostics: TextOutputFixture = new TextOutputFixture()): HeldTerminals {
     return new HeldTerminals({ acquireAsync: async () => new LibraryCopy(folder, library), releaseAsync: async () => undefined },
-      process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, new ProcessSettings(300, 2_000), new TextOutputFixture()));
+      process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, new ProcessSettings(300, 2_000), diagnostics));
   }
 
   @TestMethod
@@ -1516,7 +1549,18 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(`[["${ProcessSupervisorTerminalsTests.KEPT}","whole"]]`, JSON.stringify(JsonReader.parse(output()).readValue("kept")));
     Assert.areEqual(`xterm-256color 80x24 ${folder.path} true false`, `${options?.name} ${options?.cols}x${options?.rows} ${options?.cwd} ${options?.useConptyDll} ${options?.conptyInheritCursor}`);
-    Assert.areEqual(`${process.execPath} ${ProgramFixture.file} ${ProgramFixture.ENVIRONMENT}`, library.started.join(","));
+    const command = `${process.execPath} ${ProgramFixture.file} ${ProgramFixture.ENVIRONMENT}`;
+    const started = library.started.join(",");
+    if (process.platform === "darwin") {
+      const prefix = `${NativeAddon.locate(Resources.terminalStartProgram)} ${process.pid} `;
+      Assert.isTrue(started.startsWith(prefix));
+      Assert.isTrue(started.endsWith(` ${command}`));
+      const gate = started.slice(prefix.length, -command.length - 1);
+      Assert.isTrue(path.basename(gate).startsWith(Resources.terminalStartPrefix));
+      Assert.isFalse(existsSync(gate));
+    }
+    else
+      Assert.areEqual(command, started);
   }
 
   @TestMethod

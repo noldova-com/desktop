@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import fs, { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -61,6 +62,16 @@ export class PackagedArchitectureTests {
       header.writeUInt32LE(2, 12);
       await writeFile(file, header);
       await verify();
+      const access = fs.access;
+      try {
+        fs.access = (target, mode) => String(target) === file ? Promise.reject(new Error("Access denied")) : access(target, mode);
+        syncBuiltinESMExports();
+        await Assert.throwsAsync(verify, BuildException);
+      }
+      finally {
+        fs.access = access;
+        syncBuiltinESMExports();
+      }
       if (process.platform !== "win32") {
         await chmod(file, 0o644);
         await Assert.throwsAsync(verify, BuildException);

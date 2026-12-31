@@ -12,10 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
-// node-pty has already set the working directory and controlling terminal.
-// Desktop removes the empty directory once it holds the slave open.
 int main(int argc, char **argv) {
-  // With no arguments, confirm the helper can run without starting a terminal.
   if (argc == 1)
     return 73;
   if (argc < 4)
@@ -28,7 +25,6 @@ int main(int argc, char **argv) {
     if (getppid() != parent)
       return 1;
     if (clock_gettime_nsec_np(CLOCK_MONOTONIC) - started >= 500000000) {
-      // If we remove it first, Desktop will report the timeout.
       rmdir(gate);
       break;
     }
