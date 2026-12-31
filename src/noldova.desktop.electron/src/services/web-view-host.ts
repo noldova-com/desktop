@@ -55,6 +55,7 @@ import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
+import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestJudge } from "../interfaces/i-web-view-request-judge.js";
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
@@ -1196,13 +1197,17 @@ export class WebViewHost {
       else
         void open.judgeResponseAsync(request).then(callback);
     });
-    session.onResponseStarted(response => {
-      cache.noteStarted(response);
+    const stopStored = (response: IWebViewRequest | IWebViewRedirect): void => {
       if (cache.refusesStored(response))
         (this.findPopUp(response.webContentsId) ?? this.findByContents(response.webContentsId))?.contents?.stop();
+    };
+    session.onResponseStarted(response => {
+      cache.noteStarted(response);
+      stopStored(response);
     });
     session.onBeforeRedirect(redirect => {
-      cache.noteRedirect(redirect.id);
+      cache.noteRedirect(redirect);
+      stopStored(redirect);
       (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect);
     });
     session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false, error = null) => {

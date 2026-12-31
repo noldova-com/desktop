@@ -31,6 +31,14 @@ test.describe("the HTTP cache of web views", () => {
     expect(cache.takeAsked()).toEqual(["GET /file"]);
   });
 
+  test("answers a redirect a page asks for again, and the file it leads to, from the kept ones", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+
+    expect([await cache.fetchAsync("/moved"), await cache.fetchAsync("/moved"), await cache.fetchAsync("/moved"), await cache.fetchAsync("/file")]).toEqual(["200 4", "200 4", "200 4", "200 4"]);
+
+    expect(cache.takeAsked()).toEqual(["GET /moved", "GET /file"]);
+  });
+
   test("starts empty after the app ended without a quit", async ({ mainProcess }) => {
     await using cache = await WebViewCacheFixture.openAsync(mainProcess);
     await cache.fetchAsync("/file");

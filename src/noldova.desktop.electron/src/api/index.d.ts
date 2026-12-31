@@ -7527,6 +7527,11 @@ export interface IWebViewRedirect {
    * The IP address the response came from, when the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * Whether the response is one the profile's cache kept.
+   */
+  readonly fromCache?: boolean;
 }
 
 /**

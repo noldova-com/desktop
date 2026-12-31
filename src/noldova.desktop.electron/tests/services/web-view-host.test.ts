@@ -2380,6 +2380,19 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async clearsTheOriginOfARedirectThatIsNeitherStoredNorShowsItsAddressInAnAppWithoutAgents(): Promise<void> {
+    const [electron] = await this.startWithoutAgentsAsync(false);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const redirect = { id: 1, url: "https://example.com/a.js", redirectURL: "https://other.example/b.js", webContentsId: WebViewHostTests.view(electron, 0).contents.id };
+
+    session.redirect({ ...redirect, fromCache: true });
+    const kept = session.clearedAnswers.join(",");
+    session.redirect({ ...redirect, fromCache: false });
+
+    Assert.areEqual("|https://example.com", [kept, session.clearedAnswers.join(",")].join("|"));
+  }
+
+  @TestMethod
   public async sendsAPagesFormFromAnotherViewAsThatPagesRequest(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
@@ -4926,18 +4939,22 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async stopsThePageWhoseStoredAnswerCameFromTheNetworkOfThisComputer(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async stopsThePageWhoseStoredAnswerOrRedirectCameFromTheNetworkOfThisComputer(isRedirect: boolean): Promise<void> {
     const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
     const guest = await harness.openAsync(null);
     const session = harness.engine.readSession(WebViewHostTests.PARTITION);
     const stored = { id: 7, url: "https://example.com/a.js", resourceType: "script", fromCache: true };
     const stops = (): number => guest.contents.calls.filter(t => t === "stop").length;
+    const answer = (details: { readonly webContentsId?: number; readonly ip: string }): void => isRedirect
+      ? session.redirect({ ...stored, ...details, redirectURL: "https://example.com/b.js" }) : session.startResponse({ ...stored, ...details });
 
-    session.startResponse({ ...stored, webContentsId: guest.contents.id, ip: "203.0.113.7" });
+    answer({ webContentsId: guest.contents.id, ip: "203.0.113.7" });
     const before = stops();
-    session.startResponse({ ...stored, ip: "192.168.1.20" });
+    answer({ ip: "192.168.1.20" });
     const withoutPage = stops();
-    session.startResponse({ ...stored, webContentsId: guest.contents.id, ip: "192.168.1.20" });
+    answer({ webContentsId: guest.contents.id, ip: "192.168.1.20" });
 
     Assert.areEqual("0,0,1|every site,every site", [[before, withoutPage, stops()].join(","), session.clearedAnswers.join(",")].join("|"));
   }
