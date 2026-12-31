@@ -118,7 +118,7 @@ export class RuntimeClient {
 
     const socket = await RuntimeClient.openAsync(endpoint);
     try {
-      accounts.requireSameAccount(socket);
+      PeerAccountCheck.require(accounts, socket);
     }
     catch (error) {
       socket.destroy();

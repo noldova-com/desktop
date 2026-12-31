@@ -27,14 +27,15 @@ export class PeerAccountCheck implements IPeerAccountCheck {
     return new PeerAccountCheck(platform === Resources.windowsPlatform ? null : PosixPeerProcessApi.create(platform));
   }
 
-  public requireSameAccount(socket: Socket): void {
-    if (!Object.isNull(this.peers) && !PeerAccountCheck.read(this.peers, socket))
+  public static require(accounts: IPeerAccountCheck, socket: Socket): void {
+    const answer: unknown = accounts.isSameAccount(socket);
+    if (answer !== true)
       throw new PeerAccountException(Resources.peerAccountOther);
   }
 
-  private static read(peers: Pick<PosixPeerProcessApi, "isSameUser">, socket: Socket): boolean {
+  public isSameAccount(socket: Socket): boolean {
     try {
-      return peers.isSameUser(socket);
+      return Object.isNull(this.peers) || this.peers.isSameUser(socket);
     }
     catch (error) {
       throw new PeerAccountException(Resources.formatPeerAccountNotRead(String(error)), new ExceptionOptions(error));

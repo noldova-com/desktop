@@ -9,5 +9,5 @@
 import type { Socket } from "node:net";
 
 export interface IPeerAccountCheck {
-  requireSameAccount(socket: Socket): void;
+  isSameAccount(socket: Socket): boolean;
 }

@@ -973,9 +973,10 @@ export class RuntimeServerTests {
     return RuntimeServerTests.runInFolderAsync(async folder => {
       let isRefusing = true;
       await using fixture = new RuntimeServerFixture(undefined, false, {
-        requireSameAccount: () => {
+        isSameAccount: () => {
           if (isRefusing)
             throw new PeerAccountException("Another account.");
+          return true;
         }
       });
       fixture.endpoint = await LocalEndpointFixture.listenAsync(fixture.server, path.join(folder, "runtime.sock"));

@@ -12,6 +12,7 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import { type Server, createServer } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -24,6 +25,7 @@ import { ConnectionRefusedException } from "../../../src/exceptions/connection-r
 import { DiscoveryUnreadableException } from "../../../src/exceptions/discovery-unreadable.exception.js";
 import { EndpointRefusedException } from "../../../src/exceptions/endpoint-refused.exception.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
+import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import type { IProcessStarter } from "../../../src/interfaces/i-process-starter.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
@@ -207,6 +209,61 @@ export class TerminalHostConnectorTests {
     }
 
     Assert.areEqual(0, starter.starts.length);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  @TestData(false)
+  @TestData(true)
+  public async contactsNoSocketOfAHostPublishedInAnotherFolder(isSeparate: boolean): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const id = path.basename(Installation.locate(directory.root, process.execPath, "win32"));
+    const options = isSeparate ? new TerminalHostOptions(directory, 1_000, undefined, id) : new TerminalHostOptions(directory);
+    const servers = [0, 0].map(() => createServer());
+    let connections = 0;
+    const starter = new InProcessStarter();
+    using _owner = isSeparate ? OwnershipLock.acquire(new DataDirectory(path.dirname(options.libraryFolder))) : null;
+    try {
+      for (const [index, server] of servers.entries()) {
+        server.on("connection", t => {
+          connections++;
+          t.destroy();
+        });
+        await LocalEndpointFixture.openAsync(server, index === 0 ? options.socket : path.join(folder.path, "other", path.basename(options.socket)));
+      }
+      const discovery = new RuntimeDiscovery(path.join(folder.path, "other", path.basename(options.socket)), "host-token", process.pid, process.execPath,
+        RuntimeBuild.identity.productVersion, RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
+      await writeFile(options.discoveryFile, `${JSON.stringify(discovery.toJson())}\n`);
+
+      await Assert.throwsAsync(() => TerminalHostConnectorTests.create(directory, starter, 1_000).connectAsync(new ClientListenerFixture()), EndpointRefusedException);
+    }
+    finally {
+      for (const server of servers)
+        await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+
+    Assert.areEqual("0,0", [connections, starter.starts.length].join());
+  }
+
+  @TestMethod
+  public async startsAHostPastTheLeftoverRecordOfAnEndedOneAtAnotherAddress(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
+    await once(ended, "exit");
+    await TerminalHostConnectorTests.publishAsync(directory, "/moved/terminal-host.sock", ended.pid ?? 0);
+    const starter = new InProcessStarter();
+    const resolving = mock.method(OwnEndpoint, "resolveAsync", () => Promise.reject(new EndpointRefusedException("/moved/terminal-host.sock")), { times: 1 });
+    try {
+      (await TerminalHostConnectorTests.create(directory, starter, 1_000).connectAsync(new ClientListenerFixture())).close();
+
+      Assert.areEqual(1, starter.starts.length);
+    }
+    finally {
+      resolving.mock.restore();
+      await starter.stopAsync();
+    }
   }
 
   @TestMethod

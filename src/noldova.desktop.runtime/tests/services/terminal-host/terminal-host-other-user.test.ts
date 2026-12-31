@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FailureCode, Handshake, Response, WireDecoder } from "@noldova/desktop.protocol";
+import { Handshake } from "@noldova/desktop.protocol";
 import { Endpoint as PublicEndpoint } from "@noldova/desktop.runtime";
 
 import { CapabilityToken } from "../../../src/models/capability-token.js";
@@ -22,7 +22,6 @@ import { RuntimeBuild } from "../../../src/models/runtime-build.js";
 import { RuntimePeerCheck } from "../../../src/services/terminal-host/runtime-peer-check.js";
 import { ServerSettings } from "../../../src/models/server-settings.js";
 import { TerminalHostServer } from "../../../src/services/terminal-host/terminal-host-server.js";
-import { UnexpectedMessageException } from "../../exceptions/unexpected-message.exception.js";
 import { OtherUserFixture } from "../../fixtures/other-user.fixture.js";
 import { MainProcessCheckFixture } from "../../fixtures/peer-check-doubles.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
@@ -53,23 +52,16 @@ export class TerminalHostOtherUserTests {
       const admitted = await own.readResponseAsync();
 
       const text = await OtherUserFixture.exchangeAsync(socketPath, `${new Handshake("runtime:1", RuntimeBuild.identity, token.value, "runtime").toText()}\n`);
-      const refused = TerminalHostOtherUserTests.readResponse(text);
 
       Assert.isFalse(admitted.hasFailed, `the same account is admitted: ${admitted.toText()}`);
-      Assert.areEqual(`${FailureCode.Unauthorized}|Only the runtime of the same person and app may connect to the terminal host.`,
-        `${refused.failure?.code}|${refused.failure?.message}`);
-      Assert.areEqual("Connection 2 to the terminal host is not from the same person's runtime of this app, so it was refused.\n", diagnostics.text);
+      Assert.areEqual(String.empty, text);
+      Assert.areEqual("Connection 2 was refused: PeerAccountException: The process at the other end of the connection runs as another account, so the connection was closed.\n",
+        diagnostics.text);
+      Assert.areEqual(1, server.sessionCount);
       Assert.areEqual(1, server.clientCount);
     }
     finally {
       await server.closeAsync();
     }
-  }
-
-  private static readResponse(text: string): Response {
-    const message = new WireDecoder().decode(text.split("\n")[0] ?? String.empty);
-    if (!(message instanceof Response))
-      throw new UnexpectedMessageException("a response", message.toText());
-    return message;
   }
 }

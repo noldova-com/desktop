@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -21,22 +21,34 @@ export class OwnEndpointTests {
   @TestMethod
   @TestData("darwin")
   @TestData("linux")
-  public async leadsToTheOwnFoldersSocketWhereverTheFileSaysItIs(platform: string): Promise<void> {
+  public async leadsToTheOwnFoldersSocket(platform: string): Promise<void> {
+    Assert.areEqual("/data/discovery/runtime.sock", (await OwnEndpoint.resolveAsync("/data/discovery/runtime.sock", "/data/discovery/runtime.sock", platform)).path);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async takesAnotherSpellingOfItsOwnFolderAndNoOtherFolder(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const socket = path.join(folder.path, "runtime.sock");
-
-    const missing = await OwnEndpoint.resolveAsync("/elsewhere/runtime.sock", socket, platform);
+    const own = path.join(folder.path, "own");
+    const other = path.join(folder.path, "other");
+    const spelling = path.join(folder.path, "spelling");
+    await mkdir(own);
+    await mkdir(other);
+    await symlink(own, spelling);
+    const socket = path.join(own, "runtime.sock");
     await writeFile(socket, "");
-    const there = await OwnEndpoint.resolveAsync("/elsewhere/runtime.sock", socket, platform);
 
-    Assert.areEqual(socket, missing.path);
-    Assert.areEqual(socket, there.path);
+    Assert.areEqual(socket, (await OwnEndpoint.resolveAsync(path.join(spelling, "runtime.sock"), socket, "linux")).path);
+    Assert.areEqual(socket, (await OwnEndpoint.resolveAsync(`${folder.path}/other/../own/runtime.sock`, socket, "linux")).path);
+    await Assert.throwsAsync(() => OwnEndpoint.resolveAsync(path.join(other, "runtime.sock"), socket, "linux"), EndpointRefusedException);
+    await Assert.throwsAsync(() => OwnEndpoint.resolveAsync("/gone/runtime.sock", "/missing/runtime.sock", "linux"), EndpointRefusedException);
   }
 
   @TestMethod
   @TestData("tcp://127.0.0.1:4100")
   @TestData("tcp://127.0.0.1/runtime.sock")
   @TestData("/elsewhere/other.sock")
+  @TestData("/elsewhere/runtime.sock")
   @TestData("runtime.sock")
   @TestData("")
   public async refusesEveryOtherAddress(published: string): Promise<void> {
@@ -59,7 +71,7 @@ export class OwnEndpointTests {
 
   @TestMethod
   public async passesOnWhyTheSocketCannotBeLookedAt(): Promise<void> {
-    await Assert.throwsAsync(() => OwnEndpoint.resolveAsync("/data/runtime\0.sock", path.join(path.resolve("data"), "runtime\0.sock"), "linux"), Error);
+    await Assert.throwsAsync(() => OwnEndpoint.resolveAsync("/data/runtime\0.sock", "/data/runtime\0.sock", "linux"), Error);
   }
 
   @TestMethod

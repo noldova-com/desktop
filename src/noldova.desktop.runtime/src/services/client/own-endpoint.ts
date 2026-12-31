@@ -15,15 +15,23 @@ import { EndpointRefusedException } from "../../exceptions/endpoint-refused.exce
 import { Endpoint } from "../../models/endpoint.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
+import { FilePlace } from "../files/file-place.js";
 
 export class OwnEndpoint {
   public static async resolveAsync(published: string, socket: string, platform: string = process.platform): Promise<Endpoint> {
     if (platform === Resources.windowsPlatform)
       return Endpoint.parse(published);
     if (published.startsWith(Resources.tcpEndpointPrefix) || !path.posix.isAbsolute(published) || path.posix.basename(published) !== path.basename(socket)
-      || await OwnEndpoint.isLinkAsync(socket))
+      || !await OwnEndpoint.isSameFolderAsync(path.posix.dirname(published), path.dirname(socket)) || await OwnEndpoint.isLinkAsync(socket))
       throw new EndpointRefusedException(published);
     return Endpoint.socket(socket);
+  }
+
+  private static async isSameFolderAsync(published: string, own: string): Promise<boolean> {
+    if (published === own)
+      return true;
+    const [place, ownPlace] = await Promise.all([published, own].map(t => FilePlace.readAsync(t).catch(() => null)));
+    return Object.isString(place) && place === ownPlace;
   }
 
   private static async isLinkAsync(file: string): Promise<boolean> {

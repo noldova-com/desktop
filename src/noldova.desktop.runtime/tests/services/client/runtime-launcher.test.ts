@@ -49,7 +49,7 @@ import {
   Refusal,
   type RequestContext,
   RuntimeBuild,
-  type RuntimeClient,
+  RuntimeClient,
   RuntimeEntry,
   RuntimeExitedException,
   RuntimeHandoverException,
@@ -88,6 +88,10 @@ import { RuntimeLaunchFixture } from "../../fixtures/runtime-launch.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
+import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
+import { RuntimeUnreachableException } from "../../../src/exceptions/runtime-unreachable.exception.js";
+import { LeftoverRuntimeEnder } from "../../../src/services/client/leftover-runtime-ender.js";
+import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
 import { PeerAccountCheck } from "../../../src/services/endpoint/peer-account-check.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
 import { StartActivity } from "../../../src/models/start-activity.js";
@@ -912,6 +916,65 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  public async waitsPastTheLeftoverRecordOfAnEndedProcessThatNamesAnotherAddress(): Promise<void> {
+    const ended = spawnSync(process.execPath, ["-e", "0"]).pid;
+    const resolving = mock.method(OwnEndpoint, "resolveAsync", () => Promise.reject(new EndpointRefusedException("/moved/runtime.sock")));
+    try {
+      await RuntimeLauncherTests.runWithFakeAsync(async fake => {
+        const attachAsync = (): Promise<RuntimeClient> => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY)
+          .attachAsync("main", new ClientListenerFixture());
+
+        await Assert.throwsAsync(attachAsync, LaunchLimitReachedException);
+        await fake.publishAsync(undefined, "/moved/runtime.sock");
+        await Assert.throwsAsync(attachAsync, EndpointRefusedException);
+      }, undefined, "/moved/runtime.sock", ended);
+    }
+    finally {
+      resolving.mock.restore();
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async protectsTheRuntimeItAttemptedAndNoOther(isTakenOver: boolean): Promise<void> {
+    const ended: string[] = [];
+    let generation = "first";
+    let isUnread = false;
+    let attempts = 0;
+    const mocks = [
+      mock.method(LeftoverRuntimeEnder.prototype, "readGenerationAsync", () => {
+        const read = isUnread ? String.empty : generation;
+        isUnread = false;
+        return Promise.resolve(read);
+      }),
+      mock.method(LeftoverRuntimeEnder.prototype, "endRecordedAsync", (t: string) => {
+        ended.push(t);
+        return Promise.resolve(false);
+      }),
+      mock.method(RuntimeClient, "connectAsync", () => {
+        if (attempts++ > 0)
+          return Promise.reject(new RuntimeUnreachableException("runtime.sock"));
+        generation = isTakenOver ? "second" : generation;
+        isUnread = !isTakenOver;
+        return Promise.reject(new HandshakeClosedException());
+      })
+    ];
+    try {
+      await RuntimeLauncherTests.runWithFakeAsync(async fake => {
+        await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture()),
+          LaunchLimitReachedException);
+      });
+    }
+    finally {
+      for (const patched of mocks)
+        patched.mock.restore();
+    }
+
+    Assert.areEqual(isTakenOver ? "second" : String.empty, ended.join());
+  }
+
+  @TestMethod
   public givesUpAtItsLimitOnAnOwnedDirectoryWhoseRuntimeItCannotReach(): Promise<void> {
     return RuntimeLauncherTests.runWithFakeAsync(async fake => {
       await fake.server.server.closeAsync();
@@ -930,7 +993,7 @@ export class RuntimeLauncherTests {
   @TestMethod
   public stopsWithoutAStartWhenTheOtherEndsAccountIsRefused(): Promise<void> {
     return RuntimeLauncherTests.runWithFakeAsync(async fake => {
-      const refusing = mock.method(PeerAccountCheck.prototype, "requireSameAccount", () => {
+      const refusing = mock.method(PeerAccountCheck.prototype, "isSameAccount", () => {
         throw new PeerAccountException("Another account.");
       });
       const starter = new ScriptedStarterFixture("process.exitCode = 1;");
@@ -956,18 +1019,15 @@ export class RuntimeLauncherTests {
     const elsewhere = await LocalEndpointFixture.openAsync(other, path.join(folder.path, "runtime.sock"));
     try {
       await RuntimeLauncherTests.runWithFakeAsync(async fake => {
-        const attachAsync = (): Promise<RuntimeClient> => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY)
-          .attachAsync("main", new ClientListenerFixture());
-        const client = await attachAsync();
+        const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture());
         client.close();
-        await fake.server.server.closeAsync();
-
-        await Assert.throwsAsync(attachAsync, LaunchLimitReachedException);
-      }, undefined, String(elsewhere));
-      await RuntimeLauncherTests.runWithFakeAsync(async fake => {
-        await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture()),
-          EndpointRefusedException);
-      }, undefined, "tcp://127.0.0.1:4100");
+      });
+      for (const published of [String(elsewhere), "tcp://127.0.0.1:4100"])
+        await RuntimeLauncherTests.runWithFakeAsync(async fake => {
+          await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture()),
+            EndpointRefusedException);
+          Assert.areEqual(0, fake.server.server.sessionCount);
+        }, undefined, published);
     }
     finally {
       await new Promise<void>(resolve => other.close(() => resolve()));
@@ -1836,8 +1896,8 @@ export class RuntimeLauncherTests {
     };
   }
 
-  private static async runWithFakeAsync(test: (fake: FakeRuntimeFixture) => Promise<void>, token?: string, endpoint?: string): Promise<void> {
-    await using fake = await FakeRuntimeFixture.startAsync(token, endpoint);
+  private static async runWithFakeAsync(test: (fake: FakeRuntimeFixture) => Promise<void>, token?: string, endpoint?: string, processId?: number): Promise<void> {
+    await using fake = await FakeRuntimeFixture.startAsync(token, endpoint, processId);
     await test(fake);
   }
 

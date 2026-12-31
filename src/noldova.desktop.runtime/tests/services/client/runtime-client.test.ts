@@ -93,7 +93,7 @@ export class RuntimeClientTests {
     return RuntimeClientFixture.runRawAsync(() => [RuntimeClientFixture.AUTHENTICATED], async (server, listener) => {
       const refused = new PeerAccountException("Another account.");
       const accounts: IPeerAccountCheck = {
-        requireSameAccount: () => {
+        isSameAccount: () => {
           throw refused;
         }
       };
