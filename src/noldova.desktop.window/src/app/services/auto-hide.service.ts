@@ -70,6 +70,11 @@ export class AutoHideService {
       });
     });
     effect(() => {
+      const side = this.leavingState();
+      if (!Object.isNull(side) && !this.layout.geometry().isOver(side))
+        this.leavingState.set(null);
+    });
+    effect(() => {
       if (Object.isNull(this.windowTabs.foldedSide()))
         this.isPressed = false;
     });

@@ -17,6 +17,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { WindowComponent } from "../../../../src/app/components/window/window.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
 import { DockSide } from "../../../../src/app/enums/dock-side";
+import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
 import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
@@ -27,6 +28,7 @@ import { ViewType } from "../../../../src/app/models/layout/view-type";
 import { ShellViews } from "../../../../src/app/models/shell-views";
 import { AutoHideService } from "../../../../src/app/services/auto-hide.service";
 import { CommandService } from "../../../../src/app/services/command.service";
+import { DockSlideService } from "../../../../src/app/services/dock-slide.service";
 import type { LayoutService } from "../../../../src/app/services/layout.service";
 import { OpenPanesService } from "../../../../src/app/services/open-panes.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
@@ -336,6 +338,47 @@ describe("A dock with Auto-hide", () => {
     expect(isOpen(DockSide.Right)).toBe(true);
   });
 
+  it("stays open as an ordinary dock when Auto-hide is turned off while it slides in, and takes presses once it is on again", async () => {
+    await renderAsync(closed(DockSide.Left));
+    await clickAsync(icon(DockSide.Left));
+    icon(DockSide.Left).click();
+    await drawAsync();
+    const autoHide = TestBed.inject(AutoHideService);
+    const isLeaving = autoHide.leaving() === DockSide.Left;
+    layout.toggleAutoHide(DockSide.Left);
+    autoHide.finish(DockSide.Left);
+    await settleAsync();
+    const docked = [isOpen(DockSide.Left), layout.layout().dock(DockSide.Left).isExpanded];
+    layout.toggleAutoHide(DockSide.Left);
+    await settleAsync();
+
+    expect([isLeaving, docked]).toEqual([true, [false, true]]);
+    expect([isOpen(DockSide.Left), DomFixture.one(root, groupSelector(DockSide.Left)).inert]).toEqual([true, false]);
+  });
+
+  it("forgets that it was sliding in once Auto-hide is turned off", async () => {
+    await renderAsync(closed(DockSide.Left));
+    await clickAsync(icon(DockSide.Left));
+    icon(DockSide.Left).click();
+    await drawAsync();
+    layout.toggleAutoHide(DockSide.Left);
+    await settleAsync();
+
+    expect(TestBed.inject(AutoHideService).leaving()).toBeNull();
+  });
+
+  it("reports a failure at the end of its slide", async () => {
+    await renderAsync(closed(DockSide.Left));
+    const failure = new Error("The dock could not close.");
+    const slide = TestBed.inject(DockSlideService);
+    slide.follow(DockSide.Right, true, false, () => undefined);
+    slide.follow(DockSide.Right, true, true, () => {
+      throw failure;
+    });
+
+    await vi.waitFor(() => expect(errors.splice(0)).toEqual([failure]));
+  });
+
   it.each(sides)("comes from its own edge: %s", async side => {
     await renderAsync(closed(...sides));
     icon(side).click();
@@ -569,6 +612,40 @@ describe("A dock with Auto-hide", () => {
     await settleAsync();
 
     expect([back, renaming, isOpen(DockSide.Left)]).toEqual([true, true, false]);
+  });
+
+  it("doesn't open at rest while a tab is renamed or once Auto-hide is turned off before its time", async () => {
+    await renderAsync(listed(2), "browser");
+    const open = vi.spyOn(layout, "openView");
+    useTimers();
+    const renames = TestBed.inject(TabRenameService);
+    renames.onRenamed("notes.note", () => undefined);
+    renames.begin(note(0));
+    pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
+    advance(Resources.autoHideRestDelay);
+    renames.cancel();
+    pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
+    layout.toggleAutoHide(DockSide.Left);
+    advance(Resources.autoHideRestDelay);
+
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("stays while the pointer goes over the edge between its two parts, and closes when it leaves from there", async () => {
+    const both = listed(2).openView(files, registry, false, DockSide.Left);
+    await renderAsync(both.splitGroup(files, DomFixture.present(both.groupOf(files)).id, PanelEdge.Bottom), "browser");
+    const group = await pointAsync();
+    const edge = DomFixture.one(root, `nol-split-sash[data-over="${DockSide.Left}"]`);
+    pointer("pointerleave", group);
+    pointer("pointerenter", edge);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+    const isKept = isOpen(DockSide.Left);
+    pointer("pointerleave", edge);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+
+    expect([isKept, isOpen(DockSide.Left)]).toEqual([true, false]);
   });
 
   async function pointAsync(): Promise<HTMLElement> {
