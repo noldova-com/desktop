@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
@@ -98,6 +98,13 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.cancelledMethod, {
       handleAsync: async () => {
         await this.cancelled.promise;
+        return null;
+      }
+    });
+    context.registerMethod(Resources.recordLastClosedMethod, {
+      handleAsync: async request => {
+        const closed = JsonReader.fromValue(request.payload).readString(Resources.lastClosedField);
+        await appendFile(path.join(context.moduleFolder, Resources.lastClosedFile), `${closed}\n`);
         return null;
       }
     });
