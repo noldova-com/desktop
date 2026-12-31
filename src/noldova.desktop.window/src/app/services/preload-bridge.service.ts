@@ -391,6 +391,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.onFileDialogOpened(listener);
   }
 
+  public onHoldInput(listener: (isHeld: boolean) => void): () => void {
+    return this.bridge.onHoldInput(listener);
+  }
+
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
     return this.bridge.onQuitQuestion(t => this.fullScreen.runOutside(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
   }
@@ -406,8 +410,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.notifyQuitShown();
   }
 
-  public answerQuitAsync(choice: QuitChoice): Promise<boolean> {
-    return this.bridge.answerQuit(choice);
+  public answerQuitAsync(choice: QuitChoice, hasSeenLoss: boolean): Promise<boolean> {
+    return this.bridge.answerQuit(choice, hasSeenLoss);
   }
 
   public async readTrayAvailableAsync(): Promise<boolean> {
@@ -1001,6 +1005,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onHoldInput))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateFailure))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyQuitShown))) &&

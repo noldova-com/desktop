@@ -27,6 +27,9 @@ export class CloseCoordinator {
   private keptValue: readonly KeptModuleText[] = [];
   private isAllKept: boolean = false;
   private hasNewText: boolean = false;
+  private hasOutstandingText: boolean = false;
+  private saves: number = 0;
+  private keepings: number = 0;
   private textVersion: number = 0;
   private isKeptByTimeoutValue: boolean = false;
   private isAccepted: boolean = false;
@@ -58,7 +61,7 @@ export class CloseCoordinator {
   }
 
   public get losesTextSinceSave(): boolean {
-    return this.hasNewText && this.losesText && !this.isAccepted;
+    return this.hasOutstandingText && this.losesText && !this.isAccepted;
   }
 
   public get kept(): readonly KeptModuleText[] {
@@ -92,11 +95,18 @@ export class CloseCoordinator {
     return true;
   }
 
-  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean) => void {
+  public acceptLoss(): void {
+    this.isAccepted = this.losesText;
+  }
+
+  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean, hasFailed?: boolean) => void {
     const version = this.textVersion;
-    return (texts, isComplete) => {
-      if (version !== this.textVersion || !this.hasUnsavedTextValue)
+    const keeping = ++this.keepings;
+    this.isAllKept = false;
+    return (texts, isComplete, hasFailed = false) => {
+      if (version !== this.textVersion || keeping !== this.keepings || !this.hasUnsavedTextValue)
         return;
+      this.hasOutstandingText ||= hasFailed;
       this.keptValue = [...texts];
       this.isAllKept = isComplete;
     };
@@ -110,8 +120,11 @@ export class CloseCoordinator {
     if ((kind === CloseRequestKind.Close || kind === CloseRequestKind.Ask) && this.pending.size === 0 && Object.isUndefined(this.question)) {
       this.forgetDecision();
       this.clearKept();
+      this.saves = 0;
     }
-    if (kind === CloseRequestKind.Save)
+    if (kind === CloseRequestKind.Save && this.saves++ === 0)
+      this.hasOutstandingText = false;
+    if (kind === CloseRequestKind.Save || kind === CloseRequestKind.Keep)
       this.hasNewText = false;
     this.failuresValue = [];
     const requestId = randomUUID();
@@ -154,6 +167,7 @@ export class CloseCoordinator {
   private report(hasUnsavedText: boolean, reason?: symbol): void {
     this.hasUnsavedTextValue = hasUnsavedText;
     this.hasNewText = hasUnsavedText;
+    this.hasOutstandingText = hasUnsavedText;
     this.clearKept();
     this.forgetDecision();
     this.question?.abort(reason);

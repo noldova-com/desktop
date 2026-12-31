@@ -253,6 +253,51 @@ export class QuitWatchTests {
   }
 
   @TestMethod
+  public async takesQuitNowOnlyFromANoticeThatSaidWhatIsLostNow(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.watch.tellNow();
+      watched.host.losesText = true;
+      watched.watch.tellNow();
+      const late = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, false);
+      const isOpen = !watched.watch.isChosen;
+      const seen = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, true);
+      await setImmediate();
+
+      Assert.areEqual("false true true 1", `${late} ${isOpen} ${seen} ${watched.host.accepted}`);
+      Assert.areEqual(QuitChoice.QuitNow, await watched.watch.whenChosenAsync());
+    });
+  }
+
+  @TestMethod
+  public async agreesToNoLossWhenTheNoticeSaidThatNothingIsLost(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.watch.tellNow();
+      const taken = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, false);
+      await setImmediate();
+
+      Assert.areEqual("true 0", `${taken} ${watched.host.accepted}`);
+    });
+  }
+
+  @TestMethod
+  public async asksAgainInsteadOfQuittingByItselfOnceNewTextIsLostAfterQuitNow(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.host.failuresLoseText = false;
+      const asking = watched.watch.askAsync(QuitWatchTests.FAILURES);
+      watched.watch.answer(watched.prompt, QuitChoice.QuitNow, false);
+      await asking;
+      watched.host.losesNew = true;
+      watched.host.losesText = true;
+      mock.timers.tick(2_000);
+      const isOpen = !watched.watch.isChosen && watched.watch.losesText;
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
+
+      Assert.isTrue(isOpen);
+      Assert.areEqual(QuitChoice.Cancel, await watched.watch.whenChosenAsync());
+    });
+  }
+
+  @TestMethod
   public async tellsAtOnceOnlyWhileNothingIsShownOrChosen(): Promise<void> {
     await Watched.runAsync(async watched => {
       watched.watch.start();

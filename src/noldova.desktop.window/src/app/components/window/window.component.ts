@@ -25,6 +25,7 @@ import { LostFontService } from "../../services/lost-font.service.js";
 import { OverlayLayerService } from "../../services/overlay-layer.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { LinkService } from "../../services/link.service.js";
+import { InputHoldService } from "../../services/input-hold.service.js";
 import { QuitService } from "../../services/quit.service.js";
 import { UpdateFailureService } from "../../services/update-failure.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
@@ -88,6 +89,7 @@ export class WindowComponent {
     const destroyed = inject(DestroyRef);
     destroyed.onDestroy(this.bridge.onCloseRequest((t, u) => void this.closeAsync(t, u)));
     destroyed.onDestroy(this.bridge.onUpdateSaveRequest(t => void this.saveForUpdateAsync(t)));
+    destroyed.onDestroy(inject(InputHoldService).listen());
     destroyed.onDestroy(inject(QuitService).listen());
     destroyed.onDestroy(inject(UpdateFailureService).listen());
     destroyed.onDestroy(inject(LinkService).listen());
@@ -141,7 +143,7 @@ export class WindowComponent {
 
   private async closeAsync(requestId: string, kind: string): Promise<void> {
     if (kind === CloseRequestKind.Keep) {
-      await this.unsaved.settleAsync();
+      await this.unsaved.keepLastAsync();
       await this.bridge.answerCloseAsync(requestId, true, []);
       return;
     }

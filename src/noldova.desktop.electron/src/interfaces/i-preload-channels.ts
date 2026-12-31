@@ -47,6 +47,7 @@ export interface IPreloadChannels {
   readonly openLicenses: string;
   readonly page: string;
   readonly quitAnswer: string;
+  readonly holdInput: string;
   readonly quitQuestion: string;
   readonly quitShown: string;
   readonly readBuild: string;

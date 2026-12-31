@@ -15,6 +15,8 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   public isLeft: boolean = false;
   public losesText: boolean = false;
   public failuresLoseText: boolean = true;
+  public losesNew: boolean = false;
+  public accepted: number = 0;
   public prompt: IQuitPrompt | null = null;
 
   public isLeftToPerson(): boolean {
@@ -27,6 +29,14 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
 
   public describeFailures(failures: readonly SaveFailure[]): QuitNotice {
     return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", this.failuresLoseText);
+  }
+
+  public losesNewText(): boolean {
+    return this.losesNew;
+  }
+
+  public acceptLoss(): void {
+    this.accepted++;
   }
 
   public findPrompt(): IQuitPrompt | null {

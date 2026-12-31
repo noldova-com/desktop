@@ -105,8 +105,8 @@ export class QuitFlow implements ICloseGuard {
     return await (this.watch ?? this.closes.get(prompt))?.coverAsync(signal) ?? false;
   }
 
-  public answer(prompt: IQuitPrompt, choice: unknown): boolean {
-    return (this.watch ?? this.closes.get(prompt))?.answer(prompt, choice) ?? false;
+  public answer(prompt: IQuitPrompt, choice: unknown, hasSeenLoss: unknown = true): boolean {
+    return (this.watch ?? this.closes.get(prompt))?.answer(prompt, choice, hasSeenLoss) ?? false;
   }
 
   private async runAsync(): Promise<QuitAnswer | null> {
@@ -141,12 +141,30 @@ export class QuitFlow implements ICloseGuard {
   }
 
   private async obeyAsync(choice: QuitChoice): Promise<QuitAnswer | null> {
-    if (choice !== QuitChoice.QuitNow) {
-      this.host.stay();
-      return QuitAnswer.Stayed;
+    let chosen = choice;
+    while (chosen === QuitChoice.QuitNow) {
+      await this.host.keepTextsNowAsync();
+      if (!this.host.losesNewText()) {
+        await this.host.exitNowAsync();
+        return null;
+      }
+      chosen = await this.askAboutLossAsync();
     }
-    await this.host.exitNowAsync();
-    return null;
+    this.host.stay();
+    return QuitAnswer.Stayed;
+  }
+
+  private async askAboutLossAsync(): Promise<QuitChoice> {
+    const watch = this.host.watch(null);
+    this.watch = watch;
+    watch.tellNow();
+    const cleared = watch.whenNothingIsLostAsync().then(() => QuitChoice.QuitNow);
+    try {
+      return await Promise.race([watch.whenChosenAsync(), cleared]);
+    }
+    finally {
+      watch.end();
+    }
   }
 
   private async finishAsync(watch: QuitWatch, chosen: Promise<QuitAnswer | null>): Promise<QuitAnswer | null> {
@@ -184,7 +202,7 @@ export class QuitFlow implements ICloseGuard {
   private async keepTextsAsync(watch: QuitWatch): Promise<QuitRefusal | null> {
     while (!watch.isChosen) {
       const refusal = await this.host.keepTextsAsync();
-      if (!Object.isNull(refusal) || watch.isForced || !this.host.losesNewText())
+      if (!Object.isNull(refusal) || !this.host.losesNewText())
         return refusal;
       watch.tellNow();
       await watch.whenNothingIsLostAsync();

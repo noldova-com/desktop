@@ -64,6 +64,10 @@ export class UnsavedTextsService {
     };
   }
 
+  public async keepLastAsync(): Promise<void> {
+    await Promise.all([this.keepAsync(true), ...this.forgetting]);
+  }
+
   public async settleAsync(): Promise<void> {
     if (this.texts.size === 0 && this.forgetting.size === 0)
       return;

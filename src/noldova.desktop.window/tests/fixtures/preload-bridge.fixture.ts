@@ -102,6 +102,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
+  public readonly lossesSeen: boolean[] = [];
+  private readonly holdListeners: Set<(isHeld: boolean) => void> = new Set();
   public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
   public readonly logged: string[] = [];
@@ -497,6 +499,16 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.fileDialogListeners.delete(listener);
   }
 
+  public onHoldInput(listener: (isHeld: boolean) => void): () => void {
+    this.holdListeners.add(listener);
+    return () => this.holdListeners.delete(listener);
+  }
+
+  public holdInput(isHeld: boolean): void {
+    for (const listener of this.holdListeners)
+      listener(isHeld);
+  }
+
   public onQuitQuestion(listener: (question: unknown) => void): () => void {
     this.quitListeners.add(listener);
     return () => this.quitListeners.delete(listener);
@@ -516,7 +528,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.quitsShown++;
   }
 
-  public answerQuit(choice: string): Promise<boolean> {
+  public answerQuit(choice: string, hasSeenLoss: boolean): Promise<boolean> {
+    this.lossesSeen.push(hasSeenLoss);
     this.quitAnswers.push(choice);
     return Promise.resolve(true);
   }

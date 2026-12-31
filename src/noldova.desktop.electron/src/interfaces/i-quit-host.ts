@@ -20,6 +20,7 @@ export interface IQuitHost {
   askAllAsync(): Promise<QuitRefusal | null>;
   saveAllAsync(): Promise<QuitRefusal | null>;
   keepTextsAsync(): Promise<QuitRefusal | null>;
+  keepTextsNowAsync(): Promise<void>;
   losesNewText(): boolean;
   stopAsync(policy: StopPolicy, withdrawn: AbortSignal, ended: AbortSignal): Promise<StopResult>;
   stay(): void;

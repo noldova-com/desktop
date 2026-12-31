@@ -89,6 +89,27 @@ describe("UnsavedTextsService", () => {
     expect([timers, calls]).toEqual([[0, 0, 1, 0], [handed("Ship it.", true)]]);
   });
 
+  it("waits for the last copy however long it takes, also while an older one is still written", async () => {
+    let text = "Ship";
+    service.register("notes", () => new KeptText("plan", "Your note “Plan”", text));
+    const answers: ((isKept: boolean) => void)[] = [];
+    for (let count = 0; count < 2; count++)
+      bridge.keepAnswers.push(new Promise(resolve => answers.push(resolve)));
+    void service.settleAsync();
+    text = "Ship it.";
+    let isDone = false;
+    const last = service.keepLastAsync().then(() => {
+      isDone = true;
+    });
+    answers[0]?.(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const early = isDone;
+    answers[1]?.(false);
+    await last;
+
+    expect([early, isDone, bridge.textCalls.length]).toEqual([false, true, 2]);
+  });
+
   it("stops with the window, and keeps one timer for two saves at once", () => {
     service.register("notes", readPlan);
     const stops = [service.startKeeping(), service.startKeeping()];

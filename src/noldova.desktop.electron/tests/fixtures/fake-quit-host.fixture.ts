@@ -60,6 +60,11 @@ export class FakeQuitHost implements IQuitHost {
     return Promise.resolve(this.keeps.shift() ?? null);
   }
 
+  public keepTextsNowAsync(): Promise<void> {
+    this.kept++;
+    return Promise.resolve();
+  }
+
   public losesNewText(): boolean {
     return this.losses.shift() ?? false;
   }

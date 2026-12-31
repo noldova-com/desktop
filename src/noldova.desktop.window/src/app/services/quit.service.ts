@@ -15,6 +15,7 @@ import { DialogService } from "@noldova/ui.components.angular";
 import { QuitDialogComponent } from "../components/quit-dialog/quit-dialog.component.js";
 import { QuitChoice } from "../enums/quit-choice.js";
 import type { QuitQuestion } from "../models/quit-question.js";
+import { InputHoldService } from "./input-hold.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { Resources } from "../../resources.js";
@@ -23,6 +24,7 @@ import { Resources } from "../../resources.js";
 export class QuitService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly hold: InputHoldService = inject(InputHoldService);
   private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly questionValue: WritableSignal<QuitQuestion | null> = signal(null);
   private dialog: DialogRef<unknown, QuitDialogComponent> | null = null;
@@ -39,9 +41,10 @@ export class QuitService {
   }
 
   private async answerAsync(choice: QuitChoice): Promise<void> {
+    const hasSeenLoss = this.question()?.notice?.losesText === true;
     if (choice === QuitChoice.QuitNow)
       await this.unsaved.settleAsync();
-    await this.bridge.answerQuitAsync(choice);
+    await this.bridge.answerQuitAsync(choice, hasSeenLoss);
   }
 
   private show(question: QuitQuestion | null): void {
@@ -49,8 +52,10 @@ export class QuitService {
     if (Object.isNull(question)) {
       this.dialog?.close();
       this.dialog = null;
+      this.hold.setAsking(false);
     }
     else {
+      this.hold.setAsking(true);
       const focused = this.focused;
       this.focused = QuitService.focusOf(question);
       if (Object.isNull(this.dialog)) {

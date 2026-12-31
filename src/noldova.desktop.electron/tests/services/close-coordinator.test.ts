@@ -328,8 +328,52 @@ export class CloseCoordinatorTests {
     coordinator.setUnsavedText(false);
     note();
 
-    Assert.areEqual("true true,false false,true true,true false,true false,true false,false false", states.join(","));
+    Assert.areEqual("true true,false false,true true,true false,false false,false false,false false", states.join(","));
     Assert.isTrue(kept && givenUp);
+  }
+
+  @TestMethod
+  public async losesTextReportedAfterTheFirstSaveAlsoOnceALaterSaveLeftItUntilThePersonAgrees(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => false, 1);
+    const states: string[] = [];
+    const note = (): number => states.push(`${coordinator.hasTextSinceSave} ${coordinator.losesTextSinceSave}`);
+    coordinator.setUnsavedText(true);
+    await coordinator.requestAsync(CloseRequestKind.Save);
+    note();
+    coordinator.setUnsavedText(true);
+    await coordinator.requestAsync(CloseRequestKind.Save);
+    note();
+    coordinator.acceptLoss();
+    note();
+    coordinator.setUnsavedText(true);
+    note();
+    await coordinator.requestAsync(CloseRequestKind.Ask);
+    await coordinator.requestAsync(CloseRequestKind.Save);
+    note();
+
+    Assert.areEqual("false false,false true,false false,true true,false false", states.join(","));
+  }
+
+  @TestMethod
+  public async countsAnOlderCopyAsNoLongerCompleteWhileANewerOneIsWrittenOrOnceThatFailed(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => false, 1);
+    const states: string[] = [];
+    const note = (): number => states.push(`${coordinator.losesText} ${coordinator.losesTextSinceSave}`);
+    coordinator.setUnsavedText(true);
+    await coordinator.requestAsync(CloseRequestKind.Save);
+    coordinator.startKeeping()([], true);
+    note();
+    const older = coordinator.startKeeping();
+    const newer = coordinator.startKeeping();
+    note();
+    older([], true);
+    note();
+    newer([], false, true);
+    note();
+    coordinator.startKeeping()([], true);
+    note();
+
+    Assert.areEqual("false false,true false,true false,true true,false false", states.join(","));
   }
 
   @TestMethod

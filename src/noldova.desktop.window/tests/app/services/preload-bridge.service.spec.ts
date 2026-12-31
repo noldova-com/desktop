@@ -97,6 +97,7 @@ describe("PreloadBridgeService", () => {
     takeBrowserLinks: (): Promise<unknown> => Promise.resolve([]),
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
+    onHoldInput: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
     onUpdateFailure: (): (() => void) => () => undefined,
     notifyQuitShown: (): void => undefined,
@@ -230,6 +231,7 @@ describe("PreloadBridgeService", () => {
     ["no takeBrowserLinks", { ...complete, takeBrowserLinks: null }],
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
+    ["no onHoldInput", { ...complete, onHoldInput: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
     ["no onUpdateFailure", { ...complete, onUpdateFailure: null }],
     ["no notifyQuitShown", { ...complete, notifyQuitShown: null }],
@@ -929,7 +931,7 @@ describe("PreloadBridgeService", () => {
     bridge.askToQuit(null);
     stop();
     bridge.askToQuit(null);
-    const isTaken = await service.answerQuitAsync(QuitChoice.Wait);
+    const isTaken = await service.answerQuitAsync(QuitChoice.Wait, false);
     service.logModule("clock", "Ticked");
     service.logError("clock", "Error: It broke.");
     service.writeStartupPhase("parts activated", 412.5);

@@ -54,7 +54,7 @@ export interface IIpcOwners {
 
   readUpdate(): UpdateStatus;
   actOnUpdate(action: unknown): boolean;
-  answerQuit(open: OpenWindow, choice: unknown): boolean;
+  answerQuit(open: OpenWindow, choice: unknown, hasSeenLoss: unknown): boolean;
   openWindowFrom(open: OpenWindow): boolean;
   placeLayer(open: OpenWindow, name: unknown, place: unknown): void;
   quit(): void;

@@ -390,6 +390,7 @@ export class Resources {
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
+  public static readonly holdInputChannel: string = "desktop:holdInput";
   public static readonly quitShownChannel: string = "desktop:quitShown";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
   public static readonly windowErrorChannel: string = "desktop:windowError";
@@ -2151,6 +2152,7 @@ export class Resources {
     openLicenses: Resources.openLicensesChannel,
     page: Resources.pageChannel,
     quitAnswer: Resources.quitAnswerChannel,
+    holdInput: Resources.holdInputChannel,
     quitQuestion: Resources.quitQuestionChannel,
     quitShown: Resources.quitShownChannel,
     readBuild: Resources.readBuildChannel,

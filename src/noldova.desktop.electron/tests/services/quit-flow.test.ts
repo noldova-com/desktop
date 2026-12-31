@@ -749,7 +749,7 @@ export class QuitFlowTests {
 
   @TestMethod
   @TestData("clears", "null", "ask,save,stop IfIdle,exit", 2)
-  @TestData("QuitNow", "null", "ask,save,stop IfIdle,exit now", 1)
+  @TestData("QuitNow", "null", "ask,save,stop IfIdle,exit now", 2)
   @TestData("Cancel", "Stayed", "ask,save,stop IfIdle", 1)
   public async asksAtOnceBeforeItExitsWithoutNewText(then: string, answer: string, calls: string, kept: number): Promise<void> {
     const host = new FakeQuitHost();
@@ -771,6 +771,42 @@ export class QuitFlowTests {
     Assert.areEqual(answer, String(await quit));
     Assert.areEqual(`${calls} ${kept}`, `${host.calls.join(",")} ${host.kept}`);
     Assert.areEqual(then === "Cancel" ? 1 : 0, host.stays);
+  }
+
+  @TestMethod
+  @TestData("Cancel", "Stayed", "ask,save,stop IfIdle", 1)
+  @TestData("QuitNow", "null", "ask,save,stop IfIdle,exit now", 2)
+  @TestData("clears", "null", "ask,save,stop IfIdle,exit now", 2)
+  public async asksOnceMoreWhenTextTypedAfterQuitNowWouldBeLost(then: string, answer: string, calls: string, kept: number): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.stopping = new Promise<void>(() => undefined);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const flow = QuitFlowTests.create(host, null);
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.includes("stop IfIdle"));
+      mock.timers.tick(2_000);
+      host.losses.push(true);
+      host.watched.losesText = true;
+      flow.answer(prompt, QuitChoice.QuitNow, false);
+      await Condition.waitAsync(() => prompt.shown.length === 3);
+      const isOpen = !host.calls.includes("exit now");
+      if (then === "clears") {
+        host.watched.losesText = false;
+        flow.refresh(prompt);
+      }
+      else
+        flow.answer(prompt, then);
+
+      Assert.areEqual(answer, String(await quit));
+      Assert.isTrue(isOpen);
+      Assert.areEqual(`${calls} ${kept} ${then === "Cancel" ? 1 : 0}`, `${host.calls.join(",")} ${host.kept} ${host.stays}`);
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   private static create(host: FakeQuitHost, work: WorkReport | null): QuitFlow {

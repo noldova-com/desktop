@@ -72,10 +72,11 @@ export interface IPreloadBridge {
   takeBrowserLinks(moduleId: string): Promise<unknown>;
   onCommandWaiting(listener: () => void): () => void;
   onFileDialogOpened(listener: () => void): () => void;
+  onHoldInput(listener: (isHeld: boolean) => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   onUpdateFailure(listener: (reason: unknown) => void): () => void;
   notifyQuitShown(): void;
-  answerQuit(choice: string): Promise<boolean>;
+  answerQuit(choice: string, hasSeenLoss: boolean): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
   onTrayAvailable(listener: (isAvailable: unknown) => void): () => void;
   readFullScreen(): Promise<unknown>;

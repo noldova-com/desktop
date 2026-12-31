@@ -55,6 +55,27 @@ describe("QuitService", () => {
     expect([before, quit.bridge.textCalls.length]).toEqual([[], 1]);
   });
 
+  it("says with the answer whether the question the person answered said that text is lost", async () => {
+    const service = TestBed.inject(QuitService);
+    const tell = (losesText: boolean): void => quit.bridge.askToQuit({
+      descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "It can't quit yet", paragraphs: ["It's very busy."], quitText: "Quit now", losesText }
+    });
+    let answer: (isKept: boolean) => void = () => undefined;
+    TestBed.inject(UnsavedTextsService).register("notes", () => new KeptText("plan", "Your plan", "Ship it."));
+    quit.bridge.keepAnswers.push(new Promise(resolve => {
+      answer = resolve;
+    }));
+
+    tell(false);
+    service.answer(QuitChoice.QuitNow);
+    tell(true);
+    answer(true);
+    await vi.waitFor(() => expect(quit.bridge.lossesSeen).toEqual([false]));
+    service.answer(QuitChoice.QuitNow);
+
+    await vi.waitFor(() => expect(quit.bridge.lossesSeen).toEqual([false, true]));
+  });
+
   it("tells the main process once that it shows the question, however often the work changes", async () => {
     quit.bridge.askToQuit({ descriptions: ["Indexing the project"], isWaiting: false, isUpdate: false });
     await vi.waitFor(() => expect(QuitFixture.findDialog()).not.toBeNull());

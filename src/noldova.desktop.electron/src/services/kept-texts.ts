@@ -33,13 +33,16 @@ export class KeptTexts {
   public async keepAsync(open: OpenWindow | null, value: unknown, isComplete: unknown): Promise<boolean> {
     if (Object.isNull(open) || !Object.isBoolean(isComplete))
       return false;
-    const texts = KeptTexts.listFrom(value, open.key);
-    if (Object.isNull(texts) || texts.length === 0 && isComplete)
-      return false;
     const settle = open.coordinator.startKeeping();
+    const texts = KeptTexts.listFrom(value, open.key);
+    if (Object.isNull(texts) || texts.length === 0 && isComplete) {
+      settle([], false, true);
+      this.onKept(open);
+      return false;
+    }
     const isKept = texts.length === 0
       || await this.changeAsync(kept => [...kept.filter(t => t.windowKey !== open.key || !texts.some(u => u.isFor(t.moduleId, t.text.key))), ...texts]);
-    settle(isKept ? texts : [], isKept && isComplete);
+    settle(isKept ? texts : [], isKept && isComplete, !isKept);
     this.onKept(open);
     return isKept;
   }

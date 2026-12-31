@@ -101,8 +101,12 @@ export class QuitWatch {
   }
 
   public tellNow(): void {
-    if (this.isChosen || !Object.isNull(this.settle))
+    if (this.isChosen)
       return;
+    if (!Object.isNull(this.settle)) {
+      this.refresh();
+      return;
+    }
     this.stopTimer();
     this.tellWait();
   }
@@ -135,8 +139,10 @@ export class QuitWatch {
     return choice;
   }
 
-  public answer(prompt: IQuitPrompt, choice: unknown): boolean {
+  public answer(prompt: IQuitPrompt, choice: unknown, hasSeenLoss: unknown = true): boolean {
     if (this.prompt !== prompt || choice !== QuitChoice.QuitNow && choice !== QuitChoice.Cancel)
+      return false;
+    if (choice === QuitChoice.QuitNow && this.notice?.losesText === true && hasSeenLoss !== true)
       return false;
     this.finish(choice);
     return true;
@@ -164,7 +170,7 @@ export class QuitWatch {
 
   private tell(): void {
     this.timer = undefined;
-    if (this.isForcedValue)
+    if (this.isForcedValue && !this.host.losesNewText())
       this.choose(QuitChoice.QuitNow);
     else if (this.host.isLeftToPerson())
       this.start();
@@ -217,6 +223,8 @@ export class QuitWatch {
 
   private finish(choice: QuitChoice): void {
     const settle = this.settle;
+    if (choice === QuitChoice.QuitNow && this.notice?.losesText === true)
+      this.host.acceptLoss();
     this.withdraw();
     settle?.(choice);
   }

@@ -41,9 +41,10 @@ export class QuitControl {
       askAllAsync: () => this.askAllAsync(),
       saveAllAsync: () => this.saveAllAsync(),
       keepTextsAsync: () => this.keepTextsAsync(),
+      keepTextsNowAsync: () => this.keepTextsNowAsync(),
       losesNewText: () => parts.windows.all.some(t => t.coordinator.losesTextSinceSave),
       stopAsync: (t, withdrawn, ended) => this.stopAsync(t, withdrawn, ended),
-      stay: () => parts.startup.resume(),
+      stay: () => this.stay(),
       findPromptAsync: () => parts.findPromptAsync(),
       quit: () => parts.quit(),
       exit: () => parts.exit(),
@@ -98,18 +99,32 @@ export class QuitControl {
   }
 
   private async saveAllAsync(): Promise<QuitRefusal | null> {
-    let windows: readonly OpenWindow[] = [...this.parts.windows.all];
+    return await this.requestInPassesAsync(this.parts.windows.all, t => t.saveAsync());
+  }
+
+  private async keepTextsAsync(): Promise<QuitRefusal | null> {
+    this.parts.windows.sendToAll(Resources.holdInputChannel, true);
+    return await this.requestInPassesAsync(this.parts.windows.all.filter(t => t.coordinator.hasUnsavedText), t => t.keepTextsAsync());
+  }
+
+  private async keepTextsNowAsync(): Promise<void> {
+    await QuitControl.limitAsync(this.keepTextsAsync());
+  }
+
+  private stay(): void {
+    this.parts.windows.sendToAll(Resources.holdInputChannel, false);
+    this.parts.startup.resume();
+  }
+
+  private async requestInPassesAsync(first: readonly OpenWindow[], requestAsync: (window: OpenWindow) => Promise<boolean>): Promise<QuitRefusal | null> {
+    let windows = first;
     for (let pass = 0; pass < Resources.quitSavePasses && windows.length > 0; pass++) {
-      const refusal = await QuitControl.requestAllAsync(windows, t => t.saveAsync());
+      const refusal = await QuitControl.requestAllAsync(windows, requestAsync);
       if (!Object.isNull(refusal))
         return refusal;
       windows = this.parts.windows.all.filter(t => t.coordinator.hasTextSinceSave);
     }
     return null;
-  }
-
-  private keepTextsAsync(): Promise<QuitRefusal | null> {
-    return QuitControl.requestAllAsync(this.parts.windows.all.filter(t => t.coordinator.hasUnsavedText), t => t.keepTextsAsync());
   }
 
   private watch(prompt: IQuitPrompt | null): QuitWatch {
@@ -122,6 +137,8 @@ export class QuitControl {
       isLeftToPerson: () => this.parts.phase.isExiting || listWindows().some(t => t.coordinator.isLeftToPerson),
       describeWait: () => QuitNotice.ofWait(isQuit, losesText(), listKept()),
       describeFailures: t => QuitNotice.ofFailures(isQuit, losesText(), t, listKept()),
+      losesNewText: () => listWindows().some(t => t.coordinator.losesTextSinceSave),
+      acceptLoss: () => listWindows().forEach(t => t.coordinator.acceptLoss()),
       findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,
       askWithoutWindowAsync: (t, signal) => box.askAsync(null, t, signal)
     }, Resources.quitNoticeDelay);
@@ -131,11 +148,15 @@ export class QuitControl {
     this.parts.phase.isExiting = true;
     this.log(Resources.quitNowRecord);
     const ending = this.parts.startup.endNowAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
+    await QuitControl.limitAsync(ending);
+    this.parts.exitNow();
+  }
+
+  private static async limitAsync(work: Promise<unknown>): Promise<void> {
     const limit = Promise.withResolvers<void>();
     const timer = setTimeout(() => limit.resolve(), Resources.quitNowLimit);
-    await Promise.race([Promise.all([ending, this.keepTextsAsync()]), limit.promise]);
+    await Promise.race([work, limit.promise]);
     clearTimeout(timer);
-    this.parts.exitNow();
   }
 
   private async stopAsync(policy: StopPolicy, withdrawn?: AbortSignal, ended?: AbortSignal): Promise<StopResult> {

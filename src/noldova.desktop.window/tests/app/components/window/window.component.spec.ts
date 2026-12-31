@@ -604,7 +604,7 @@ describe("WindowComponent", () => {
     const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync");
     const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync");
     let keep: () => void = () => undefined;
-    const settle = vi.spyOn(TestBed.inject(UnsavedTextsService), "settleAsync").mockReturnValue(new Promise(resolve => {
+    const settle = vi.spyOn(TestBed.inject(UnsavedTextsService), "keepLastAsync").mockReturnValue(new Promise(resolve => {
       keep = resolve;
     }));
 
