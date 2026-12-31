@@ -458,15 +458,15 @@ export class RuntimeLauncher {
   }
 
   private async tryConnectAsync(discovery: RuntimeDiscovery, generation: string, clientName: string, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
-    const isAttempted = LeftoverRuntimeEnder.isWhole(generation) && await this.leftovers.readGenerationAsync() === generation;
     try {
       const endpoint = await OwnEndpoint.resolveAsync(discovery.endpoint, this.settings.dataDirectory.runtimeSocket);
       return await RuntimeClient.connectAsync(endpoint, discovery.token, this.identity, clientName, listener, this.settings.clientSettings);
     }
     catch (error) {
-      if (error instanceof HandshakeClosedException && isAttempted)
+      if (error instanceof HandshakeClosedException) {
         this.answering.add(generation);
-      this.isAnswerUnplaced ||= error instanceof HandshakeClosedException && !isAttempted;
+        this.isAnswerUnplaced ||= !LeftoverRuntimeEnder.isWhole(generation) || await this.leftovers.readGenerationAsync() !== generation;
+      }
       if (error instanceof EndpointRefusedException && !ProcessSignals.isRunning(discovery.processId))
         return null;
       if (error instanceof ConnectionException && Object.isNull(error.failure))

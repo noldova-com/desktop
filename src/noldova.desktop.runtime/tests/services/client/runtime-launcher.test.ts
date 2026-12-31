@@ -91,6 +91,7 @@ import { HandshakeClosedException } from "../../../src/exceptions/handshake-clos
 import { RuntimeUnreachableException } from "../../../src/exceptions/runtime-unreachable.exception.js";
 import { LeftoverRuntimeEnder } from "../../../src/services/client/leftover-runtime-ender.js";
 import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
+import { DiscoveryReader } from "../../../src/services/discovery/discovery.reader.js";
 import { PeerAccountCheck } from "../../../src/services/endpoint/peer-account-check.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
 import { StartActivity } from "../../../src/models/start-activity.js";
@@ -929,8 +930,10 @@ export class RuntimeLauncherTests {
     const resolving = mock.method(OwnEndpoint, "resolveAsync", () => Promise.reject(new EndpointRefusedException("/moved/runtime.sock")));
     try {
       await RuntimeLauncherTests.runWithFakeAsync(async fake => {
-        await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture()),
-          code === "EPERM" ? EndpointRefusedException : LaunchLimitReachedException);
+        const exception = await Assert.throwsAsync(
+          () => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture()), Error);
+
+        Assert.areEqual(code === "EPERM" ? "EndpointRefusedException" : "LaunchLimitReachedException", exception.constructor.name);
       }, undefined, "/moved/runtime.sock", processId);
     }
     finally {
@@ -940,8 +943,12 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
+  @TestData("kept", false, "")
+  @TestData("kept", true, "third")
   @TestData("unread after", false, "")
-  @TestData("taken over during", false, "second")
+  @TestData("unread after", true, "third")
+  @TestData("taken over during", false, "")
+  @TestData("taken over during", true, "third")
   @TestData("unread before", false, "")
   @TestData("unread before", true, "third")
   @TestData("taken over before", false, "")
@@ -952,17 +959,21 @@ export class RuntimeLauncherTests {
     let isUnread = order === "unread before";
     let reads = 0;
     let attempts = 0;
+    const read = DiscoveryReader.readAsync.bind(DiscoveryReader);
     const mocks = [
       mock.method(LeftoverRuntimeEnder.prototype, "readGenerationAsync", () => {
-        if (order === "taken over before" && ++reads === 3)
-          generation = "second";
-        const read = isUnread ? String.empty : generation;
+        reads++;
+        const found = isUnread ? String.empty : generation;
         isUnread &&= attempts === 0;
-        return Promise.resolve(read);
+        return Promise.resolve(found);
       }),
       mock.method(LeftoverRuntimeEnder.prototype, "endRecordedAsync", (t: string) => {
         ended.push(t);
         return Promise.resolve(false);
+      }),
+      mock.method(DiscoveryReader, "readAsync", (...values: Parameters<typeof read>) => {
+        generation = order === "taken over before" && reads === 2 ? "second" : generation;
+        return read(...values);
       }),
       mock.method(RuntimeClient, "connectAsync", () => {
         attempts++;

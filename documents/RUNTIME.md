@@ -309,7 +309,7 @@ Windows keeps the record for this comparison only.
   A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung.
   On macOS and Linux the launcher ends it by itself, with every process it started, and starts a runtime as when none runs, but only when the runtime's record proves the process, as [Who holds the data directory](#who-holds-the-data-directory) says.
   A runtime that took a connection and closed it during the handshake was reached, so the launcher never ends that one by itself, however long it waits.
-  When it can't tell which runtime that was, because the record couldn't be read or named another runtime around the attempt, it spares the next one it reads too, and ends only one that came after.
+  When it can't tell which runtime that was, because the record couldn't be read before the attempt or didn't read the same after it, it spares the next one it reads too, and ends only one that came after.
   The 60 seconds count for one record: they start again when the record changes, comes or goes, as when another runtime takes the directory over.
   Otherwise, and always on Windows, it ends nothing by itself, and the app shows that it is still running in the background and doesn't answer.
   "End it and open" is there when the process is known, from the record or else from the discovery file, and it started no later than that file was written, belongs to the person and runs this app's own program; the message names its id, and its program when the name differs from the app's, with the full path in the tooltip and in the log.
