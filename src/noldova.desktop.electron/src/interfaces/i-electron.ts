@@ -28,6 +28,7 @@ import type { IShortcutHost } from "./i-shortcut-host.js";
 import type { IThemeHost } from "./i-theme-host.js";
 import type { ITrayHost } from "./i-tray-host.js";
 import type { IWebViewEngine } from "./i-web-view-engine.js";
+import type { IWindowCover } from "./i-window-cover.js";
 import type { IWindowLayer } from "./i-window-layer.js";
 
 export interface IElectron {
@@ -54,4 +55,5 @@ export interface IElectron {
 
   createWindow(options: BrowserWindowConstructorOptions): IMainProcessWindow;
   createLayer(window: IMainProcessWindow): IWindowLayer;
+  createCover(window: IMainProcessWindow): IWindowCover;
 }
