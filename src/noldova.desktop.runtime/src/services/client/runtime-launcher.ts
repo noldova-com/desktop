@@ -161,7 +161,7 @@ export class RuntimeLauncher {
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
     DataFolder.close(this.settings.dataDirectory.root, this.settings.platform, options.start);
-    await KeyFolder.requirePrivateAsync(this.settings.dataDirectory, options.start);
+    await this.closeKeyFolderAsync(options.start);
     const waiting: string[] = [];
     let isTaken = false;
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
@@ -317,6 +317,15 @@ export class RuntimeLauncher {
   private async endWaitingAsync(waiting: readonly string[], listener: IRuntimeClientListener): Promise<void> {
     if (listener.isLeaving?.() !== true)
       await RuntimeLauncher.removeAsync(waiting);
+  }
+
+  private async closeKeyFolderAsync(isMade: boolean): Promise<void> {
+    try {
+      await KeyFolder.requirePrivateAsync(this.settings.dataDirectory, isMade);
+    }
+    catch (error) {
+      throw await this.explainSpaceAsync(error);
+    }
   }
 
   private async explainSpaceAsync(error: unknown): Promise<unknown> {
