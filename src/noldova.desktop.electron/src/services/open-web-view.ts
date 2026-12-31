@@ -1738,6 +1738,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.refuse(Resources.permissionRequest);
   }
 
+  public async whenPaintedAsync(): Promise<void> {
+    await this.guest?.executeJavaScriptInIsolatedWorld(Resources.paintedWorld, [{ code: Resources.fullScreenPaintedScript }]);
+  }
+
   public leaveFullScreen(): void {
     if (!this.isFullScreenValue)
       return;

@@ -29,6 +29,7 @@ import { FakeShortcutHost } from "./fake-shortcut-host.fixture.js";
 import { FakeThemeHost } from "./fake-theme-host.fixture.js";
 import { FakeTrayHost } from "./fake-tray-host.fixture.js";
 import { FakeWebViewEngine } from "./fake-web-view-engine.fixture.js";
+import { FakeWindowCover } from "./fake-window-cover.fixture.js";
 import { FakeWindowLayer } from "./fake-window-layer.fixture.js";
 import { FakeWindowSession } from "./fake-window-session.fixture.js";
 
@@ -56,6 +57,7 @@ export class FakeElectron implements IElectron {
   public readonly powerMonitor: FakePowerMonitorHost = new FakePowerMonitorHost();
   public readonly windows: FakeMainProcessWindow[] = [];
   public readonly layers: FakeWindowLayer[] = [];
+  public readonly covers: FakeWindowCover[] = [];
   public windowIdOffset: number = 0;
   public answersCloseAsks: boolean = true;
 
@@ -74,6 +76,12 @@ export class FakeElectron implements IElectron {
     const layer = new FakeWindowLayer();
     this.layers.push(layer);
     return layer;
+  }
+
+  public createCover(): FakeWindowCover {
+    const cover = new FakeWindowCover();
+    this.covers.push(cover);
+    return cover;
   }
 
   public createWindow(options: BrowserWindowConstructorOptions): FakeMainProcessWindow {

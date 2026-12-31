@@ -1630,6 +1630,37 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("leave", 2)
+  @TestData("close", 1)
+  @TestData("window", 1)
+  public async uncoversTheWindowOnMacosOnceThePageThatGoesInOrOutOfFullScreenHasPainted(way: string, asked: number): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync(undefined, "darwin");
+    const window = MainProcessStartFixture.firstWindow(electron);
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-1", "browser", "darwin");
+    const [other, contents] = [WebViewHostTests.view(electron, 0).contents, WebViewHostTests.view(electron, 1).contents];
+    const [cover] = electron.covers;
+    const paints = (of: FakeWebViewContents): number => of.isolated.filter(t => t.includes("requestAnimationFrame(() => resolve(true))")).length;
+    const settledAsync = async (count: number): Promise<void> => await Condition.waitAsync(() => cover?.calls.filter(t => t === "hide").length === count);
+
+    WebViewHostTests.enterFullScreen(electron, contents);
+    window.change("enter-full-screen");
+    await settledAsync(1);
+    if (way === "leave")
+      contents.emit("leave-html-full-screen");
+    else if (way === "close")
+      electron.ipcMain.send("desktop:webViewClose", MainProcessStartFixture.trustedEvent("darwin"), "browser", "2");
+    else
+      window.webContents.startLoading();
+    window.change("leave-full-screen");
+    await settledAsync(2);
+
+    Assert.areEqual("show|hide|show|hide", cover?.calls.join("|"));
+    Assert.areEqual(asked, paints(contents));
+    Assert.areEqual(0, paints(other));
+  }
+
+  @TestMethod
   @TestData("close")
   @TestData("destroy")
   @TestData("crash")

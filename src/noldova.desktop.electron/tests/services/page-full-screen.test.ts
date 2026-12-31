@@ -16,6 +16,7 @@ import { type IWindowStateStore, PageFullScreen, WindowBoundsKeeper, WindowState
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
 import { FakeMainProcessLog } from "../fixtures/fake-main-process-log.fixture.js";
 import { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
+import { FakeWindowCover } from "../fixtures/fake-window-cover.fixture.js";
 
 class LastStateStore implements IWindowStateStore {
   public value: JsonObject | null = null;
@@ -34,16 +35,19 @@ class FullScreenWindow {
   public readonly window: FakeMainProcessWindow = new FakeMainProcessWindow({}, 1);
   public readonly bounds: WindowBoundsKeeper = new WindowBoundsKeeper(this.window, new FakeDisplayHost(), 1, new FakeMainProcessLog(), false);
   public readonly full: PageFullScreen;
+  public readonly cover: FakeWindowCover = new FakeWindowCover(this.window.calls);
 
-  public constructor(platform: string) {
+  public constructor(platform: string, isCovered: boolean = false) {
     this.window.isShown = true;
-    this.full = new PageFullScreen(this.window, this.bounds, platform);
+    this.full = new PageFullScreen(this.window, this.bounds, platform, isCovered ? this.cover : null);
   }
 }
 
 @TestClass
 export class PageFullScreenTests {
   private static readonly ANSWER_LIMIT: number = 3_000;
+  private static readonly COVER_LIMIT: number = 2_000;
+  private static readonly COVER_SHOW_LIMIT: number = 500;
 
   @TestMethod
   @TestData("linux")
@@ -276,6 +280,227 @@ export class PageFullScreenTests {
     full.leave();
 
     Assert.areEqual(calls, window.calls.join("|"));
+  }
+
+  @TestMethod
+  @TestData("linux", "enter,leave", "setFullScreen true|setFullScreen false")
+  @TestData("darwin", "enter", "show|setFullScreen true")
+  @TestData("darwin", "enter,entered", "show|setFullScreen true|window|page|hide")
+  @TestData("darwin", "enter,entered,leave", "show|setFullScreen true|window|page|hide|show|setFullScreen false")
+  @TestData("darwin", "enter,entered,leave,left", "show|setFullScreen true|window|page|hide|show|setFullScreen false|window|page|hide")
+  @TestData("darwin", "enter,leave,entered,left", "show|setFullScreen true|setFullScreen false|window|page|hide")
+  @TestData("darwin", "enter,refuse,maximize", "show|setFullScreen true|hide")
+  @TestData("darwin", "enter,limit", "show|setFullScreen true|hide")
+  @TestData("darwin", "enter,limit,entered", "show|setFullScreen true|hide")
+  @TestData("darwin", "fail,enter,entered", "show|setFullScreen true|window|page|hide")
+  @TestData("darwin", "hang,enter,entered", "show|setFullScreen true|window|page")
+  @TestData("darwin", "hang,enter,entered,limit", "show|setFullScreen true|window|page|hide")
+  @TestData("darwin", "hang,enter,entered,leave,answer", "show|setFullScreen true|window|page|show|setFullScreen false")
+  public async coversTheWindowOnMacosFromBeforeItsSizeChangesUntilItsPageHasPaintedAtTheNewOneAsync(platform: string, steps: string, expected: string): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow(platform, true);
+      window.reportsFullScreen = false;
+      const hung = Promise.withResolvers<void>();
+      let answerAsync = (): Promise<void> => Promise.resolve();
+      window.webContents.script = () => {
+        window.calls.push("window");
+        return Promise.resolve(true);
+      };
+
+      for (const step of steps.split(",")) {
+        if (step === "enter")
+          full.enter(() => full.leave(), () => {
+            window.calls.push("page");
+            return answerAsync();
+          });
+        else if (step === "leave")
+          full.leave();
+        else if (step === "fail")
+          answerAsync = () => Promise.reject(new Error("The page has gone."));
+        else if (step === "hang")
+          answerAsync = () => hung.promise;
+        else if (step === "refuse")
+          window.isFullScreenNow = false;
+        else if (step === "answer")
+          hung.resolve();
+        else if (step === "limit")
+          mock.timers.tick(PageFullScreenTests.COVER_LIMIT);
+        else
+          window.change(step === "entered" ? "enter-full-screen" : step === "left" ? "leave-full-screen" : step);
+        await setImmediate();
+      }
+
+      Assert.areEqual(expected, window.calls.filter(t => !t.startsWith("setBounds")).join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async uncoversOnceTheWindowsOwnPageHasPaintedWhenNothingSaysMoreAsync(): Promise<void> {
+    const { window, full } = new FullScreenWindow("darwin", true);
+
+    full.enter(() => undefined);
+    await setImmediate();
+    window.change("enter-full-screen");
+    await setImmediate();
+
+    Assert.areEqual("show|setFullScreen true|hide", window.calls.join("|"));
+  }
+
+  @TestMethod
+  public async tellsMacosOfAChangeAtOnceWhileTheWindowMovesAsync(): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full, cover } = new FullScreenWindow("darwin", true);
+      window.reportsFullScreen = false;
+      full.enter(() => undefined);
+      await setImmediate();
+      cover.shown = new Promise(() => undefined);
+      full.leave();
+
+      Assert.areEqual("show|setFullScreen true|setFullScreen false", window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("coming,enter,leave,painted", "show|hide")
+  @TestData("coming,enter,leave,enter,painted", "show|hide|show|setFullScreen true")
+  @TestData("enter,entered,coming,leave,enter,painted", "show|setFullScreen true|hide|show|hide")
+  @TestData("enter,entered,coming,leave,enter,leave,painted", "show|setFullScreen true|hide|show|show|setFullScreen false")
+  public async neverTellsMacosOfAChangeThatIsTakenBackWhileTheCoverIsStillComingAsync(steps: string, expected: string): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full, cover } = new FullScreenWindow("darwin", true);
+      window.reportsFullScreen = false;
+      const painted = Promise.withResolvers<boolean>();
+
+      for (const step of steps.split(",")) {
+        if (step === "entered")
+          await setImmediate();
+        if (step === "coming")
+          cover.shown = painted.promise;
+        else if (step === "enter")
+          full.enter(() => undefined);
+        else if (step === "leave")
+          full.leave();
+        else if (step === "painted")
+          painted.resolve(true);
+        else
+          window.change("enter-full-screen");
+        if (step === "entered" || step === "painted")
+          await setImmediate();
+      }
+
+      Assert.areEqual(expected, window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("paint", "show|setFullScreen true")
+  @TestData("fail", "show|hide|setFullScreen true")
+  @TestData("unready", "show|hide|setFullScreen true")
+  @TestData("limit", "show|hide|setFullScreen true")
+  @TestData("late", "show|hide|setFullScreen true")
+  @TestData("close", "show")
+  @TestData("refuse", "show|hide")
+  public async changesTheWindowOnMacosOnceTheCoverHasPaintedOrCantAsync(way: string, expected: string): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full, cover } = new FullScreenWindow("darwin", true);
+      const painted = Promise.withResolvers<boolean>();
+      cover.shown = painted.promise;
+
+      full.enter(() => undefined);
+      await setImmediate();
+      Assert.areEqual("show", window.calls.join("|"));
+      if (way === "fail")
+        painted.reject(new Error("The cover has gone."));
+      else if (way === "unready")
+        painted.resolve(false);
+      else if (way === "limit" || way === "late") {
+        mock.timers.tick(PageFullScreenTests.COVER_SHOW_LIMIT);
+        await setImmediate();
+        if (way === "late")
+          painted.resolve(true);
+      }
+      else {
+        if (way === "close")
+          window.destroy();
+        else if (way === "refuse")
+          window.change("will-move");
+        painted.resolve(true);
+      }
+      await setImmediate();
+
+      Assert.areEqual(expected, window.calls.filter(t => t !== "destroy").join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("late", "show|hide|setFullScreen true|setFullScreen false")
+  @TestData("unready", "show|hide|setFullScreen true|setFullScreen false")
+  @TestData("ready", "show|setFullScreen true|setFullScreen false|hide")
+  public async decidesOnceWhetherAMoveIsCoveredAlsoWhenItIsTurnedRoundAsync(way: string, expected: string): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full, cover } = new FullScreenWindow("darwin", true);
+      window.reportsFullScreen = false;
+      const painted = Promise.withResolvers<boolean>();
+      cover.shown = painted.promise;
+
+      full.enter(() => undefined);
+      if (way === "late")
+        mock.timers.tick(PageFullScreenTests.COVER_SHOW_LIMIT);
+      else
+        painted.resolve(way === "ready");
+      await setImmediate();
+      cover.shown = Promise.resolve(true);
+      full.leave();
+      painted.resolve(true);
+      await setImmediate();
+      window.change("enter-full-screen");
+      await setImmediate();
+      window.change("leave-full-screen");
+      await setImmediate();
+
+      Assert.areEqual(expected, window.calls.filter(t => !t.startsWith("setBounds")).join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async coversAMoveThatIsTurnedRoundForItsWholeLimitAgainAsync(): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { window, full } = new FullScreenWindow("darwin", true);
+      window.reportsFullScreen = false;
+      full.enter(() => undefined);
+      await setImmediate();
+      mock.timers.tick(PageFullScreenTests.COVER_LIMIT - 1);
+      full.leave();
+      mock.timers.tick(PageFullScreenTests.COVER_LIMIT - 1);
+      Assert.areEqual("show|setFullScreen true|setFullScreen false", window.calls.join("|"));
+      mock.timers.tick(1);
+
+      Assert.areEqual("show|setFullScreen true|setFullScreen false|hide", window.calls.join("|"));
+    }
+    finally {
+      mock.timers.reset();
+    }
   }
 
   @TestMethod
