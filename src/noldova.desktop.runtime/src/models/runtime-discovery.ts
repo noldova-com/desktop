@@ -24,6 +24,7 @@ export class RuntimeDiscovery {
   public readonly productVersion: string;
   public readonly protocolVersion: number;
   public readonly build: string;
+  public readonly place: string | null;
 
   public constructor(
     endpoint: string,
@@ -32,7 +33,8 @@ export class RuntimeDiscovery {
     executablePath: string,
     productVersion: string,
     protocolVersion: number,
-    build: string) {
+    build: string,
+    place: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(endpoint, Resources.endpointParameterName);
     ArgumentException.throwIfNullOrWhitespace(token, Resources.tokenParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(processId, Resources.processIdParameterName);
@@ -40,6 +42,8 @@ export class RuntimeDiscovery {
     ArgumentException.throwIfNullOrWhitespace(productVersion, Resources.productVersionParameterName);
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(protocolVersion, Resources.protocolVersionParameterName);
     ArgumentException.throwIfNullOrWhitespace(build, Resources.buildParameterName);
+    if (!Object.isNull(place))
+      ArgumentException.throwIfNullOrWhitespace(place, Resources.placeParameterName);
 
     this.endpoint = endpoint;
     this.token = token;
@@ -48,6 +52,7 @@ export class RuntimeDiscovery {
     this.productVersion = productVersion;
     this.protocolVersion = protocolVersion;
     this.build = build;
+    this.place = place;
   }
 
   public static fromJson(value: unknown): RuntimeDiscovery {
@@ -63,7 +68,8 @@ export class RuntimeDiscovery {
       RuntimeDiscovery.readField(Resources.executablePathParameterName, t => fields.readNonBlankString(t)),
       RuntimeDiscovery.readField(Resources.productVersionParameterName, t => fields.readNonBlankString(t)),
       RuntimeDiscovery.readField(Resources.protocolVersionParameterName, t => RuntimeDiscovery.readCount(fields, t)),
-      RuntimeDiscovery.readField(Resources.buildParameterName, t => fields.readNonBlankString(t)));
+      RuntimeDiscovery.readField(Resources.buildParameterName, t => fields.readNonBlankString(t)),
+      RuntimeDiscovery.readField(Resources.placeParameterName, t => fields.hasField(t) ? fields.readNonBlankString(t) : null));
   }
 
   public toJson(): IRuntimeDiscoveryJson {
@@ -75,7 +81,8 @@ export class RuntimeDiscovery {
       executablePath: this.executablePath,
       productVersion: this.productVersion,
       protocolVersion: this.protocolVersion,
-      build: this.build
+      build: this.build,
+      ...Object.isNull(this.place) ? {} : { place: this.place }
     };
   }
 

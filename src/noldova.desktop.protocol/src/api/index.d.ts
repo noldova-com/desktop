@@ -8408,6 +8408,19 @@ export declare class ShellNotifications {
   public static readonly otherTerminals: QualifiedName;
 
   /**
+   * `desktop.olderTerminals`: terminals that another version of the app
+   * started may still run. This version can't show them; one warning that goes
+   * away once they have ended.
+   */
+  public static readonly olderTerminals: QualifiedName;
+
+  /**
+   * `desktop.terminalsUnavailable`: no lasting terminal can be opened; one
+   * warning that says what to do and goes away once one can.
+   */
+  public static readonly terminalsUnavailable: QualifiedName;
+
+  /**
    * Every kind above, in this order.
    *
    * @example

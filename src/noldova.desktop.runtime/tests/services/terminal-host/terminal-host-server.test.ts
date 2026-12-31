@@ -8,6 +8,7 @@
 
 import { once } from "node:events";
 import { existsSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { connect, createServer, type Socket } from "node:net";
 import path from "node:path";
 
@@ -36,6 +37,7 @@ import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js
 import { LocalEndpointFixture } from "../../fixtures/local-endpoint.fixture.js";
 import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
+import { SocketFileFixture } from "../../fixtures/socket-file.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -360,8 +362,9 @@ export class TerminalHostServerTests {
 
   @TestMethod
   public async listensOnALocalSocketAndClosesWithoutListening(): Promise<void> {
+    await using _sockets = new SocketFileFixture();
     await using folder = await SocketFolderFixture.createAsync("nol-host-");
-    const socketPath = process.platform === "win32" ? `\\\\.\\pipe\\desktop-host-${path.basename(folder.path)}` : path.join(folder.path, "terminal-host.sock");
+    const socketPath = path.join(folder.path, "terminal-host.sock");
     await using fixture = new HostServerFixture();
     await using idle = new HostServerFixture();
     fixture.methods.register(TerminalHostServerTests.ECHO, { handleAsync: (t: RequestContext) => Promise.resolve(t.payload) });
@@ -375,13 +378,35 @@ export class TerminalHostServerTests {
 
     Assert.areEqual(5, answer.payload);
     Assert.areEqual(socketPath, fixture.endpoint.path);
-    Assert.isFalse(process.platform !== "win32" && existsSync(socketPath));
+    Assert.isFalse(existsSync(socketPath));
+  }
+
+  @TestMethod
+  public async leavesAFileThatTookItsSocketsPlaceWhenItCloses(): Promise<void> {
+    await using sockets = new SocketFileFixture();
+    await using folder = await SocketFolderFixture.createAsync("nol-host-");
+    const socketPath = path.join(folder.path, "terminal-host.sock");
+    await using fixture = new HostServerFixture();
+    await fixture.server.listenSocketAsync(socketPath);
+    await rename(socketPath, path.join(folder.path, "aside"));
+    await writeFile(socketPath, "mine");
+
+    await fixture.server.closeAsync();
+    const late = connect(path.join(folder.path, "aside"));
+    await once(late, "close");
+    const kept = await readFile(socketPath, "utf8");
+    await sockets.closeAsync();
+
+    Assert.areEqual("mine", kept);
+    Assert.areEqual(0, sockets.listeningCount);
+    Assert.isTrue(process.platform !== "win32" || existsSync(socketPath));
   }
 
   @TestMethod
   public async refusesASocketAnotherServerAnswersOnAndLeavesIt(): Promise<void> {
+    await using _sockets = new SocketFileFixture();
     await using folder = await SocketFolderFixture.createAsync("nol-host-");
-    const socketPath = process.platform === "win32" ? `\\\\.\\pipe\\desktop-taken-${path.basename(folder.path)}` : path.join(folder.path, "terminal-host.sock");
+    const socketPath = path.join(folder.path, "terminal-host.sock");
     const other = createServer(t => t.destroy());
     await new Promise<void>(resolve => other.listen(socketPath, resolve));
     try {

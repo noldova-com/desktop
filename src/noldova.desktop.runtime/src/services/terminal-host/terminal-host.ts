@@ -6,9 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomUUID } from "node:crypto";
-import { access, readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { access } from "node:fs/promises";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -21,6 +19,7 @@ import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js
 import { AppImageSource } from "../../models/app-image-source.js";
 import { CapabilityToken } from "../../models/capability-token.js";
 import { HeldTerminalHost } from "../../models/held-terminal-host.js";
+import { HeldTerminalList } from "../../models/held-terminal-list.js";
 import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import { RuntimeBuild } from "../../models/runtime-build.js";
@@ -28,15 +27,13 @@ import { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { ProcessSettings } from "../../models/process-settings.js";
 import type { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
-import { DataDirectory } from "../data-directory/data-directory.js";
-import { FilePresence } from "../files/file-presence.js";
-import { FileRenamer } from "../files/file-renamer.js";
 import { IdleMonitor } from "../lifetime/idle-monitor.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { MethodRegistry } from "../registry/method-registry.js";
 import { HeldTerminalEnder } from "./held-terminal-ender.js";
 import { HeldTerminals } from "./held-terminals.js";
 import { LibraryCopies } from "./library-copies.js";
+import { TerminalHostNames } from "./terminal-host-names.js";
 import { TerminalHostServer } from "./terminal-host-server.js";
 
 export class TerminalHost implements IIdleParticipant {
@@ -44,7 +41,6 @@ export class TerminalHost implements IIdleParticipant {
   private readonly platform: string;
   private readonly server: TerminalHostServer;
   private readonly token: CapabilityToken = CapabilityToken.generate();
-  private readonly id: string = randomUUID();
   private readonly idle: IdleMonitor;
   private readonly copies: LibraryCopies;
   private readonly terminals: HeldTerminals;
@@ -62,10 +58,11 @@ export class TerminalHost implements IIdleParticipant {
     this.identity = identity;
     this.server = new TerminalHostServer(identity, this.token, this.methods, options.serverSettings, peers, () => this.idle.check(), diagnostics);
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
-    this.copies = new LibraryCopies(options.libraryFolder, diagnostics);
+    this.copies = new LibraryCopies(options.copiesFolder, platform);
     this.terminals = new HeldTerminals(this.copies, platform, (t, u) => this.server.send(t, u), () => this.idle.check(), ender);
     this.terminals.register(this.methods);
-    this.methods.register(HeldTerminalMethods.host, { handleAsync: () => Promise.resolve(new HeldTerminalHost(this.id, this.server.runtimeRuns).toJson()) });
+    this.methods.register(HeldTerminalMethods.host, { handleAsync: () => Promise.resolve(this.describe().toJson()) });
+    this.methods.register(HeldTerminalMethods.held, { handleAsync: async t => new HeldTerminalList(this.describe(), await this.terminals.listAsync(t.payload)).toJson() });
     this.methods.register(HeldTerminalMethods.end, { handleAsync: async () => await this.endAsync() });
   }
 
@@ -83,9 +80,9 @@ export class TerminalHost implements IIdleParticipant {
     const host = new TerminalHost(options, platform, peers, diagnostics, identity, ender);
     try {
       await access(options.dataDirectory.discoveryFolder);
-      host.owner = OwnershipLock.acquire(new DataDirectory(path.dirname(options.libraryFolder)));
+      host.owner = OwnershipLock.acquire(options.lockDirectory);
+      await TerminalHostNames.requireUsableAsync(options, platform);
       const endpoint = await host.listenAsync();
-      await host.copies.clearAsync();
       await host.publishAsync(endpoint);
     }
     catch (error) {
@@ -112,6 +109,10 @@ export class TerminalHost implements IIdleParticipant {
     return this.stopped.promise;
   }
 
+  private describe(): HeldTerminalHost {
+    return new HeldTerminalHost(this.terminals.hostId, this.server.runtimeRuns);
+  }
+
   private async endAsync(): Promise<null> {
     await this.terminals.endAllAsync();
     setImmediate(() => this.requestStop());
@@ -132,30 +133,16 @@ export class TerminalHost implements IIdleParticipant {
       AppImageSource.locateProgram(process.env, process.execPath),
       this.identity.productVersion,
       this.identity.protocolVersion,
-      this.identity.fingerprint);
-    const file = this.discoveryFile;
-    const temporary = path.join(path.dirname(file), Resources.formatTemporaryName(path.basename(file), randomUUID()));
-    await writeFile(temporary, TerminalHost.format(discovery), {
-      encoding: Resources.utf8Encoding,
-      flag: Resources.exclusiveWriteFlag,
-      mode: Resources.privateFileMode
-    });
-    try {
-      await new FileRenamer().renameAsync(temporary, file);
-    }
-    catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
-    }
+      this.identity.fingerprint,
+      this.options.socket);
+    await TerminalHostNames.publishAsync(this.options, TerminalHost.format(discovery), this.platform);
     this.discovery = discovery;
   }
 
   private async stopAsync(): Promise<void> {
     try {
-      const discovery = this.discovery;
-      if (!Object.isNull(discovery)
-        && await FilePresence.unlessMissingAsync(readFile(this.discoveryFile, Resources.utf8Encoding)) === TerminalHost.format(discovery))
-        await rm(this.discoveryFile, { force: true });
+      if (!Object.isNull(this.discovery))
+        await TerminalHostNames.withdrawAsync(this.discoveryFile, TerminalHost.format(this.discovery));
     }
     finally {
       try {

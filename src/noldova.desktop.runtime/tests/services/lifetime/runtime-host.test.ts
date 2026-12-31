@@ -2078,6 +2078,34 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public tellsAWindowAsNewThatNoTerminalOpenedBeforeItWasThere(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const file = fixture.dataDirectory.terminalHostFile;
+      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      await writeFile(file, "mine");
+      const part = new ModuleSourceFixture("clock", RuntimeHostTests.createLastingTerminalPart(fixture.dataDirectory.root));
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([part], [], [], [], ["clock"]));
+      await WaitFixture.untilAsync(() => host.notifications.list.notifications.length > 0, 30_000, 1);
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const readAsync = async (id: string, window?: number): Promise<NotificationState> => {
+        connection.sendMessages(new Request(id, ShellMethods.notifications, new NotificationsQuery("laptop").toJson(), undefined, window));
+        return NotificationState.fromJson((await connection.readAnswerAsync(id)).payload);
+      };
+      await readAsync("main:1");
+      const tray = host.notifications.list.notifications.length;
+      const first = await readAsync("main:2", 1);
+      await WaitFixture.untilAsync(() => host.notifications.list.notifications.length > 1, 30_000, 1);
+      const [told, ...others] = host.notifications.list.notifications;
+
+      Assert.areEqual("clock.alarm: refused: TerminalHostNameTakenException", first.notifications.map(t => `${t.post.kind.text}: ${t.post.title} ${t.post.text ?? String.empty}`.trimEnd()).join("|"));
+      Assert.areEqual("1 1 1", [tray, first.notifications.length, others.length].join(" "));
+      Assert.areEqual("desktop.terminalsUnavailable: Terminals can't be opened", `${String(told?.post.kind.text)}: ${String(told?.post.title)}`);
+      Assert.isTrue((told?.sequence ?? 0) > first.sequence);
+      Assert.areEqual("mine", await readFile(file, "utf8"));
+    });
+  }
+
+  @TestMethod
   public refusesToStartWithUnreadableDeclarations(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const declarations = path.join(fixture.root, "declarations.json");
@@ -2199,6 +2227,26 @@ export class RuntimeHostTests {
       "  ];",
       String.empty,
       "  async activateAsync() {",
+      "  }",
+      String.empty,
+      "  async deactivateAsync() {",
+      "  }",
+      "}",
+      String.empty
+    ].join("\n");
+  }
+
+  private static createLastingTerminalPart(folder: string): string {
+    return [
+      `import { NotificationPost, QualifiedName } from ${JSON.stringify(import.meta.resolve("@noldova/desktop.protocol"))};`,
+      `import { LastingPseudoTerminalOptions, PseudoTerminalRequest } from ${JSON.stringify(import.meta.resolve("@noldova/desktop.runtime"))};`,
+      String.empty,
+      "export class RuntimePart {",
+      "  async activateAsync(context) {",
+      "    const lasting = new LastingPseudoTerminalOptions(\"shell\", import.meta.url);",
+      `    const request = new PseudoTerminalRequest({ spawn: () => undefined }, process.execPath, [], ${JSON.stringify(folder)}, 80, 24, {}, { lasting });`,
+      "    const outcome = await context.startPseudoTerminalAsync(request).then(() => \"opened\", t => `refused: ${t.cause?.name ?? t.name}`);",
+      "    context.postNotification(new NotificationPost(QualifiedName.parse(\"clock.alarm\"), null, outcome, null, \"Success\", null, [], null));",
       "  }",
       String.empty,
       "  async deactivateAsync() {",

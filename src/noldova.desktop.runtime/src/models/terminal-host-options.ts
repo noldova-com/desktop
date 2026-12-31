@@ -19,8 +19,7 @@ export class TerminalHostOptions {
   public readonly dataDirectory: DataDirectory;
   public readonly idleGraceMilliseconds: number;
   public readonly serverSettings: ServerSettings;
-
-  private readonly instance: string | null;
+  public readonly instance: string | null;
 
   public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds: number = Resources.idleGrace, serverSettings: ServerSettings = new ServerSettings(),
     instance: string | null = null) {
@@ -38,9 +37,13 @@ export class TerminalHostOptions {
     return Object.isNull(this.instance) ? this.dataDirectory.terminalHostSocket : path.join(this.dataDirectory.discoveryFolder, this.instance);
   }
 
-  public get libraryFolder(): string {
+  public get lockDirectory(): DataDirectory {
     const folder = this.dataDirectory.terminalHostFolder;
-    return path.join(Object.isNull(this.instance) ? folder : path.join(folder, this.instance), Resources.libraryFolderName);
+    return new DataDirectory(Object.isNull(this.instance) ? folder : path.join(folder, this.instance));
+  }
+
+  public get copiesFolder(): string {
+    return path.join(this.dataDirectory.terminalHostFolder, Resources.libraryCopiesFolderName);
   }
 
   public static parse(entryArguments: readonly string[]): TerminalHostOptions {

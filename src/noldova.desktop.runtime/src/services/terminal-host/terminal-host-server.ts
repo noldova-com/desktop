@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm } from "node:fs/promises";
-import { type Server, type Socket, connect, createServer } from "node:net";
+import { lstat } from "node:fs/promises";
+import { type Server, type Socket, createServer } from "node:net";
 import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
@@ -40,7 +40,9 @@ import type { ServerSettings } from "../../models/server-settings.js";
 import { Resources } from "../../resources.js";
 import { ClientSession } from "../endpoint/client-session.js";
 import { PeerAccountCheck } from "../endpoint/peer-account-check.js";
+import { FilePresence } from "../files/file-presence.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
+import { TerminalHostNames } from "./terminal-host-names.js";
 
 export class TerminalHostServer {
   private readonly identity: BuildIdentity;
@@ -56,7 +58,7 @@ export class TerminalHostServer {
   private readonly sessions: Set<ClientSession> = new Set();
   private readonly runs: Set<string> = new Set();
   private server: Server | null = null;
-  private socketPath: string | null = null;
+  private socket: readonly [string, number] | null = null;
   private nextConnection: number = 1;
 
   public constructor(identity: BuildIdentity, token: CapabilityToken, methods: MethodRegistry, settings: ServerSettings, peers: IRuntimePeerCheck,
@@ -99,12 +101,10 @@ export class TerminalHostServer {
   }
 
   public async listenSocketAsync(socketPath: string): Promise<Endpoint> {
-    if (await TerminalHostServer.isAnsweredAsync(socketPath))
-      throw new EndpointUnavailableException();
-    await rm(socketPath, { force: true });
+    await TerminalHostNames.clearSocketAsync(socketPath);
     const server = this.createListener();
     await TerminalHostServer.listenAsync(server, () => server.listen(socketPath));
-    this.socketPath = socketPath;
+    this.socket = [socketPath, (await lstat(socketPath)).ino];
     return Endpoint.socket(socketPath);
   }
 
@@ -127,23 +127,16 @@ export class TerminalHostServer {
     if (Object.isNull(server))
       return;
     this.server = null;
-    const closed = new Promise<void>(resolve => server.close(() => resolve()));
+    const isOwn = Object.isNull(this.socket) || await TerminalHostServer.isStillAsync(...this.socket);
+    const closed = isOwn ? new Promise<void>(resolve => server.close(() => resolve())) : Promise.resolve(server.unref());
     for (const session of this.sessions)
       session.end();
     await closed;
-    if (!Object.isNull(this.socketPath) && !await TerminalHostServer.isAnsweredAsync(this.socketPath))
-      await rm(this.socketPath, { force: true });
   }
 
-  private static isAnsweredAsync(socketPath: string): Promise<boolean> {
-    return new Promise<boolean>(resolve => {
-      const probe = connect(socketPath);
-      probe.once(Resources.connectEvent, () => {
-        probe.destroy();
-        resolve(true);
-      });
-      probe.once(Resources.errorEvent, () => resolve(false));
-    });
+  private static async isStillAsync(file: string, node: number): Promise<boolean> {
+    const found = await FilePresence.unlessMissingAsync(lstat(file));
+    return Object.isNull(found) || found.isSocket() && found.ino === node;
   }
 
   private static listenAsync(server: Server, listen: () => void): Promise<void> {
@@ -164,6 +157,10 @@ export class TerminalHostServer {
   }
 
   private accept(socket: Socket): void {
+    if (Object.isNull(this.server)) {
+      socket.destroy();
+      return;
+    }
     const connection = this.nextConnection++;
     try {
       PeerAccountCheck.require(this.accounts, socket);

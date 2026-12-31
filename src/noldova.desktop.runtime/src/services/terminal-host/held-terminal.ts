@@ -41,18 +41,16 @@ export class HeldTerminal {
   public readonly name: HeldTerminalName;
   public readonly program: string;
   public readonly started: Date;
-  public readonly libraryFolder: string;
   public isEnding: boolean = false;
   public stopOutcome: PseudoTerminalStopOutcome = PseudoTerminalStopOutcome.MayStillRun;
 
-  public constructor(name: HeldTerminalName, program: string, handle: IPseudoTerminalHandle, columns: number, rows: number, libraryFolder: string,
+  public constructor(name: HeldTerminalName, program: string, handle: IPseudoTerminalHandle, columns: number, rows: number,
     platform: string, attached: number, started: Date, send: (event: Event, connection: number) => boolean) {
     this.name = name;
     this.program = program;
     this.handle = handle;
     this.columns = columns;
     this.rows = rows;
-    this.libraryFolder = libraryFolder;
     this.answersQueries = platform === Resources.windowsPlatform;
     this.attached = attached;
     this.started = started;
@@ -91,12 +89,12 @@ export class HeldTerminal {
     return new HeldTerminalRecord(this.name.key, this.program, this.handle.pid, this.started, this.columns, this.rows, this.exit, this.isEnding);
   }
 
-  public attach(connection: number): HeldTerminalAttachment {
+  public attach(connection: number, hostId: string): HeldTerminalAttachment {
     const previous = this.attached;
     this.attached = connection;
     if (!Object.isNull(previous) && previous !== connection)
       this.send(new Event(HeldTerminalMethods.detached, this.name.toJson()), previous);
-    return new HeldTerminalAttachment(this.toRecord(), this.ring.read(), this.sequence);
+    return new HeldTerminalAttachment(this.toRecord(), this.ring.read(), this.sequence, hostId);
   }
 
   public detach(connection: number): void {

@@ -122,4 +122,8 @@ export class HeldTerminalLinkFixture implements AsyncDisposable, ITerminalHostCo
     const discovery = await DiscoveryReader.readFileAsync(this.dataDirectory.terminalHostFile);
     return discovery?.processId ?? null;
   }
+
+  public hasOtherHostsAsync(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
 }

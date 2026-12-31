@@ -12,7 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { DialogService, type IOverlayLayerHold } from "@noldova/ui.components.angular";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandRun, Notification, NotificationAction, NotificationPost, NotificationSeverity, NotificationState, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, Notification, NotificationAction, NotificationPost, NotificationSeverity, NotificationState, QualifiedName, ShellNotifications } from "@noldova/desktop.protocol";
 
 import { ToastsComponent } from "../../../../src/app/components/toasts/toasts.component";
 import { MomentaryNotificationService } from "../../../../src/app/services/momentary-notification.service";
@@ -134,6 +134,23 @@ describe("ToastsComponent", () => {
     expect(second?.querySelector(".nol-toast-close")?.getAttribute("aria-label")).toBe("Close");
     await TooltipFixture.expectTooltipAsync(DomFixture.one(DomFixture.present(second), ".nol-toast-close"), "Close");
     await vi.waitFor(() => expect([announced()?.getAttribute("aria-live"), announced()?.textContent]).toEqual(["assertive", "Title 1. Title 2. The disk is full."]));
+  });
+
+  it("keeps one toast with the new text when the reason that no terminal opens changes at once, and none after one opens", async () => {
+    const unavailable = (sequence: number, text: string): Notification => new Notification("1", sequence,
+      new NotificationPost(ShellNotifications.terminalsUnavailable, "runtime", "Terminals can't be opened", text, NotificationSeverity.Warning, null, [], null),
+      "2026-10-03T08:00:00.000Z", false);
+    const fixture = await renderAsync(unavailable(1, "It doesn't answer."));
+    const shown = (): (string | null | undefined)[] => toasts(fixture).map(t => t.querySelector(".nol-toast-text")?.textContent);
+    const first = shown();
+
+    notifications.stateValue.set(new NotificationState([unavailable(2, "Move this file away.")], false, [], 2));
+    await fixture.whenStable();
+    const changed = shown();
+    notifications.stateValue.set(new NotificationState([], false, [], 2));
+    await fixture.whenStable();
+
+    expect([first, changed, shown()]).toEqual([["It doesn't answer."], ["Move this file away."], []]);
   });
 
   it("shows its toasts in the layer above a native view while one covers the page, follows their size there, and brings them back after it", async () => {

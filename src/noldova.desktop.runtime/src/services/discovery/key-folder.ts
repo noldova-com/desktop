@@ -32,10 +32,12 @@ export class KeyFolder {
   private readonly openFolderAsync: (folder: string) => Promise<IFolderHandle>;
   private readonly readOwnerAsync: (folder: string) => Promise<number>;
   private readonly disks: Pick<DiskOwners, "canChangeAsync">;
+  private readonly folder: string;
 
   public constructor(dataDirectory: DataDirectory, access: IFolderAccess, removeEntriesAsync: (folder: string) => Promise<unknown>, user: number = userInfo().uid,
     openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW),
-    readOwnerAsync: (folder: string) => Promise<number> = t => lstat(t).then(u => u.uid), disks: Pick<DiskOwners, "canChangeAsync"> = new DiskOwners()) {
+    readOwnerAsync: (folder: string) => Promise<number> = t => lstat(t).then(u => u.uid), disks: Pick<DiskOwners, "canChangeAsync"> = new DiskOwners(),
+    folder: string = dataDirectory.discoveryFolder) {
     this.dataDirectory = dataDirectory;
     this.access = access;
     this.removeEntriesAsync = removeEntriesAsync;
@@ -43,11 +45,13 @@ export class KeyFolder {
     this.openFolderAsync = openFolderAsync;
     this.readOwnerAsync = readOwnerAsync;
     this.disks = disks;
+    this.folder = folder;
   }
 
-  public static async requirePrivateAsync(dataDirectory: DataDirectory, isMade: boolean, platform: string = process.platform): Promise<void> {
+  public static async requirePrivateAsync(dataDirectory: DataDirectory, isMade: boolean, platform: string = process.platform,
+    folder: string = dataDirectory.discoveryFolder): Promise<void> {
     if (platform !== Resources.windowsPlatform)
-      await KeyFolder.create(dataDirectory, platform).closeAsync(isMade);
+      await KeyFolder.create(dataDirectory, platform, folder).closeAsync(isMade);
   }
 
   public static createRemoval(platform: string, command: SystemCommand): (folder: string) => Promise<unknown> {
@@ -56,8 +60,9 @@ export class KeyFolder {
       : () => Promise.resolve();
   }
 
-  private static create(dataDirectory: DataDirectory, platform: string): KeyFolder {
-    return new KeyFolder(dataDirectory, FolderAccessFactory.create(platform), KeyFolder.createRemoval(platform, new SystemCommand()));
+  private static create(dataDirectory: DataDirectory, platform: string, folder: string): KeyFolder {
+    return new KeyFolder(dataDirectory, FolderAccessFactory.create(platform), KeyFolder.createRemoval(platform, new SystemCommand()),
+      undefined, undefined, undefined, undefined, folder);
   }
 
   public async closeAsync(isMade: boolean): Promise<void> {
@@ -78,10 +83,10 @@ export class KeyFolder {
   }
 
   private async refuseAsync(reason: string, options?: ExceptionOptions): Promise<KeyFolderNotPrivateException> {
-    const { root, discoveryFolder } = this.dataDirectory;
-    const isOwn = await this.readIsOwnAsync(discoveryFolder);
+    const { root } = this.dataDirectory;
+    const isOwn = await this.readIsOwnAsync(this.folder);
     const isRootOwn = await this.readIsOwnAsync(root);
-    const foreign = isOwn !== true && isRootOwn === false ? root : isOwn === false ? discoveryFolder : null;
+    const foreign = isOwn !== true && isRootOwn === false ? root : isOwn === false ? this.folder : null;
     return Object.isNull(foreign) || !await this.disks.canChangeAsync(foreign)
       ? new KeyFolderNotPrivateException(root, reason, false, options)
       : new KeyFolderNotPrivateException(foreign, reason, true, options);
@@ -98,7 +103,7 @@ export class KeyFolder {
 
   private async isMissingAsync(): Promise<boolean> {
     try {
-      await this.readOwnerAsync(this.dataDirectory.discoveryFolder);
+      await this.readOwnerAsync(this.folder);
       return false;
     }
     catch (error) {
@@ -107,7 +112,7 @@ export class KeyFolder {
   }
 
   private async repairAsync(isMade: boolean): Promise<string | null> {
-    const folder = this.dataDirectory.discoveryFolder;
+    const folder = this.folder;
     if (isMade)
       await FolderCreation.createAsync(folder, Resources.privateFolderMode);
     const handle = await this.openFolderAsync(folder);

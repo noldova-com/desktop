@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
@@ -22,7 +23,9 @@ import { HeldTerminalName } from "../../models/held-terminal-name.js";
 import type { HeldTerminalRecord } from "../../models/held-terminal-record.js";
 import { HeldTerminalSignal } from "../../models/held-terminal-signal.js";
 import { HeldTerminalSize } from "../../models/held-terminal-size.js";
+import { HeldTerminalStarted } from "../../models/held-terminal-started.js";
 import { HeldTerminalStart } from "../../models/held-terminal-start.js";
+import { HeldTerminalTarget } from "../../models/held-terminal-target.js";
 import { HeldTerminalText } from "../../models/held-terminal-text.js";
 import { TerminalLauncher } from "../process/terminal-launcher.js";
 import type { RequestContext } from "../../models/request-context.js";
@@ -46,6 +49,8 @@ export class HeldTerminals {
   private readonly ender: HeldTerminalEnder;
   private isEnded: boolean = false;
 
+  public readonly hostId: string = randomUUID();
+
   public constructor(copies: ILibraryCopies, platform: string, send: (event: Event, connection: number) => boolean, changed: () => void,
     ender: HeldTerminalEnder) {
     this.copies = copies;
@@ -63,14 +68,14 @@ export class HeldTerminals {
     const handle = (name: QualifiedName, act: (context: RequestContext) => Promise<JsonValue> | JsonValue): void => {
       methods.register(name, { handleAsync: async t => await act(t) });
     };
-    handle(HeldTerminalMethods.start, async t => await this.startAsync(HeldTerminalStart.fromJson(t.payload), t.connection));
+    handle(HeldTerminalMethods.start, async t =>
+      new HeldTerminalStarted(await this.startAsync(HeldTerminalStart.fromJson(t.payload), t.connection), this.hostId).toJson());
     handle(HeldTerminalMethods.list, async t => {
-      const moduleId = HeldTerminals.readModule(t.payload);
-      await this.waitForSpawnsAsync(moduleId);
-      return this.list(moduleId).map(u => u.toJson());
+      const records = await this.listAsync(t.payload);
+      return records.map(u => u.toJson());
     });
     handle(HeldTerminalMethods.attach, async t => {
-      const name = HeldTerminalName.fromJson(t.payload);
+      const name = this.readTarget(t.payload);
       await this.waitForSpawnsAsync(name.moduleId);
       return this.attach(name, t.connection).toJson();
     });
@@ -80,7 +85,7 @@ export class HeldTerminals {
     handle(HeldTerminalMethods.pause, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.pause()));
     handle(HeldTerminalMethods.resume, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.resume()));
     handle(HeldTerminalMethods.kill, t => this.kill(HeldTerminalSignal.fromJson(t.payload)));
-    handle(HeldTerminalMethods.forget, async t => await this.forgetAsync(HeldTerminalName.fromJson(t.payload)));
+    handle(HeldTerminalMethods.forget, async t => await this.forgetAsync(this.readTarget(t.payload)));
     handle(HeldTerminalMethods.modules, () => [...this.terminals.keys()]);
   }
 
@@ -99,12 +104,12 @@ export class HeldTerminals {
       spawned.resolve();
     };
     try {
-      const copy = await this.copies.acquireAsync(name.moduleId, start.libraryUrl);
+      const library = await this.copies.loadAsync(name.moduleId, start.libraryUrl);
       const requested = this.ender.now();
       let handle: IPseudoTerminalHandle;
       try {
         this.requireNotEnded();
-        handle = TerminalLauncher.spawn(copy.library, start.file, start.commandLine ?? [...start.arguments], {
+        handle = TerminalLauncher.spawn(library, start.file, start.commandLine ?? [...start.arguments], {
           name: Resources.terminalName,
           cols: start.columns,
           rows: start.rows,
@@ -115,12 +120,11 @@ export class HeldTerminals {
         }, this.platform, text => this.ender.reportStart(text));
       }
       catch (error) {
-        await this.copies.releaseAsync(copy.folder);
         if (error instanceof MethodFailureException)
           throw error;
         throw new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatHeldTerminalNotStarted(inspect(error))));
       }
-      const terminal = new HeldTerminal(name, start.file, handle, start.columns, start.rows, copy.folder, this.platform, connection, new Date(), this.send);
+      const terminal = new HeldTerminal(name, start.file, handle, start.columns, start.rows, this.platform, connection, new Date(), this.send);
       this.hold(terminal);
       finishSpawn();
       await HeldTerminals.waitForProcessAsync(handle, terminal);
@@ -150,12 +154,25 @@ export class HeldTerminals {
     this.changed();
   }
 
+  public async listAsync(payload: JsonValue): Promise<readonly HeldTerminalRecord[]> {
+    const moduleId = HeldTerminals.readModule(payload);
+    await this.waitForSpawnsAsync(moduleId);
+    return this.list(moduleId);
+  }
+
   public list(moduleId: string): HeldTerminalRecord[] {
     return [...this.terminals.get(moduleId)?.values() ?? []].map(t => t.toRecord());
   }
 
   public attach(name: HeldTerminalName, connection: number): HeldTerminalAttachment {
-    return this.find(name).attach(connection);
+    return this.find(name).attach(connection, this.hostId);
+  }
+
+  private readTarget(payload: JsonValue): HeldTerminalName {
+    const { name, hostId } = HeldTerminalTarget.fromJson(payload);
+    if (!Object.isNull(hostId) && hostId !== this.hostId)
+      throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.formatHeldTerminalElsewhere(name.key)));
+    return name;
   }
 
   private requireNotEnded(): void {
@@ -168,7 +185,6 @@ export class HeldTerminals {
     const module = this.terminals.get(name.moduleId) ?? new Map<string, HeldTerminal>();
     module.set(name.key, terminal);
     this.terminals.set(name.moduleId, module);
-    void terminal.whenReleased.then(() => this.copies.releaseAsync(terminal.libraryFolder));
   }
 
   private drop(terminal: HeldTerminal): void {
