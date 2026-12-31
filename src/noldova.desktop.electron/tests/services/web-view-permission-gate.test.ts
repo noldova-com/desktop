@@ -413,6 +413,20 @@ export class WebViewPermissionGateTests {
   }
 
   @TestMethod
+  public async keepsAQuestionOpenWhileThePersonAllowsElsewhereWhatItAsksFor(): Promise<void> {
+    const harness = new GateHarness();
+    const given = harness.askAsync();
+    await harness.waitForQuestionAsync();
+
+    harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    const told = harness.told.length;
+    const isAnswered = harness.gate.answer("1", WebViewPermissionAnswer.AllowOnce);
+
+    Assert.areEqual("1,true,true", `${told},${isAnswered},${await given}`);
+    Assert.areEqual(WebViewPermissionSetting.Allow, harness.book.find(GateHarness.SITE, WebViewPermission.Camera));
+  }
+
+  @TestMethod
   @TestData("https://example.net", WebViewPermission.Camera)
   @TestData("https://example.com", WebViewPermission.ClipboardRead)
   public async keepsAQuestionThatAnotherChangeDoesNotTouch(origin: string, permission: WebViewPermission): Promise<void> {

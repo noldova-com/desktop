@@ -12577,6 +12577,20 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async reportsACrashInsteadOfSendingAFormAgainThatAStuckPageHeldBack(): Promise<void> {
+    const harness = await OpenWebViewTests.showStuckAsync();
+    const url = "https://example.com/b";
+
+    await harness.open.navigateAsync(url, false, undefined, true, false, true, OpenWebViewTests.createFormLead(url));
+    await OpenWebViewTests.elapseStuckAsync(harness);
+    harness.contents.emit("render-process-gone", {}, { reason: "crashed" });
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(`load ${url} with application/x-www-form-urlencoded,stop,end process`, harness.contents.calls.join(","));
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, "Crashed"));
+  }
+
+  @TestMethod
   @TestData("address")
   @TestData("reload")
   @TestData("back")
@@ -12995,7 +13009,7 @@ export class OpenWebViewTests {
     const taken = OpenWebViewTests.takeCameraBackAsync(harness);
     await OpenWebViewTests.drainAsync();
     if (way === "newer load")
-      await open.navigateAsync("https://example.com/next", false, undefined, true);
+      await OpenWebViewTests.startNextAsync(harness, true);
     if (way !== "refuses the engine")
       harness.waits.elapse(1000);
     await OpenWebViewTests.drainAsync();
@@ -13126,14 +13140,14 @@ export class OpenWebViewTests {
   @TestData(true, false)
   public async keepsThePersonsLoadThatStartsWhileTheHostWaits(isForm: boolean, commits: boolean): Promise<void> {
     const harness = await OpenWebViewTests.showWithCameraAsync(isForm);
-    const { contents, open } = harness;
+    const { contents } = harness;
     const answer = Promise.withResolvers<unknown>();
     contents.isProcessShared = true;
     contents.onAsk = () => answer.promise;
 
     const taken = OpenWebViewTests.takeCameraBackAsync(harness);
     await OpenWebViewTests.drainAsync();
-    await open.navigateAsync("https://example.com/next", false, undefined, false);
+    await OpenWebViewTests.startNextAsync(harness, false);
     answer.resolve(0);
     await OpenWebViewTests.drainAsync();
     const callsMeanwhile = contents.calls.join(",");
@@ -13179,7 +13193,7 @@ export class OpenWebViewTests {
     harness.contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
     harness.sharing = [other.open];
     if (isLoading) {
-      await other.open.navigateAsync("https://example.com/next", false, undefined, true);
+      await OpenWebViewTests.startNextAsync(other, true);
       other.contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://example.com/next" });
     }
 
@@ -13213,6 +13227,63 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(false, "the page starts another", 1, 1, 0)
+  @TestData(false, "the page asks for another", 1, 1, 0)
+  @TestData(false, "in flight", 1, 1, 0)
+  @TestData(false, "led on", 1, 1, 0)
+  @TestData(false, "the person starts another", 1, 0, 2)
+  @TestData(true, "the page starts another", 1, 1, 0)
+  @TestData(true, "the page asks for another", 1, 1, 0)
+  @TestData(true, "in flight", 1, 1, 0)
+  @TestData(true, "led on", 1, 1, 0)
+  @TestData(true, "the person starts another", 1, 0, 2)
+  public async sendsTheFormThatOpenedATabOnceWhateverLoadsAsItsProcessEnds(isSharing: boolean, way: string, sends: number, crashes: number, loads: number): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const sender = isSharing ? await OpenWebViewTests.showWithCameraAsync() : harness;
+    harness.contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+    harness.sharing = isSharing ? [sender.open] : [];
+    await OpenWebViewTests.sendFormAsync(sender, way);
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    for (const { contents } of new Set([harness, sender]))
+      contents.emit("render-process-gone", {}, { reason: "killed" });
+    await taken;
+    await OpenWebViewTests.drainAsync();
+
+    const calls = sender.contents.calls.filter(t => t.startsWith("load "));
+    Assert.areEqual(sends, calls.filter(t => t.includes(" with ")).length);
+    Assert.areEqual(loads, calls.filter(t => t === "load https://example.com/next").length);
+    Assert.areEqual(crashes, OpenWebViewTests.countEvents(sender, "Crashed"));
+    Assert.areEqual(0, OpenWebViewTests.countReloads(sender) + sender.contents.calls.filter(t => t === "reload").length);
+  }
+
+  @TestMethod
+  @TestData("the page starts another")
+  @TestData("the person stopped it")
+  public async loadsTheShownPageOfATabWhoseOwnLoadIsNoLongerUnderWay(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const other = await OpenWebViewTests.showWithCameraAsync();
+    harness.contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+    harness.sharing = [other.open];
+    await OpenWebViewTests.startNextAsync(other, true);
+    if (way === "the person stopped it")
+      other.contents.loading = false;
+    else
+      OpenWebViewTests.startFromPage(other.contents);
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    for (const { contents } of [harness, other])
+      contents.emit("render-process-gone", {}, { reason: "killed" });
+    await taken;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("load https://example.com/next,reload", other.contents.calls.join(","));
+    Assert.areEqual(0, OpenWebViewTests.countEvents(other, "Crashed"));
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public async loadsAgainOnlyTheTabsThatLostTheSameProcess(isShared: boolean): Promise<void> {
@@ -13237,6 +13308,43 @@ export class OpenWebViewTests {
     Assert.areEqual(isShared ? "reload" : "", other.contents.calls.join(","));
     Assert.areEqual("", crashed.contents.calls.join(","));
     Assert.areEqual("0 1", `${during} ${OpenWebViewTests.countEvents(other, "Crashed")}`);
+  }
+
+  private static async startNextAsync(harness: OpenWebViewHarness, isPersons: boolean): Promise<void> {
+    await harness.open.navigateAsync("https://example.com/next", false, undefined, isPersons);
+    harness.contents.loading = true;
+  }
+
+  private static startFromPage(contents: FakeWebViewContents): void {
+    contents.emit("did-start-navigation",
+      { url: "https://example.com/other", isMainFrame: true, isSameDocument: false, initiator: new FakeWebViewFrame(1, "https://example.com") });
+  }
+
+  private static createFormLead(url: string): WebViewPageLead {
+    return new WebViewPageLead("https://example.com", new WebViewSentForm(url, "application/x-www-form-urlencoded", [new TextEncoder().encode("code=1")]));
+  }
+
+  private static async sendFormAsync(harness: OpenWebViewHarness, way: string): Promise<void> {
+    const { contents, open } = harness;
+    const url = "https://example.com/a";
+    const sent = { id: 9, url, resourceType: "mainFrame", method: "POST" };
+    await open.navigateAsync(url, false, undefined, true, false, true, OpenWebViewTests.createFormLead(url));
+    contents.loading = true;
+    await open.judgeRequestAsync(sent);
+    if (way === "led on") {
+      open.noteRedirect({ ...sent, redirectURL: "https://example.com/result" });
+      await open.judgeRequestAsync({ ...sent, url: "https://example.com/result", method: "GET" });
+    }
+    if (way === "in flight" || way === "led on")
+      return;
+    OpenWebViewTests.commitCall(contents, "form");
+    Assert.isTrue(await open.permissions.requestAsync([WebViewPermission.Camera], { requestingUrl: url, isMainFrame: true }));
+    if (way === "the person starts another")
+      await OpenWebViewTests.startNextAsync(harness, true);
+    else if (way === "the page starts another")
+      OpenWebViewTests.startFromPage(contents);
+    else
+      contents.navigateFrame("https://example.com/other", true);
   }
 
   private static async showWithCameraAsync(isForm: boolean = false): Promise<OpenWebViewHarness> {

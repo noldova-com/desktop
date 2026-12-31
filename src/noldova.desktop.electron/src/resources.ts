@@ -5160,7 +5160,7 @@ export class Resources {
   }
 
   public static formatWebViewStuckPageEnded(view: string): string {
-    return `Web view ${view} ends its page's process, since the page didn't respond and held back the person's load, and starts that load again.`;
+    return `Web view ${view} ends its page's process, since the page didn't respond and held back the person's load, and starts that load again unless it sends a form.`;
   }
 
   public static formatWebViewStuckScriptEnded(view: string): string {

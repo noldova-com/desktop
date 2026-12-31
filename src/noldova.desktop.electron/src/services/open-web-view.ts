@@ -68,6 +68,7 @@ import { WebViewLoadAgain } from "../models/web-view-load-again.js";
 import { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { WebViewNavigationRequest } from "../models/web-view-navigation-request.js";
 import { WebViewPageLead } from "../models/web-view-page-lead.js";
+import { WebViewPendingLoad } from "../models/web-view-pending-load.js";
 import { WebViewPermissionState } from "../models/web-view-permission-state.js";
 import { WebViewPoint } from "../models/web-view-point.js";
 import type { WebViewRefusedPage } from "../models/web-view-refused-page.js";
@@ -276,11 +277,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
   private readonly replacement: WebViewPageReplacement;
-  private replacingLoad: (() => void) | null = null;
   private endingPage: PromiseWithResolvers<void> | null = null;
   private endingDevices: Promise<void> | null = null;
   private replacing: PromiseWithResolvers<void> | null = null;
-  private newestLoad: (() => void) | null = null;
+  private pendingLoad: WebViewPendingLoad | null = null;
   private isAttached: boolean = false;
   private isReady: boolean = false;
   private lookupCount: number = 0;
@@ -692,6 +692,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.loadingPolicy = null;
     this.isNavigating = false;
     this.isRequested = false;
+    this.pendingLoad = null;
     const policy = this.policy.openingLocal(this.local.shows(this.committedUrl));
     this.local.clear();
     if (!Object.isNull(previous) && !previous.isDestroyed() && previous.debugger.isAttached())
@@ -991,7 +992,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         void guest.loadURL(url, policy.lead?.form).catch(() => undefined);
       else
         void this.loadOverAsync(guest, this.prepareFileHistory(guest, behind.leadTo(url), url)[0], url);
-    }, load);
+    }, load, !Object.isNullOrUndefined(policy.lead?.form));
     const answered = this.loadOver === this.navigationCount ? load : named;
     const failure = this.isAttached ? null : await this.attachAsync(guest);
     if (!Object.isNull(failure) && this.guest === guest)
@@ -1026,10 +1027,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     await loading.catch(() => undefined);
   }
 
-  private startLoad(guest: IWebViewContents, isPersons: boolean, start: () => void, load: number | null | undefined): number | null {
+  private startLoad(guest: IWebViewContents, isPersons: boolean, start: () => void, load: number | null | undefined, sendsForm: boolean): number | null {
     const run = (): boolean => this.loads.run(load, start);
     this.stuckPage.end();
-    this.newestLoad = run;
+    this.pendingLoad = new WebViewPendingLoad(run, sendsForm);
     const isNamed = run();
     if (isPersons && guest.getURL().length > 0 && !guest.sharesProcess())
       void this.replaceStuckPageAsync(guest);
@@ -1041,15 +1042,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return;
     this.log(Resources.formatWebViewStuckPageEnded(this.info.id));
     await this.endProcessAsync(guest);
-    const load = this.newestLoad;
-    if (!Object.isNull(load))
-      this.loadAfterEnd(guest, load);
+    this.loadAfterProcess(guest);
   }
 
   private endProcessAsync(guest: IWebViewContents): Promise<void> {
     const replacing = Promise.withResolvers<void>();
     this.replacing = replacing;
     this.askedLoad = null;
+    this.forgetStoppedLoad(guest);
     guest.stop();
     this.file?.access.end();
     guest.endProcess();
@@ -1085,7 +1085,6 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const hasLeft = (): boolean => !this.permissions.holdsDevices || this.documentCount !== documents;
     const isStuck = (): boolean => !hasLeft() && this.isBound(guest) && !guest.isDestroyed();
     const navigations = this.navigationCount;
-    this.replacingLoad = this.newestLoad;
     if (guest.sharesProcess())
       await this.stuckPage.freeAsync(guest, Resources.pageReplacementTimeout);
     const isReplaced = isStuck() && await (this.navigationCount === navigations ? this.replacePageAsync(guest) : this.replacement.replaceAsync(guest, () => false, null));
@@ -1109,8 +1108,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
           return guest.reload();
         this.loads.expectReload(load);
         guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.reloadScript }]).catch(() => undefined);
-      }, load);
-      this.replacingLoad = this.newestLoad;
+      }, load, this.isFormPage);
     });
   }
 
@@ -1126,31 +1124,34 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.endingPage = null;
     this.replacing = null;
     if (this.isCrashed)
-      this.loadAfterProcess(guest, this.replacingLoad);
+      this.loadAfterProcess(guest);
   }
 
-  private loadAfterProcess(guest: IWebViewContents, shown: (() => void) | null): void {
-    const load = this.newestLoad;
-    if (!Object.isNull(load) && load !== shown)
-      this.loadAfterEnd(guest, load);
-    else if (this.isFormPage)
+  private loadAfterProcess(guest: IWebViewContents): void {
+    const load = this.pendingLoad;
+    if (load?.sendsForm ?? this.isFormPage)
       this.emit(WebViewEventKind.Crashed);
     else
-      this.loadAfterEnd(guest, () => this.loadShownAgain(guest));
+      this.loadAfterEnd(guest, load?.run ?? ((): void => this.loadShownAgain(guest)));
+  }
+
+  private forgetStoppedLoad(guest: IWebViewContents): void {
+    if (!guest.isLoadingMainFrame())
+      this.pendingLoad = null;
   }
 
   private async followProcessEndAsync(settled: Promise<void>): Promise<void> {
     const guest = this.guest;
     if (Object.isNull(guest) || this.isCrashed || !Object.isNull(this.replacing))
       return;
-    const shown = this.isNavigating ? null : this.newestLoad;
+    this.forgetStoppedLoad(guest);
     const replacing = Promise.withResolvers<void>();
     this.replacing = replacing;
     const hasEnded = await Promise.race([replacing.promise.then(() => true), settled.then(() => false)]);
     if (this.replacing === replacing)
       this.replacing = null;
     if (hasEnded)
-      this.loadAfterProcess(guest, shown);
+      this.loadAfterProcess(guest);
   }
 
   private isLoadHeld(guest: IWebViewContents): boolean {
@@ -1210,7 +1211,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.loadingPolicy = policy;
       this.expectLocal(url, policy.ledBy([this.pageLead, this.shownLead].find(t => t?.isAt(url)) ?? null));
       contents.reload();
-    }, this.loads.take());
+    }, this.loads.take(), this.isFormPage);
     if (!isFormLoading && contents.isLoading())
       return OpenWebView.started(load);
     this.endUnstartedLoad(contents);
@@ -1252,7 +1253,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.log(Resources.formatWebViewFormNotSentAgain(this.info.id, String(error)));
         this.endUnstartedLoad(guest);
       });
-    }, load);
+    }, load, true);
   }
 
   private endUnstartedLoad(guest: IWebViewContents): void {
@@ -1393,6 +1394,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.askedLoad = null;
     if (isPage && (!isRedirect || this.pageLoad?.id === request.id)) {
       this.pageLoad = request;
+      this.pendingLoad?.noteRequest(request.method);
       this.focus.noteRequest(request.id);
       this.printGuard.noteLeave(request.id);
     }
@@ -2094,6 +2096,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (Object.isNull(this.popUp))
         this.popUpAddresses.clear();
       this.documentCount += 1;
+      this.pendingLoad = null;
       this.replacement.noteDocument(guest);
       this.endingPage?.resolve();
       this.isFormPage = this.pageLoad?.method === Resources.postMethod;
@@ -2962,7 +2965,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         guest.reload();
       else
         move();
-    }, this.loads.take());
+    }, this.loads.take(), false);
     return OpenWebView.started(load);
   }
 
@@ -3014,7 +3017,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.loadingPolicy = policy;
         this.expectLocal(url, this.ledAgain(url, policy));
         move();
-      }, this.loads.take());
+      }, this.loads.take(), false);
       return OpenWebView.started(load);
     });
   }
@@ -3210,6 +3213,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const local = this.local.findNavigation(navigation, this.policy);
     const isSentAgain = this.isFormSentAgain && navigation.url === guest.getURL();
     if (navigation.isMainFrame) {
+      this.pendingLoad = null;
       this.isFormSentAgain = false;
       this.lastPress = undefined;
       this.pressedLink = null;
@@ -3290,6 +3294,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
       this.file?.access.noteStart(navigation);
       this.isNavigating = true;
+      if (!Object.isNullOrUndefined(navigation.initiator))
+        this.pendingLoad = null;
       if (this.boxes.mayStillLeave && Object.isNullOrUndefined(navigation.initiator))
         this.leaveBoxes(false, null);
       this.boxes.noteStart();

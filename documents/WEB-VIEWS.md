@@ -176,6 +176,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - A page that stopped responding, such as one in a script that never ends, doesn't hold back what the person asks for: an address that [counts as a press](#who-decides-on-a-download), and a reload, back or forward from the window part.
   While such a load is under way, the host asks the page every half second whether it still answers.
   When the page hasn't answered for 2 seconds and has held the load for another half second, the host ends the page's process and starts the load again, once, with the view's history kept and no `Crashed` event.
+  A load that sends a form isn't started again, since the form would be sent twice; the view raises `Crashed` instead.
   A page that answers is never touched, and neither is one whose next page's server hasn't answered yet, or whose load turns into a download.
   A page also stays when the load doesn't replace it, as for a move within the page or a page that refuses to be left; when such a page has stopped responding, a move within it waits, while a reload still helps.
   A page that shares its process with another page of the app, such as its pop-up or a frame of its site in another view, keeps its process, so nothing typed there is lost.
@@ -1480,7 +1481,8 @@ Location stays refused, without a question.
 
 - Only the view's page itself can ask, never a frame in it, a worker, a pop-up, or a page without a site of its own, such as a sandboxed one.
 - A second request for the same thing waits for the question that is open, and the question names only what the person hasn't decided on yet.
-- A question ends without an answer when the page goes, the view closes, an agent takes control, or the person sets or forgets what the page asks for in the site's settings, also a part it was allowed before; a `PermissionSettled` event then tells the window part to take it away.
+- A question ends without an answer when the page goes, the view closes, an agent takes control, or the person sets what the page asks for to `Ask` or `Block`, or forgets it, in the site's settings, also a part it was allowed before; a `PermissionSettled` event then tells the window part to take it away.
+  A question stays open when the person sets it to `Allow` there, and the page waits for its answer.
 - A page reads the clipboard only after the person's own new press in it, and never while an agent controls the view or right after an agent sent it input.
   Once the person answered, the host checks again that it's the same page and that no agent took part, and gives the page the focus back, which the engine needs before it reads.
 - While an agent controls the view, every such request is refused, also for what the person allowed, and only the page's console says so.
@@ -1517,8 +1519,8 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
 - When the person starts another load at that moment or while the host waits, that load goes on instead.
 - A page that hasn't left after a second has stopped responding.
   The host then ends its process and loads the page again, and with it every other tab whose page ran in that process.
-  A tab the person was taking to another page goes there instead.
-  Every other page of a sent form raises `Crashed` and isn't sent again, whichever tab it is in.
+  A tab that was on its way to another address the host loads for it goes there instead.
+  A page of a sent form, and a tab whose load under way sends one, raise `Crashed` instead, so no form is sent again, whichever tab it is in.
 - To keep that from a tab in which the person was typing, the host first asks a page that shares its process whether it answers, and ends the script that runs in it when it hasn't after a second.
 
 ### What the person is told of a refusal
