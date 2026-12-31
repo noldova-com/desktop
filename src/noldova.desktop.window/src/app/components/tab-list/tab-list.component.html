@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 @for (part of parts(); track part.group.id) {
   <section class="nol-tab-list-part">
-    @if (part.title !== null && !isFolded()) {
+    @if (part.title !== null && !isFolded() && !isOver()) {
       <h2 class="nol-tab-list-title" aria-hidden="true">{{ part.title }}</h2>
     }
     <ng-container [ngTemplateOutlet]="documentTabs.barOf(part.group.id)" />

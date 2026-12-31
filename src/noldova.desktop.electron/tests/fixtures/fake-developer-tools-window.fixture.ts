@@ -23,6 +23,7 @@ export class FakeDeveloperToolsWindow implements IDeveloperToolsWindow {
   public styles: string | null = null;
   public closed: boolean = false;
   public hasOwnWindow: boolean = false;
+  public partFailure: Error | null = null;
 
   public show(): void {
     this.calls.push("show");
@@ -46,6 +47,11 @@ export class FakeDeveloperToolsWindow implements IDeveloperToolsWindow {
 
   public place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void {
     this.calls.push(`place ${Object.values(bounds ?? {}).join(" ")} ${isAway} ${hasKeyboard}`);
+  }
+
+  public showPartAsync(part: Rectangle | null): Promise<void> {
+    this.calls.push(`part ${Object.values(part ?? {}).join(" ")}`);
+    return Object.isNull(this.partFailure) ? Promise.resolve() : Promise.reject(this.partFailure);
   }
 
   public captureAsync(): Promise<string> {

@@ -113,6 +113,7 @@ export interface IPreloadChannels {
   readonly developerToolsClose: string;
   readonly webViewPaste: string;
   readonly developerToolsLook: string;
+  readonly developerToolsPart: string;
   readonly developerToolsPlace: string;
   readonly developerToolsPicture: string;
   readonly developerToolsShare: string;

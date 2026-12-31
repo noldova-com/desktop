@@ -46,6 +46,10 @@ export class Resources {
   public static readonly logEnableMethod: string = "Log.enable";
   public static readonly watchReportsMethod: string = "pages.watchReports";
   public static readonly reportsMethod: string = "pages.reports";
+  public static readonly networkEnableMethod: string = "Network.enable";
+  public static readonly watchRequestsMethod: string = "pages.watchRequests";
+  public static readonly navigationHistoryMethod: string = "Page.getNavigationHistory";
+  public static readonly historyMethod: string = "pages.history";
   public static readonly protocolMethod: string = "pages.protocol";
   public static readonly filterMethod: string = "pages.filter";
   public static readonly filteredMethod: string = "pages.filtered";

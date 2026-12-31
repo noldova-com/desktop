@@ -41,6 +41,17 @@ export class LaunchPathTests {
   }
 
   @TestMethod
+  public readsALinkWithALoginOnlyWhereTheAppOpensOne(): void {
+    const addresses = ["http://person:word@192.168.1.1/", "https://example.test/"];
+    const argv = ["sample", "--open-web-link", "--", ...addresses];
+
+    Assert.areEqual(addresses.join(), LaunchLink.read(argv, true)?.addresses.join());
+    Assert.areEqual(0, LaunchLink.read(argv)?.addresses.length);
+    Assert.areEqual(addresses[0], LaunchLink.accept("http://person:word@192.168.1.1/", true));
+    Assert.isNull(LaunchLink.accept("http://person:word@192.168.1.1/"));
+  }
+
+  @TestMethod
   public neverUsesARejectedLinkAsAFileOrAnOption(): void {
     const address = "https://example.test/";
     const prefix = ["sample", "--open-web-link"];

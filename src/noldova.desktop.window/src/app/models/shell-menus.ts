@@ -94,6 +94,7 @@ export class ShellMenus {
       MenuItem.ofCommand(Resources.moveTabToNextGroupCommand, {}, Resources.moveToNextGroupLabel),
       MenuItem.ofCommand(Resources.moveTabToPreviousGroupCommand, {}, Resources.moveToPreviousGroupLabel)
     ]),
+    new MenuGroup(Resources.autoHideDockGroup, Resources.tabMenu, false, [MenuItem.ofCommand(Resources.autoHideDockCommand, {}, Resources.autoHideDockLabel)]),
     new MenuGroup(Resources.linkOpenGroup, Resources.linkMenu, false, [
       MenuItem.ofCommand(Resources.openLinkInAppCommand),
       MenuItem.ofCommand(Resources.openLinkInBrowserCommand)

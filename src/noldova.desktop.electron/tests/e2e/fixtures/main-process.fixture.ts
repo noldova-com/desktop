@@ -74,7 +74,8 @@ export class MainProcessFixture {
   private static readonly LAUNCH_ARGUMENTS: readonly string[] = [
     "--disable-gpu",
     "--disable-software-rasterizer",
-    "--force-color-profile=srgb"
+    "--force-color-profile=srgb",
+    "--disable-features=TcpPortRandomizationWin"
   ];
   private static readonly STARTUP_TIMINGS: Readonly<Record<string, string>> = { NOLDOVA_DESKTOP_LOG_LEVEL: "debug" };
   private static readonly MAC_MOCK_KEYCHAIN: string = "--use-mock-keychain";

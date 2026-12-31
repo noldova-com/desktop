@@ -600,13 +600,11 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public placeDeveloperToolsAsync(moduleId: string, view: string, place: DOMRectReadOnly | null, isAway: boolean, hasKeyboard: boolean): Promise<boolean> {
-    return this.bridge.placeDeveloperTools(moduleId, view, Object.isNull(place) ? null : {
-      [Resources.xField]: place.x,
-      [Resources.yField]: place.y,
-      [Resources.widthField]: place.width,
-      [Resources.heightField]: place.height,
-      [Resources.hasKeyboardField]: hasKeyboard
-    }, isAway);
+    return this.bridge.placeDeveloperTools(moduleId, view, PreloadBridgeService.placeToJson(place, hasKeyboard), isAway);
+  }
+
+  public showDeveloperToolsPartAsync(moduleId: string, view: string, part: DOMRectReadOnly | null): Promise<boolean> {
+    return this.bridge.showDeveloperToolsPart(moduleId, view, PreloadBridgeService.placeToJson(part, false));
   }
 
   public async captureDeveloperToolsAsync(moduleId: string, view: string): Promise<string | null> {
@@ -1060,6 +1058,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openDeveloperTools))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeDeveloperTools))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.placeDeveloperTools))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.showDeveloperToolsPart))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.captureDeveloperTools))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepDeveloperToolsShare))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.pasteIntoWebView))) &&
@@ -1092,6 +1091,16 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));
+  }
+
+  private static placeToJson(place: DOMRectReadOnly | null, hasKeyboard: boolean): JsonObject | null {
+    return Object.isNull(place) ? null : {
+      [Resources.xField]: place.x,
+      [Resources.yField]: place.y,
+      [Resources.widthField]: place.width,
+      [Resources.heightField]: place.height,
+      [Resources.hasKeyboardField]: hasKeyboard
+    };
   }
 
   private static memberOf(value: object, name: string): unknown {

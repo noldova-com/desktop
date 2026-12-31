@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -59,6 +60,22 @@ export class OpenPathTests {
     Assert.isTrue(links.keep("http://localhost/"));
     Assert.areEqual("http://localhost/", links.take().map(t => t.address).join());
     Assert.areEqual(0, links.take().length);
+  }
+
+  @TestMethod
+  public async writesNoLinkWithALoginToTheDiskAndHandsItToTheRunningAppInstead(): Promise<void> {
+    await using profile = await TemporaryFolderFixture.createAsync();
+    const address = "http://person:word@192.168.1.1/";
+    const fail = (): void => Assert.isTrue(false);
+    const [starting, running, closed] = [new BrowserLinks(profile.path, fail, true), new BrowserLinks(profile.path, fail, true), new BrowserLinks(profile.path, fail)];
+
+    Assert.isTrue(starting.keep(address, true));
+    Assert.isFalse(existsSync(resolve(profile.path, "pending-links")));
+    Assert.areEqual(address, starting.files.join());
+    Assert.areEqual("true,false,false", [starting.files[0] ?? String.empty, "https://example.test/", "not an address"].map(t => running.keepHanded(t)).join());
+    Assert.areEqual(JSON.stringify([{ address, isStartup: true }]), JSON.stringify(starting.take()));
+    Assert.areEqual(JSON.stringify([{ address, isStartup: false }]), JSON.stringify(running.take()));
+    Assert.areEqual("false,false", [closed.keep(address), closed.keepHanded(address)].join());
   }
 
   @TestMethod

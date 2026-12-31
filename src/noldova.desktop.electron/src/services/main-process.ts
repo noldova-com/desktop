@@ -365,7 +365,8 @@ export class MainProcess {
     const restartArguments = new RestartArguments(MainProcess.locateRestartFolder(process, isPackaged), program, process.platform);
     const unread: unknown[] = [];
     const kept = isPackaged ? restartArguments.read(RuntimeBuild.identity.productVersion, Date.now(), t => unread.push(t)) : [];
-    const link = LaunchLink.read(process.argv);
+    const takesLogins = process.hasAgents?.() === false;
+    const link = LaunchLink.read(process.argv, takesLogins);
     const options = link?.options ?? process.argv;
     const handedOver = options.some(t => Resources.handoverArguments.some(u => t.startsWith(u))) ? [] : kept;
     const argv = [...options, ...handedOver];
@@ -398,7 +399,7 @@ export class MainProcess {
       log.write(Resources.formatRunningElevated(dataDirectory.root));
     const sites = SiteGate.read(electron.app.commandLine, existsSync);
     const profileFolder = profile ?? userData ?? dataDirectory.profileFolder;
-    const links = Object.isUndefined(electron.browser) ? null : new BrowserLinks(profileFolder, () => log.write(Resources.browserLinkFailure));
+    const links = Object.isUndefined(electron.browser) ? null : new BrowserLinks(profileFolder, () => log.write(Resources.browserLinkFailure), takesLogins);
     let notify = (): void => undefined;
     if (!Object.isNull(links)) {
       if (process.platform === Resources.macPlatform) {
@@ -562,7 +563,7 @@ export class MainProcess {
       if (!Object.isNull(links)) {
         let received = false;
         for (const file of LaunchFolder.filesOf(additionalData)) {
-          if (LaunchFile.addressOf(file) === file && links.keep(file))
+          if (links.keepHanded(file))
             received = true;
         }
         if (received) {
