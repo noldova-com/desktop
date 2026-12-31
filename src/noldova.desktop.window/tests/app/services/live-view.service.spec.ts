@@ -803,6 +803,7 @@ describe("LiveViewService", () => {
     await application.whenStable();
     const gone = [views.requestedTabs(), viewsOfPlan().length, TestPageComponent.destroyed];
     views.prepare(plan, slot(0), false);
+    await application.whenStable();
 
     expect([requested, kept, gone]).toEqual([[plan], [[plan], 1, 0], [[plan], 0, 1]]);
     expect([views.requestedTabs(), viewsOfPlan().length]).toEqual([[], 1]);
