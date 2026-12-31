@@ -105,6 +105,21 @@ describe("the UI workflows' shards", () => {
       assert.deepEqual(folder.ran.slice(-2), formatRun(folder, shard, "quit", "quit.spec.ts:12"));
     });
 
+  it("leaves the value of an option as it came, also when it is a file's name, beside a file the run names", async () => {
+    await using folder = await UiWorkflowsFolderFixture.createAsync();
+    await folder.addSpecsAsync(["quit.spec.ts", "tray-quit.spec.ts"]);
+    const filter = UiWorkflowsResources.formatSpecFilter("quit.spec.ts");
+
+    for (const option of ["-g", "--grep", "--grep-invert"]) {
+      await folder.runWorkflowsAsync(["quit.spec.ts", option, "quit.spec.ts"]);
+      assert.deepEqual(folder.ran.slice(-2), formatRun(folder, filter, option, "quit.spec.ts"));
+      await folder.runWorkflowsAsync([option, "quit.spec.ts", "quit.spec.ts"]);
+      assert.deepEqual(folder.ran.slice(-2), formatRun(folder, option, "quit.spec.ts", filter));
+    }
+    await folder.runWorkflowsAsync(["--grep=quit.spec.ts", "quit.spec.ts"]);
+    assert.deepEqual(folder.ran.slice(-2), formatRun(folder, "--grep=quit.spec.ts", filter));
+  });
+
   it("leaves a shard past the last one to Playwright, which refuses it, rather than running every spec", async () => {
     await using folder = await UiWorkflowsFolderFixture.createAsync();
     await folder.addSpecsAsync(["quit.spec.ts", "tray-quit.spec.ts", "web-views.spec.ts", "docking.spec.ts"]);

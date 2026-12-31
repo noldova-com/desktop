@@ -93,7 +93,8 @@ export class UiWorkflows {
       .map(t => t.slice(UiWorkflowsResources.specFolder.length));
     const shard = UiWorkflowShard.find(playwrightArguments);
     if (Object.isNull(shard))
-      return playwrightArguments.map(t => specs.includes(t) ? UiWorkflowsResources.formatSpecFilter(t) : t);
+      return playwrightArguments.map((t, i) => specs.includes(t) && !UiWorkflowsResources.openOptionPattern.test(playwrightArguments[i - 1] ?? String.empty)
+        ? UiWorkflowsResources.formatSpecFilter(t) : t);
     if (specs.length < shard.count)
       return playwrightArguments;
     const chosen = shard.choose(specs, UiWorkflowsResources.specSeconds, UiWorkflowsResources.builds);
