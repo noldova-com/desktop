@@ -18,6 +18,7 @@ export class WindowList {
   private readonly log: (text: string) => void;
   private readonly isKept: boolean;
   private keys: string[] = [Resources.mainWindow];
+  private saved: readonly string[] = [];
   private writing: Promise<void> = Promise.resolve();
 
   public constructor(store: IDeviceFileStore, log: (text: string) => void, isKept: boolean) {
@@ -45,6 +46,7 @@ export class WindowList {
       const saved = (await this.store.readAsync())?.[Resources.windowsField];
       const keys = Array.isArray(saved) ? saved.filter(t => Object.isString(t) && Resources.windowKeyPattern.test(t)) : [];
       this.keys = [...new Set(keys)];
+      this.saved = this.keys;
     }
     catch (error) {
       this.log(Resources.formatWindowListUnreadable(String(error)));
@@ -65,11 +67,22 @@ export class WindowList {
     this.keep(this.keys.filter(t => t !== key));
   }
 
+  public async isSavedAsync(key: string): Promise<boolean> {
+    await this.writing;
+    if (this.isKept && !this.saved.includes(key) && this.keys.includes(key)) {
+      this.keep(this.keys);
+      await this.writing;
+    }
+    return !this.isKept || this.saved.includes(key);
+  }
+
   private keep(keys: string[]): void {
     this.keys = keys;
     if (!this.isKept)
       return;
-    const value = { [Resources.windowsField]: [...keys] };
-    this.writing = this.writing.then(() => this.store.writeAsync(value)).catch((error: unknown) => this.log(Resources.formatWindowListUnkept(String(error))));
+    const listed = [...keys];
+    this.writing = this.writing.then(() => this.store.writeAsync({ [Resources.windowsField]: listed }, true)).then(() => {
+      this.saved = listed;
+    }).catch((error: unknown) => this.log(Resources.formatWindowListUnkept(String(error))));
   }
 }

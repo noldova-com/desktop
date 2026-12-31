@@ -426,6 +426,18 @@ Only the window part of the module named by `browserModule` receives these optio
   A call while the module starts waits with the documents it opens, and groups nothing when the window's layout already holds one of them.
   A group's card offers "Close the group and keep it" beside "Delete the group" when a module listens for every tab in it, says how many of its tabs are kept when only some are, and offers a plain close when none is; deleting tells no module.
 
+## Moving a document to another window
+
+- In an app that allows many windows, the person can move the tabs of a document to another window once its module listens with the context's `onDocumentLeaving(document, listener)`; the tabs of any other document stay in their window.
+- The listener runs in the window the tab leaves, while the tab is still open there, and the tab opens in the other window once its promise settles.
+  Both windows load their own copy of the window part, so the listener saves what the other copy needs, such as in the runtime part's database, under the document's instance, which stays the same.
+  The tab may stay after its listener ran, such as when another tab of its group can't leave, so the listener only saves and closes nothing.
+  Its promise settles only once its last save is done, and what the module changes by itself after that stays behind.
+  From the listener's call until the tab has moved or stays, the tab takes no input, and a close of it, the person's or the module's, waits and is done only when the tab stays.
+- When the listener rejects or takes longer than 4 seconds, or the module stops listening or listens anew meanwhile, the tab stays as it is, with every other tab moved with it, and a rejection is logged; when the other window doesn't take the tabs, they stay the same way, their pages and views included.
+- The tab closes in the first window only once the other one has it; that close tells no `onDocumentClosed` listener and asks no close check.
+- A web view of the document closes in the first window and opens in the other one with its [kept session](WEB-VIEWS.md#moving-a-view-to-another-window), so its page loads again.
+
 ## Several windows
 
 - An app that allows many windows, as [WINDOW.md](WINDOW.md#several-windows) says, runs one runtime for all of them, while each window loads its own page with its own copy of every window part.

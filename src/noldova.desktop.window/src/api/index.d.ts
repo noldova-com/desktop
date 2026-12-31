@@ -3751,6 +3751,39 @@ export interface IWindowPartContext {
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
   /**
+   * Lets the person move tabs of one of the module's documents to another
+   * window of the app: by dragging a tab out of its window, onto another
+   * window's tabs, or with Move to window in the tab's menu. Without a
+   * listener the document's tabs stay in their window. The listener runs in
+   * the window the tab leaves, before the tab closes there; when its promise
+   * settles, the tab opens in the other window with the same instance, so
+   * the part saves there what its document needs to come back, and closes
+   * nothing: another tab of the group or the other window may still refuse,
+   * and then the same tab stays open with the same view. From the listener's
+   * call until the tab has moved or stays, the tab takes no input, and a close
+   * of it waits. The tab's close after a move tells no {@link onDocumentClosed}
+   * listener. When the promise rejects or doesn't settle within 4 seconds, the
+   * tab stays and the error is reported; it stays too when the listener is
+   * removed or replaced meanwhile. The part's deactivation removes the
+   * listener. A document has one listener; a later one takes its place.
+   *
+   * @param document The document's name.
+   * @param listener Called with the instance whose tab leaves the window.
+   * @returns A function that removes the listener.
+   * @throws Error synchronously when the document belongs to another module
+   * or the module does not declare it.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function letPagesMove(context: IWindowPartContext, saveAsync: (page: string) => Promise<void>): () => void {
+   *   return context.onDocumentLeaving("browser.page", saveAsync);
+   * }
+   * ```
+   */
+  onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void;
+
+  /**
    * Listens for the person closing a group of tabs to keep it, just before its
    * tabs close, so the part can open it again later with {@link openTabGroup}.
    * A group whose close a tab's close check refuses is not told of, and an

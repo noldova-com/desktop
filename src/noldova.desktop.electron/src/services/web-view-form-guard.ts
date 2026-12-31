@@ -122,6 +122,22 @@ export class WebViewFormGuard {
     return answer;
   }
 
+  public async findLostAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.webViewFormTimeout, abort.signal).then(() => WebViewSleepAnswer.Unclear, () => WebViewSleepAnswer.Unclear);
+    const answer = await Promise.race([this.askLostAsync(guest).catch(() => WebViewSleepAnswer.Unclear), late]);
+    abort.abort();
+    return answer;
+  }
+
+  public async settleAsync(guest: IWebViewContents): Promise<boolean> {
+    const abort = new AbortController();
+    const late = this.waitAsync(Resources.webViewFormSettleTimeout, abort.signal).then(() => false, () => false);
+    const isSettled = await Promise.race([this.askSettledAsync(guest).catch(() => false), late]);
+    abort.abort();
+    return isSettled;
+  }
+
   public keepJudged(history: WebViewHistory): WebViewHistory {
     return this.isOn ? this.keep(history, false) : history;
   }
@@ -179,13 +195,31 @@ export class WebViewFormGuard {
     return frames.length === guest.readFrameIds().length ? null : WebViewSleepAnswer.Unclear;
   }
 
-  private async askScriptAsync(guest: IWebViewContents, frame: WebViewFormFrame): Promise<JsonReader> {
+  private async askLostAsync(guest: IWebViewContents): Promise<WebViewSleepAnswer | null> {
+    const frames = await this.readFramesAsync(guest);
+    const answers = await Promise.all(frames.map(t => this.askScriptAsync(guest, t)));
+    const isWhole = frames.length === guest.readFrameIds().length;
+    const isKept = isWhole && !this.page.isUnknown && ![...this.page.addresses].some(t => this.secretAddresses.has(t)) &&
+      answers.every(t => t.readString(Resources.stateField) === WebViewFormState.Clean);
+    if (answers.some(t => t.readBoolean(Resources.isLostField) || !isKept && t.readBoolean(Resources.isUnsentField)))
+      return WebViewSleepAnswer.TypedText;
+    return isWhole ? null : WebViewSleepAnswer.Unclear;
+  }
+
+  private async askSettledAsync(guest: IWebViewContents): Promise<boolean> {
+    const frames = await this.readFramesAsync(guest);
+    await Promise.all(frames.map(t => this.askScriptAsync(guest, t, Resources.formSettledScript)));
+    return true;
+  }
+
+  private async askScriptAsync(guest: IWebViewContents, frame: WebViewFormFrame, script: string = Resources.formReadScript): Promise<JsonReader> {
     const session = frame.session ?? undefined;
     const world = JsonReader.fromValue(await guest.debugger.sendCommand(Resources.createIsolatedWorldMethod,
       { [Resources.frameIdField]: frame.id, [Resources.worldNameField]: Resources.formWorld }, session));
     return JsonReader.fromValue(await guest.debugger.sendCommand(Resources.evaluateMethod, {
       [Resources.contextIdField]: world.readInteger(Resources.executionContextIdField),
-      [Resources.expressionField]: Resources.formReadScript,
+      [Resources.expressionField]: script,
+      [Resources.awaitPromiseField]: true,
       [Resources.returnByValueField]: true
     }, session)).readObject(Resources.resultField).readObject(Resources.valueField);
   }

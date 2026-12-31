@@ -68,6 +68,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
+  onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void;
   onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
 
   openTabGroup(moduleId: string, document: string, group: IKeptTabGroup): void;

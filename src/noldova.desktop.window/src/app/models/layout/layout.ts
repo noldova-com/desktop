@@ -185,6 +185,16 @@ export class Layout {
     return Object.isNull(group) ? this : this.withGroup(group.activate(tab)).reveal(group.id).focusDocuments(group.id);
   }
 
+  public withSelectionOf(other: Layout): Layout {
+    const shown = other.documentGroups.reduce<Layout>((layout, t) => Object.isNull(t.active) ? layout : layout.showInGroup(t.active), this).focusDocuments(other.documents.id);
+    return new Layout(other.docks, shown.middle, shown.bottomSpan, shown.toolbars, shown.documents.id, shown.middleSize, shown.viewToolbars);
+  }
+
+  public hasSelectionOf(other: Layout): boolean {
+    const [active, others] = [this.documents.active, other.documents.active];
+    return this.documents.id === other.documents.id && this.maximizedSide === other.maximizedSide && (active?.equals(others) ?? Object.isNull(others));
+  }
+
   public showInGroup(tab: Tab): Layout {
     const group = this.groupOf(tab);
     return Object.isNull(group) ? this : this.withGroup(group.activate(tab));

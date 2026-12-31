@@ -22,6 +22,7 @@ import type { RuntimeRequests } from "../services/runtime-requests.js";
 import type { RuntimeStartup } from "../services/runtime-startup.js";
 import type { ShellOpener } from "../services/shell-opener.js";
 import type { SpellChecker } from "../services/spell-checker.js";
+import type { TabMoves } from "../services/tab-moves.js";
 import type { TrayHostWatcher } from "../services/tray-host-watcher.js";
 import type { WebViewDownloadRegistry } from "../services/web-view-download-registry.js";
 import type { WebViewHost } from "../services/web-view-host.js";
@@ -49,6 +50,7 @@ export interface IIpcOwners {
   readonly surface: AppSurfaceFeed;
   readonly webViews: WebViewHost;
   readonly webViewDownloads: WebViewDownloadRegistry;
+  readonly tabMoves: TabMoves;
 
   readUpdate(): UpdateStatus;
   actOnUpdate(action: unknown): boolean;

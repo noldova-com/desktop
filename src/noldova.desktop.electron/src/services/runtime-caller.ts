@@ -24,6 +24,10 @@ export class RuntimeCaller {
     this.readConnection = readConnection;
   }
 
+  public get isConnected(): boolean {
+    return this.readConnection()?.isConnected === true;
+  }
+
   public pinned(): RuntimeCaller {
     const connection = this.readConnection();
     return new RuntimeCaller(() => connection);

@@ -47,6 +47,11 @@ export class DocumentOpenerService {
   public close(moduleId: string, name: string, instance: string): void {
     this.requireOwnDocument(moduleId, name);
     const tab = new DocumentTab(name, instance);
+    this.layout.dropHeldOpens(tab);
+    if (this.layout.holdsOpen(tab)) {
+      this.labels.dropLooks(t => t.equals(tab));
+      this.labels.awaitLabels([tab]);
+    }
     if (tab.equals(this.viewDialogs.shown()))
       this.viewDialogs.close();
     const group = this.layout.layout().groupOf(tab);
@@ -61,8 +66,11 @@ export class DocumentOpenerService {
   public update(moduleId: string, name: string, instance: string, title: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null = null): void {
     this.requireOwnDocument(moduleId, name);
     const tab = new DocumentTab(name, instance);
-    if (this.layout.layout().isOpen(tab))
-      this.labels.setHeading(tab, this.labels.headingOf(tab).with(title, breadcrumb, breadcrumbIcon));
+    if (!this.layout.layout().isOpen(tab) && !this.layout.holdsOpen(tab))
+      return;
+    this.labels.setBreadcrumb(tab, this.labels.headingOf(tab).with(title, breadcrumb, breadcrumbIcon));
+    if (!Object.isNull(title))
+      this.labels.setTitle(tab, title);
   }
 
   private titled(moduleId: string, name: string, instance: string, heading: DocumentHeading): DocumentTab {

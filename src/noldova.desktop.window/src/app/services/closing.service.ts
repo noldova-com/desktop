@@ -75,7 +75,7 @@ export class ClosingService implements IModuleSaver {
 
   private async saveLayoutAsync(): Promise<void> {
     try {
-      await this.layout.saveAsync();
+      await this.layout.saveToCloseAsync();
     }
     catch (error) {
       this.errors.handleError(error);

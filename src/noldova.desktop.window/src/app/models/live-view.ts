@@ -27,6 +27,8 @@ export class LiveView {
   private waitingPlace: HTMLElement | null = null;
   private isInPlace: boolean = true;
   private isConcealedValue: boolean = false;
+  private isFrozen: boolean = false;
+  private frozenFocus: HTMLElement | null = null;
 
   public readonly tab: Tab;
   public readonly ref: ComponentRef<TabContentComponent>;
@@ -78,6 +80,18 @@ export class LiveView {
   public stopWaiting(): void {
     this.waitingPlace?.remove();
     this.waitingPlace = null;
+  }
+
+  public freeze(isFrozen: boolean): void {
+    if (this.isFrozen === isFrozen)
+      return;
+    const { activeElement, body } = this.element.ownerDocument;
+    if (isFrozen)
+      this.frozenFocus = activeElement instanceof HTMLElement && this.element.contains(activeElement) ? activeElement : null;
+    this.isFrozen = isFrozen;
+    this.element.inert = isFrozen || this.isConcealedValue;
+    if (!isFrozen && !this.isConcealedValue && (Object.isNull(activeElement) || activeElement === body))
+      this.frozenFocus?.focus({ preventScroll: true });
   }
 
   public conceal(): void {
@@ -161,7 +175,7 @@ export class LiveView {
   }
 
   private uncover(): void {
-    this.element.inert = false;
+    this.element.inert = this.isFrozen;
     this.element.ariaHidden = null;
     this.element.classList.remove(Resources.concealedTabContentClass);
     this.isConcealedValue = false;
