@@ -888,12 +888,15 @@ export class RuntimeLauncherTests {
   public givesUpAtItsLimitOnAnOwnedDirectoryWhoseRuntimeItCannotReach(): Promise<void> {
     return RuntimeLauncherTests.runWithFakeAsync(async fake => {
       await fake.server.server.closeAsync();
+      const told: boolean[] = [];
 
       const exception = await Assert.throwsAsync(
-        () => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture()),
+        () => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY)
+          .attachAsync("main", Object.assign(new ClientListenerFixture(), { onClosing: (isClosing: boolean) => told.push(isClosing) })),
         LaunchLimitReachedException);
 
       Assert.areEqual("A runtime held the data directory but was not reachable within 1 s.", exception.message);
+      Assert.areEqual("true", told.join());
     });
   }
 

@@ -26,6 +26,16 @@ export class WebViewNavigationTests {
   }
 
   @TestMethod
+  public saysThatTheAppUsesThePortOnlyForARefusalThatIsNotUnreachable(): void {
+    const refusal = { kind: "Refused", origin: "http://nas:4600", isAppPort: true };
+
+    Assert.areEqual(JSON.stringify(refusal), JSON.stringify(WebViewNavigation.fromJson(refusal).toJson()));
+    Assert.isFalse(WebViewNavigation.fromJson({ kind: "Refused", origin: "http://nas:4600" }).isAppPort);
+    for (const answer of [{ kind: "Started", isAppPort: true }, { ...refusal, isUnreachable: true }])
+      Assert.areEqual("$.isAppPort", Assert.throws(() => WebViewNavigation.fromJson(answer), JsonException).path);
+  }
+
+  @TestMethod
   public carriesTheNumberOfAStartedLoadAndRefusesAnyOther(): void {
     Assert.areEqual("{\"kind\":\"Started\",\"load\":3}", JSON.stringify(WebViewNavigation.fromJson({ kind: "Started", load: 3 }).toJson()));
     Assert.isNull(WebViewNavigation.fromJson({ kind: "Started" }).load);

@@ -43,6 +43,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public main: SmokeProcessFixture | null = null;
   public held: SmokeProcessFixture | null = null;
   public reinstallEndsApp: boolean = true;
+  public isElevated: boolean = false;
   public data: string | null = null;
   public dataLog: string | null = null;
   public userPath: string | null = SmokeRunnerFixture.PATH;
@@ -164,7 +165,8 @@ export class SmokeRunnerFixture extends ProcessRunner {
     }
     await writeFile(log, "main started\n");
     const option = "--data-dir=";
-    const data = commandArguments.find(t => t.startsWith(option))?.slice(option.length) ?? String.empty;
+    const requested = commandArguments.find(t => t.startsWith(option))?.slice(option.length) ?? String.empty;
+    const data = this.isElevated ? `${requested}-elevated` : requested;
     this.data = data;
     if (!Object.isNull(this.dataLog)) {
       await mkdir(path.join(data, "logs"), { recursive: true });
@@ -339,6 +341,12 @@ export class SmokeRunnerFixture extends ProcessRunner {
 
   private async copyBundleAsync(application: string): Promise<void> {
     const contents = path.join(application, "Contents");
+    const folder = path.join(contents, "Resources", "app.asar.unpacked", "node_modules", "@noldova", "desktop.runtime", "native", "darwin-x64");
+    await mkdir(folder, { recursive: true });
+    const helper = Buffer.alloc(64);
+    helper.set(SmokeRunnerFixture.MACH_HEADER);
+    helper.writeUInt32LE(2, 12);
+    await writeFile(path.join(folder, "terminal-start"), helper, { mode: 0o755 });
     await this.writeAppAsync(path.join(contents, "MacOS", SmokeRunnerFixture.PRODUCT_NAME), path.join(contents, "Resources"),
       path.join(contents, "Frameworks", "Electron Framework.framework", "Electron Framework"));
   }

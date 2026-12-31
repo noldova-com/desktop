@@ -350,7 +350,6 @@ mouseTest.describe("the browser's tabs in a panel with Auto-hide", () => {
   mouseTest.use({ mainProcessVariant: BuildVariantFixture.browserTabs, mainProcessWindowPlacement: true });
 
   mouseTest("leaves the keyboard in the page's field when the pointer opens it, and takes it on a press on its strip's image", async ({ mainProcess, systemMouse }) => {
-    mouseTest.setTimeout(120000);
     const window = mainProcess.window;
     const over = window.locator("nol-tab-group[data-side=Left][data-over]");
     const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip");

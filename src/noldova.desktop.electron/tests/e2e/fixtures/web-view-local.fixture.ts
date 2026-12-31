@@ -14,8 +14,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
-import { expect, type ElectronApplication, type Locator } from "@playwright/test";
-import type { HeadersReceivedResponse, OnHeadersReceivedListenerDetails, WebContents } from "electron";
+import { expect, type Locator } from "@playwright/test";
+import type { WebContents } from "electron";
 
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
 import { CommandSearchFixture } from "./command-search.fixture.ts";
@@ -24,9 +24,9 @@ import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 import { ViewPressFixture } from "./view-press.fixture.ts";
 
 export class WebViewLocalFixture implements AsyncDisposable {
-  public static readonly NAMED_ARGUMENTS: readonly string[] = ["--host-resolver-rules=MAP nas 127.0.0.1, MAP site.example localhost"];
-  public static readonly NAS: string = "192.168.1.20";
+  public static readonly NETWORK_ARGUMENTS: readonly string[] = ["--host-resolver-rules=MAP nas 127.0.0.1, MAP device.example 127.0.0.1, MAP site.example localhost, MAP missing.example ~NOTFOUND"];
   private static readonly NAME: string = "nas";
+  private static readonly PUBLIC_NAME: string = "device.example";
   private static readonly ROUTER: string = "127.0.0.1";
   private static readonly SITE: string = "localhost";
   private static readonly PUBLIC_SITE: string = "site.example";
@@ -49,15 +49,25 @@ export class WebViewLocalFixture implements AsyncDisposable {
     this.site = createServer((request, response) => this.serveSite(request, response));
   }
 
-  public static async openNamedAsync(mainProcess: MainProcessFixture): Promise<WebViewLocalFixture> {
-    await mainProcess.prepareStartsAsync(WebViewLocalFixture.answerNamesAsync);
-    return WebViewLocalFixture.openAsync(mainProcess);
+  public static async findPortAsync(): Promise<number> {
+    const server = createServer();
+    server.listen(0, WebViewLocalFixture.SITE);
+    await once(server, "listening");
+    const port = Number(new URL(WebViewLocalFixture.originOf(server, WebViewLocalFixture.SITE)).port);
+    server.close();
+    await once(server, "close");
+    return port;
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture, saved: string | false = false, restores: boolean = false): Promise<WebViewLocalFixture> {
+  public static formatPublicSiteArguments(port: number): readonly string[] {
+    return [...WebViewLocalFixture.NETWORK_ARGUMENTS, `--ip-address-space-overrides=127.0.0.1:${port}=public,[::1]:${port}=public`,
+      `--unsafely-treat-insecure-origin-as-secure=http://${WebViewLocalFixture.PUBLIC_SITE}:${port}`];
+  }
+
+  public static async openAsync(mainProcess: MainProcessFixture, saved: string | false = false, restores: boolean = false, sitePort: number = 0): Promise<WebViewLocalFixture> {
     const local = new WebViewLocalFixture(mainProcess);
     local.router.listen(0, WebViewLocalFixture.ROUTER);
-    local.site.listen(0, WebViewLocalFixture.SITE);
+    local.site.listen(sitePort, WebViewLocalFixture.SITE);
     await Promise.all([local.router, local.site].map(t => once(t, "listening")));
     const window = mainProcess.window;
     await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
@@ -90,6 +100,10 @@ export class WebViewLocalFixture implements AsyncDisposable {
 
   public get namedOrigin(): string {
     return WebViewLocalFixture.originOf(this.router, WebViewLocalFixture.NAME);
+  }
+
+  public get publicNameOrigin(): string {
+    return WebViewLocalFixture.originOf(this.router, WebViewLocalFixture.PUBLIC_NAME);
   }
 
   public get siteOrigin(): string {
@@ -130,10 +144,10 @@ export class WebViewLocalFixture implements AsyncDisposable {
       [String(view), url, this.siteOrigin] as const);
   }
 
-  public async refuseAsync(script: string): Promise<void> {
+  public async refuseAsync(script: string): Promise<unknown> {
     await this.listenAsync("NavigationRefused");
     await this.runAsync(`void setTimeout(() => { ${script}; })`);
-    await this.mainProcess.window.evaluate(() => Reflect.get(globalThis, "next event"));
+    return this.mainProcess.window.evaluate(() => Reflect.get(globalThis, "next event"));
   }
 
   public async actOnNewTabAsync(action: "Back" | "Reload"): Promise<unknown> {
@@ -148,26 +162,34 @@ export class WebViewLocalFixture implements AsyncDisposable {
     }, script);
   }
 
+  public watchSentAsync(): Promise<void> {
+    return this.mainProcess.application.evaluate(({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (first === undefined)
+        throw new Error("No page is open to watch.");
+      const sent: string[] = [];
+      Reflect.set(globalThis, "sent requests", sent);
+      first.session.webRequest.onSendHeaders(t => {
+        sent.push(t.url);
+      });
+    });
+  }
+
+  public readSentAsync(): Promise<readonly string[]> {
+    return this.mainProcess.application.evaluate(() => {
+      const sent: unknown = Reflect.get(globalThis, "sent requests");
+      if (!Array.isArray(sent))
+        throw new Error("Nothing watches the requests.");
+      return sent.map(String);
+    });
+  }
+
   public takeAsked(): readonly string[] {
     return this.asked.splice(0).sort();
   }
 
   public readAsked(): readonly string[] {
     return [...this.asked].sort();
-  }
-
-  public async moveNameAsync(address: string): Promise<void> {
-    await this.mainProcess.application.evaluate((_electron, to) => {
-      Reflect.set(globalThis, "nas address", to);
-    }, address);
-  }
-
-  public takeLookupsAsync(): Promise<number> {
-    return this.mainProcess.application.evaluate(() => {
-      const count = Number(Reflect.get(globalThis, "nas lookups") ?? 0);
-      Reflect.set(globalThis, "nas lookups", 0);
-      return count;
-    });
   }
 
   public async prepareSavedPageAsync(name: string): Promise<string> {
@@ -259,13 +281,6 @@ export class WebViewLocalFixture implements AsyncDisposable {
     }, script);
   }
 
-  public runWhileLoadingAsync(script: string): Promise<unknown> {
-    return this.mainProcess.application.evaluate(({ webContents }, code) => {
-      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-      return first === undefined ? null : first.mainFrame.executeJavaScript(code);
-    }, script);
-  }
-
   public async openPopUpAsync(url: string): Promise<void> {
     await this.runAsync(`void document.addEventListener("mousedown", () => { globalThis.popUp = window.open(${JSON.stringify(url)}, "sign-in", "popup,width=480,height=400") ?? globalThis.popUp; })`);
     await expect(async () => {
@@ -306,45 +321,9 @@ export class WebViewLocalFixture implements AsyncDisposable {
     }, kind);
   }
 
-  private static answerNamesAsync(this: void, application: ElectronApplication): Promise<void> {
-    return application.evaluate(({ session }, first) => {
-      const openSession = session.fromPartition.bind(session);
-      const known = new WeakSet<object>();
-      const read = (): string => String(Reflect.get(globalThis, "nas address") ?? first);
-      session.fromPartition = (partition, options) => {
-        const profile = openSession(partition, options);
-        if (known.has(profile))
-          return profile;
-        known.add(profile);
-        const lookUpAsync = profile.resolveHost.bind(profile);
-        profile.resolveHost = async (host, how) => {
-          if (host === "site.example")
-            return { endpoints: [{ address: "93.184.216.34", family: "ipv4" }] };
-          if (host !== "nas")
-            return lookUpAsync(host, how);
-          Reflect.set(globalThis, "nas lookups", Number(Reflect.get(globalThis, "nas lookups") ?? 0) + 1);
-          return { endpoints: [{ address: read(), family: "ipv4" }] };
-        };
-        const requests = profile.webRequest;
-        const onHeaders = requests.onHeadersReceived.bind(requests);
-        Reflect.set(requests, "onHeadersReceived", (listener: (details: OnHeadersReceivedListenerDetails, callback: (response: HeadersReceivedResponse) => void) => void) =>
-          onHeaders((details, callback) => {
-            if (Reflect.has(details, "ip") && new URL(details.url).hostname === "nas")
-              Reflect.set(details, "ip", read());
-            if (Reflect.has(details, "ip") && new URL(details.url).hostname === "site.example")
-              Reflect.set(details, "ip", "93.184.216.34");
-            listener(details, callback);
-          }));
-        return profile;
-      };
-    }, WebViewLocalFixture.NAS);
-  }
-
   private serveRouter(request: IncomingMessage, response: ServerResponse): void {
     const path = request.url ?? String.empty;
     this.asked.push(request.method === "POST" ? `${path} by POST` : path);
-    if (path === "/hang")
-      return;
     if (path === "/sign") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": ["own=1; SameSite=Strict", "linked=2; SameSite=Lax"] }).end("<!doctype html><title>Signed</title><body>Signed</body>");
       return;
@@ -406,8 +385,8 @@ export class WebViewLocalFixture implements AsyncDisposable {
       </script>`);
       return;
     }
-    if (path === "/to-nas") {
-      response.writeHead(302, { Location: `${this.namedOrigin}/from-redirect` }).end();
+    if (path.startsWith("/to?")) {
+      response.writeHead(302, { Location: decodeURIComponent(path.slice(4)), "Cache-Control": "no-store" }).end();
       return;
     }
     if (path === "/turn" && this.hasTurned) {
@@ -425,20 +404,7 @@ export class WebViewLocalFixture implements AsyncDisposable {
       response.writeHead(302, { Location: path === "/to-told" ? `${this.routerOrigin}/told` : `${path === "/to-router" ? this.routerOrigin : this.localhostOrigin}/from-redirect` }).end();
     }
     else
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Site</title><body>Site${path.startsWith("/leave") ? this.formatLeaving(path) : String.empty}</body>`);
-  }
-
-  private formatLeaving(path: string): string {
-    const send = `const ways = [
-      url => navigator.sendBeacon(url, "x"),
-      url => fetch(url, { method: "POST", mode: "no-cors", keepalive: true, referrerPolicy: "no-referrer" }).catch(() => undefined),
-      url => new Image().src = url
-    ];
-    const address = "${this.routerOrigin}${path}-";
-    const send = kind => ways.forEach(t => t(address + kind));
-    let turn = 0;`;
-    return `<script>${send} for (const kind of ["beforeunload", "pagehide", "visibilitychange", "unload"]) addEventListener(kind, () => send(kind), true);
-      setInterval(() => ways[turn++ % ways.length](address + "loop"), 5);</script>${path === "/leave" ? "<iframe src=\"/leave-frame\"></iframe>" : String.empty}`;
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>Site</title><body>Site</body>`);
   }
 
   private static originOf(server: Server, host: string): string {

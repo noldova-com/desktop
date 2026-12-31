@@ -6,8 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { DockTurn } from "../models/layout/dock-turn.js";
+
 export interface IDockLook {
   readonly extent: number | null;
-  readonly top: number | null;
-  readonly rows: readonly (number | null)[];
+  readonly top: number;
+  readonly isDocked: boolean;
+  readonly turn: DockTurn | null;
+  readonly rows: readonly number[];
 }

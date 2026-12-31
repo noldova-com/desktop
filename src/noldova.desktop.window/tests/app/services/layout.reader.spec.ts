@@ -123,6 +123,14 @@ describe("LayoutReader", () => {
     expect(LayoutReader.read(read.toJson())).toEqual(read);
   });
 
+  it("reads the views closed in a dock, passing over a name no view can have, and a dock saved without them as none", () => {
+    const read = LayoutReader.read(saved({ Left: { ...dock(null, null, true), closedViews: ["files.search", "search", "gone.view"] } }));
+
+    expect([DockSide.Left, DockSide.Right].map(t => read.dock(t).closedViews)).toEqual([["files.search", "gone.view"], []]);
+    expect(LayoutReader.read(read.toJson())).toEqual(read);
+    expect(failure(saved({ Left: { ...dock(null, null, true), closedViews: "files.search" } })).path).toBe("$.docks.Left.closedViews");
+  });
+
   it("writes back what it read, including views whose modules are absent", () => {
     expect(LayoutReader.read(full).toJson()).toEqual(full);
     expect(LayoutReader.read(JsonReader.parse(JSON.stringify(LayoutReader.read(full).toJson())).toJson())).toEqual(LayoutReader.read(full));

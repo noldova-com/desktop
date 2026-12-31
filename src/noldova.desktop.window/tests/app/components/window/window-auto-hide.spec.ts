@@ -24,6 +24,7 @@ import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
 import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../../src/app/models/layout/layout";
+import { SideDropTarget } from "../../../../src/app/models/layout/side-drop-target";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
@@ -736,21 +737,77 @@ describe("A dock with Auto-hide", () => {
     expect([isOpen(DockSide.Left), layout.layout().documents.tabs.length, group.contains(document.activeElement)]).toEqual([false, 1, false]);
   });
 
-  it.each(["Escape", "a press outside"])("closes on %s while the pointer is on it and a page has the focus", async how => {
+  function escape(element: Element): boolean {
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it("closes on a press outside while the pointer is on it and a page has the focus", async () => {
     await renderAsync(listed(3), "browser");
     await pointAsync();
-    const page = DomFixture.one(root, "nol-tab-group:not([data-side]) .nol-tab-group-body");
-    page.tabIndex = -1;
-    page.focus();
-    await settleAsync();
     const before = isOpen(DockSide.Left);
-    if (how === "Escape")
-      page.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    else
-      press(page);
+    press(DomFixture.one(root, "nol-tab-group:not([data-side]) .nol-tab-group-body"));
     await settleAsync();
 
     expect([before, isOpen(DockSide.Left)]).toEqual([true, false]);
+  });
+
+  it("leaves Escape to a field outside it that kept the focus when the pointer opened it, and closes on one from inside or when the pointer leaves", async () => {
+    await renderAsync(listed(3), "browser");
+    const field = DomFixture.one(root, "nol-tab-group:not([data-side]) input");
+    field.focus();
+    const group = await pointAsync();
+    const outside = escape(field);
+    await settleAsync();
+    const kept = [outside, isOpen(DockSide.Left), document.activeElement === field];
+    pointer("pointerleave", group);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+    const left = isOpen(DockSide.Left);
+    const again = await pointAsync();
+    const inside = escape(DomFixture.one(again, "nol-tab"));
+    await settleAsync();
+
+    expect([kept, left]).toEqual([[false, true, true], false]);
+    expect([inside, isOpen(DockSide.Left)]).toEqual([true, false]);
+  });
+
+  it.each([false, true])("closes when the pointer left it though Auto-hide is switched for another dock before that counted, held by a rename: %s", async isHeld => {
+    await renderAsync(listed(2).openView(search, registry, true, DockSide.Right), "browser");
+    const group = await pointAsync();
+    const renames = TestBed.inject(TabRenameService);
+    renames.onRenamed("notes.note", () => undefined);
+    if (isHeld)
+      renames.begin(note(0));
+    pointer("pointerleave", group);
+    if (isHeld)
+      advance(Resources.autoHideLeaveDelay);
+    TestBed.inject(AutoHideService).switch(DockSide.Right);
+    await settleAsync();
+    const before = isOpen(DockSide.Left);
+    renames.cancel();
+    await settleAsync();
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+
+    expect([before, isOpen(DockSide.Left), layout.layout().dock(DockSide.Right).isAutoHide]).toEqual([true, false, true]);
+  });
+
+  it("doesn't close what is left at its side when the tabs moved to another open dock before the pointer's leave counted", async () => {
+    await renderAsync(listed(2).openView(files, registry, false, DockSide.Left).openView(search, registry, true, DockSide.Right).toggleAutoHide(DockSide.Right), "browser");
+    const group = await pointAsync();
+    layout.openView(search);
+    await settleAsync();
+    layout.openView(ShellViews.tabsTab);
+    await settleAsync();
+    pointer("pointerenter", group);
+    pointer("pointerleave", group);
+    layout.place(ShellViews.tabsTab, new SideDropTarget(DockSide.Right));
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+
+    expect([isOpen(DockSide.Left), layout.layout().sideOf(DomFixture.present(layout.layout().groupOf(ShellViews.tabsTab)).id)]).toEqual([true, DockSide.Right]);
   });
 
   it("keeps the rows where they are while tabs are closed at the end of a scrolled list, and gives up the room they left once the pointer is away", async () => {
@@ -884,6 +941,138 @@ describe("A dock with Auto-hide", () => {
     expect(again[0]?.edge).toBeCloseTo(opening.at(-1)?.edge ?? 0, 0);
     expectOneWay(again.map(t => t.edge), -1);
     expect([isOpen(side), layout.layout().dock(side).isAutoHide, layout.turns().size, TestBed.inject(AutoHideService).leaving().size]).toEqual([false, true, 0, 0]);
+  });
+
+  it.each(styles)("stays shut when Auto-hide is turned off and on again before it was drawn, and opens from its strip with a third switch: %s, %s", async (style, side) => {
+    await renderAsync(style === "browser" ? listed(3, side) : closed(side), style);
+    const autoHide = TestBed.inject(AutoHideService);
+    autoHide.switch(side);
+    autoHide.switch(side);
+    await drawAsync();
+    const first = [isOpen(side), slides().length, layout.layout().dock(side).isExpanded];
+    await settleAsync();
+    const settled = [isOpen(side), layout.layout().dock(side).isAutoHide, layout.turns().size, autoHide.leaving().size];
+    for (let count = 0; count < 3; count++)
+      autoHide.switch(side);
+    const path = await readPathAsync(side);
+    await settleAsync();
+
+    expect([first, settled]).toEqual([[false, 0, false], [false, true, 0, 0]]);
+    expect(path[0]?.edge ?? Infinity).toBeLessThan(extentOf(side, DomFixture.one(root, groupSelector(side)).getBoundingClientRect()) / 3);
+    expectOneWay(path.map(t => t.edge), 1);
+    expect([isOpen(side), layout.layout().dock(side).isExpanded, layout.layout().dock(side).isAutoHide]).toEqual([false, true, false]);
+  });
+
+  it.each(styles)("stays where it stands when Auto-hide is turned on and off again before it was drawn, and shuts from there with a third switch: %s, %s", async (style, side) => {
+    await renderAsync(shownIn(style, side), style);
+    const autoHide = TestBed.inject(AutoHideService);
+    const boxes = (): string => JSON.stringify(DomFixture.all(root, "nol-tab-group").map(t => t.getBoundingClientRect()));
+    const [before, edge] = [boxes(), extentOf(side, DomFixture.one(root, groupSelector(side)).getBoundingClientRect())];
+    autoHide.switch(side);
+    autoHide.switch(side);
+    await drawAsync();
+    const first = [boxes() === before, isOpen(side), slides().length, layout.turns().size, autoHide.leaving().size];
+    await settleAsync();
+    const settled = [boxes() === before, layout.layout().dock(side).isAutoHide];
+    for (let count = 0; count < 3; count++)
+      autoHide.switch(side);
+    const path = await readPathAsync(side);
+    await settleAsync();
+
+    expect([first, settled]).toEqual([[true, false, 0, 0, 0], [true, false]]);
+    expect(path[0]?.edge).toBeCloseTo(edge, 0);
+    expectOneWay(path.map(t => t.edge), -1);
+    expect([isOpen(side), layout.layout().dock(side).isAutoHide, layout.turns().size]).toEqual([false, true, 0]);
+  });
+
+  it.each(styles)("goes on with its movement when Auto-hide is switched twice in the middle of it before it was drawn: %s, %s", async (style, side) => {
+    await renderAsync(shownIn(style, side), style);
+    const autoHide = TestBed.inject(AutoHideService);
+    const kept: unknown[] = [];
+    for (const isOn of [true, false]) {
+      await switchAsync(side);
+      const before = (await readPathAsync(side, 60)).at(-1);
+      autoHide.switch(side);
+      autoHide.switch(side);
+      fixture.detectChanges();
+      const after = readPlaces(side);
+      kept.push([Math.abs(after.edge - (before?.edge ?? 0)) < 1, Math.abs(after.page - (before?.page ?? 0)) < 1]);
+      await settleAsync();
+      kept.push([isOpen(side), layout.layout().dock(side).isExpanded, layout.layout().dock(side).isAutoHide === isOn, layout.turns().size, autoHide.leaving().size]);
+    }
+
+    expect(kept).toEqual([[true, true], [false, false, true, 0, 0], [true, true], [false, true, true, 0, 0]]);
+  });
+
+  it("slides a list without a tab in and out too", async () => {
+    await renderAsync(listed(0), "browser");
+    const states: unknown[] = [];
+    for (const direction of [1, -1]) {
+      await switchAsync(DockSide.Left);
+      expectOneWay((await readPathAsync(DockSide.Left)).map(t => t.edge), direction);
+      await settleAsync();
+      states.push([tabBoxes().length, isOpen(DockSide.Left), layout.layout().dock(DockSide.Left).isExpanded, layout.turns().size]);
+    }
+
+    expect(states).toEqual([[0, false, true, 0], [0, false, false, 0]]);
+  });
+
+  it("leaves nothing of a movement that is turned round before its tabs are there", async () => {
+    await renderAsync(listed(3), "browser");
+    const autoHide = TestBed.inject(AutoHideService);
+    autoHide.switch(DockSide.Left);
+    fixture.detectChanges();
+    autoHide.switch(DockSide.Left);
+    fixture.detectChanges();
+    await settleAsync();
+
+    expect([isOpen(DockSide.Left), layout.layout().dock(DockSide.Left).isExpanded, layout.turns().size, moving().length]).toEqual([false, false, 0, 0]);
+  });
+
+  async function fitAsync(side: DockSide, isRoomy: boolean): Promise<void> {
+    root.style.width = isRoomy || side === DockSide.Bottom ? "1200px" : "400px";
+    root.style.height = isRoomy || side !== DockSide.Bottom ? "700px" : "200px";
+    for (let frame = 0; frame < 4; frame++)
+      await drawAsync();
+    if (!isRoomy)
+      expect(layout.geometry().closedSides.has(side) || !layout.layout().dock(side).isExpanded).toBe(true);
+    await settleAsync();
+  }
+
+  it.each(sides)("ends shut when the window has no more room for it in the middle of its movement in, also once the room is back: %s", async side => {
+    await renderAsync(notes(1).openView(DomFixture.present(views.get(side)), registry, true, side));
+    await switchAsync(side);
+    await readPathAsync(side, 60);
+    await fitAsync(side, false);
+    const narrow = [isOpen(side), layout.layout().dock(side).isExpanded, layout.turns().size, TestBed.inject(AutoHideService).leaving().size];
+    await fitAsync(side, true);
+
+    expect(narrow).toEqual([false, false, 0, 0]);
+    expect([isOpen(side), layout.layout().dock(side).isExpanded, layout.layout().dock(side).isAutoHide]).toEqual([false, false, true]);
+  });
+
+  it.each(sides)("docks once the window has room again when that ran out in the middle of its movement out: %s", async side => {
+    await renderAsync(notes(1).openView(DomFixture.present(views.get(side)), registry, true, side).toggleDock(side).toggleAutoHide(side));
+    await switchAsync(side);
+    await readPathAsync(side, 60);
+    await fitAsync(side, false);
+    const turns = layout.turns().size;
+    await fitAsync(side, true);
+
+    expect([turns, isOpen(side), layout.layout().dock(side).isExpanded, layout.layout().dock(side).isAutoHide]).toEqual([0, false, true, false]);
+  });
+
+  it.each(sides)("only remembers Auto-hide for a dock the window has no room for, and stays shut once it has: %s", async side => {
+    await renderAsync(notes(1).openView(DomFixture.present(views.get(side)), registry, true, side));
+    await fitAsync(side, false);
+    const isClosed = layout.geometry().closedSides.has(side);
+    TestBed.inject(AutoHideService).switch(side);
+    await settleAsync();
+    const narrow = [isOpen(side), layout.turns().size, slides().length];
+    await fitAsync(side, true);
+
+    expect([isClosed, narrow]).toEqual([true, [false, 0, 0]]);
+    expect([isOpen(side), layout.layout().dock(side).isAutoHide, layout.layout().dock(side).isExpanded]).toEqual([false, true, false]);
   });
 
   it("goes on from where it is when Auto-hide is turned off while the pointer's panel opens or closes", async () => {

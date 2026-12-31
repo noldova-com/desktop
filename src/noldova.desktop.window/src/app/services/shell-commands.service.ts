@@ -136,7 +136,7 @@ export class ShellCommandsService {
     new CommandContribution(Resources.focusPreviousRegionCommand, Resources.focusPreviousRegionTitle, Resources.focusPreviousRegionGlyph, null, () => this.done(() => this.regions.move(-1)),
       () => this.regions.hasStops()),
     ...Object.values(DockSide).map(side => new CommandContribution(Resources.toggleDockCommands[side], Resources.toggleDockTitles[side], Resources.hideDockGlyphs[side], null,
-      () => this.done(() => this.toggleDock(side)), () => true, () => this.layout.layout().dock(side).isExpanded && !this.layout.geometry().closedSides.has(side))),
+      () => this.done(() => this.toggleDock(side)), () => this.layout.canToggleDock(side), () => this.layout.isDockShown(side))),
     new CommandContribution(Resources.maximizeDockCommand, Resources.maximizeDockTitle, Resources.maximizeDockGlyph, null,
       commandArguments => this.done(() => {
         const side = this.maximizableDockOf(commandArguments);

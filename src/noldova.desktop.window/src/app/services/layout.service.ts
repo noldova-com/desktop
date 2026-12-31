@@ -453,7 +453,19 @@ export class LayoutService {
       this.closeTabs(asked);
   }
 
+  public canToggleDock(side: DockSide): boolean {
+    return !Object.isNull(this.available().dock(side).root) || !Object.isNull(this.layoutState().viewToShow(side, this.registryState()));
+  }
+
+  public isDockShown(side: DockSide): boolean {
+    return this.shownLayout().withVisibleTabs(this.registryState()).dock(side).isExpanded && !this.geometry().closedSides.has(side);
+  }
+
   public toggleDock(side: DockSide): void {
+    if (Object.isNull(this.available().dock(side).root)) {
+      this.fillDock(side);
+      return;
+    }
     if (this.geometry().closedSides.has(side)) {
       this.kept.set(side);
       return;
@@ -554,6 +566,14 @@ export class LayoutService {
     this.grownMiddles.set(new Map());
     this.update(this.layoutState().reset(this.registryState()));
     this.labels.dropLooks(t => closed.some(u => u.equals(t)));
+  }
+
+  private fillDock(side: DockSide): void {
+    const tab = this.layoutState().viewToShow(side, this.registryState());
+    if (Object.isNull(tab))
+      return;
+    this.openView(tab, true, side);
+    this.keepOpen(side);
   }
 
   private placeDock(side: DockSide, size: number): number | null {

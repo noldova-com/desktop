@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { ErrorHandler, Injectable, inject } from "@angular/core";
+import { ErrorHandler, Injectable, Injector, afterNextRender, inject } from "@angular/core";
 
 import "@noldova/context.core";
 
@@ -24,6 +24,7 @@ export class DockSlideService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly injector: Injector = inject(Injector);
   private readonly goals: Map<DockSide, DockGoal> = new Map();
   private readonly looks: Map<DockSide, IDockLook> = new Map();
   private readonly running: Map<DockSide, IDockSlide> = new Map();
@@ -37,8 +38,6 @@ export class DockSlideService {
       return;
     }
     const before = this.goals.get(side);
-    if (before === goal)
-      return;
     const look = this.looks.get(side) ?? null;
     const [open, closed] = this.extentsOf(side);
     const from = this.currentOf(side) ?? look?.extent ?? (Object.isUndefined(before) ? closed : open);
@@ -59,18 +58,25 @@ export class DockSlideService {
   }
 
   public look(side: DockSide): IDockLook {
+    return this.looks.get(side) ?? this.measure(side);
+  }
+
+  public start(side: DockSide, look: IDockLook): void {
+    this.looks.set(side, look);
+    afterNextRender({ read: () => this.looks.delete(side) }, { injector: this.injector });
+  }
+
+  private measure(side: DockSide): IDockLook {
     const geometry = this.layout.geometry();
     const isOpen = geometry.isShown(side) && !geometry.isCollapsed(side);
     const tops = [...this.document.querySelectorAll(Resources.formatDockGroups(side))].map(t => t.getBoundingClientRect().top);
     return {
       extent: isOpen ? this.currentOf(side) ?? geometry.extentOf(side, geometry.dock(side)) : null,
-      top: tops.length === 0 ? null : Math.min(...tops),
-      rows: [...this.document.querySelectorAll(Resources.formatListParts(side))].map(t => t.querySelector(Resources.tabSelector)?.getBoundingClientRect().top ?? null)
+      top: Math.min(...tops),
+      isDocked: isOpen && !geometry.isOver(side),
+      turn: this.layout.turns().get(side) ?? null,
+      rows: [...this.document.querySelectorAll(Resources.formatListParts(side))].map(t => DockSlideService.rowOf(t))
     };
-  }
-
-  public start(side: DockSide, look: IDockLook): void {
-    this.looks.set(side, look);
   }
 
   private async finishAsync(side: DockSide, slide: IDockSlide, finished: () => void): Promise<void> {
@@ -138,14 +144,12 @@ export class DockSlideService {
   }
 
   private glide(side: DockSide, slide: IDockSlide, before: IDockLook): void {
-    if (this.running.get(side) !== slide)
-      return;
-    const { top } = this.look(side);
-    const rise = Object.isNull(before.top) || Object.isNull(top) ? 0 : before.top - top;
+    const { top } = this.measure(side);
+    const rise = Number.isFinite(before.top) ? before.top - top : 0;
     for (const part of this.document.querySelectorAll(Resources.formatSlidParts(side)))
       for (const moved of part.matches(Resources.overGroupSelector) ? [part] : part.children)
         this.move(side, slide, moved, rise, 0);
-    this.glideRows(side, slide, before, top ?? 0, rise);
+    this.glideRows(side, slide, before, top, rise);
   }
 
   private glideRows(side: DockSide, slide: IDockSlide, before: IDockLook, top: number, rise: number): void {
@@ -156,14 +160,10 @@ export class DockSlideService {
       requestAnimationFrame(() => this.glideRows(side, slide, before, top, rise));
       return;
     }
-    const after = this.look(side);
-    const moved = (after.top ?? top) - top;
+    const moved = this.measure(side).top - top;
     const end = this.stripLift(side, moved);
-    for (const [index, part] of parts.entries()) {
-      const [from, to] = [before.rows[index], after.rows[index]];
-      if (!Object.isNullOrUndefined(from) && !Object.isNullOrUndefined(to))
-        this.move(side, slide, part, from - to + moved - rise, end);
-    }
+    for (const [index, part] of parts.entries())
+      this.move(side, slide, part, Number(before.rows[index]) - DockSlideService.rowOf(part) + moved - rise, end);
   }
 
   private stripLift(side: DockSide, moved: number): number {
@@ -173,12 +173,17 @@ export class DockSlideService {
   }
 
   private move(side: DockSide, slide: IDockSlide, part: Element, from: number, to: number): void {
-    if (Math.max(Math.abs(from), Math.abs(to)) < Resources.leastGlide)
+    if (!(Math.max(Math.abs(from), Math.abs(to)) >= Resources.leastGlide))
       return;
     const glide = part.animate([{ translate: Resources.formatGlide(from) }, { translate: Resources.formatGlide(to) }],
       { duration: Resources.dockSlideDuration, easing: Resources.dockSlideEasing, fill: Resources.keptFill });
-    glide.currentTime = slide.animations[0]?.currentTime ?? null;
+    for (const { currentTime } of slide.animations.slice(0, 1))
+      glide.currentTime = currentTime;
     this.glides.set(side, [...this.glides.get(side) ?? [], glide]);
+  }
+
+  private static rowOf(part: Element): number {
+    return part.querySelector(Resources.tabSelector)?.getBoundingClientRect().top ?? Number.NaN;
   }
 
   private static progressOf(slide: IDockSlide | undefined): number | null {

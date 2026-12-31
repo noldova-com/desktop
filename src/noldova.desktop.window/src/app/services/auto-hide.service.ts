@@ -87,9 +87,9 @@ export class AutoHideService {
       for (const side of this.leavingState())
         if (!geometry.isOver(side))
           this.setLeaving(side, false);
-      for (const side of this.layout.turns().keys())
+      for (const [side, turn] of this.layout.turns())
         if (!geometry.isTurned(side))
-          this.layout.endTurn(side);
+          untracked(() => this.dropTurn(side, turn));
     });
     effect(() => {
       if (Object.values(DockSide).some(t => this.listsTabs(t)))
@@ -130,22 +130,24 @@ export class AutoHideService {
 
   public switch(side: DockSide): void {
     const isHiding = !this.layout.layout().dock(side).isAutoHide;
-    const geometry = this.layout.geometry();
-    const wasOpen = geometry.isShown(side) && !geometry.isCollapsed(side);
-    const bounds = geometry.dock(side);
-    const listsTabs = this.windowTabs.listSide() === side;
+    const bounds = this.layout.geometry().dock(side);
     const look = this.slides.look(side);
     const list = this.document.querySelector(Resources.formatTabList(side));
     if (!Object.isNull(list))
       this.windowTabs.listScroll = list.scrollTop;
-    clearTimeout(this.restTimer);
-    clearTimeout(this.leaveTimer);
-    this.left.set(null);
-    this.formerState.set(null);
-    if (isHiding && wasOpen && listsTabs)
+    if (this.windowTabs.listSide() === side)
+      this.forgetWork();
+    if (isHiding && !Object.isNull(look.extent) && this.windowTabs.listSide() === side)
       this.keepFormer(side, bounds);
     this.layout.toggleAutoHide(side);
-    this.layout.turn(side, new DockTurn(isHiding));
+    if (isHiding ? Object.isNull(look.extent) : look.isDocked) {
+      this.setLeaving(side, false);
+      this.layout.endTurn(side);
+      if (isHiding)
+        this.layout.hideDock(side);
+      return;
+    }
+    this.layout.turn(side, look.turn?.isHiding === isHiding ? look.turn : new DockTurn(isHiding));
     if (this.layout.geometry().isTurned(side)) {
       this.slides.start(side, look);
       this.setLeaving(side, isHiding);
@@ -208,6 +210,19 @@ export class AutoHideService {
       return;
     this.isPressed = this.document.elementsFromPoint(event.clientX, event.clientY).some(t => !Object.isNull(t.closest(Resources.dockStripSelector)));
     this.close(side);
+  }
+
+  private forgetWork(): void {
+    clearTimeout(this.restTimer);
+    clearTimeout(this.leaveTimer);
+    this.left.set(null);
+    this.formerState.set(null);
+  }
+
+  private dropTurn(side: DockSide, turn: DockTurn): void {
+    this.layout.endTurn(side);
+    if (turn.isHiding && this.layout.layout().dock(side).isOver)
+      this.layout.hideDock(side);
   }
 
   private closeLater(side: DockSide): void {
@@ -283,7 +298,7 @@ export class AutoHideService {
     if (event.key !== Resources.escapeKey || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !(event.target instanceof Element))
       return;
     const target = event.target;
-    const side = Object.values(DockSide).find(t => this.layout.geometry().isHiding(t) && (t === this.pointedState() || AutoHideService.isInside(t, target)));
+    const side = Object.values(DockSide).find(t => this.layout.geometry().isHiding(t) && AutoHideService.isInside(t, target));
     if (Object.isUndefined(side))
       return;
     event.preventDefault();

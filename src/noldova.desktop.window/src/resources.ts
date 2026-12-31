@@ -680,6 +680,7 @@ export class Resources {
   public static readonly collapsedField: string = "collapsed";
   public static readonly maximizedField: string = "maximized";
   public static readonly foldedField: string = "folded";
+  public static readonly closedViewsField: string = "closedViews";
   public static readonly bottomSpanField: string = "bottomSpan";
   public static readonly toolbarsField: string = "toolbars";
   public static readonly viewToolbarsField: string = "viewToolbars";
@@ -949,6 +950,7 @@ export class Resources {
   public static readonly arrivingTab: string = "desktop.arriving";
   public static readonly moveQuestionTitle: string = "Move the tab to another window?";
   public static readonly moveQuestionManyTitle: string = "Move the tabs to another window?";
+  public static readonly moveQuestionManyText: string = "These tabs load again there:";
   public static readonly moveQuestionConfirm: string = "Move";
   public static readonly moveDownloadQuestion: string = "This window closes once its last tab has moved, and a download that isn’t finished stops.";
   public static readonly moveLosses: ReadonlyMap<WebViewSleepAnswer, string> = new Map([
@@ -959,6 +961,17 @@ export class Resources {
     [WebViewSleepAnswer.SavedPage, "It shows a file, which you choose there again, and text you typed in it is lost."]
   ]);
   public static readonly moveLossUnclear: string = "The page doesn’t answer, so text you typed there may be lost.";
+  public static readonly textMoveLosses: readonly WebViewSleepAnswer[] = [WebViewSleepAnswer.TypedText, WebViewSleepAnswer.SavedPage];
+  public static readonly moveLossUnanswered: string = "The page doesn’t answer.";
+  public static readonly shortMoveLosses: ReadonlyMap<WebViewSleepAnswer, readonly string[]> = new Map([
+    [WebViewSleepAnswer.DevicesInUse, ["a call or a recording ends"]],
+    [WebViewSleepAnswer.Sending, ["what it is sending now may not arrive"]],
+    [WebViewSleepAnswer.UnsavedPdf, ["what you changed in the PDF is lost"]],
+    [WebViewSleepAnswer.TypedText, ["text you typed is lost"]],
+    [WebViewSleepAnswer.SavedPage, ["you choose its file again", "text you typed is lost"]]
+  ]);
+  public static readonly shortMoveLossUnclear: string = "text you typed may be lost, as the page doesn’t answer";
+  public static readonly shortMoveLossUnanswered: string = "the page doesn’t answer";
   public static readonly addToTabSetLabel: string = "Add to group";
   public static readonly newTabSetLabel: string = "New group";
   public static readonly leaveTabSetLabel: string = "Remove from group";
@@ -1525,6 +1538,11 @@ export class Resources {
   public static readonly waitForWork: string = "Wait for it";
   public static readonly stopWork: string = "Stop the work";
   public static readonly tryAgain: string = "Try again";
+  public static readonly endLeftoverAction: string = "endLeftover";
+  public static readonly cancelAction: string = "cancel";
+  public static readonly endLeftover: string = "End it and open";
+  public static readonly leftoverRuntimeText: string = "Ending it also stops what it was still doing. Cancel leaves it running.";
+  public static readonly leftoverRuntimeKept: string = "Restart the computer, then open the app again. If you can't restart now, try again later. It may still finish by itself.";
   public static readonly missingBridge: string = "The window needs the main process's bridge, which the preload provides.";
   public static readonly missingProductName: string =
     "The window needs the app's product name, desktop.product.name in its root package.json, which the app's build passes to WindowApplication.startAsync.";
@@ -1874,6 +1892,10 @@ export class Resources {
 
   public static readonly startupDuration: string = "This can take several minutes.";
 
+  public static formatClosingText(productName: string): string {
+    return `${productName} is still closing. It opens as soon as that's done.`;
+  }
+
   public static formatStartingTitle(productName: string): string {
     return `Starting ${productName}…`;
   }
@@ -1913,6 +1935,10 @@ export class Resources {
 
   public static formatNewerBuildTitle(productName: string): string {
     return `A newer ${productName} is running`;
+  }
+
+  public static formatLeftoverRuntimeTitle(productName: string): string {
+    return `${productName} is still running in the background and doesn't answer`;
   }
 
   public static formatFailedTitle(productName: string): string {
@@ -2387,7 +2413,19 @@ export class Resources {
   }
 
   public static formatMoveQuestion(title: string, losses: readonly WebViewSleepAnswer[]): string {
-    return [`“${title}” loads again in the other window.`, ...losses.map(t => Resources.moveLosses.get(t) ?? Resources.moveLossUnclear)].join(" ");
+    const unclear = Resources.losesText(losses) ? Resources.moveLossUnanswered : Resources.moveLossUnclear;
+    const told = losses.includes(WebViewSleepAnswer.SavedPage) ? losses.filter(t => t !== WebViewSleepAnswer.TypedText) : losses;
+    return [`“${title}” loads again in the other window.`, ...told.map(t => Resources.moveLosses.get(t) ?? unclear)].join(" ");
+  }
+
+  public static formatMoveLosses(losses: readonly WebViewSleepAnswer[]): string {
+    const unclear = Resources.losesText(losses) ? Resources.shortMoveLossUnanswered : Resources.shortMoveLossUnclear;
+    const texts = [...new Set(losses.flatMap(t => Resources.shortMoveLosses.get(t) ?? [unclear]))];
+    return `${[texts.slice(0, -1).join(", "), ...texts.slice(-1)].filter(t => t.length > 0).join(", and ")}.`;
+  }
+
+  private static losesText(losses: readonly WebViewSleepAnswer[]): boolean {
+    return losses.some(t => Resources.textMoveLosses.includes(t));
   }
 
   public static formatTabSetsDropped(reason: string): string {

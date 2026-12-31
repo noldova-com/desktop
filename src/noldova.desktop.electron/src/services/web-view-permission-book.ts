@@ -23,16 +23,19 @@ export class WebViewPermissionBook {
   private readonly folder: string | null;
   private readonly module: string;
   private readonly log: (text: string) => void;
+  private readonly takeBackAsync: (origin: string | null, permissions: readonly WebViewPermission[]) => Promise<void>;
   private readonly choices: Map<string, WebViewSitePermission> = new Map();
   private readonly decided: Set<string> = new Set();
   private loading: Promise<void> | null = null;
   private work: Promise<unknown> = Promise.resolve();
   private isUnread: boolean = false;
 
-  public constructor(folder: string | null, module: string, log: (text: string) => void) {
+  public constructor(folder: string | null, module: string, log: (text: string) => void,
+    takeBackAsync: (origin: string | null, permissions: readonly WebViewPermission[]) => Promise<void>) {
     this.folder = folder;
     this.module = module;
     this.log = log;
+    this.takeBackAsync = takeBackAsync;
   }
 
   public get all(): readonly WebViewSitePermission[] {
@@ -53,21 +56,27 @@ export class WebViewPermissionBook {
       this.decided.add(WebViewPermissionBook.format(choice.origin, choice.permission));
       this.keep(choice);
     }
-    return this.saveAsync();
+    const taken = choices.filter(t => t.setting !== WebViewPermissionSetting.Allow);
+    return this.saveOnceEndedAsync([...new Set(taken.map(t => t.origin))].map(t => this.takeBackAsync(t, taken.filter(u => u.origin === t).map(u => u.permission))));
   }
 
   public clearAsync(origin: string | null = null): Promise<boolean> {
     if (Object.isNull(origin)) {
       this.choices.clear();
       this.isUnread = false;
-      return this.saveAsync();
+      return this.saveOnceEndedAsync([this.takeBackAsync(null, WebViewPermissionBook.PERMISSIONS)]);
     }
     for (const permission of WebViewPermissionBook.PERMISSIONS) {
       const key = WebViewPermissionBook.format(origin, permission);
       this.decided.add(key);
       this.choices.delete(key);
     }
-    return this.saveAsync();
+    return this.saveOnceEndedAsync([this.takeBackAsync(origin, WebViewPermissionBook.PERMISSIONS)]);
+  }
+
+  private async saveOnceEndedAsync(ended: readonly Promise<void>[]): Promise<boolean> {
+    const [isSaved] = await Promise.all([this.saveAsync(), ...ended]);
+    return isSaved;
   }
 
   private keep(choice: WebViewSitePermission): void {

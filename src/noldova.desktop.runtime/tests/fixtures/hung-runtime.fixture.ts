@@ -17,9 +17,14 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 import { RuntimeHandover } from "@noldova/desktop.protocol";
 import {
-  CapabilityToken, DataDirectory, DiscoveryPublisher, Endpoint, MethodRegistry, Migration, ModuleDatabase, OwnershipLock, RuntimeDiscovery, RuntimeServer, ServerSettings
+  CapabilityToken, DataDirectory, DataFolder, DiscoveryPublisher, Endpoint, MethodRegistry, Migration, ModuleDatabase, ProcessPresence, RuntimeDiscovery,
+  RuntimeServer, ServerSettings
 } from "@noldova/desktop.runtime";
 
+import { HeldOwnershipRecord } from "../../src/services/ownership/held-ownership-record.js";
+import { OwnershipLock } from "../../src/services/ownership/ownership-lock.js";
+import { OwnershipPlace } from "../../src/services/ownership/ownership-place.js";
+import { OwnershipRecorder } from "../../src/services/ownership/ownership-recorder.js";
 import { FolderProtectorFixture } from "./folder-protector.fixture.js";
 import { RuntimeServerFixture } from "./runtime-server.fixture.js";
 import { SocketFolderFixture } from "./socket-folder.fixture.js";
@@ -31,6 +36,8 @@ export class HungRuntimeFixture implements AsyncDisposable {
   private static readonly LOADED: string = "loaded";
   private static readonly FAILED: string = "failed";
   private static readonly SILENT: string = "silent";
+  private static readonly LET_GO: string = "let go";
+  private static readonly KEPT: string = "kept";
   private static readonly HOLDING: string = "holding";
   private static readonly HOLD_FLUSHES: string = [
     "const fs = require('node:fs');",
@@ -135,6 +142,14 @@ export class HungRuntimeFixture implements AsyncDisposable {
     this.child.stdin.write("\n");
   }
 
+  public letGoAsync(): Promise<void> {
+    return this.orderAsync(HungRuntimeFixture.LET_GO);
+  }
+
+  public failToLetGoAsync(): Promise<void> {
+    return this.orderAsync(HungRuntimeFixture.KEPT);
+  }
+
   public async giveUpAsync(): Promise<void> {
     const exited = once(this.child, "exit");
     this.child.stdin.end();
@@ -149,8 +164,18 @@ export class HungRuntimeFixture implements AsyncDisposable {
     await this.sockets[Symbol.asyncDispose]();
   }
 
+  private async orderAsync(order: string): Promise<void> {
+    const report = HungRuntimeFixture.readAsync(this.child);
+    this.child.stdin.write(order);
+    if (await report !== order)
+      throw new Error(`The hung runtime answered "${order}" with: ${await report}`);
+  }
+
   private static async publishOwnAsync(root: string, sockets: string, isSilent: boolean): Promise<void> {
+    await DataFolder.closeAsync(root, process.platform);
     const lock = OwnershipLock.acquire(new DataDirectory(root));
+    const recorder = new OwnershipRecorder(lock, await OwnershipPlace.readAsync(lock.dataDirectory), process.platform);
+    await recorder.recordAsync(ProcessPresence.create(process.platform), true);
     const held = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000);"], { stdio: "ignore", windowsHide: true });
     try {
       await HungRuntimeFixture.publishEndpointAsync(lock, sockets, isSilent);
@@ -161,13 +186,20 @@ export class HungRuntimeFixture implements AsyncDisposable {
       process.stdout.write(`${HungRuntimeFixture.FAILED} ${String(held.pid)}: ${String(error)}`, () => process.exit(1));
       return;
     }
-    process.stdin.once("data", () => void HungRuntimeFixture.saveOwnAsync(root, () => lock.release()));
+    process.stdin.once("data", data => void ([HungRuntimeFixture.LET_GO, HungRuntimeFixture.KEPT].includes(String(data))
+      ? HungRuntimeFixture.letOwnGoAsync(recorder, String(data))
+      : HungRuntimeFixture.saveOwnAsync(root, () => lock.release())));
     process.stdin.once("end", () => {
       held.kill("SIGKILL");
-      lock.release();
-      process.exit(0);
+      void recorder.releaseAsync().then(() => process.exit(0), () => process.exit(0));
     });
     process.stdout.write(`${String(held.pid)}\n`);
+  }
+
+  private static async letOwnGoAsync(recorder: OwnershipRecorder, order: string): Promise<void> {
+    if (order === HungRuntimeFixture.KEPT)
+      HeldOwnershipRecord.prototype.emptyAsync = () => Promise.reject(new Error("EIO: not emptied"));
+    process.stdout.write(await recorder.releaseAsync().then(() => HungRuntimeFixture.LET_GO, () => HungRuntimeFixture.KEPT));
   }
 
   private static async publishEndpointAsync(lock: OwnershipLock, sockets: string, isSilent: boolean): Promise<void> {

@@ -11,6 +11,7 @@ import { isIP } from "node:net";
 
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IWebViewHeadersAnswer } from "../interfaces/i-web-view-headers-answer.js";
+import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { WebViewCacheUse } from "../models/web-view-cache-use.js";
@@ -20,6 +21,7 @@ import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewCacheGuard {
   private readonly check: WebViewOriginCheck;
+  private readonly needsProof: boolean;
   private readonly log: (text: string) => void;
   private readonly sign: WebViewCacheSign | null;
   private readonly ready: Promise<void>;
@@ -34,7 +36,8 @@ export class WebViewCacheGuard {
 
   public constructor(session: IWebViewSession, check: WebViewOriginCheck, log: (text: string) => void, sign: WebViewCacheSign | null) {
     this.session = session;
-    this.check = check;
+    this.check = check.limited();
+    this.needsProof = check.isUnlimited;
     this.log = log;
     this.sign = sign;
     this.ready = Object.isNull(sign) ? Promise.resolve() : this.startAsync(sign);
@@ -75,7 +78,14 @@ export class WebViewCacheGuard {
       use?.pass();
   }
 
-  public refusesStored(response: IWebViewRequest): boolean {
+  public noteStarted(response: IWebViewRequest | IWebViewRedirect): void {
+    const address = WebViewCacheGuard.addressOf(response.url);
+    const isUnproven = this.needsProof && response.fromCache !== true && String.isNullOrWhitespace(response.ip ?? String.empty);
+    if (isUnproven && !Object.isNull(address) && this.running.get(response.id)?.goesPastCache !== true)
+      void this.clearAsync(new URL(address).origin);
+  }
+
+  public refusesStored(response: IWebViewRequest | IWebViewRedirect): boolean {
     const ip = response.ip ?? String.empty;
     if (response.fromCache !== true || String.isNullOrWhitespace(ip) || this.check.allowsConnection(response.url, [], ip))
       return false;
@@ -84,8 +94,9 @@ export class WebViewCacheGuard {
     return true;
   }
 
-  public noteRedirect(requestId: number): void {
-    this.forget(requestId);
+  public noteRedirect(redirect: IWebViewRedirect): void {
+    this.noteStarted(redirect);
+    this.forget(redirect.id);
   }
 
   public async endAsync(requestId: number, error: string | null): Promise<void> {
@@ -214,7 +225,7 @@ export class WebViewCacheGuard {
   private async isElsewhereAsync(url: string): Promise<boolean> {
     const host = new URL(url).hostname.replace(Resources.webViewBracketsPattern, String.empty);
     const [isProxied, addresses] = await Promise.all([this.isProxiedAsync(url), isIP(host) !== 0 ? [host] : this.session.resolveHostAsync(host).catch(() => [])]);
-    return isProxied || addresses.some(t => !this.check.allowsConnection(url, [], t));
+    return isProxied || (this.needsProof && addresses.length === 0) || addresses.some(t => !this.check.allowsConnection(url, [], t));
   }
 
   private async cameFromElsewhereAsync(request: IWebViewRequest): Promise<boolean> {

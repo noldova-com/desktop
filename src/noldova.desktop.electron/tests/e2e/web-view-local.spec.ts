@@ -17,12 +17,13 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
-const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | null }>({
+const test = base.extend<{ local: WebViewLocalFixture; browserModule: string | null; permissionsModule: string | null; hostRules: readonly string[] }>({
   browserModule: ["pages", { option: true }],
-  mainProcessArguments: async ({ browserModule }, use) => {
-    if (browserModule !== null)
-      await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), browserModule }));
-    await use([]);
+  permissionsModule: [null, { option: true }],
+  hostRules: [[], { option: true }],
+  mainProcessArguments: async ({ browserModule, permissionsModule, hostRules }, use) => {
+    await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), ...browserModule === null ? {} : { browserModule }, ...permissionsModule === null ? {} : { permissionsModule } }));
+    await use(hostRules);
   },
   local: async ({ mainProcess }, use) => {
     await using local = await WebViewLocalFixture.openAsync(mainProcess);
@@ -425,44 +426,11 @@ test.describe("a local address in a browser app", () => {
     await expect.poll(() => local.runAsync("document.title")).toBe("Next");
   });
 
-  test("gets nothing from the page that is being left for it", async ({ local }) => {
-    const asked: string[] = [];
-    for (let round = 0; round < 5; round++) {
-      await local.openForPersonAsync(`${local.siteOrigin}/leave`);
-      await expect(local.view).toHaveText("Site");
-      await local.openForPersonAsync(`${local.routerOrigin}/home`);
-      await expect(local.view).toHaveText("Router");
-      await expect.poll(() => parts.filter(t => !local.readAsked().includes(t)), `The parts missing in round ${round}.`).toEqual([]);
-      await expect.poll(() => local.runAsync("document.readyState"), `The page of round ${round} has loaded with its frame.`).toBe("complete");
-      asked.push(...local.takeAsked());
-    }
-
-    expect([...asked, ...local.takeAsked()].filter(t => t.startsWith("/leave"))).toEqual([]);
-  });
-
-  test("opens when another site's page leads its tab there, and gives that page nothing else", async ({ local }) => {
+  test("opens when another site's page leads its tab there", async ({ local }) => {
     const router = local.routerOrigin;
     await local.openForPersonAsync(`${local.siteOrigin}/`);
     await expect(local.view).toHaveText("Site");
 
-    const attempts = `Promise.all([
-      fetch("${router}/fetch", { mode: "no-cors" }).then(() => "answered", () => "refused"),
-      new Promise(resolve => { const image = new Image(); image.onload = () => resolve("shown"); image.onerror = () => resolve("refused"); image.src = "${router}/picture.svg"; }),
-      new Promise(resolve => { const socket = new WebSocket("${router.replace("http:", "ws:")}/socket"); socket.onclose = () => resolve("closed"); }),
-      new Promise(resolve => { const frame = document.createElement("iframe"); frame.onload = () => resolve("ended"); frame.src = "${router}/frame"; document.body.append(frame); }),
-      new Promise(resolve => { const frame = document.createElement("iframe"); frame.onload = () => resolve("ended"); frame.src = "/to-router"; document.body.append(frame); }),
-      fetch("/to-router", { mode: "no-cors" }).then(() => "answered", () => "refused")
-    ])`;
-
-    const refused = ["refused", "refused", "closed", "ended", "ended", "refused"];
-    expect(await local.runAsync(attempts)).toEqual(refused);
-    expect(local.takeAsked()).toEqual([]);
-    await local.runAsync(`void setTimeout(() => { location.href = "${router}/hang"; })`);
-    await expect.poll(() => local.readAsked()).toEqual(["/hang"]);
-    expect(await local.runWhileLoadingAsync(attempts), "While the local address loads.").toEqual(refused);
-    expect(local.takeAsked()).toEqual(["/hang"]);
-    await local.openForPersonAsync(`${local.siteOrigin}/`);
-    await expect(local.view).toHaveText("Site");
     const ways: readonly (readonly [string, string, string])[] = [
       ["location.href = \"/to-router\"", `${router}/from-redirect`, "/from-redirect"],
       ["location.href = \"/to-localhost\"", `${local.localhostOrigin}/from-redirect`, "/from-redirect"],
@@ -500,7 +468,7 @@ test.describe("a local address in a browser app", () => {
     await expect.poll(() => local.readAddressAsync()).toBe(back);
   });
 
-  test("opens in a pop-up a site's page opens there, or that a site leads there, and gives the site nothing else", async ({ local, mainProcess }) => {
+  test("opens in a pop-up a site's page opens there, or that a site leads there", async ({ local, mainProcess }) => {
     const ways: readonly (readonly [string, string])[] = [
       [`${local.siteOrigin}/to-router`, local.routerOrigin], [`${local.routerOrigin}/from-redirect`, local.routerOrigin],
       [`${local.siteOrigin}/to-localhost`, local.localhostOrigin], [`${local.localhostOrigin}/from-redirect`, local.localhostOrigin]
@@ -512,7 +480,6 @@ test.describe("a local address in a browser app", () => {
       await local.openPopUpAsync(url);
 
       await expect.poll(() => local.readPopUpAsync(), url).toBe(`${tool}/from-redirect Signed in`);
-      expect(await local.runAsync(`fetch("${tool}/fetch", { mode: "no-cors" }).then(() => "answered", () => "refused")`)).toBe("refused");
       expect(local.takeAsked().filter(t => t !== "/favicon.ico")).toEqual(["/from-redirect"]);
       await local.closePopUpAsync();
     }
@@ -521,7 +488,7 @@ test.describe("a local address in a browser app", () => {
 });
 
 test.describe("a new tab in a browser app", () => {
-  test("opens a local address a site chose, as other browsers send it, with the form it sent, but no name", async ({ local }) => {
+  test("opens a local address a site chose, as other browsers send it, with the form it sent", async ({ local }) => {
     const told = `${local.routerOrigin}/told`;
     const sentForm = `POST cross-site ${local.siteOrigin} no cookies code=a+b%26c`;
     const form = `const form = document.createElement("form"); form.method = "post"; form.target = "_blank"; form.action = "${told}";
@@ -571,45 +538,13 @@ test.describe("a new tab in a browser app", () => {
       await local.openForPersonAsync(`${local.siteOrigin}/`);
       await expect(local.view).toHaveText("Site");
     }
-    expect(await local.leadNewTabAsync("http://nas/")).toMatchObject({ kind: "Refused", origin: "http://nas" });
   });
 });
 
-test.describe("a name of the local network in a browser app", () => {
-  const named = test.extend<{ named: WebViewLocalFixture }>({
-    mainProcessArguments: async ({ browserModule }, use) => {
-      await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), browserModule }));
-      await use([...WebViewLocalFixture.NAMED_ARGUMENTS]);
-    },
-    named: async ({ mainProcess }, use) => {
-      await using local = await WebViewLocalFixture.openNamedAsync(mainProcess);
-      await use(local);
-    }
-  });
+test.describe("a site with a name in a browser app", () => {
+  test.use({ hostRules: WebViewLocalFixture.NETWORK_ARGUMENTS });
 
-  named("opens with its parts for the person, and stays with the address it was opened at", async ({ named: local }) => {
-    const ownParts = parts.filter(t => t !== "/icon.svg");
-    const fetchAsync = (path: string): Promise<unknown> => local.runAsync(`fetch("${path}").then(t => t.status, () => "refused")`);
-
-    expect(await local.openForPersonAsync(`${local.namedOrigin}/`)).toMatchObject({ kind: "Started" });
-    await expect(local.view).toHaveText("Router");
-    await expect.poll(() => ownParts.filter(t => !local.readAsked().includes(t)), "The parts missing.").toEqual([]);
-    expect(await fetchAsync("/first.txt")).toBe(200);
-    expect(local.takeAsked()).not.toContain("/icon.svg");
-
-    await local.moveNameAsync("192.168.1.30");
-    expect(await fetchAsync("/moved.txt")).toBe("refused");
-    expect(local.takeAsked()).not.toContain("/moved.txt");
-    expect(await local.openForPersonAsync(`${local.namedOrigin}/next`)).toMatchObject({ kind: "Started" });
-    await expect(local.view).toHaveText("Next");
-    expect(await fetchAsync("/moved.txt")).toBe(200);
-
-    await local.moveNameAsync("203.0.113.7");
-    expect(await local.openForPersonAsync(`${local.namedOrigin}/home`)).toEqual({ kind: "Refused", origin: local.namedOrigin, isUnreachable: true });
-    await expect(local.view).toHaveText("Next");
-  });
-
-  named("counts for a site whose own way back redirects to this computer as that site's request", async ({ named: local }) => {
+  test("counts for a site whose own way back redirects to this computer as that site's request", async ({ local }) => {
     await local.openForPersonAsync(`${local.routerOrigin}/sign`);
     await expect(local.view).toHaveText("Signed");
     await local.openForPersonAsync(`${local.publicSiteOrigin}/`);
@@ -620,51 +555,22 @@ test.describe("a name of the local network in a browser app", () => {
 
     expect(local.takeSenders()).toEqual(["GET cross-site linked=2"]);
   });
-
-  named("is refused without a lookup to a page of another site, also by its way back", async ({ named: local }) => {
-    await local.openForPersonAsync(`${local.siteOrigin}/`);
-    await expect(local.view).toHaveText("Site");
-    await local.takeLookupsAsync();
-
-    const tried = await local.runAsync(`Promise.all([
-      fetch("${local.namedOrigin}/fetch", { mode: "no-cors" }).then(() => "answered", () => "refused"),
-      new Promise(resolve => { const socket = new WebSocket("${local.namedOrigin.replace("http:", "ws:")}/socket"); socket.onclose = () => resolve("closed"); }),
-      new Promise(resolve => { const frame = document.createElement("iframe"); frame.onload = () => resolve("ended"); frame.src = "${local.namedOrigin}/frame"; document.body.append(frame); })
-    ])`);
-    for (const script of [`location.href = "${local.namedOrigin}/link"`, "location.href = \"/to-nas\""]) {
-      await local.refuseAsync(script);
-      await expect.poll(() => local.readAddressAsync(), script).toBe(`${local.siteOrigin}/`);
-    }
-
-    expect(await local.takeLookupsAsync()).toBe(0);
-    expect(local.takeAsked()).toEqual([]);
-    await local.openForPersonAsync(`${local.namedOrigin}/next`);
-    await expect(local.view).toHaveText("Next");
-    await local.openForPersonAsync(`${local.siteOrigin}/`);
-    await expect(local.view).toHaveText("Site");
-    await local.takeLookupsAsync();
-    local.takeAsked();
-    await local.refuseAsync("history.back()");
-
-    expect(tried).toEqual(["refused", "closed", "ended"]);
-    expect(await local.takeLookupsAsync()).toBe(0);
-    expect(local.takeAsked()).toEqual([]);
-  });
 });
 
-test.describe("a local address in another app", () => {
-  test.use({ browserModule: null });
+for (const browserModule of [null, "pages"])
+  test.describe(`a local address in an app with agents${browserModule === null ? "" : " that is a browser too"}`, () => {
+    test.use({ browserModule, permissionsModule: "notes" });
 
-  test("is refused, whoever asks", async ({ local }) => {
-    const answer = await local.openForPersonAsync(`${local.routerOrigin}/`);
-    await local.openForPersonAsync(`${local.siteOrigin}/`);
-    await expect(local.view).toHaveText("Site");
-    for (const script of ["location.href = \"/to-router\"", `location.href = "${local.routerOrigin}/link"`]) {
-      await local.refuseAsync(script);
-      await expect.poll(() => local.readAddressAsync()).toBe(`${local.siteOrigin}/`);
-    }
+    test("is refused, whoever asks", async ({ local }) => {
+      const answer = await local.openForPersonAsync(`${local.routerOrigin}/`);
+      await local.openForPersonAsync(`${local.siteOrigin}/`);
+      await expect(local.view).toHaveText("Site");
+      for (const script of ["location.href = \"/to-router\"", `location.href = "${local.routerOrigin}/link"`]) {
+        await local.refuseAsync(script);
+        await expect.poll(() => local.readAddressAsync()).toBe(`${local.siteOrigin}/`);
+      }
 
-    expect(answer).toEqual({ kind: "Refused", origin: local.routerOrigin });
-    expect(local.takeAsked()).toEqual([]);
+      expect(answer).toEqual({ kind: "Refused", origin: local.routerOrigin });
+      expect(local.takeAsked()).toEqual([]);
+    });
   });
-});

@@ -28,7 +28,13 @@ import {
 
 import { CrashingRuntimeFixture } from "../../fixtures/crashing-runtime.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
-import { HeldTerminal } from "../../../src/services/terminal-host/held-terminal.js";
+import { Resources } from "../../../src/resources.js";
+import { TerminalLauncher } from "../../../src/services/process/terminal-launcher.js";
+import { NativeAddon } from "../../../src/services/native/native-addon.js";
+import { HeldTerminalEnder } from "../../../src/services/terminal-host/held-terminal-ender.js";
+import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
+import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
+import { LibraryCopy } from "../../../src/models/library-copy.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessKillFixture } from "../../fixtures/process-kill.fixture.js";
@@ -37,6 +43,7 @@ import type { ProcessTableEntry } from "../../../src/models/process-table-entry.
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramEndFixture } from "../../fixtures/program-end.fixture.js";
 import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
+import { TerminalLaunchFixture } from "../../fixtures/terminal-launch.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalHandleFixture } from "../../fixtures/pseudo-terminal-handle.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
@@ -687,35 +694,121 @@ export class NodePtyTerminalsTests {
   @TestMethod
   @PlatformFixture.macOnly()
   public async keepsTheOutputWhenMacClosesTheProgramsTerminalBeforeTheFirstRead(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const request = new PseudoTerminalRequest(pty, "/usr/bin/printf", ["printed"], folder.path, 80, 24, NodePtyTerminalsTests.ENVIRONMENT);
+    const library: IPseudoTerminalLibrary = {
+      spawn(file, args, options) {
+        const writer = pty.spawn(file, args, options);
+        execFileSync("/bin/sh", ["-c", `
+          while state=$(/bin/ps -p "$1" -o state= -o comm=); do
+            case "$state" in ""|Z*|" "Z*|*terminal-start) break ;; esac
+          done
+        `, "wait", String(writer.pid)], { timeout: ProgramFixture.LAUNCH_MILLISECONDS });
+        return writer;
+      }
+    };
+    const program = "/usr/bin/printf";
+    const environment = NodePtyTerminalsTests.ENVIRONMENT;
+    const request = new PseudoTerminalRequest(library, program, ["printed"], folder.path, 80, 24, environment);
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request);
-    const writer = pty.spawn("/usr/bin/printf", ["held"], { cwd: folder.path });
-    const held = new HeldTerminal(new HeldTerminalName(ProcessSupervisorFixture.MODULE, "short"), "/usr/bin/printf", writer, 80, 24, folder.path,
-      process.platform, 1, new Date(), () => true);
-    const control = pty.spawn("/usr/bin/printf", ["control"], { cwd: folder.path });
-    execFileSync(process.execPath, ["-e", `
-      const check = setInterval(() => {
-        try { process.kill(Number(process.argv[1]), 0); }
-        catch { clearInterval(check); }
-      }, 10);
-    `, String(control.pid)], { timeout: ProgramFixture.LAUNCH_MILLISECONDS });
+    const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "short");
+    const held = NodePtyTerminalsTests.heldIn(folder.path, library);
+    try {
+      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, ["held"], null, 80, 24, folder.path, environment, false), 1);
+      const exit = await terminal.exited;
+      await ProcessSupervisorFixture.waitForAsync(() => held.list(name.moduleId).some(t => !Object.isNull(t.exit)));
+      const attached = held.attach(name, 1);
+      Assert.isTrue(exit.isClean);
+      Assert.areEqual(0, attached.record.exit?.exitCode);
+      Assert.areEqual("printed,held", [NodePtyTerminalsTests.collect(terminal)(), attached.replay.text].join());
+      await ProcessSupervisorFixture.programsLeftAsync(processes);
+    }
+    finally {
+      await held.endAllAsync();
+    }
+  }
 
-    const exit = await terminal.exited;
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async drainsTheWholeLastWriteFromOrdinaryAndHeldTerminals(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const held = NodePtyTerminalsTests.heldIn(folder.path, pty);
+    const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "many");
+    const program = "/bin/sh";
+    const environment = NodePtyTerminalsTests.ENVIRONMENT;
+    const block = "abcdefgh".repeat(128);
+    const args = ["-c", 'i=0; while [ "$i" -lt 256 ]; do printf %s "$1"; i=$((i+1)); done; printf end', "print", block];
+    const request = new PseudoTerminalRequest(pty, program, args, folder.path, 80, 24, environment);
+    const terminal = await processes.startPseudoTerminalAsync(name.moduleId, request);
     const output = NodePtyTerminalsTests.collect(terminal);
+    try {
+      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, args, null, 80, 24, folder.path, environment, false), 1);
+      Assert.isTrue((await ProcessSupervisorFixture.exitedAsync(terminal)).isClean);
+      await ProcessSupervisorFixture.waitForAsync(() => held.list(name.moduleId).some(t => !Object.isNull(t.exit)));
+      const attached = held.attach(name, 1);
+      Assert.areEqual(0, attached.record.exit?.exitCode);
+      Assert.areEqual(program, attached.record.program);
+      const expected = block.repeat(256) + "end";
+      for (const text of [output(), attached.replay.text]) {
+        Assert.areEqual(expected.length, text.length);
+        Assert.isTrue(text === expected);
+      }
+      await ProcessSupervisorFixture.programsLeftAsync(processes);
+    }
+    finally {
+      await held.endAllAsync();
+    }
+  }
 
-    Assert.isTrue(exit.isClean);
-    Assert.areEqual("printed", output());
-    await held.exited;
-    Assert.isTrue(held.isClean);
-    Assert.areEqual("held", held.attach(1).replay.text);
-    await ProcessSupervisorFixture.programsLeftAsync(processes);
+  @TestMethod
+  public async startsBothTerminalsDirectlyAndReportsAMissingHelper(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const diagnostics = new TextOutputFixture();
+    const library = new PseudoTerminalLibraryFixture();
+    const held = NodePtyTerminalsTests.heldIn(folder.path, library, diagnostics);
+    const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "direct");
+    const program = process.execPath;
+    const args = [ProgramFixture.file, ProgramFixture.EXIT, "17"];
+    const environment = NodePtyTerminalsTests.ENVIRONMENT;
+    const spawn = TerminalLauncher.spawn;
+    const mac = mock.method(TerminalLauncher, "spawn", (...[copy, file, parameters, options, , report]: Parameters<typeof spawn>) =>
+      spawn(copy, file, parameters, options, "darwin", report));
+    const locate = NativeAddon.locate;
+    const missing = mock.method(NativeAddon, "locate", (file: string, platform?: string, architecture?: string) =>
+      file === Resources.terminalStartProgram ? path.join(folder.path, file) : locate(file, platform, architecture));
+    try {
+      const request = new PseudoTerminalRequest(library, program, args, folder.path, 80, 24, environment);
+      const terminal = await processes.startPseudoTerminalAsync(name.moduleId, request);
+      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, args, null, 80, 24, folder.path, environment, false), 1);
+      Assert.areEqual(17, (await ProcessSupervisorFixture.exitedAsync(terminal)).code);
+      await ProcessSupervisorFixture.waitForAsync(() => held.list(name.moduleId).some(t => !Object.isNull(t.exit)));
+      Assert.areEqual(17, held.attach(name, 1).record.exit?.exitCode);
+      Assert.isTrue(settings.diagnostics.text.includes(Resources.terminalStartUnavailable));
+      Assert.isTrue(diagnostics.text.includes(Resources.terminalStartUnavailable));
+      await ProcessSupervisorFixture.programsLeftAsync(processes);
+    }
+    finally {
+      missing.mock.restore();
+      mac.mock.restore();
+      await held.endAllAsync();
+    }
+  }
+
+  private static heldIn(folder: string, library: IPseudoTerminalLibrary, diagnostics: TextOutputFixture = new TextOutputFixture()): HeldTerminals {
+    return new HeldTerminals({ acquireAsync: async () => new LibraryCopy(folder, library), releaseAsync: async () => undefined },
+      process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, new ProcessSettings(300, 2_000), diagnostics));
   }
 
   @TestMethod
   public async givesTheExitCodeOfAProgramThatExitsByItselfAndSaysNothingOfIt(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -756,6 +849,7 @@ export class NodePtyTerminalsTests {
 
   @TestMethod
   public async endsARunningProgramItsOwnWayAndWhatAnEarlierRuntimeLeftRunning(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const earlier = ProcessSupervisorFixture.create(settings);
@@ -1437,6 +1531,7 @@ export class ProcessSupervisorTerminalsTests {
 
   @TestMethod
   public async startsAProgramInAPseudoTerminalWithTheWholeEnvironmentAndForgetsItOnceItExits(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -1460,7 +1555,19 @@ export class ProcessSupervisorTerminalsTests {
     Assert.areEqual(0, (await ProcessSupervisorFixture.recordsAsync(settings)).length);
     Assert.areEqual(`[["${ProcessSupervisorTerminalsTests.KEPT}","whole"]]`, JSON.stringify(JsonReader.parse(output()).readValue("kept")));
     Assert.areEqual(`xterm-256color 80x24 ${folder.path} true false`, `${options?.name} ${options?.cols}x${options?.rows} ${options?.cwd} ${options?.useConptyDll} ${options?.conptyInheritCursor}`);
-    Assert.areEqual(`${process.execPath} ${ProgramFixture.file} ${ProgramFixture.ENVIRONMENT}`, library.started.join(","));
+    const command = `${process.execPath} ${ProgramFixture.file} ${ProgramFixture.ENVIRONMENT}`;
+    const started = library.started.join(",");
+    if (process.platform === "darwin") {
+      const prefix = `${NativeAddon.locate(Resources.terminalStartProgram)} ${process.pid} `;
+      Assert.isTrue(started.startsWith(prefix));
+      const suffix = ` ${TerminalLaunchFixture.WAIT_LIMIT} ${command}`;
+      Assert.isTrue(started.endsWith(suffix));
+      const gate = started.slice(prefix.length, -suffix.length);
+      Assert.isTrue(path.basename(gate).startsWith(Resources.terminalStartPrefix));
+      Assert.isFalse(existsSync(gate));
+    }
+    else
+      Assert.areEqual(command, started);
   }
 
   @TestMethod
@@ -1527,6 +1634,7 @@ export class ProcessSupervisorTerminalsTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async killsATerminalThatIgnoresTheHangupAfterTheGraceAndGivesASecondCallerTheSameAnswer(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.createWith(settings, new ProcessSettings(300));
@@ -1622,6 +1730,7 @@ export class ProcessSupervisorTerminalsTests {
 
   @TestMethod
   public async stopsATerminalWhenItsSignalAbortsAndEndsWhatAnEarlierRuntimeLeftRunning(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const earlier = ProcessSupervisorFixture.create(settings);
@@ -1649,6 +1758,7 @@ export class ProcessSupervisorTerminalsTests {
 
   @TestMethod
   public async recordsThatAProgramRunsInATerminalAndSeesItWhileItRuns(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.createSeeing(settings);
@@ -2101,6 +2211,7 @@ export class ProcessSupervisorTerminalsTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async endsAStoppedTerminalWhoseOutputIsPausedWithoutACodeWhenTheLibraryNeverReportsItsExit(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisor.create(settings.database, process.platform, process.env, settings.diagnostics, new ProcessSettings(3_500, 500, 5_000, 100, 100));
@@ -2126,6 +2237,7 @@ export class ProcessSupervisorTerminalsTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async endsATerminalWhoseProgramExitsByItselfWithoutACodeWhenTheLibraryNeverReportsItsExit(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisor.create(settings.database, process.platform, process.env, settings.diagnostics, new ProcessSettings(300, 500, 5_000, 100, 100));

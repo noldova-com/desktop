@@ -7,7 +7,7 @@
  */
 
 import type { StopPolicy } from "@noldova/desktop.protocol";
-import type { AttachOptions, IRuntimeClientListener } from "@noldova/desktop.runtime";
+import type { AttachOptions, IRuntimeClientListener, LeftoverRuntime } from "@noldova/desktop.runtime";
 
 import type { IRuntimeConnection } from "./i-runtime-connection.js";
 
@@ -17,4 +17,5 @@ export interface IRuntimeLauncher {
 
   endUnstoppedAsync(signal?: AbortSignal): Promise<boolean>;
   endNowAsync(): Promise<boolean>;
+  endLeftoverAsync(leftover: LeftoverRuntime): Promise<boolean>;
 }

@@ -100,4 +100,12 @@ describe("ViewRegistry", () => {
 
     expect(["browser.page", "notes.note", "gone.page"].map(t => registry.drawsWindowRow(t))).toEqual([true, false, false]);
   });
+
+  it("can show a view of its own without instances, unless its module is absent", () => {
+    const session = new ViewType("terminal.session", DockSide.Bottom, false, true);
+    const registry = new ViewRegistry([new ViewType("notes.list", DockSide.Left, true), new ViewType("clock.face", DockSide.Left, false), session], [],
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, new Set(["clock.face"]));
+
+    expect(["notes.list", "clock.face", "terminal.session", "gone.view"].map(t => registry.canShowView(t))).toEqual([true, false, false, false]);
+  });
 });

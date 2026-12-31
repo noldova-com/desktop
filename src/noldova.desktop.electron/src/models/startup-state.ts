@@ -7,7 +7,7 @@
  */
 
 import type { JsonObject } from "@noldova/context.json";
-import type { StartExplanation } from "@noldova/desktop.runtime";
+import type { LeftoverRuntime, StartExplanation } from "@noldova/desktop.runtime";
 
 import { StartupStateKind } from "../enums/startup-state-kind.js";
 import { Resources } from "../resources.js";
@@ -27,6 +27,10 @@ export class StartupState {
     return new StartupState(StartupStateKind.Connecting, description === String.empty ? [] : [description, elapsed]);
   }
 
+  public static closing(): StartupState {
+    return new StartupState(StartupStateKind.Closing, []);
+  }
+
   public static preShellData(location: string): StartupState {
     return new StartupState(StartupStateKind.PreShellData, [location]);
   }
@@ -43,6 +47,12 @@ export class StartupState {
     return new StartupState(StartupStateKind.NewerBuild, [version]);
   }
 
+  public static leftoverRuntime(leftover: LeftoverRuntime | null): StartupState {
+    return new StartupState(StartupStateKind.LeftoverRuntime, Object.isNull(leftover)
+      ? []
+      : [Resources.formatLeftoverProcess(leftover.process.processId, StartupState.findOtherName(leftover.program)), leftover.program]);
+  }
+
   public static failed(message: string): StartupState {
     return new StartupState(StartupStateKind.Failed, [message]);
   }
@@ -57,5 +67,14 @@ export class StartupState {
 
   public toJson(): JsonObject {
     return { [Resources.kindField]: this.kind, [Resources.detailsField]: [...this.details] };
+  }
+
+  private static findOtherName(program: string): string {
+    const name = program.replace(Resources.programFolderPattern, String.empty);
+    return StartupState.simplify(name.replace(Resources.programSuffixPattern, String.empty)) === StartupState.simplify(Resources.applicationName) ? String.empty : name;
+  }
+
+  private static simplify(name: string): string {
+    return name.replace(Resources.nameSeparatorsPattern, String.empty).toLowerCase();
   }
 }

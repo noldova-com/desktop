@@ -13,6 +13,7 @@ import { WebViewEventKind, WebViewPermission, WebViewPermissionAnswer, WebViewPe
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewPermissionState } from "../interfaces/i-web-view-permission-state.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
+import { WebViewPermissionGrant } from "../models/web-view-permission-grant.js";
 import { WebViewPermissionQuestion } from "../models/web-view-permission-question.js";
 import { Resources } from "../resources.js";
 import type { WebViewAskedLoad } from "./web-view-asked-load.js";
@@ -39,7 +40,9 @@ export class WebViewPermissionGate {
   private load: WebViewAskedLoad | null = null;
   private loadControls: number | null = null;
   private ownIndex: number = 0;
-  private hasDevices: boolean = false;
+  private devices: ReadonlySet<WebViewPermission> = new Set();
+  private devicesOrigin: string | null = null;
+  private readonly grants: Map<WebViewPermissionGrant, WebViewPermissionQuestion | null> = new Map();
 
   public constructor(declared: readonly WebViewPermission[], book: WebViewPermissionBook, readState: () => IWebViewPermissionState,
     wasPressedAsync: (request: IWebViewPermissionRequest) => Promise<boolean>, askSystemAsync: (permission: WebViewPermission) => Promise<boolean>,
@@ -60,7 +63,11 @@ export class WebViewPermissionGate {
   }
 
   public get holdsDevices(): boolean {
-    return this.hasDevices;
+    return this.devices.size > 0;
+  }
+
+  public get heldDevices(): readonly WebViewPermission[] {
+    return [...this.devices];
   }
 
   public get isAsking(): boolean {
@@ -81,27 +88,44 @@ export class WebViewPermissionGate {
       return this.refuseFor(Resources.permissionRequest, permissions, request);
     if (permissions.some(t => this.book.find(origin, t) === WebViewPermissionSetting.Block))
       return false;
+    const grant = new WebViewPermissionGrant(origin, permissions);
+    this.grants.set(grant, null);
+    try {
+      return await this.requestGrantAsync(grant, origin, permissions, request, isPressed, relays);
+    }
+    finally {
+      this.grants.delete(grant);
+    }
+  }
+
+  private async requestGrantAsync(grant: WebViewPermissionGrant, origin: string, permissions: readonly WebViewPermission[], request: IWebViewPermissionRequest,
+    isPressed: boolean, relays: number): Promise<boolean> {
     const document = this.documents;
     const controls = this.controls;
     const isReading = permissions.includes(WebViewPermission.ClipboardRead);
     const isPersons = !isReading || (isPressed && await this.wasPressedAsync(request) && this.isPersons(relays));
-    if (document !== this.documents)
+    if (document !== this.documents || grant.isTakenBack)
       return false;
     if (!isPersons)
       return this.refuseFor(Resources.permissionRequest, permissions, request);
     const undecided = permissions.filter(t => !this.isAllowed(origin, t));
-    if (undecided.length > 0 && !await this.askAsync(origin, undecided, isPressed))
+    if (undecided.length > 0 && !await this.askAsync(grant, origin, undecided, isPressed))
+      return false;
+    if (grant.isTakenBack)
       return false;
     if (isReading)
       await this.focusAsync();
     for (const permission of permissions)
-      if (document === this.documents && !await this.askSystemAsync(permission))
+      if (document === this.documents && !grant.isTakenBack && !await this.askSystemAsync(permission))
         return this.refuseFor(Resources.systemPermissionRequest, permissions, request);
-    if (document !== this.documents)
+    if (document !== this.documents || grant.isTakenBack)
       return false;
     if (controls !== this.controls || (isReading && !this.isPersons(relays)))
       return this.refuseFor(Resources.permissionRequest, permissions, request);
-    this.hasDevices ||= !isReading;
+    if (!isReading) {
+      this.devices = new Set([...this.devices, ...permissions]);
+      this.devicesOrigin = origin;
+    }
     if (undecided.length === 0)
       this.emit(WebViewEventKind.PermissionUsed, { [Resources.originField]: origin, [Resources.permissionsField]: [...permissions] });
     return true;
@@ -137,7 +161,7 @@ export class WebViewPermissionGate {
     if (URL.parse(address)?.origin !== this.onceOrigin)
       this.forgetOnce();
     this.leave();
-    this.hasDevices = false;
+    this.noteDevicesEnded();
     if (this.ownIndex > 0 && address !== Resources.blankPage && readHistory().index < this.ownIndex)
       this.isMarked = true;
     if (this.load?.isAt(address) !== true)
@@ -163,20 +187,39 @@ export class WebViewPermissionGate {
     this.endQuestions();
   }
 
+  public noteDevicesEnded(): void {
+    this.devices = new Set();
+    this.devicesOrigin = null;
+  }
+
+  public takeBack(origin: string | null, permissions: readonly WebViewPermission[]): boolean {
+    if (Object.isNull(origin) || origin === this.onceOrigin)
+      this.once = new Set([...this.once].filter(t => !permissions.includes(t)));
+    for (const grant of this.grants.keys())
+      grant.takeBack(origin, permissions);
+    for (const question of [...this.questions.values()])
+      if (question.isAbout(origin, permissions) || ![...this.grants].some(([grant, waited]) => waited === question && !grant.isTakenBack))
+        this.endQuestion(question);
+    return (Object.isNull(origin) || origin === this.devicesOrigin) && permissions.some(t => this.devices.has(t));
+  }
+
   public forgetOnce(): void {
     this.once = new Set();
     this.onceOrigin = null;
   }
 
-  private askAsync(origin: string, permissions: readonly WebViewPermission[], fromPress: boolean): Promise<boolean> {
+  private askAsync(grant: WebViewPermissionGrant, origin: string, permissions: readonly WebViewPermission[], fromPress: boolean): Promise<boolean> {
     const waiting = [...this.questions.values()].find(t => t.asksFor(permissions));
-    if (!Object.isUndefined(waiting))
+    if (!Object.isUndefined(waiting)) {
+      this.grants.set(grant, waiting);
       return waiting.answered;
+    }
     if (this.dismissals.get(WebViewPermissionGate.format(origin, permissions)) === this.readState().presses)
       return Promise.resolve(false);
     this.asked += 1;
     const question = new WebViewPermissionQuestion(String(this.asked), origin, permissions);
     this.questions.set(question.id, question);
+    this.grants.set(grant, question);
     this.emit(WebViewEventKind.PermissionRequested, {
       [Resources.idField]: question.id,
       [Resources.originField]: origin,
@@ -188,11 +231,14 @@ export class WebViewPermissionGate {
   }
 
   private endQuestions(): void {
-    for (const question of [...this.questions.values()]) {
-      this.questions.delete(question.id);
-      question.settle(false);
-      this.emit(WebViewEventKind.PermissionSettled, { [Resources.idField]: question.id });
-    }
+    for (const question of [...this.questions.values()])
+      this.endQuestion(question);
+  }
+
+  private endQuestion(question: WebViewPermissionQuestion): void {
+    this.questions.delete(question.id);
+    question.settle(false);
+    this.emit(WebViewEventKind.PermissionSettled, { [Resources.idField]: question.id });
   }
 
   private isPersons(relays: number): boolean {

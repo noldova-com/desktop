@@ -8,10 +8,12 @@
 
 export enum StartupStateKind {
   Connecting = "Connecting",
+  Closing = "Closing",
   PreShellData = "PreShellData",
   WorkInProgress = "WorkInProgress",
   WaitingForWork = "WaitingForWork",
   NewerBuild = "NewerBuild",
+  LeftoverRuntime = "LeftoverRuntime",
   Failed = "Failed",
   Updating = "Updating",
   Ready = "Ready"

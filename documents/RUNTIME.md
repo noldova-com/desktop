@@ -9,10 +9,12 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   An app's data directory is in the person's home folder, under the name the app's identity gives, unless the runtime is given another; development and test runs never use the person's.
   A `--data-dir=<path>` argument names another for any build.
   Without it, a packaged build uses the one in the home folder, and a development build uses the folder its identity's data-directory variable names, or else the checkout's `_build/data`; a packaged build ignores that variable.
-- On macOS and Linux the data directory is private to the person's account: the main process, the launcher and the runtime make it when it is missing and set mode `0700` on it at every start, before they first use it, also when the folder was there before or a runtime already runs.
+- On macOS and Linux the data directory is private to the person's account: the main process, the launcher and the runtime make it when it is missing and close it to other accounts at every start, before they first use it, also when the folder was there before or a runtime already runs.
+  [Who holds the data directory](#who-holds-the-data-directory) says what private means and how the folder becomes it.
   A client told not to start a runtime makes no missing folder.
   The folder that data from before the shell is moved to is made private and checked in the same way, before anything is moved into it.
   When that isn't possible, such as on a disk that knows no such rights, the runtime starts all the same and writes it to its log, once at each start.
+- The runtime records that it holds the data directory as soon as it owns it, and empties the record right before it gives the directory up ([Who holds the data directory](#who-holds-the-data-directory)).
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
 - A part's stop has no limit, since it may be saving: one still going on after 5 seconds is named in the runtime's log, and so is the time it took once it ends.
@@ -35,6 +37,93 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A new owner removes the endpoint an earlier owner left before it listens.
 - The device folder, in the operating system's local application data, keeps what belongs to the device rather than to a data directory: its random identity, its last appearance, and each installation's record and launch barrier ([BUILD.md](BUILD.md#stopping-for-an-update)).
   Devices that share a data directory keep their own state by that identity.
+
+### Who holds the data directory
+
+The record `ownership/holder.json` says which runtime holds the data directory, or held it when its process ended: its process id, start time, account and program, the data directory's and the ownership file's identity on the disk, and a random value.
+Identity on the disk means the device and the file ID, so a folder moved to the same path is another folder.
+The steps below run in this order, and a step begins only when what the one before it promises is true.
+
+#### What is the runtime's own
+
+The runtime uses the `ownership` folder only when it is a real folder of the person with mode `0700`.
+In it, a `holder.json` that reads as a record is the runtime's, and so is an empty folder that a launcher left when it tried the mark.
+The name `holder.json` is reserved while the file is empty: whoever made it, an empty one is the runtime's, never counts as data from before the shell, and is written.
+The runtime deletes, renames and replaces nothing there.
+It makes a missing `holder.json` only when nothing has that name, opens it, checks the open file itself and that the name still leads to it, and from then on empties and writes only that open file.
+It changes the file only while it holds the ownership file, so two starts never change it at once.
+Which record it is always comes from the open file, never from its path: right before the first change, and after the record is written, the path is compared with the open file, the folder and the ownership file, and a file the path no longer leads to isn't changed.
+A record counts only when all of it is there, so one that is cut off is none, and the runtime publishes its endpoint only after its record is written to the disk, or after its log says that it has none.
+A file that takes the name meanwhile keeps its contents, since the runtime's open file is another one.
+Anything else at that place, such as a file, a link, a folder with other rights or a `holder.json` that isn't a record, also one a crash left half written, stays as it is and is never trusted.
+While such a thing takes the record's place, the runtime starts without a record and writes the file's path to its log, and a hung runtime is ended only when the person says so.
+The first start after it is moved away records again.
+What stays is never read as a record: a record counts only as a file of the person with mode `0600`, one name and at most 64 KiB, in that folder.
+Unrelated entries, also an unrelated `holder.json`, count as data from before the shell, as the rest of such a folder does.
+On a disk that ignores case, a folder spelled another way, such as `Ownership`, is this same folder, and its entries are looked at once.
+On Windows, which has no such modes, the folder and the file need only be a real folder and a real file.
+
+#### Making the folder private, on macOS and Linux
+
+Private means mode `0700`, the person as its owner and, on macOS, no entry that gives another account access.
+
+| Step | What must be true when it is done |
+|---|---|
+| 1. Open the folder and read its owner, rights and access entries | When it is private already, nothing else runs and its record stays |
+| 2. Set `1700` on the open folder | Other accounts are shut out, and the folder is marked as unfinished |
+| 3. When a record names the open folder, or the runtime's record is empty, take the ownership file, read the record again, empty it, write that to the disk and give the ownership file up | The path still names the open folder and the ownership file that was there before it was taken, and no record there names that folder. An empty record is written to the disk again, since the start that emptied it may not have finished that. When another start or a runtime holds the ownership file, the record stays, and the work stops. A record that names another folder, as one in a folder that took its place does, stays as it is |
+| 4. Write the folder to the disk | The mark and the emptied record last through a power loss |
+| 5. Read the access entries, then set `0700` on the open folder and write it to the disk | The path still names the open folder, and no entry gives another account access |
+| 6. Read owner, rights and access entries again | The folder is private, and the path still names it |
+
+When a step fails, or the path names another folder, the work stops: the other folder and its record stay as they are, and the opened folder keeps `1700` or gets it back, so the next start does the work again.
+When `1700` can't be set again after step 5, the folder can stay at `0700`; no earlier record names it then, since step 3 came first, the runtime that found this writes none, and the next start reads the owner, rights and entries again.
+An app that ends in between leaves `1700`, or a folder that no earlier record names.
+On a disk that drops the mark, a stopped repair can leave the earlier record in a folder at `0700`; the launcher tries the disk before it uses any record, and ends nothing by itself there.
+
+#### Holding the folder
+
+| Step | What must be true when it is done |
+|---|---|
+| 1. Read the folder's and the ownership file's identity, and make a missing ownership file first | The folder is the one whose rights were just checked |
+| 2. Take the ownership file, and read both identities again | No other runtime holds the directory, and both are the ones from step 1 |
+| 3. When the folder is private, open the record's file, empty it, write the whole new record and keep the file open | Both identities are still the ones from step 1, before the file is changed and after the record is written. The record names this process, or a process that ended, or there is none |
+| 4. Open the log and databases, start the parts, publish the endpoint | The record is there before anyone can connect |
+| 5. Stop: withdraw the endpoint, close the databases, clean up, close the log | The record still names this process, however long a step takes |
+| 6. Empty the record, through the file kept open, and write that to the disk | Nothing is left to save, and the emptied record lasts through a power loss |
+| 7. Give the ownership file up | The next runtime finds no record of this one |
+
+When the record can't be emptied or that can't be written to the disk at the stop, the runtime doesn't give the ownership file up; the system does it when the process ends, and the stop fails.
+So a record always names a process that holds the directory or has ended, and one that has ended is never found running, on Windows too.
+When the start once finds another folder or ownership file at the path, while it makes the folder private or in step 2 or 3, it stops, also when the first one is back afterwards.
+It stops as well when, right before the first change to a record, the path no longer leads to the `holder.json` it opened.
+It opens no log, database or endpoint then, and the record there stays as it is, since it may belong to a runtime that holds that directory.
+When the record can't be opened or written at the start, or the runtime can't read its own start time or program, it starts without one and writes it to its log.
+A record that can't be opened stays as it is and counts as data from before the shell, so an installation that has its database starts, and a new one asks first.
+
+#### Ending a runtime by its record, on macOS and Linux
+
+| Step | What must be true to go on |
+|---|---|
+| 1. Before the wait, read the ownership file's identity and the record | Both could be read; one that is missing or unreadable never leads to an automatic end |
+| 2. Wait | The same pair at every look; any other starts the 60 seconds again |
+| 3. Read the record | The folder is private, the record names that same folder and ownership file, and it is the one that waited |
+| 4. Try the mark in a new folder | The disk keeps `1700` |
+| 5. Read the process | Its id, start time, account and program are the record's, the program is this app's own, and the directory is owned |
+| 6. Read the record again | All of step 3 once more, so it is the one that waited |
+| 7. End the process with those it started | The directory is still owned, and nobody cancelled |
+
+#### Ending the runtime the app was connected to
+
+| Step | What must be true to go on |
+|---|---|
+| 1. When the connection opens, remember the process, its start, the connection's token, the ownership file and the record's random value | The system names the process, and the value counts only from a record that names it |
+| 2. After the wait, look whether the directory is owned | It is |
+| 3. Read the discovery file, the ownership file and the process | The token, when there is a file, the ownership file and the start are the remembered ones |
+| 4. Read the record | It has the remembered value, so that runtime hasn't let go; without a remembered value, the discovery file has to be there with the token |
+| 5. End the process with those it started | Nobody cancelled |
+
+Windows keeps the record for this comparison only.
 
 ## Endpoint and authentication
 
@@ -182,6 +271,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   It renames the file before deleting it: Windows refuses to open a file that is being deleted, and the launcher would take that for a failure.
   During a migration the launcher passes a `StartExplanation` with the text from `LaunchSettings.updateExplanation` (by default `desktop.product.updateExplanation`) to the startup listener and marks it visible after three seconds in that operation.
   The launcher checks at least once a second.
+  When a runtime the launcher didn't start still holds the directory after a quarter of the limit, 15 seconds, the window's quiet line says that the app is still closing and opens as soon as that's done.
   A restore of a backup reports once a second as long as it runs, through its copy and its full checks, so it is waited for however large the database is.
   A copy reports each 1,024 pages, writing at most once a second except when the operation changes.
   A separate worker runs the full SQLite integrity check on the read-only temporary online copy; a clone is checked after the start instead.
@@ -204,13 +294,20 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A progress file the launcher can't read, such as one locked or replaced by a folder, counts as no progress, and the 60 seconds stand; the launcher writes why to its log once per wait.
   A missing file is the usual case and isn't logged.
   Whenever the launcher finds that file changed since it last read it, which it does each time it wakes and at least every 60 seconds, the 60 seconds start again, so a large database's backup or migration that keeps moving is waited for however long it takes, while one that stops moving counts as hung within twice that time; the file an earlier start left counts only once it changes.
-  A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung, so the launcher ends it with every process it started and starts a runtime as when none runs.
-  It ends only the process the discovery file names, and only while that process started no later than the file was written and runs the executable the file names, so a process that took the id of one that ended is never touched; on Linux, an executable replaced or removed since the process started, as a package update does, which the process's `/proc` link shows with ` (deleted)` after its path, still counts as the one the file names; when the file is missing or can't be read, or names the launcher itself, it ends nothing and reports the limit as before.
+  A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung.
+  On macOS and Linux the launcher ends it by itself, with every process it started, and starts a runtime as when none runs, but only when the runtime's record proves the process, as [Who holds the data directory](#who-holds-the-data-directory) says.
+  The 60 seconds count for one record: they start again when the record changes, comes or goes, as when another runtime takes the directory over.
+  Otherwise, and always on Windows, it ends nothing by itself, and the app shows that it is still running in the background and doesn't answer.
+  "End it and open" is there when the process is known, from the record or else from the discovery file, and it started no later than that file was written, belongs to the person and runs this app's own program; the message names its id, and its program when the name differs from the app's, with the full path in the tooltip and in the log.
+  The press checks the same process again right before it ends it, on Windows while it holds the process open, so its id can't pass to another.
+  When it isn't the same any more, or can't be ended, the message has no button and says to restart the computer and open the app again.
+  "Cancel" leaves the process running and quits the app.
+  On Linux, an executable replaced or removed since the process started, as a package update does, which the process's `/proc` link shows with ` (deleted)` after its path, still counts as the same program.
+  The command line reports the limit and ends with its exit code for a failed start.
 - As the app quits, the main process asks the runtime to stop and then waits up to the stop timeout for it to let go of the data directory; a runtime that still owns it then is ended the same way, so a hung reply or command doesn't keep it running.
   The runtime it ends is the one the main process was connected to before the wait, so a runtime another client starts during the wait, such as the command line or an update, is left running.
-  A launcher that connects to a runtime asks the system which process is at the other end, and remembers it when it belongs to the same person and runs the app's own program: its id, its start, the connection's token and the ownership file.
-  As the app quits, it ends that process only while it still runs, the ownership file is the same one, the directory is still owned, and the discovery file, when there is one, still carries that token; otherwise it leaves the runtime running and writes why to its log.
-  A launcher that never connected ends the process the discovery file names before the wait, under the same conditions as at the 60 seconds above.
+  A launcher that connects to a runtime asks the system which process is at the other end, and remembers it when it belongs to the same person and runs the app's own program; it ends only that process, as [Who holds the data directory](#who-holds-the-data-directory) says, and otherwise leaves the runtime running and writes why to its log.
+  A launcher that never connected ends, on macOS and Linux, the process the runtime's record names, by the same steps as at the 60 seconds above and only when the record is the one it read before the wait; on Windows it ends nothing.
   It waits only after a stop the runtime accepted, or one that failed for a reason other than work in progress or a lost connection: a runtime kept for another client, one whose work the person chose to keep, and one the main process can no longer reach are left running, and the next start ends the last if it is hung.
   It watches the data directory's `discovery` folder, or its nearest existing parent until the folder is created, from before its first read, and reads the discovery file again only when that folder changes; once a watch starts it looks again, so a folder created meanwhile moves the watch down to it and the file is read again at once.
   A watch can also miss a change, as a macOS folder watch can under load, so every 100 ms it also compares the folder's entries, each one's name, file ID and modification time, with those it read when its last wait ended.
@@ -367,7 +464,13 @@ A runtime part starts a program only through its context, and the runtime, not t
   The runtime keeps a handle to the program's process with the program's job, until the job closes, so it then waits for that process to end, up to five seconds, and reads its exit code from Windows, as the signed number node-pty gives; `exited` resolves with that code.
   When the process still runs at that limit or Windows gives no code, `exited` resolves without a code and the runtime's diagnostics say why.
   On macOS, a program that exits before the first read can lose its output when the last descriptor on its side of the terminal closes.
-  The runtime and the terminal host each keep a read-only descriptor on that side of the terminals they start until the program reports its exit.
+  On that system node-pty closes the parent's descriptor before returning, so the program can already have finished when the caller gets the terminal.
+  The runtime and the terminal host start `terminal-start` in the terminal and open a read-only descriptor on the program's side before letting the helper run the program.
+  They keep the descriptor until the program reports its exit.
+  The helper replaces itself with the program, keeping the same process id, working folder and terminal.
+  If the parent disappears while the helper waits, the helper exits.
+  If the wait reaches 500 ms, the helper runs the program anyway and the caller reports the timeout.
+  If the helper is missing, fails its startup check or cannot be launched, the caller logs the failure and starts the program directly.
   If the library supplies no device name or the device cannot be opened, the terminal still runs without that protection.
   On macOS and Linux node-pty reports a program's exit only once the program's output closes, and that close may never come, as when the output was paused as the program ended, so the runtime also checks the program's process: every second while it runs, and every 50 ms while it is being ended.
   These checks stay timed: node-pty doesn't expose the exit its native side already has, and Node.js gives no exit event for a process it didn't start through `child_process`, nor a way to wait on one, so the process can only be asked again.

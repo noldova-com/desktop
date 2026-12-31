@@ -58,7 +58,7 @@ export interface IWebViewContents {
   reload(): void;
   stop(): void;
   takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
-  sharesProcess(): boolean;
+  sharesProcess(other?: number): boolean;
   endProcess(): void;
   setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;
@@ -92,7 +92,7 @@ export interface IWebViewContents {
   executeJavaScriptInFrame(url: string, code: string): Promise<unknown>;
   executeJavaScriptInNamedWorld(worldName: string, code: string, isPress?: boolean): Promise<unknown>;
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
-  on(event: "will-prevent-unload", listener: () => void): unknown;
+  on(event: "will-prevent-unload", listener: (event: IPreventableEvent) => void): unknown;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
   on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
   on(event: "will-attach-webview", listener: (event: IPreventableEvent) => void): unknown;

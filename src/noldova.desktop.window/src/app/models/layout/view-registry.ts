@@ -23,13 +23,14 @@ export class ViewRegistry {
   private readonly workDotDocuments: ReadonlySet<string>;
   private readonly absentDocuments: ReadonlySet<string>;
   private readonly rowDocuments: ReadonlySet<string>;
+  private readonly absentViews: ReadonlySet<string>;
 
   public readonly emptyRowPlaces: readonly string[];
 
   public constructor(views: readonly ViewType[], documents: readonly string[], documentPlaces: ReadonlyMap<string, string> = new Map(),
     renamableDocuments: ReadonlySet<string> = new Set(), preferredWidths: ReadonlyMap<string, number> = new Map(), collapsedDocks: ReadonlySet<DockSide> = new Set(),
     workDotDocuments: ReadonlySet<string> = new Set(), emptyRowPlaces: readonly string[] = [], absentDocuments: ReadonlySet<string> = new Set(),
-    rowDocuments: ReadonlySet<string> = new Set()) {
+    rowDocuments: ReadonlySet<string> = new Set(), absentViews: ReadonlySet<string> = new Set()) {
     if (documents.some(t => !Resources.contributionNamePattern.test(t)))
       throw new ArgumentException(Resources.invalidContributionName, Resources.documentsParameterName);
     if (new Set(views.map(t => t.name)).size !== views.length || new Set(documents).size !== documents.length)
@@ -53,6 +54,7 @@ export class ViewRegistry {
     this.emptyRowPlaces = emptyRowPlaces;
     this.absentDocuments = absentDocuments;
     this.rowDocuments = rowDocuments;
+    this.absentViews = absentViews;
   }
 
   public static createEmpty(): ViewRegistry {
@@ -65,6 +67,10 @@ export class ViewRegistry {
 
   public hasView(name: string): boolean {
     return this.viewTypes.has(name);
+  }
+
+  public canShowView(name: string): boolean {
+    return this.viewTypes.get(name)?.hasInstances === false && !this.absentViews.has(name);
   }
 
   public hasDocument(name: string): boolean {

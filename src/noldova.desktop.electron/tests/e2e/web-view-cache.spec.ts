@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { LockedCookiesFixture } from "./fixtures/locked-cookies.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewCacheFixture } from "./fixtures/web-view-cache.fixture.ts";
@@ -17,7 +18,7 @@ test.describe("the HTTP cache of web views", () => {
   test("answers a file a page asks for again, also after a restart, and each site on its own", async ({ mainProcess }) => {
     await using cache = await WebViewCacheFixture.openAsync(mainProcess);
 
-    expect([await cache.fetchAsync("/file"), await cache.fetchAsync("/file")]).toEqual(["200 4", "200 4"]);
+    expect([await cache.fetchAsync("/file"), await cache.fetchAsync("/file"), await cache.fetchAsync("/file")]).toEqual(["200 4", "200 4", "200 4"]);
     expect(cache.takeAsked()).toEqual(["GET /file"]);
 
     await mainProcess.reopenAsync();
@@ -30,6 +31,14 @@ test.describe("the HTTP cache of web views", () => {
     expect(cache.takeAsked()).toEqual(["GET /file"]);
   });
 
+  test("answers a redirect a page asks for again, and the file it leads to, from the kept ones", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+
+    expect([await cache.fetchAsync("/moved"), await cache.fetchAsync("/moved"), await cache.fetchAsync("/moved"), await cache.fetchAsync("/file")]).toEqual(["200 4", "200 4", "200 4", "200 4"]);
+
+    expect(cache.takeAsked()).toEqual(["GET /moved", "GET /file"]);
+  });
+
   test("starts empty after the app ended without a quit", async ({ mainProcess }) => {
     await using cache = await WebViewCacheFixture.openAsync(mainProcess);
     await cache.fetchAsync("/file");
@@ -39,19 +48,6 @@ test.describe("the HTTP cache of web views", () => {
 
     expect(await cache.fetchAsync("/file")).toBe("200 4");
     expect(cache.takeAsked()).toEqual(["GET /file", "GET /file"]);
-  });
-
-  test("keeps no answer the address check refused, and drops the site's kept ones with it", async ({ mainProcess }) => {
-    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
-    await cache.fetchAsync("/file");
-
-    await cache.moveAsync(WebViewCacheFixture.SITE, true);
-    expect(await cache.fetchAsync("/refused")).toBe("failed");
-    await cache.moveAsync(WebViewCacheFixture.SITE, false);
-
-    expect([await cache.fetchAsync("/refused", { cache: "only-if-cached", mode: "same-origin" }), await cache.fetchAsync("/refused"), await cache.fetchAsync("/file")])
-      .toEqual(["failed", "200 4", "200 4"]);
-    expect(cache.takeAsked().filter(t => t === "GET /file")).toHaveLength(2);
   });
 
   test("asks for the whole file after a page cut it off, also after a restart", async ({ mainProcess }) => {
@@ -86,48 +82,6 @@ test.describe("the HTTP cache of web views", () => {
 
     expect(await first).toBe("200 200000");
     expect(cache.takeAsked()).toEqual(["GET /held", "GET /held"]);
-  });
-
-  test("keeps nothing of a refused answer while a second request for its address waits for its own", async ({ mainProcess }) => {
-    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
-
-    const first = cache.fetchAsync("/late");
-    await expect.poll(() => cache.heldCount).toBe(1);
-    const second = cache.fetchAsync("/late");
-    await expect.poll(() => cache.heldCount).toBe(2);
-    await cache.moveAsync(WebViewCacheFixture.SITE, true);
-    cache.release(1);
-    expect(await first).toBe("failed");
-    await cache.moveAsync(WebViewCacheFixture.SITE, false);
-    cache.release();
-
-    expect([await second, await cache.fetchAsync("/late")]).toEqual(["200 4", "200 4"]);
-    expect(cache.takeAsked()).toEqual(["GET /late", "GET /late", "GET /late"]);
-  });
-
-  test("asks for the whole file again after its download was refused while it ran", async ({ mainProcess }) => {
-    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
-
-    await cache.moveAsync(WebViewCacheFixture.SITE, true);
-    expect(await cache.fetchAsync("/held")).toBe("failed");
-    await cache.downloadAsync("/file");
-    await cache.moveAsync(WebViewCacheFixture.SITE, false);
-
-    expect([await cache.fetchAsync("/held"), await cache.fetchAsync("/file", { cache: "only-if-cached", mode: "same-origin" }), await cache.fetchAsync("/file")])
-      .toEqual(["200 200000", "failed", "200 4"]);
-    expect(cache.takeAsked()).toEqual(["GET /held", "GET /file", "GET /held", "GET /file"]);
-  });
-
-  test("drops a kept file when a part of it is refused", async ({ mainProcess }) => {
-    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
-    await cache.fetchAsync("/file");
-
-    await cache.moveAsync(WebViewCacheFixture.SITE, true);
-    expect(await cache.fetchAsync("/file", { headers: { range: "bytes=0-1" } })).toBe("failed");
-    await cache.moveAsync(WebViewCacheFixture.SITE, false);
-
-    expect(await cache.fetchAsync("/file")).toBe("200 4");
-    expect(cache.takeAsked()).toEqual(["GET /file", "GET /file bytes=0-1", "GET /file"]);
   });
 
   test("gives a file whole after a page gave up on the site's word that it is unchanged", async ({ mainProcess }) => {
@@ -299,6 +253,84 @@ test.describe("the HTTP cache of web views", () => {
     });
     mainProcess.acceptFailures(/The sites of module "pages" open without their saved sign-ins, which this start can't decrypt\. Nothing they save is kept\./u);
     mainProcess.acceptFailures(/This system protects no secrets, so no web view's session is kept for the next start\./u);
+  });
+
+  test("keeps no answer of a site whose name now leads to the person's network, and drops the site's kept ones with it", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    await cache.fetchAsync("/file");
+
+    await cache.moveAsync(WebViewCacheFixture.SITE, true);
+    expect([await cache.fetchAsync("/other"), await cache.fetchAsync("/other")]).toEqual(["200 4", "200 4"]);
+    await cache.moveAsync(WebViewCacheFixture.SITE, false);
+    await mainProcess.reopenAsync();
+    await cache.showAsync(WebViewCacheFixture.SITE);
+
+    expect([await cache.fetchAsync("/other"), await cache.fetchAsync("/file")]).toEqual(["200 4", "200 4"]);
+    expect(cache.takeAsked()).toEqual(["GET /file", "GET /other", "GET /other", "GET /other", "GET /file"]);
+  });
+});
+
+test.describe("the HTTP cache of web views in an app with agents", () => {
+  test.use({
+    mainProcessArguments: async ({}, use) => {
+      await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), permissionsModule: "notes" }));
+      await use(WebViewCacheFixture.ARGUMENTS);
+    }
+  });
+
+  test("keeps no answer the address check refused, and drops the site's kept ones with it", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    await cache.fetchAsync("/file");
+
+    await cache.moveAsync(WebViewCacheFixture.SITE, true);
+    expect(await cache.fetchAsync("/refused")).toBe("failed");
+    await cache.moveAsync(WebViewCacheFixture.SITE, false);
+
+    expect([await cache.fetchAsync("/refused", { cache: "only-if-cached", mode: "same-origin" }), await cache.fetchAsync("/refused"), await cache.fetchAsync("/file")])
+      .toEqual(["failed", "200 4", "200 4"]);
+    expect(cache.takeAsked().filter(t => t === "GET /file")).toHaveLength(2);
+  });
+
+  test("keeps nothing of a refused answer while a second request for its address waits for its own", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+
+    const first = cache.fetchAsync("/late");
+    await expect.poll(() => cache.heldCount).toBe(1);
+    const second = cache.fetchAsync("/late");
+    await expect.poll(() => cache.heldCount).toBe(2);
+    await cache.moveAsync(WebViewCacheFixture.SITE, true);
+    cache.release(1);
+    expect(await first).toBe("failed");
+    await cache.moveAsync(WebViewCacheFixture.SITE, false);
+    cache.release();
+
+    expect([await second, await cache.fetchAsync("/late")]).toEqual(["200 4", "200 4"]);
+    expect(cache.takeAsked()).toEqual(["GET /late", "GET /late", "GET /late"]);
+  });
+
+  test("asks for the whole file again after its download was refused while it ran", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+
+    await cache.moveAsync(WebViewCacheFixture.SITE, true);
+    expect(await cache.fetchAsync("/held")).toBe("failed");
+    await cache.downloadAsync("/file");
+    await cache.moveAsync(WebViewCacheFixture.SITE, false);
+
+    expect([await cache.fetchAsync("/held"), await cache.fetchAsync("/file", { cache: "only-if-cached", mode: "same-origin" }), await cache.fetchAsync("/file")])
+      .toEqual(["200 200000", "failed", "200 4"]);
+    expect(cache.takeAsked()).toEqual(["GET /held", "GET /file", "GET /held", "GET /file"]);
+  });
+
+  test("drops a kept file when a part of it is refused", async ({ mainProcess }) => {
+    await using cache = await WebViewCacheFixture.openAsync(mainProcess);
+    await cache.fetchAsync("/file");
+
+    await cache.moveAsync(WebViewCacheFixture.SITE, true);
+    expect(await cache.fetchAsync("/file", { headers: { range: "bytes=0-1" } })).toBe("failed");
+    await cache.moveAsync(WebViewCacheFixture.SITE, false);
+
+    expect(await cache.fetchAsync("/file")).toBe("200 4");
+    expect(cache.takeAsked()).toEqual(["GET /file", "GET /file bytes=0-1", "GET /file"]);
   });
 });
 

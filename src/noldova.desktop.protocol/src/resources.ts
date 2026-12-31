@@ -511,6 +511,7 @@ export class Resources {
   public static readonly fromPressField: string = "fromPress";
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
+  public static readonly isAppPortField: string = "isAppPort";
   public static readonly loadField: string = "load";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly formField: string = "form";
@@ -676,6 +677,7 @@ export class Resources {
   public static readonly webViewNavigationInvalid: string = "A web view's answer carries the refused origin exactly when it is a refusal.";
   public static readonly webViewNavigationUnreachableInvalid: string = "Only a refusal can say that the site is unreachable.";
   public static readonly webViewNavigationProxiedInvalid: string = "Only an unreachable site can say that a proxy was the reason.";
+  public static readonly webViewNavigationAppPortInvalid: string = "Only a refusal of a site that isn't unreachable can say that the app uses its port itself.";
   public static readonly webViewNavigationLoadInvalid: string = "Only a started load has a number, and it is a whole number from 1.";
   public static readonly webViewDownloadIdInvalid: string = "A download's id must not be blank.";
   public static readonly webViewDownloadNameInvalid: string = "A download's file name must not be blank.";

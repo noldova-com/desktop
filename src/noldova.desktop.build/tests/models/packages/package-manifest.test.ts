@@ -236,6 +236,15 @@ export class PackageManifestTests {
   }
 
   @TestMethod
+  public async rejectsAProgramOutsideTheNativeFolderAsync(): Promise<void> {
+    await using tree = await PackageManifestTests.createAsync('"noldova":{"macosPrograms":["../outside"]}');
+
+    const error = await Assert.throwsAsync(() => PackageManifest.readAsync(tree.path, PackageManifestTests.SOURCE), BuildException);
+
+    Assert.areEqual(Resources.formatManifestProgramsInvalid(PackageManifestTests.FILE), error.message);
+  }
+
+  @TestMethod
   @TestData("windowsAddons", "\"pty\"", "Windows")
   @TestData("windowsAddons", "[1]", "Windows")
   @TestData("windowsAddons", "[\"Pty_Host\"]", "Windows")

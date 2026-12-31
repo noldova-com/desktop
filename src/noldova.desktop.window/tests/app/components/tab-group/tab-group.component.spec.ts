@@ -994,9 +994,9 @@ describe("TabGroupComponent", () => {
       return element.getBoundingClientRect().left + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft);
     }
 
-    function expectSameBox(box: DOMRect, expected: DOMRect): void {
+    function expectGrownBox(box: DOMRect, expected: DOMRect, growth: number): void {
       AppearanceFixture.expectPixels(box.left, expected.left);
-      AppearanceFixture.expectPixels(box.right, expected.right);
+      AppearanceFixture.expectPixels(box.right, expected.right + growth);
       AppearanceFixture.expectPixels(box.top, expected.top);
       AppearanceFixture.expectPixels(box.bottom, expected.bottom);
     }
@@ -1004,7 +1004,7 @@ describe("TabGroupComponent", () => {
     for (const theme of AppearanceFixture.themes)
       for (const mode of AppearanceFixture.modes)
         for (const forcedColors of ["none", "active"])
-          it(`edits the title in a field on the label's own box, its text where the title's started, the tab keeping its size, with the ${theme.id} theme in ${mode} mode and forced colors ${forcedColors}`, async () => {
+          it(`edits a short title in a field that starts where the title did and is a quarter of the tab's largest width, the tab growing by the same, with the ${theme.id} theme in ${mode} mode and forced colors ${forcedColors}`, async () => {
             AppearanceFixture.apply(theme, mode);
             await emulateForcedColorsAsync(forcedColors);
             try {
@@ -1021,8 +1021,10 @@ describe("TabGroupComponent", () => {
               await fixture.whenStable();
               const input = field(target);
 
-              expectSameBox(target.getBoundingClientRect(), tabBefore);
-              expectSameBox(input.getBoundingClientRect(), labelBefore);
+              const growth = Number.parseFloat(getComputedStyle(target).maxWidth) / 4 - labelBefore.width;
+              expect(growth).toBeGreaterThan(0);
+              expectGrownBox(target.getBoundingClientRect(), tabBefore, growth);
+              expectGrownBox(input.getBoundingClientRect(), labelBefore, growth);
               AppearanceFixture.expectPixels(textStart(input), titleStart);
               expect([document.activeElement, input.value, input.selectionStart, input.selectionEnd]).toEqual([input, "Plan", 0, 4]);
             }

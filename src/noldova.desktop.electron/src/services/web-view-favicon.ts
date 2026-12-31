@@ -40,7 +40,7 @@ export class WebViewFavicon {
     if (this.fetch?.url !== url)
       return false;
     const allowed = this.readAllowed();
-    return this.check.allowsRequest(url, allowed) && (Object.isUndefined(address) || this.check.allowsConnection(url, allowed, address));
+    return !this.check.isOwnEndpoint(url) && this.check.allowsRequest(url, allowed) && (Object.isUndefined(address) || this.check.allowsConnection(url, allowed, address));
   }
 
   public noteNavigation(): void {
@@ -151,14 +151,18 @@ export class WebViewFavicon {
   }
 
   private async fetchAsync(fetch: FaviconFetch, host: string, sameOrigin: boolean, allowed: readonly string[], signal: AbortSignal): Promise<Uint8Array | null> {
+    if (this.check.isOwnEndpoint(fetch.url) && !await this.check.isPastEndpointsAsync(fetch.url))
+      return null;
     const addresses = isIP(host) !== 0 ? [host] : await this.session.resolveHostAsync(host);
     const address = addresses[0];
     if (signal.aborted || Object.isUndefined(address) || !addresses.every(t => this.check.allowsConnection(fetch.url, allowed, t)))
       return null;
     if (!sameOrigin) {
-      if (Object.isUndefined(this.session.readPinnedIconAsync) || await this.session.resolveProxyAsync(fetch.url) !== Resources.directProxy || signal.aborted)
+      if (Object.isUndefined(this.session.readPinnedIconAsync) || await this.session.resolveProxyAsync(fetch.url) !== Resources.directProxy || signal.aborted
+        || this.check.isOwnEndpoint(fetch.url))
         return null;
-      return await this.session.readPinnedIconAsync(fetch.url, address, signal);
+      const bytes = await this.session.readPinnedIconAsync(fetch.url, address, signal);
+      return this.check.isOwnEndpoint(fetch.url) ? null : bytes;
     }
     this.fetch = fetch;
     return await this.session.readIconAsync(fetch.url, Resources.faviconByteLimit, signal);

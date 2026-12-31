@@ -25,9 +25,10 @@ export class Dock {
   public readonly isMaximized: boolean;
   public readonly isFolded: boolean;
   public readonly isAutoHide: boolean;
+  public readonly closedViews: readonly string[];
 
   public constructor(side: DockSide, root: LayoutNode | null, size: number | null, isCollapsed: boolean, isMaximized: boolean = false, isFolded: boolean = false,
-    isAutoHide: boolean = false) {
+    isAutoHide: boolean = false, closedViews: readonly string[] = []) {
     if (!Object.isNull(size) && !(Number.isFinite(size) && size >= 0))
       throw new ArgumentOutOfRangeException(Resources.sizeParameterName, size, Resources.invalidSize);
 
@@ -38,6 +39,7 @@ export class Dock {
     this.isMaximized = isMaximized;
     this.isFolded = isFolded;
     this.isAutoHide = isAutoHide;
+    this.closedViews = closedViews;
   }
 
   public static createEmpty(side: DockSide): Dock {
@@ -83,33 +85,38 @@ export class Dock {
   }
 
   public withRoot(root: LayoutNode | null): Dock {
-    return root === this.root ? this : new Dock(this.side, root, this.size, this.isCollapsed, this.isMaximized, this.isFolded, this.isAutoHide);
+    return root === this.root ? this : new Dock(this.side, root, this.size, this.isCollapsed, this.isMaximized, this.isFolded, this.isAutoHide, this.closedViews);
   }
 
   public withSize(size: number | null): Dock {
-    return size === this.size ? this : new Dock(this.side, this.root, size, this.isCollapsed, this.isMaximized, this.isFolded, this.isAutoHide);
+    return size === this.size ? this : new Dock(this.side, this.root, size, this.isCollapsed, this.isMaximized, this.isFolded, this.isAutoHide, this.closedViews);
   }
 
   public withCollapsed(isCollapsed: boolean): Dock {
-    return isCollapsed === this.isCollapsed ? this : new Dock(this.side, this.root, this.size, isCollapsed, this.isMaximized, this.isFolded, this.isAutoHide);
+    return isCollapsed === this.isCollapsed ? this : new Dock(this.side, this.root, this.size, isCollapsed, this.isMaximized, this.isFolded, this.isAutoHide, this.closedViews);
   }
 
   public withMaximized(isMaximized: boolean): Dock {
-    return isMaximized === this.isMaximized ? this : new Dock(this.side, this.root, this.size, this.isCollapsed, isMaximized, this.isFolded, this.isAutoHide);
+    return isMaximized === this.isMaximized ? this : new Dock(this.side, this.root, this.size, this.isCollapsed, isMaximized, this.isFolded, this.isAutoHide, this.closedViews);
   }
 
   public withAutoHide(isAutoHide: boolean): Dock {
-    return isAutoHide === this.isAutoHide ? this : new Dock(this.side, this.root, this.size, this.isCollapsed, this.isMaximized, this.isFolded, isAutoHide);
+    return isAutoHide === this.isAutoHide ? this : new Dock(this.side, this.root, this.size, this.isCollapsed, this.isMaximized, this.isFolded, isAutoHide, this.closedViews);
   }
 
   public fold(): Dock {
     if (this.isAutoHide)
       return this.withCollapsed(true).withMaximized(false);
-    return this.isExpanded ? new Dock(this.side, this.root, this.size, true, false, true) : this.withMaximized(false);
+    return this.isExpanded ? new Dock(this.side, this.root, this.size, true, false, true, false, this.closedViews) : this.withMaximized(false);
   }
 
   public unfold(): Dock {
-    return this.isFolded ? new Dock(this.side, this.root, this.size, false, false, false, this.isAutoHide) : this.withMaximized(false);
+    return this.isFolded ? new Dock(this.side, this.root, this.size, false, false, false, this.isAutoHide, this.closedViews) : this.withMaximized(false);
+  }
+
+  public withClosedView(name: string): Dock {
+    return new Dock(this.side, this.root, this.size, this.isCollapsed, this.isMaximized, this.isFolded, this.isAutoHide,
+      [name, ...this.closedViews.filter(t => t !== name)]);
   }
 
   public withVisibleTabs(registry: ViewRegistry): Dock {
@@ -121,7 +128,8 @@ export class Dock {
       [Resources.rootField]: this.root?.toJson() ?? null, [Resources.sizeField]: this.size, [Resources.collapsedField]: this.isCollapsed || this.isOver,
       ...this.isMaximized ? { [Resources.maximizedField]: true } : {},
       ...this.isFolded ? { [Resources.foldedField]: true } : {},
-      ...this.isAutoHide ? { [Resources.autoHideField]: true } : {}
+      ...this.isAutoHide ? { [Resources.autoHideField]: true } : {},
+      ...this.closedViews.length === 0 ? {} : { [Resources.closedViewsField]: [...this.closedViews] }
     };
   }
 }

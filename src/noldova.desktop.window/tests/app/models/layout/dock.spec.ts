@@ -101,6 +101,16 @@ describe("Dock", () => {
     expect(Dock.createEmpty(DockSide.Left).toJson()).toEqual({ root: null, size: null, collapsed: true });
   });
 
+  it("remembers the views closed in it, the latest first and each once, through every other change, and writes them only when it has some", () => {
+    const closed = dock.withClosedView("files.tree").withClosedView("files.search").withClosedView("files.tree");
+    const changed = [closed.withRoot(null), closed.withSize(40), closed.withCollapsed(true), closed.withMaximized(true), closed.fold(), closed.fold().unfold(),
+      closed.withAutoHide(true), closed.withAutoHide(true).fold(), closed.fold().withAutoHide(true).unfold(), closed.withAutoHide(true).withClosedView("files.tree")];
+
+    expect([dock.closedViews, closed.closedViews]).toEqual([[], ["files.tree", "files.search"]]);
+    expect(changed.map(t => t.closedViews)).toEqual(changed.map(() => ["files.tree", "files.search"]));
+    expect([closed.toJson()["closedViews"], "closedViews" in dock.toJson()]).toEqual([["files.tree", "files.search"], false]);
+  });
+
   it("writes whether it is maximized or folded only when it is, and folds and unfolds back to its state", () => {
     const maximized = dock.withMaximized(true);
     const folded = dock.fold();

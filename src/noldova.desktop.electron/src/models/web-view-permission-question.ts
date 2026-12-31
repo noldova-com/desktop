@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { WebViewPermission } from "@noldova/desktop.protocol";
 
 export class WebViewPermissionQuestion {
@@ -27,6 +28,10 @@ export class WebViewPermissionQuestion {
 
   public settle(isAllowed: boolean): void {
     this.told.resolve(isAllowed);
+  }
+
+  public isAbout(origin: string | null, permissions: readonly WebViewPermission[]): boolean {
+    return (Object.isNull(origin) || origin === this.origin) && permissions.some(t => this.permissions.includes(t));
   }
 
   public asksFor(permissions: readonly WebViewPermission[]): boolean {

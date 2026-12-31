@@ -48,6 +48,9 @@ export class PackageConfigurationTests {
     releaseRepository: "example/sample-app"
   };
   private static readonly METADATA: PackageMetadata = new PackageMetadata("Keeps samples", "Sample App keeps samples in order.", "MIT");
+  private static readonly AGENTS_PRODUCT: ProductIdentity = ProductIdentity.fromManifest(JsonReader.fromValue({
+    desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, permissionsModule: "permissions" } }
+  }));
   private static readonly PRODUCT: ProductIdentity = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: PackageConfigurationTests.PRODUCT_FIELDS } }));
   private static readonly FOLDERED: ProductIdentity = ProductIdentity.fromManifest(JsonReader.fromValue({
     desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, installFolder: "Sample Makers" } }
@@ -159,7 +162,8 @@ export class PackageConfigurationTests {
 
     for (const [platform, architecture, isSigned, publisher, hasWebViews] of cases) {
       const target = new PackageTarget(platform, architecture).withInstallFolder(null);
-      const json = JSON.stringify(PackageConfigurationTests.create(target, isSigned, publisher, hasWebViews).toJson(["node_modules/x/build/Release/x.node"]));
+      const json = JSON.stringify(PackageConfigurationTests.create(target, isSigned, publisher, hasWebViews, PackageConfigurationTests.ROOT, PackageConfigurationTests.AGENTS_PRODUCT)
+        .toJson(["node_modules/x/build/Release/x.node"]));
 
       Assert.areEqual(JSON.stringify(MainPackageConfigurationsFixture.configurations[`${platform}-${architecture}`]), json.replaceAll(cwd, "<cwd>").replaceAll("\\\\", "/"),
         `${platform}-${architecture}`);
@@ -277,7 +281,7 @@ export class PackageConfigurationTests {
   @TestMethod
   public async givesAMacPackageTheCameraAndTheMicrophoneItsModulesDeclare(): Promise<void> {
     await using root = await PackageConfigurationTests.createRootAsync();
-    const create = (permissions: readonly string[]): PackageConfiguration => new PackageConfiguration(root.path, PackageConfigurationTests.PRODUCT, "1.2.3", new PackageTarget("macos", "arm64"),
+    const create = (permissions: readonly string[]): PackageConfiguration => new PackageConfiguration(root.path, PackageConfigurationTests.AGENTS_PRODUCT, "1.2.3", new PackageTarget("macos", "arm64"),
       path.join(root.path, "stage"), path.join(root.path, "out"), path.join(root.path, "electron"), "44.5.1", true, null, true, PackageConfigurationTests.METADATA, permissions);
     const file = new PackageLayout(root.path).macEntitlements;
 
@@ -298,12 +302,12 @@ export class PackageConfigurationTests {
   }
 
   @TestMethod
-  public async givesAMacPackageTheReasonForTheLocalNetworkOnlyInAnAppThatIsAWebBrowser(): Promise<void> {
+  public async givesAMacPackageTheReasonForTheLocalNetworkOnlyInAnAppWithoutAgentsThatShowsWebPages(): Promise<void> {
     await using root = await PackageConfigurationTests.createRootAsync();
     const browser = ProductIdentity.fromManifest(JsonReader.fromValue({ desktop: { product: { ...PackageConfigurationTests.PRODUCT_FIELDS, browserModule: "browser" } } }));
-    const readReasons = (product: ProductIdentity, permissions: readonly string[]): string => {
+    const readReasons = (product: ProductIdentity, permissions: readonly string[], hasWebViews: boolean = true): string => {
       const mac = PackageConfigurationTests.read(new PackageConfiguration(root.path, product, "1.2.3", new PackageTarget("macos", "arm64"), path.join(root.path, "stage"),
-        path.join(root.path, "out"), path.join(root.path, "electron"), "44.5.1", true, null, true, PackageConfigurationTests.METADATA, permissions)).readObject("mac");
+        path.join(root.path, "out"), path.join(root.path, "electron"), "44.5.1", true, null, hasWebViews, PackageConfigurationTests.METADATA, permissions)).readObject("mac");
       if (!mac.hasField("extendInfo"))
         return String.empty;
       const info = mac.readObject("extendInfo");
@@ -314,8 +318,11 @@ export class PackageConfigurationTests {
     Assert.areEqual([
       "{\"NSLocalNetworkUsageDescription\":\"This lets you open pages on your own network, like your router's.\"}",
       "{\"NSCameraUsageDescription\":\"Websites you allow can use your camera.\",\"NSLocalNetworkUsageDescription\":\"This lets you open pages on your own network, like your router's.\"}",
+      "{\"NSLocalNetworkUsageDescription\":\"This lets you open pages on your own network, like your router's.\"}",
+      String.empty,
       String.empty
-    ].join("|"), [readReasons(browser, []), readReasons(browser, ["Camera"]), readReasons(PackageConfigurationTests.PRODUCT, [])].join("|"));
+    ].join("|"), [readReasons(browser, []), readReasons(browser, ["Camera"]), readReasons(PackageConfigurationTests.PRODUCT, []), readReasons(PackageConfigurationTests.PRODUCT, [], false),
+      readReasons(PackageConfigurationTests.AGENTS_PRODUCT, [])].join("|"));
   }
 
   @TestMethod

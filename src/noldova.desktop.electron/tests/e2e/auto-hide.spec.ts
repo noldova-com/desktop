@@ -50,7 +50,6 @@ test.describe("a dock with Auto-hide", () => {
   test.use({ mainProcessWindowPlacement: true });
 
   test("lies over a web page that hears nothing under it and keeps its size, closes on a press in the page, and is kept after a restart", async ({ mainProcess, systemMouse }) => {
-    test.setTimeout(120000);
     const window = mainProcess.window;
     const dock = window.locator("nol-tab-group[data-side=Left]");
     const over = window.locator("nol-tab-group[data-side=Left][data-over]");
@@ -113,7 +112,6 @@ test.describe("a dock with Auto-hide", () => {
   });
 
   test("shows in front of docked developer tools, which stay live and stand still beside it, and closes on a press in them", async ({ mainProcess, systemMouse }) => {
-    test.setTimeout(120000);
     const window = mainProcess.window;
     const tools = new DeveloperToolsFixture(mainProcess);
     const dock = window.locator("nol-tab-group[data-side=Left]");
@@ -133,8 +131,9 @@ test.describe("a dock with Auto-hide", () => {
       return box === null ? [] : [box.x, box.x + box.width, box.y, box.y + box.height];
     };
     const whole = await readShownAsync();
-    const places = await tools.readTabPlacesAsync();
-    expect(places.length).toBeGreaterThan(3);
+    const [start = 0, end = 0, top = 0, bottom = 0] = whole;
+    const still = await tools.readLayoutAsync();
+    expect(still.slice(0, 2)).toEqual([end - start, bottom - top]);
 
     await systemMouse.pressAsync(await middleAsync(strip));
     await expect(over).toHaveCount(1);
@@ -143,13 +142,13 @@ test.describe("a dock with Auto-hide", () => {
       const [left, ...rest] = await readShownAsync();
       return [left === Math.ceil(grip.x + grip.width), (left ?? 0) > area.x + 50, ...rest];
     }).toEqual([true, true, ...whole.slice(1)]);
-    expect(await tools.readTabPlacesAsync()).toEqual(places);
+    expect(await tools.readLayoutAsync()).toEqual(still);
     expect(await boxAsync(window.locator(".nol-web-view-tools > :last-child"))).toEqual(area);
     await mainProcess.checkpointAsync("auto-hide-over-tools");
 
     await systemMouse.pressAsync({ x: Math.round(area.x + area.width - 40), y: Math.round(area.y + area.height - 20) });
     await expect(over).toHaveCount(0);
     await expect.poll(readShownAsync).toEqual(whole);
-    await expect.poll(() => tools.readTabPlacesAsync()).toEqual(places);
+    await expect.poll(() => tools.readLayoutAsync()).toEqual(still);
   });
 });
