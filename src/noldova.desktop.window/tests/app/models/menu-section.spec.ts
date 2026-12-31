@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
+
 import { MenuCheck } from "../../../src/app/enums/menu-check";
 import { CommandRow } from "../../../src/app/models/command-row";
+import type { MenuLine } from "../../../src/app/models/menu-line";
 import { MenuSection } from "../../../src/app/models/menu-section";
 import { NoteRow } from "../../../src/app/models/note-row";
 import { SubmenuRow } from "../../../src/app/models/submenu-row";
@@ -42,6 +45,29 @@ describe("MenuSection", () => {
     expect(new Set(keys).size).toBe(6);
     expect([keys[1], keys[4]]).toEqual(alone.lines.map(t => t.key));
     expect(beside.lines.map(t => t.entry)).toEqual(beside.entries);
+  });
+
+  it("keeps an entry's key, whichever groups of its part show beside it, and sets each later section apart", () => {
+    const row = (title: string): CommandRow => new CommandRow("notes.newNote", {}, title, null, null, true, MenuCheck.None, false);
+    const before = new MenuSection("notes.recent", [new NoteRow("Loading")]);
+    const middle = new MenuSection("notes.more", [row("More")]);
+    const after = new MenuSection("notes.create", [row("New note")]);
+    const parts = new Map([["notes.recent", "notes.page"], ["notes.create", "notes.page"]]);
+    const shown = (...sections: readonly MenuSection[]): readonly MenuLine[] => MenuSection.linesOf(MenuSection.join(sections, parts));
+
+    expect(new Set([shown(after), shown(before, after), shown(before, middle, after)].map(t => t.at(-1)?.key)).size).toBe(1);
+    expect(new Set(shown(before, middle, after).map(t => t.key)).size).toBe(3);
+    expect(shown(before, after).map(t => t.isApart)).toEqual([false, false]);
+    expect(shown(before, middle, after).map(t => t.isApart)).toEqual([false, true, true]);
+  });
+
+  it("knows a command by its arguments whatever the order of their fields, but not of a list's values", () => {
+    const keyOf = (commandArguments: JsonObject): string | undefined =>
+      new MenuSection("notes.recent", [new CommandRow("notes.show", commandArguments, "Show", null, null, true, MenuCheck.None, false)]).lines[0]?.key;
+
+    expect(keyOf({ week: 2, view: { days: [1, 5], month: 6 } })).toBe(keyOf({ view: { month: 6, days: [1, 5] }, week: 2 }));
+    expect(keyOf({ days: [1, 5] })).not.toBe(keyOf({ days: [5, 1] }));
+    expect(keyOf({ view: { month: 6 } })).not.toBe(keyOf({ view: { month: 7 } }));
   });
 
   it("joins a group to the one of its part right before it, and to nothing else", () => {

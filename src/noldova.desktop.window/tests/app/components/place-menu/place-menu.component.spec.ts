@@ -143,6 +143,8 @@ describe("PlaceMenuComponent", () => {
     const first = MenuItem.ofCommand("notes.show", { week: 1 }, "Week 1");
     const second = MenuItem.ofCommand("notes.show", { week: 2 }, "Week 2");
     const third = MenuItem.ofCommand("notes.show", { week: 3 }, "Week 3");
+    const ordered = MenuItem.ofCommand("notes.show", { week: 2, view: { days: [1, 5], month: 6 } }, "Week 2");
+    const reordered = MenuItem.ofCommand("notes.show", { view: { month: 6, days: [1, 5] }, week: 2 }, "Week 2");
     const items = signal<readonly MenuItem[]>([]);
     let fixture: ComponentFixture<HostComponent>;
 
@@ -175,7 +177,8 @@ describe("PlaceMenuComponent", () => {
       ["a note goes from between the rows", "Week 2", [first, note, second], [first, second]],
       ["the row before it goes", "Week 2", [first, second], [second]],
       ["the rows change places", "Week 1", [first, second], [second, first]],
-      ["its own row moves up", "Week 2", [first, second], [second, first]]
+      ["its own row moves up", "Week 2", [first, second], [second, first]],
+      ["the module gives its arguments in another order", "Week 2", [first, ordered], [note, first, reordered]]
     ])("keeps the focus on the same command, which Enter runs with its own arguments, when %s", (_change, label, before, after) => {
       items.set(before);
       const menu = open(fixture);
@@ -185,7 +188,7 @@ describe("PlaceMenuComponent", () => {
       press("Enter", 13);
 
       expect(focused).toBe(label);
-      expect(runs).toEqual([JSON.stringify({ week: label === "Week 1" ? 1 : 2 })]);
+      expect(runs.map(t => JsonReader.parse(t).toJson()["week"])).toEqual([label === "Week 1" ? 1 : 2]);
     });
 
     it("gives the first row the focus when the focused command goes, and Enter runs that row with its own arguments", () => {

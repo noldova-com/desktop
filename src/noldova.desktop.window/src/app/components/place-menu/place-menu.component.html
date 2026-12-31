@@ -8,23 +8,21 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #placeMenu>
   <nol-menu #shown class="nol-place-menu" [attr.data-place]="place()" data-press-owner="" (focusin)="keepFocused($event.target)">
-    @for (section of sections(); track section.group; let first = $first) {
-      @if (!first) {
+    @for (line of lines(); track line.key) {
+      @if (line.isApart) {
         <nol-menu-separator />
       }
-      @for (line of section.lines; track line.key) {
-        @let row = line.entry;
-        @if (row.isNote) {
-          <nol-menu-note>{{ row.text }}</nol-menu-note>
-        } @else if (row.isSubmenu) {
-          <nol-place-menu #nested [place]="row.place" [context]="row.context" [owner]="owner()" [pressedArguments]="pressedArguments()" [runPressed]="runPressed()" />
-          <button nol-menu-item class="nol-place-menu-submenu" [attr.data-submenu]="row.place" [label]="row.title" [icon]="row.icon" [value]="row.count"
-            [nolMenuTriggerFor]="nested.menu()"></button>
-        } @else {
-          <button nol-menu-item class="nol-place-menu-item" [attr.data-command]="row.command" [attr.data-press-owner]="row.owner" [label]="row.title" [icon]="row.icon" [value]="row.count"
-            [shortcut]="row.key" [checked]="row.check === menuCheck.None ? null : row.isChecked" [checkbox]="row.check === menuCheck.Checkbox"
-            [disabled]="!row.isEnabled" (triggered)="run(row)"></button>
-        }
+      @let row = line.entry;
+      @if (row.isNote) {
+        <nol-menu-note>{{ row.text }}</nol-menu-note>
+      } @else if (row.isSubmenu) {
+        <nol-place-menu #nested [place]="row.place" [context]="row.context" [owner]="owner()" [pressedArguments]="pressedArguments()" [runPressed]="runPressed()" />
+        <button nol-menu-item class="nol-place-menu-submenu" [attr.data-submenu]="row.place" [label]="row.title" [icon]="row.icon" [value]="row.count"
+          [nolMenuTriggerFor]="nested.menu()"></button>
+      } @else {
+        <button nol-menu-item class="nol-place-menu-item" [attr.data-command]="row.command" [attr.data-press-owner]="row.owner" [label]="row.title" [icon]="row.icon" [value]="row.count"
+          [shortcut]="row.key" [checked]="row.check === menuCheck.None ? null : row.isChecked" [checkbox]="row.check === menuCheck.Checkbox"
+          [disabled]="!row.isEnabled" (triggered)="run(row)"></button>
       }
     }
   </nol-menu>

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler, Injector } from "@angular/core";
+import { Component, ErrorHandler, Injector, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -86,6 +86,10 @@ describe("PageMenuComponent", () => {
                 { name: "notes.address", place: "desktop.page", before: "desktop.pageAddress", exclusive: false, items: [{ command: "notes.reload", arguments: {} }] },
                 { name: "notes.page", place: "desktop.page", exclusive: false, items: [{ command: "notes.look", arguments: {} }, { command: "notes.gray", arguments: {} }, { submenu: "notes.more" }] },
                 { name: "notes.pageNote", place: "desktop.page", exclusive: false, dynamic: true },
+                { name: "notes.leading", place: "desktop.page", before: "notes.own", exclusive: false, dynamic: true },
+                { name: "notes.own", place: "desktop.page", exclusive: false,
+                  items: [{ command: "notes.first", arguments: {} }, { command: "notes.second", arguments: {} }] },
+                { name: "notes.trailing", place: "desktop.page", after: "notes.own", exclusive: false, dynamic: true },
                 { name: "notes.nested", place: "notes.more", exclusive: false, items: [{ command: "notes.look", arguments: {}, label: "Nested" }] }]
             }),
             MenuDeclarations.fromJson("tasks", {
@@ -267,6 +271,34 @@ describe("PageMenuComponent", () => {
     await askAsync();
 
     expect([...menu()?.querySelectorAll("nol-menu-note") ?? []].map(t => t.textContent)).toEqual(["No older notes"]);
+  });
+
+  it.each([
+    ["the note of the group before its own goes", "notes.leading", true],
+    ["a note comes in the group before its own", "notes.leading", false],
+    ["the note of the group after its own goes", "notes.trailing", true],
+    ["a note comes in the group after its own", "notes.trailing", false]
+  ])("keeps the focus on the same command, which Enter runs, when %s", async (_change, group, isShown) => {
+    const ran: string[] = [];
+    const isNoted = signal(isShown);
+    TestBed.inject(CommandService).setCommands(["notes.first", "notes.second"].map(t => new CommandContribution(t, t, null, null, () => {
+      ran.push(t);
+      return Promise.resolve(null);
+    })));
+    TestBed.inject(MenuService).provideGroup(group, () => isNoted() ? [MenuItem.ofNote("Loading…")] : []);
+    await askAsync();
+    menu()?.querySelector<HTMLElement>("[data-command=\"notes.second\"]")?.focus();
+    const start = document.activeElement?.getAttribute("data-command");
+    isNoted.set(!isShown);
+    await settledAsync();
+    const focused = document.activeElement?.getAttribute("data-command");
+    const notes = menu()?.querySelectorAll("nol-menu-note").length;
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    await settledAsync();
+
+    expect([start, focused]).toEqual(["notes.second", "notes.second"]);
+    expect(notes).toBe(isShown ? 0 : 1);
+    expect(ran).toEqual(["notes.second"]);
   });
 
   it("opens no menu when nothing can be done", async () => {

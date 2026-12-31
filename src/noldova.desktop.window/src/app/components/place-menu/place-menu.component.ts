@@ -14,7 +14,8 @@ import type { JsonObject } from "@noldova/context.json";
 import { MenuCheck } from "../../enums/menu-check.js";
 import type { CommandRow } from "../../models/command-row.js";
 import { DomType } from "../../models/dom-type.js";
-import type { MenuSection } from "../../models/menu-section.js";
+import type { MenuLine } from "../../models/menu-line.js";
+import { MenuSection } from "../../models/menu-section.js";
 import { CommandService } from "../../services/command.service.js";
 import { MenuService } from "../../services/menu.service.js";
 import { Resources } from "../../../resources.js";
@@ -33,7 +34,8 @@ export class PlaceMenuComponent {
   private focused: EventTarget | null = null;
 
   protected readonly menuCheck: typeof MenuCheck = MenuCheck;
-  protected readonly sections: Signal<readonly MenuSection[]> = computed(() => this.rows() ?? this.menus.resolve(this.place(), this.context(), this.owner()));
+  protected readonly lines: Signal<readonly MenuLine[]> = computed(() =>
+    MenuSection.linesOf(this.rows() ?? this.menus.resolve(this.place(), this.context(), this.owner())));
 
   public readonly place = input<string>(Resources.noPlace);
   public readonly rows = input<readonly MenuSection[] | null>(null);
@@ -50,7 +52,7 @@ export class PlaceMenuComponent {
         this.focused = null;
         return;
       }
-      this.sections();
+      this.lines();
       this.keepFocus(menu);
     });
   }

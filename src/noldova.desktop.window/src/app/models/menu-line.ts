@@ -13,9 +13,11 @@ import type { SubmenuRow } from "./submenu-row.js";
 export class MenuLine {
   public readonly key: string;
   public readonly entry: CommandRow | SubmenuRow | NoteRow;
+  public readonly isApart: boolean;
 
-  public constructor(key: string, entry: CommandRow | SubmenuRow | NoteRow) {
+  public constructor(key: string, entry: CommandRow | SubmenuRow | NoteRow, isApart: boolean = false) {
     this.key = key;
     this.entry = entry;
+    this.isApart = isApart;
   }
 }
