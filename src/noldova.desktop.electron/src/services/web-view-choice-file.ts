@@ -56,17 +56,15 @@ export class WebViewChoiceFile<TChoice> {
     return this.choices.get(key) ?? null;
   }
 
-  public keepAsync(choice: TChoice): Promise<boolean> {
-    const key = this.formatKey(choice);
-    this.decided.add(key);
-    this.choices.set(key, choice);
-    return this.saveAsync();
-  }
-
-  public dropAsync(keys: readonly string[]): Promise<boolean> {
-    for (const key of keys) {
+  public changeAsync(kept: readonly TChoice[], dropped: readonly string[]): Promise<boolean> {
+    for (const key of dropped) {
       this.decided.add(key);
       this.choices.delete(key);
+    }
+    for (const choice of kept) {
+      const key = this.formatKey(choice);
+      this.decided.add(key);
+      this.choices.set(key, choice);
     }
     return this.saveAsync();
   }

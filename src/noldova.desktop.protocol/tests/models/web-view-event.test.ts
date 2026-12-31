@@ -22,6 +22,7 @@ export class WebViewEventTests {
     [WebViewEventKind.LinkPressed, { address: "https://example.net/" }],
     [WebViewEventKind.PageUsed, { origin: "https://example.net" }],
     [WebViewEventKind.NavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: true, fromPress: false, isUnreachable: true, isProxied: true }],
+    [WebViewEventKind.NavigationRefused, { address: "http://nas:4600/", origin: "http://nas:4600", isRedirect: false, fromPress: false, isAppPort: true }],
     [WebViewEventKind.FrameNavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: false, frameId: 7 }],
     [WebViewEventKind.PopUpRefused, { origin: "https://example.net" }],
     [WebViewEventKind.Crashed, {}],
@@ -32,6 +33,7 @@ export class WebViewEventTests {
     [WebViewEventKind.AppLinkRequested, { id: "4", origin: "https://example.com", scheme: "example-meetings", app: "Example Meetings", canRemember: true }],
     [WebViewEventKind.AppLinkSettled, { id: "4" }],
     [WebViewEventKind.PermissionUsed, { origin: "https://example.com", permissions: ["Camera"] }],
+    [WebViewEventKind.DevicesEnded, { origin: "https://example.com", permissions: ["Camera"] }],
     [WebViewEventKind.FilesGiven, { origin: "https://example.com" }],
     [WebViewEventKind.NewWindowRequested, { address: "https://example.com/next", hadRecentInput: true, origin: "https://example.com", disposition: "background-tab", fromPress: true, fromLink: true }],
     [WebViewEventKind.Protocol, { method: "Page.loadEventFired", params: { timestamp: 1 }, isCut: false }],
@@ -185,6 +187,7 @@ export class WebViewEventTests {
         { id: 3, origin: "https://example.com", permissions: ["Camera"], fromPress: true, canRemember: true }
       ]],
       [WebViewEventKind.PermissionUsed, [{ origin: "https://example.com" }, { origin: "https://example.com", permissions: [] }, { permissions: ["Camera"] }]],
+      [WebViewEventKind.DevicesEnded, [{ origin: "https://example.com" }, { origin: "https://example.com", permissions: [] }, { permissions: ["Camera"] }]],
       [WebViewEventKind.FilesGiven, [{}, { origin: null }, { origin: "https://example.com", files: ["one.txt"] }, { origin: "https://example.com", count: 1 }]],
       [WebViewEventKind.PermissionSettled, [{}, { id: 3 }, { id: "3", origin: "x" }]],
       [WebViewEventKind.AppLinkRequested, [{}, { id: "4", origin: "https://example.com", scheme: "example-meetings", canRemember: true }]],
@@ -196,7 +199,8 @@ export class WebViewEventTests {
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: null },
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: "yes" },
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: false, isUnreachable: "yes" },
-        { address: "http://nas/", origin: "http://nas", isRedirect: false, fromPress: false, isUnreachable: true, isProxied: "yes" }
+        { address: "http://nas/", origin: "http://nas", isRedirect: false, fromPress: false, isUnreachable: true, isProxied: "yes" },
+        { address: "http://nas:4600/", origin: "http://nas:4600", isRedirect: false, fromPress: false, isAppPort: "yes" }
       ]],
       [WebViewEventKind.Protocol, [
         { method: "Page.loadEventFired", params: [], isCut: false }

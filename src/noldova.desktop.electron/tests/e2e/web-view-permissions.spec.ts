@@ -255,9 +255,10 @@ test.describe("what a page may use", () => {
     await pressAsync(mainProcess, give);
     await expect.poll(() => readGotAsync(mainProcess)).toBe("granted camera");
     await chooseAsync(mainProcess, `${originOf(server)} Camera Block`);
+    await waitForPageAsync(mainProcess, `${originOf(server)}/`);
     await pressAsync(mainProcess, ask);
 
-    await expect.poll(() => readGotAsync(mainProcess)).toBe("granted camera,NotAllowedError");
+    await expect.poll(() => readGotAsync(mainProcess)).toBe("NotAllowedError");
     await expect(questions(mainProcess)).toHaveCount(0);
   });
 

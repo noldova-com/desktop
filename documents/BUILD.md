@@ -112,7 +112,7 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
   Windows and Linux put the addresses after `--open-web-link --` so the app never reads an address as a launch option.
   Packaging and installing the app leave the choice of default browser to the person.
   The build also writes `productIsBrowserApp`, true when the app names a `browserModule`.
-  Its macOS package then also holds the reason macOS shows when it asks whether the app may find devices on local networks: the person opens an address there themselves.
+  The macOS package of an app that shows web pages and names no `permissionsModule` also holds the reason macOS shows when it asks whether the app may find devices on local networks: [its pages open addresses there](WEB-VIEWS.md#an-app-without-agents).
   An entry that passes `productIsBrowserApp` as `isBrowserApp` tells the window and its parts so, and one that passes none is taken for an app that is no browser, so a browser app's entry must pass it.
   The entry may also pass `providers`, which the window adds to its root injector after its own, so one replaces a window provider of the same token.
   It is for what only the app's own compiled code can make, such as a web worker, which Angular's application build bundles only from the app's code, never from a package in `node_modules`; the window names no such service itself.

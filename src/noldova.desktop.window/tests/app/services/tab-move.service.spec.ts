@@ -20,7 +20,7 @@ import { TabSetColor } from "../../../src/app/enums/tab-set-color";
 import type { IDocumentOptions } from "../../../src/app/interfaces/i-document-options";
 import type { IWindowPart } from "../../../src/app/interfaces/i-window-part";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
-import type { Confirmation } from "../../../src/app/models/confirmation";
+import { Confirmation } from "../../../src/app/models/confirmation";
 import { DocumentHeading } from "../../../src/app/models/document-heading";
 import { DocumentLook } from "../../../src/app/models/document-look";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
@@ -30,6 +30,7 @@ import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
 import { TabDropTarget } from "../../../src/app/models/layout/tab-drop-target";
 import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-target";
+import { ListedConfirmation } from "../../../src/app/models/listed-confirmation";
 import { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { WindowPoint } from "../../../src/app/models/window-point";
@@ -102,6 +103,10 @@ describe("TabMoveService", () => {
     });
     TestBed.inject(TabWindowMenuService);
     TestBed.inject(CommandService).setCommands(TestBed.inject(ShellCommandsService).commands);
+  }
+
+  function titleOf(instance: string): string {
+    return TestBed.inject(TabLabelService).of(new DocumentTab("notes.note", instance)).title;
   }
 
   function documents(): readonly Tab[] {
@@ -249,17 +254,21 @@ describe("TabMoveService", () => {
     expect(closed.mock.calls.flatMap(t => t[0]).filter(t => t.equals(plan))).toEqual([]);
   });
 
-  it.each([
-    [WebViewSleepAnswer.TypedText, "Text you typed there is lost."],
-    [WebViewSleepAnswer.DevicesInUse, "A call or a recording in it ends."],
-    [WebViewSleepAnswer.Sending, "What it is sending now may not arrive."],
-    [WebViewSleepAnswer.UnsavedPdf, "What you changed in the PDF is lost."],
-    [WebViewSleepAnswer.SavedPage, "It shows a file, which you choose there again, and text you typed in it is lost."],
-    [WebViewSleepAnswer.Unclear, "The page doesn’t answer, so text you typed there may be lost."]
-  ])("asks before a move that would lose something: %s", async (risk, loss) => {
+  it.each<[readonly WebViewSleepAnswer[], string]>([
+    [[WebViewSleepAnswer.TypedText], "Text you typed there is lost."],
+    [[WebViewSleepAnswer.DevicesInUse], "A call or a recording in it ends."],
+    [[WebViewSleepAnswer.Sending], "What it is sending now may not arrive."],
+    [[WebViewSleepAnswer.UnsavedPdf], "What you changed in the PDF is lost."],
+    [[WebViewSleepAnswer.SavedPage], "It shows a file, which you choose there again, and text you typed in it is lost."],
+    [[WebViewSleepAnswer.Unclear], "The page doesn’t answer, so text you typed there may be lost."],
+    [[WebViewSleepAnswer.TypedText, WebViewSleepAnswer.SavedPage], "It shows a file, which you choose there again, and text you typed in it is lost."],
+    [[WebViewSleepAnswer.TypedText, WebViewSleepAnswer.Unclear, WebViewSleepAnswer.SavedPage], "The page doesn’t answer. It shows a file, which you choose there again, and text you typed in it is lost."],
+    [[WebViewSleepAnswer.Unclear, WebViewSleepAnswer.TypedText], "The page doesn’t answer. Text you typed there is lost."],
+    [[WebViewSleepAnswer.Unclear, WebViewSleepAnswer.SavedPage], "The page doesn’t answer. It shows a file, which you choose there again, and text you typed in it is lost."]
+  ])("asks before a move that would lose something: %s", async (risks, loss) => {
     await startAsync();
     TestBed.inject(TabLabelService).setTitle(plan, "Garden plan");
-    losses.set("plan", [risk]);
+    losses.set("plan", risks);
     await moveAsync(plan, "w2");
     const refused = [bridge.tabMoves.length, steps.length, documents().length];
     answers.push(true);
@@ -280,9 +289,55 @@ describe("TabMoveService", () => {
     answers.push(true);
     await dropAsync([plan, todo, list], set);
 
-    expect(questions.map(t => [t.title, t.text])).toEqual([["Move the tabs to another window?", ["plan", "list"].map(t => TestBed.inject(TabLabelService).of(new DocumentTab("notes.note", t)).title)
-      .map((title, index) => `“${title}” loads again in the other window. ${index === 0 ? "A call or a recording in it ends. Text you typed there is lost." : "The page doesn’t answer, so text you typed there may be lost."}`).join(" ")]]);
+    const [planTitle, listTitle] = [titleOf("plan"), titleOf("list")];
+    expect(questions).toEqual([new ListedConfirmation("Move the tabs to another window?", "These tabs load again there:", [
+      { name: planTitle, text: "a call or a recording ends, and text you typed is lost." },
+      { name: listTitle, text: "text you typed may be lost, as the page doesn’t answer." }
+    ], null, "Move")]);
     expect(bridge.tabMoves).toEqual([expect.objectContaining({ tabs: [["DevicesInUse", "TypedText"], [], ["Unclear"]].map(t => expect.objectContaining({ losses: t })) })]);
+  });
+
+  it.each<[string, readonly WebViewSleepAnswer[], string]>([
+    ["text", [WebViewSleepAnswer.TypedText], "text you typed is lost."],
+    ["what a page sends", [WebViewSleepAnswer.Sending], "what it is sending now may not arrive."],
+    ["a device and a changed PDF", [WebViewSleepAnswer.DevicesInUse, WebViewSleepAnswer.UnsavedPdf], "a call or a recording ends, and what you changed in the PDF is lost."],
+    ["a saved page with text, said once", [WebViewSleepAnswer.SavedPage, WebViewSleepAnswer.TypedText], "you choose its file again, and text you typed is lost."],
+    ["a page that doesn't answer", [WebViewSleepAnswer.Unclear], "text you typed may be lost, as the page doesn’t answer."],
+    ["a page that doesn't answer and a changed PDF", [WebViewSleepAnswer.Unclear, WebViewSleepAnswer.UnsavedPdf], "text you typed may be lost, as the page doesn’t answer, and what you changed in the PDF is lost."],
+    ["a page that doesn't answer beside typed text", [WebViewSleepAnswer.TypedText, WebViewSleepAnswer.Unclear], "text you typed is lost, and the page doesn’t answer."],
+    ["a saved page that doesn't answer", [WebViewSleepAnswer.Unclear, WebViewSleepAnswer.SavedPage], "the page doesn’t answer, you choose its file again, and text you typed is lost."],
+    ["three things", [WebViewSleepAnswer.DevicesInUse, WebViewSleepAnswer.Sending, WebViewSleepAnswer.TypedText], "a call or a recording ends, what it is sending now may not arrive, and text you typed is lost."]
+  ])("says in a tab's row what it loses: %s", async (_, risks, text) => {
+    await startAsync([plan, list]);
+    layout.openDocument(settings);
+    losses.set("plan", risks);
+    losses.set("list", [WebViewSleepAnswer.TypedText]);
+    answers.push(true);
+    await dropAsync([plan, list], TestBed.inject(TabSetService).create([plan, list], "Trip", TabSetColor.Red));
+
+    expect(questions).toEqual([expect.objectContaining({ rows: [{ name: titleOf("plan"), text }, { name: titleOf("list"), text: "text you typed is lost." }] })]);
+  });
+
+  it("asks in one sentence when only one of several tabs loses something", async () => {
+    await startAsync([plan, list]);
+    layout.openDocument(settings);
+    losses.set("list", [WebViewSleepAnswer.TypedText]);
+    answers.push(true);
+    await dropAsync([plan, list], TestBed.inject(TabSetService).create([plan, list], "Trip", TabSetColor.Red));
+
+    expect(questions).toEqual([new Confirmation("Move the tabs to another window?", `“${titleOf("list")}” loads again in the other window. Text you typed there is lost.`, "Move")]);
+  });
+
+  it("says below the rows that a download stops as the window's last tabs leave", async () => {
+    await startAsync([plan, list]);
+    bridge.isDownloading = true;
+    bridge.isOverOther = true;
+    losses.set("plan", [WebViewSleepAnswer.TypedText]);
+    losses.set("list", [WebViewSleepAnswer.TypedText]);
+    answers.push(true);
+    await dropAsync([plan, list], TestBed.inject(TabSetService).create([plan, list], "Trip", TabSetColor.Red));
+
+    expect(questions).toEqual([expect.objectContaining({ note: "This window closes once its last tab has moved, and a download that isn’t finished stops." })]);
   });
 
   it.each([

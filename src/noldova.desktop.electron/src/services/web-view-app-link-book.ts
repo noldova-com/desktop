@@ -34,12 +34,12 @@ export class WebViewAppLinkBook {
   }
 
   public setAsync(choice: WebViewSiteApp): Promise<boolean> {
-    return choice.setting === WebViewPermissionSetting.Ask ? this.file.dropAsync([WebViewAppLinkBook.format(choice.origin, choice.scheme)]) : this.file.keepAsync(choice);
+    return choice.setting === WebViewPermissionSetting.Ask ? this.file.changeAsync([], [WebViewAppLinkBook.format(choice.origin, choice.scheme)]) : this.file.changeAsync([choice], []);
   }
 
   public clearAsync(origin: string | null = null): Promise<boolean> {
     return Object.isNull(origin) ? this.file.clearAsync()
-      : this.file.dropAsync(this.all.filter(t => t.origin === origin).map(t => WebViewAppLinkBook.format(t.origin, t.scheme)));
+      : this.file.changeAsync([], this.all.filter(t => t.origin === origin).map(t => WebViewAppLinkBook.format(t.origin, t.scheme)));
   }
 
   private static format(origin: string, scheme: string): string {

@@ -34,6 +34,9 @@ export class ConnectedRuntimeReaderTests {
     Assert.areEqual(hung.processId, connected.process.processId);
     Assert.areEqual("token", connected.token);
     Assert.areEqual(await reader.readOwnershipAsync(), connected.ownership);
+    Assert.isNotNull(connected.generation);
+    Assert.areEqual(connected.generation, await reader.readGenerationAsync(hung.processId));
+    Assert.isNull(await reader.readGenerationAsync(process.pid));
     Assert.isTrue(await reader.isRunningAsync(connected));
     await hung.giveUpAsync();
     Assert.isFalse(await reader.isRunningAsync(connected));
@@ -80,6 +83,7 @@ export class ConnectedRuntimeReaderTests {
     const error = await Assert.throwsAsync(() => ConnectedRuntimeReaderTests.reader(directory, [null], true).readOwnershipAsync(), TypeError);
 
     Assert.isTrue(error.message.includes("null bytes"), error.message);
+    Assert.isNull(await ConnectedRuntimeReaderTests.reader(directory, [null], true).readGenerationAsync(process.pid));
   }
 
   private static reader(directory: DataDirectory, processIds: readonly (number | null)[], isRuntime: boolean): ConnectedRuntimeReader {
