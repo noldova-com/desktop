@@ -35,6 +35,9 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   private window: BaseWindow | null = null;
   private title: string;
   private size: Rectangle | null = null;
+  private placed: Rectangle | null = null;
+  private part: symbol | null = null;
+  private shift: string | null = null;
   private styles: string = String.empty;
   private stylesKey: string | null = null;
   private isEnded: boolean = false;
@@ -115,6 +118,7 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
     if (this.isEnded)
       return;
     const isOwn = dock === WebViewToolsDock.Window || Object.isNull(this.app);
+    void this.dropPartAsync().catch(() => undefined);
     if (isOwn && Object.isNull(this.window)) {
       this.leaveApp();
       this.window = this.createWindow(bounds, isMaximized);
@@ -133,6 +137,7 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   public place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void {
     if (this.isEnded || !Object.isNull(this.window))
       return;
+    this.placed = bounds;
     if (Object.isNull(bounds) || isAway) {
       if (!hasKeyboard && this.view.webContents.isFocused())
         this.app?.webContents.focus();
@@ -143,6 +148,32 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
       this.view.setBounds(bounds);
     }
     this.cover(bounds);
+  }
+
+  public async showPartAsync(part: Rectangle | null): Promise<void> {
+    const bounds = this.placed;
+    if (this.isEnded || Object.isNull(this.app) || !Object.isNull(this.window) || Object.isNull(bounds))
+      return;
+    this.putAway(bounds);
+    const { webContents } = this.view;
+    if (Object.isNull(part)) {
+      await this.dropPartAsync();
+      await this.paintAsync();
+      return;
+    }
+    const turn = Symbol();
+    this.part = turn;
+    if (!webContents.debugger.isAttached())
+      webContents.debugger.attach();
+    const { width, height } = bounds;
+    await webContents.debugger.sendCommand(Resources.developerToolsMetrics, { width, height, deviceScaleFactor: 0, mobile: false, dontSetVisibleSize: true });
+    await this.shiftAsync(Resources.formatDeveloperToolsShift(part.x - bounds.x, part.y - bounds.y));
+    if (this.part === turn)
+      await this.paintAsync();
+    if (this.part !== turn)
+      await this.shiftAsync(null);
+    else if (!this.isEnded)
+      this.view.setBounds(part);
   }
 
   public async captureAsync(): Promise<string> {
@@ -264,6 +295,28 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   private putAway(bounds: Rectangle | null = null): void {
     const { width, height } = bounds ?? this.size ?? { width: Resources.developerToolsWidth, height: Resources.developerToolsHeight };
     this.view.setBounds({ x: Resources.developerToolsAway, y: 0, width, height });
+  }
+
+  private async dropPartAsync(): Promise<void> {
+    if (Object.isNull(this.part))
+      return;
+    this.part = null;
+    const { webContents } = this.view;
+    if (webContents.debugger.isAttached())
+      webContents.debugger.detach();
+    await this.shiftAsync(null);
+  }
+
+  private async shiftAsync(styles: string | null): Promise<void> {
+    const { webContents } = this.view;
+    const previous = this.shift;
+    this.shift = Object.isNull(styles) ? null : await webContents.insertCSS(styles);
+    if (!Object.isNull(previous))
+      await webContents.removeInsertedCSS(previous);
+  }
+
+  private async paintAsync(): Promise<void> {
+    await Promise.race([this.view.webContents.executeJavaScript(Resources.paintedScript), delay(Resources.developerToolsPartWait)]);
   }
 
   private cover(area: Rectangle | null): void {

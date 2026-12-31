@@ -36,6 +36,7 @@ export class UnattendedApp {
     await writeFile(file, UnattendedApp.formatDriver(script));
     const child = spawn(await readFile(path.resolve("_build", "development-app", "path.txt"), "utf8"), ["-r", file, path.resolve("_build", "development-package"),
       `--data-dir=${path.join(this.root, "data")}`, `--device-dir=${path.join(this.root, "device")}`, "--disable-gpu", "--disable-software-rasterizer",
+      "--disable-features=TcpPortRandomizationWin",
       ...process.platform === "darwin" ? ["--use-mock-keychain"] : process.platform === "linux" ? ["--no-sandbox", "--open-sites-without-sandbox", "--password-store=basic"] : []], {
       env: { ...process.env, DRIVER_ADDRESS: this.address, DRIVER_OTHER: this.other, DRIVER_QUIT: quit },
       stdio: ["ignore", "pipe", "pipe"]

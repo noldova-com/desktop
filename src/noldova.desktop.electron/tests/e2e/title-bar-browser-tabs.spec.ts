@@ -13,7 +13,10 @@ import type { Size } from "electron";
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { test as mouseTest } from "./fixtures/system-mouse-test.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
+import { WebViewMenuFixture } from "./fixtures/web-view-menu.fixture.ts";
 
 interface IBrowserTabsGeometry {
   readonly rem: number;
@@ -340,5 +343,52 @@ test.describe("the browser-style document tabs in the window row", () => {
     await mainProcess.window.keyboard.press("ControlOrMeta+Comma");
 
     await expect(mainProcess.window.locator("nol-settings")).toBeVisible();
+  });
+});
+
+mouseTest.describe("the browser's tabs in a panel with Auto-hide", () => {
+  mouseTest.use({ mainProcessVariant: BuildVariantFixture.browserTabs, mainProcessWindowPlacement: true });
+
+  mouseTest("leaves the keyboard in the page's field when the pointer opens it, and takes it on a press on its strip's image", async ({ mainProcess, systemMouse }) => {
+    const window = mainProcess.window;
+    const over = window.locator("nol-tab-group[data-side=Left][data-over]");
+    const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip");
+    const page = window.locator("webview").first();
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    const typeAsync = async (keyCode: string, length: number): Promise<void> => {
+      expect(await menus.readFocusAsync()).toBe(`${menus.origin}/menus`);
+      await mainProcess.application.evaluate(({ webContents }, key) => {
+        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+        for (const type of ["keyDown", "char", "keyUp"] as const)
+          first?.sendInputEvent({ type, keyCode: key });
+      }, keyCode);
+      await expect.poll(() => menus.readAsync("document.getElementById('field').value.length")).toBe(length);
+    };
+    await PageBridgeFixture.evaluateAsync(window, t => t.request("desktop.setSetting", { name: "desktop.tabsSide", value: "Panel" }));
+    await expect(window.locator("nol-tab-group[data-side=Left] nol-tab-list nol-tab").first()).toBeVisible();
+    await window.locator("nol-tab-group[data-side=Left]").getByRole("button", { name: "Panel actions" }).click();
+    await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
+    await expect(window.locator("nol-tab-group[data-side=Left]")).toHaveCount(0);
+    const shown = await TabDragFixture.boxOfAsync(page);
+    await systemMouse.moveAsync({ x: Math.round(shown.x + shown.width - 40), y: Math.round(shown.y + shown.height / 2) });
+    await expect(window.locator(".nol-dock-outside")).toHaveCount(0);
+    await systemMouse.pressAsync({ x: Math.round(shown.x + 240), y: Math.round(shown.y + 12) });
+    await expect.poll(() => menus.readFocusAsync()).toBe(`${menus.origin}/menus`);
+    await expect.poll(() => menus.readAsync("document.activeElement?.id")).toBe("field");
+    await typeAsync("a", 5);
+
+    const place = await TabDragFixture.boxOfAsync(strip);
+    await systemMouse.moveAsync({ x: Math.round(place.x + place.width / 2), y: Math.round(place.y + place.height - 60) });
+    await systemMouse.moveAsync({ x: Math.round(place.x + place.width / 2), y: Math.round(place.y + place.height - 64) });
+    await expect(over).toHaveCount(1);
+    await typeAsync("b", 6);
+
+    await systemMouse.moveAsync({ x: Math.round(shown.x + shown.width - 40), y: Math.round(shown.y + shown.height / 2) });
+    await expect(over).toHaveCount(0);
+    await typeAsync("c", 7);
+
+    await systemMouse.pressAsync(await TabDragFixture.centerOfAsync(strip.locator(".nol-dock-strip-view").first()));
+    await expect(over).toHaveCount(1);
+    await expect.poll(() => menus.readFocusAsync()).toBeNull();
   });
 });

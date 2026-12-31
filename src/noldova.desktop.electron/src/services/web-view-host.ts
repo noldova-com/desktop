@@ -69,12 +69,12 @@ import { LayerPlace } from "../models/layer-place.js";
 import { ShortcutPress } from "../models/shortcut-press.js";
 import { WebViewFileRequest } from "../models/web-view-file-request.js";
 import { WebViewFindRequest } from "../models/web-view-find-request.js";
+import type { WebViewKeptForm } from "../models/web-view-kept-form.js";
 import { WebViewOpening } from "../models/web-view-opening.js";
 import type { WebViewPoint } from "../models/web-view-point.js";
 import { WebViewProfile } from "../models/web-view-profile.js";
 import { WebViewPageLead } from "../models/web-view-page-lead.js";
 import { WebViewRefusedPage } from "../models/web-view-refused-page.js";
-import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import { WebViewSessionKey } from "../models/web-view-session-key.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import { WebViewUnboundPage } from "../models/web-view-unbound-page.js";
@@ -382,10 +382,12 @@ export class WebViewHost {
   public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false,
     keepsAsking: unknown = false, opensLocal: unknown = false, pageOrigin: unknown = undefined, form: unknown = undefined): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isString(url))
+      return null;
     const isLed = Object.isNull(pageOrigin) || Object.isString(pageOrigin);
-    return Object.isNull(open) || !Object.isString(url) ? null
-      : open.navigateAsync(url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true,
-        isLed ? new WebViewPageLead(pageOrigin, this.takeForm(open, form, url)) : null);
+    const kept = isLed ? this.takeForm(open, form, url) : null;
+    return open.navigateAsync(kept?.loginUrl ?? url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true,
+      isLed ? new WebViewPageLead(pageOrigin, kept?.form ?? null) : null);
   }
 
   public setDownloads(windowId: number, module: unknown, view: unknown, downloads: unknown): boolean {
@@ -472,6 +474,15 @@ export class WebViewHost {
       return false;
     tools.place(read?.bounds ?? null, isAway === true, read?.hasKeyboard ?? false);
     return true;
+  }
+
+  public async showDeveloperToolsPartAsync(windowId: number, module: unknown, view: unknown, part: unknown): Promise<boolean> {
+    const open = this.find(windowId, module, view);
+    const tools = Object.isNull(open) ? undefined : this.tools.get(open);
+    const read = Object.isNull(part) ? null : WebViewHost.read(() => LayerPlace.fromJson(part));
+    if (Object.isUndefined(tools) || Object.isNull(read) && !Object.isNull(part))
+      return false;
+    return await tools.showPartAsync(read?.bounds ?? null);
   }
 
   public async captureDeveloperToolsAsync(windowId: number, module: unknown, view: unknown): Promise<string | null> {
@@ -1036,7 +1047,7 @@ export class WebViewHost {
       && Object.isNumber(request.webContentsId) && [...this.storageReaders].some(t => t.contentsId === request.webContentsId);
   }
 
-  private takeForm(open: OpenWebView, form: unknown, url: string): WebViewSentForm | null {
+  private takeForm(open: OpenWebView, form: unknown, url: string): WebViewKeptForm | null {
     if (!Object.isString(form))
       return null;
     for (const view of [...this.views.values()].filter(t => t.info.module === open.info.module && t.partition === open.partition)) {

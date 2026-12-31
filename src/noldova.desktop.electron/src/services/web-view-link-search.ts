@@ -13,6 +13,7 @@ import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 import { Resources } from "../resources.js";
+import { WebViewLogins } from "./web-view-logins.js";
 import { WebViewPressRule } from "./web-view-press-rule.js";
 
 export class WebViewLinkSearch {
@@ -77,7 +78,7 @@ export class WebViewLinkSearch {
 
   private mayBe(link: JsonReader): boolean {
     const address = link.readNullableString(Resources.addressField);
-    return (Object.isNull(address) || address === this.address) && (this.isFocusCounted || link.readBoolean(Resources.isPointedField));
+    return (Object.isNull(address) || address === this.address || WebViewLogins.withoutLogin(address) === this.address) && (this.isFocusCounted || link.readBoolean(Resources.isPointedField));
   }
 
   private async isInClosedRootAsync(found: string, index: number, context: number): Promise<boolean> {

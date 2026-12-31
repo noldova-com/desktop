@@ -47,4 +47,9 @@ export class ResourcesTests {
   public formatsASubdomainSuffixWithALeadingDot(): void {
     Assert.areEqual(".example.org", Resources.formatSubdomainSuffix("example.org"));
   }
+
+  @TestMethod
+  public movesTheDeveloperToolsPageAgainstThePartThatIsShown(): void {
+    Assert.areEqual("html { transform: translate(-120px, 40px) !important; }", Resources.formatDeveloperToolsShift(120, -40));
+  }
 }

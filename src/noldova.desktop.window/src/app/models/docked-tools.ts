@@ -35,6 +35,7 @@ export class DockedTools {
   private isAway: boolean = false;
   private pictured: string | null = null;
   private placed: string | null = null;
+  private part: string | null = null;
   private hasEnded: boolean = false;
   private turn: Promise<void> = Promise.resolve();
   private isWaiting: boolean = false;
@@ -121,15 +122,23 @@ export class DockedTools {
     clearTimeout(this.again);
     const place = this.wanted;
     const isCovered = !Object.isNull(place) && this.cover.isCovered(this.area, place);
-    if (isCovered && DockedTools.sizeOf(place) !== this.placed)
+    const part = isCovered ? this.cover.findPart(this.area, place) : null;
+    const size = Object.isNull(place) ? null : DockedTools.sizeOf(place);
+    if (!Object.isNull(this.part) && (Object.isNull(part) || size !== this.placed || size !== this.pictured)) {
+      await this.showPartAsync(null);
+      this.pictured = null;
+    }
+    if (isCovered && size !== this.placed)
       await this.tellAsync(place, true);
-    if (isCovered && (!this.isAway || DockedTools.sizeOf(place) !== this.pictured))
+    if (isCovered && (!this.isAway || size !== this.pictured))
       await this.showPictureAsync(place);
     else if (isCovered)
       this.alignPicture(place);
     this.isAway = isCovered;
     await this.tellAsync(place, isCovered);
-    if (isCovered && DockedTools.sizeOf(place) !== this.pictured && !this.hasEnded)
+    if (!Object.isNull(part))
+      await this.showPartAsync(part);
+    else if (isCovered && size !== this.pictured && !this.hasEnded)
       this.again = setTimeout(() => this.update(), Resources.toolsPictureWait);
     if (isCovered || this.picture.hidden)
       return;
@@ -170,6 +179,15 @@ export class DockedTools {
     this.told = text;
     this.placed = Object.isNull(place) ? null : DockedTools.sizeOf(place);
     await this.bridge.placeDeveloperToolsAsync(this.handle.moduleId, this.handle.id, place, isAway, hasKeyboard);
+  }
+
+  private async showPartAsync(part: DOMRectReadOnly | null): Promise<void> {
+    const text = Object.isNull(part) ? null : JSON.stringify([part, this.told]);
+    if (text === this.part || this.hasEnded)
+      return;
+    this.part = String.empty;
+    if (await this.bridge.showDeveloperToolsPartAsync(this.handle.moduleId, this.handle.id, part))
+      this.part = text;
   }
 
   private readPlace(): DOMRectReadOnly | null {

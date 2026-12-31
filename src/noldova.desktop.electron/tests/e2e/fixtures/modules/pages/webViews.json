@@ -8,10 +8,12 @@
     { "name": "Runtime.evaluate", "parameters": { "expression": {} } },
     { "name": "Runtime.enable" },
     { "name": "Runtime.disable" },
+    { "name": "Network.enable" },
+    { "name": "Page.getNavigationHistory" },
     { "name": "Log.enable" },
     { "name": "DOM.focus", "parameters": { "objectId": {} } }
   ],
-  "events": ["Runtime.executionContextCreated", "Runtime.consoleAPICalled", "Log.entryAdded", "Page.windowOpen"],
+  "events": ["Runtime.executionContextCreated", "Runtime.consoleAPICalled", "Log.entryAdded", "Page.windowOpen", "Page.frameNavigated", "Network.requestWillBeSent", "Network.requestWillBeSentExtraInfo"],
   "keys": [
     { "name": "find", "keys": ["F7"] },
     { "name": "findLetter", "keys": ["F8"] },

@@ -800,8 +800,8 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
   The host keeps the record in an isolated world of the page's main frame, which the page's scripts can't reach and the host reaches through the protocol, so it is there, and answers, while the page still loads: a listener there notes the last trusted click or middle click and the link it hit, and the host reads it, and uses it up, when a request comes after the person's press; such a request reaches the module once that read answers, in the order the requests came, and a request whose page has gone by then is dropped.
   The host puts the record in each page when it commits and again when it stops loading, so a click before that, or one the page stops before the record's listener sees it, gives `false`, the safe side.
   The protocol accepts an event without it until 0.1.0, read as `false`.
-- `form` names the form the page sends with the request, only for one to an address on this computer or its network, and without files and of at most 1 MB.
-  The module hands it back with [`pageOrigin`](#a-local-address-a-page-leads-to) when it opens the address in another view of the same module and profile, and that view sends the form; it counts once, for exactly that address, within a minute and while the view that asked is open.
+- `form` names what the page sends with the request: the user name and password in its address, in an app without agents, and its form, only for one to an address on this computer or its network, and without files and of at most 1 MB.
+  The module hands it back with [`pageOrigin`](#a-local-address-a-page-leads-to) when it opens the address in another view of the same module and profile, and that view sends them; it counts once, for exactly that address, within a minute and while the view that asked is open.
   Every other form that goes to a new window opens its address without what was filled in.
 - `hadRecentInput` is the host's own judgement, not the engine's user activation: it is true when the person's own key, mouse button or touch reached that view in the last 5 seconds, and input the runtime part relayed to the view never counts.
   A mouse button or a key counts wherever it lands in the page, a frame of another site included, since the host hears them through Electron's `before-mouse-event` and `before-input-event`, which the engine raises for each of the page's frames; a key the host keeps from the page, such as a shortcut it runs, doesn't count.
@@ -835,7 +835,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - It loads only what its view's allowed sites allow, as they are at each request.
   When its page moves on to a site they don't allow, by a link, a script or a redirect, that page is refused, the pop-up closes, and the window part of the view's module gets `PopUpRefused` with the refused page's `origin`, never its address, so it can tell the person why; the person's next press can open another.
   The host never sends that event to the runtime part; the module must keep the site out of what a tool answers, so its window part mustn't pass it on.
-  A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
+  A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or, in an app with agents, a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
 - It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
   The main process sends every call that sets the pop-up up at once, as the pop-up opens: once its first page is on its way, the engine holds back everything sent to it until that page's answer, so a later call would wait for the page that waits for it (#1670).
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
@@ -1023,6 +1023,7 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   The picture is taken again when the place changes its size, and tried again twice a second while none can be taken, such as while the tools still load.
   The engine gives a view that is wholly outside the window no new size, so for that picture the tools stand with one point in the window's top-left corner, from which the window doesn't grow.
   The same holds for anything else the page itself draws over them, such as while the layer can't be opened.
+  A dock that [Auto-hide](WINDOW.md#workspace) opened over them stays in the page too, but takes only its own part: the tools keep their size and stay live beside it, and only what the dock covers is cut off.
   A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
@@ -1672,7 +1673,23 @@ It counts for every such app that shows web pages, also one that names no `brows
 - What this leaves open, as in other browsers: a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
   The site can read the answer only where the device allows it.
 - One port of the app isn't on the list: on macOS, handing over an update opens one for a moment, which answers `404` to everything that doesn't bring its secret.
-- An address with a user name or a password in it is refused, as in every app.
+- An address with a user name or a password in it, such as `http://name:password@router/`, opens and signs in as the engine does it, however the view gets there; an app with agents refuses it.
+  Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.
+  The engine's own warnings, which it writes to standard error, leave the name and password out too.
+  The host takes both out of everything it passes on: a module, its events and answers, a view's history and the one kept for the next start get the address without them, and so do the runtime and the log.
+  One gate, `WebViewEngineGate`, stands between the engine and the rest of the host: every method's answer, every event, every error and every object the engine gives pass through it, and every address in every text loses them there, so a method or an event added later needs nothing of its own.
+  That holds for the [engine's protocol](#the-relay) too, in each declared method's answer and each declared event, where the `Authorization` header of a sign-in is left out as well: `Basic`, `Digest`, `NTLM` and `Negotiate`, not a token that a page sends.
+  One function cleans every text, whether it is a value, a field's name, an entry of a list of names and values, or the raw text of headers, and a field whose cleaned name another one already has is left out.
+  `Resources.wholeEngineMembers` lists what the gate passes on whole: a request before it is sent and a new window, which the host cleans in the same class and signs in with, the app's own saved pages, and what the host's own scripts answer.
+  A request's and an answer's headers stay whole too, since the engine gets them back, and no module gets them.
+  The window's `<webview>` element and the events the engine raises on it hold the address without them too; the element's own methods are the engine's, answer with the whole address, and are no module's to call.
+  In a page's title, a link's text, the text the person selects and the text of a box a page shows, each address loses its name and password; the page itself keeps them.
+  Each load has its own: two views that open one address with two accounts sign in with their own ones, and the next load of that address has none.
+  For a [new window](#new-windows) that a page asks for, `form` names them, and the module hands it back; without it the address opens without them.
+  A module gets no such name for a link or a picture of the [context menu](#a-views-context-menu), so an address it opens from there opens without them, a stated limit.
+  An entry of the kept history whose state still held them comes back without its scroll position and form texts, and asks for the sign-in again after a restart.
+  A page's icon is asked for without them, also where the page's own icon address holds them, and the icon's site gets no `Authorization` header.
+  A link from another app goes to the running app through the hand-over of its start, never through a file, and the module gets it whole, once, to open it: keep it nowhere.
 
 In an app with agents none of this holds, and the allowed origins decide on every address of this computer and its network, whoever asks.
 

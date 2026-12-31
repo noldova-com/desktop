@@ -439,8 +439,8 @@ export class FakeWebViewContents implements IWebViewContents {
   }
 
   public openWindow(url: string, referrer: string = String.empty, disposition: string | null = "foreground-tab", features?: string,
-    postBody: IWindowOpenBody | null = null): WindowOpenAnswer | undefined {
-    return this.openHandler?.({ url, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition }, ...Object.isUndefined(features) ? {} : { features }, postBody });
+    postBody: IWindowOpenBody | null = null, loginUrl?: string): WindowOpenAnswer | undefined {
+    return this.openHandler?.({ url, ...Object.isUndefined(loginUrl) ? {} : { loginUrl }, referrer: { url: referrer }, ...Object.isNull(disposition) ? {} : { disposition }, ...Object.isUndefined(features) ? {} : { features }, postBody });
   }
 
   public show(url: string, title: string = String.empty): void {

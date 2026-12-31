@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type Signal, computed, inject, input } from "@angular/core";
+import { Component, type Signal, afterRenderEffect, computed, inject, input, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import {
@@ -15,6 +15,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.js";
+import { DockGoal } from "../../enums/dock-goal.js";
 import { DockSide } from "../../enums/dock-side.js";
 import { PanelEdge } from "../../enums/panel-edge.js";
 import { Bounds } from "../../models/layout/bounds.js";
@@ -24,6 +25,8 @@ import { DockStripIcon } from "../../models/layout/dock-strip-icon.js";
 import type { Tab } from "../../models/layout/tab.js";
 import { TabDropTarget } from "../../models/layout/tab-drop-target.js";
 import type { TabGroup } from "../../models/layout/tab-group.js";
+import { AutoHideService } from "../../services/auto-hide.service.js";
+import { DockSlideService } from "../../services/dock-slide.service.js";
 import { LayoutService } from "../../services/layout.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { TabDragService } from "../../services/tab-drag.service.js";
@@ -46,6 +49,7 @@ import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 })
 export class DockComponent {
   private readonly appearance: AppearanceService = inject(AppearanceService);
+  private readonly slides: DockSlideService = inject(DockSlideService);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
@@ -56,6 +60,17 @@ export class DockComponent {
   protected readonly labels: TabLabelService = inject(TabLabelService);
   protected readonly drag: TabDragService = inject(TabDragService);
   protected readonly dock: Signal<Dock> = computed(() => this.layout.layout().dock(this.side()));
+  protected readonly autoHide: AutoHideService = inject(AutoHideService);
+  protected readonly goal: Signal<DockGoal> = computed(() => {
+    if (this.autoHide.leaving().has(this.side()))
+      return DockGoal.Closed;
+    return this.layout.geometry().isTurned(this.side()) ? DockGoal.Docked : DockGoal.Open;
+  });
+  protected readonly isOver: Signal<boolean> = computed(() => this.layout.geometry().isOver(this.side()));
+  protected readonly outside: Signal<Bounds | null> = computed(() => {
+    const former = this.autoHide.former();
+    return former?.side === this.side() ? this.layout.geometry().beyond(this.side(), former.bounds) : null;
+  });
   protected readonly bounds: Signal<Bounds> = computed(() => this.layout.geometry().dock(this.side()));
   protected readonly isShown: Signal<boolean> = computed(() => this.layout.geometry().isShown(this.side()));
   protected readonly isCollapsed: Signal<boolean> = computed(() => this.layout.geometry().isCollapsed(this.side()));
@@ -87,6 +102,14 @@ export class DockComponent {
 
   public readonly side = input.required<DockSide>();
 
+  public constructor() {
+    afterRenderEffect(() => {
+      const isOver = this.isOver();
+      const goal = this.goal();
+      untracked(() => this.slides.follow(this.side(), isOver ? goal : null, () => this.autoHide.finish(this.side())));
+    });
+  }
+
   protected iconsOf(root: LayoutNode): readonly (readonly DockStripIcon[])[] {
     const groups = root.groups.map(t => [t, t.tabs.filter(u => u.isAvailable(this.layout.registry()) && !u.equals(this.layout.hidden()))] as const).filter(([, tabs]) => tabs.length > 0);
     return groups.map(([group, tabs], position) => tabs.map((tab, index) => {
@@ -97,11 +120,11 @@ export class DockComponent {
   }
 
   protected isTabList(tab: Tab): boolean {
-    return this.documentTabs.foldedSide() === this.side() && tab.equals(ShellViews.tabsTab);
+    return (this.documentTabs.foldedSide() === this.side() || this.documentTabs.isPanel() && this.layout.geometry().coversStrip(this.side())) && tab.equals(ShellViews.tabsTab);
   }
 
-  protected isAtWindowTop(box: Bounds): boolean {
-    return this.documentTabs.isAtWindowTop(box);
+  protected isAtWindowTop(box: Bounds, side: DockSide | null = null): boolean {
+    return this.documentTabs.isAtWindowTop(box, side);
   }
 
   protected isTopTaken(box: Bounds): boolean {
@@ -131,10 +154,10 @@ export class DockComponent {
 
   protected toggle(group: TabGroup, tab: Tab, event: MouseEvent): void {
     if (this.isShowing(group, tab))
-      this.layout.toggleDock(this.side());
+      this.autoHide.toggle(this.side());
     else {
       this.layout.activate(tab);
-      if (event.detail > 0)
+      if (event.detail > 0 || this.isOver())
         this.tabFocus.focusContent(tab);
       else if (!this.isRail())
         this.tabFocus.focus(tab);

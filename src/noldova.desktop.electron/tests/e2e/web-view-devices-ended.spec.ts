@@ -76,7 +76,8 @@ test("a page loses its camera at once though its site doesn't answer", async ({ 
 
   await chooseAsync(mainProcess, stuck, "Block");
 
-  expect(await stuck.runAsync(0, `(${readCamera}) + " " + document.title + " " + (document.querySelector("#note") === null)`)).toBe("none slow true");
+  expect(await stuck.runAsync(0, `(${readCamera}) + " " + (document.querySelector("#note") === null)`)).toBe("none true");
+  await expect.poll(() => stuck.runAsync(0, "document.title")).toBe("slow");
   await expect.poll(() => stuck.hasHeld).toBe(true);
   stuck.letGo();
   await stuck.expectShownAsync(0, "slow");
