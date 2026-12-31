@@ -146,6 +146,9 @@ test("neither a page's title, a view's history nor the session kept for the next
     expect(WebViewLoginsFixture.findHeld(WebViewLoginsFixture.decode(JSON.stringify(copied)))).toEqual([]);
     expect((await logins.readToldAsync()).filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
 
+    await mainProcess.window.getByRole("tab", { name: "Copied page" }).click({ button: "middle" });
+    await expect(mainProcess.window.getByRole("tab", { name: "Copied page" })).toHaveCount(0);
+    await expect(sessions.title).toHaveText("Account");
     await mainProcess.reopenAsync();
     await sessions.waitForViewsAsync();
     await logins.listenAsync();
