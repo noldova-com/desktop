@@ -1674,13 +1674,14 @@ It counts for every such app that shows web pages, also one that names no `brows
   Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.
   The engine's own warnings, which it writes to standard error, leave the name and password out too.
   The host takes both out of everything it passes on: a module, its events and answers, a view's history and the one kept for the next start get the address without them, and so do the runtime and the log.
+  In what the [engine's protocol](#the-relay) answers a declared method and in its declared events, every address in every text loses them, and the `Authorization` header of a sign-in is left out: `Basic`, `Digest`, `NTLM` and `Negotiate`, not a token that a page sends.
   The window's `<webview>` element and the events the engine raises on it hold the address without them too; the element's own methods are the engine's, answer with the whole address, and are no module's to call.
   In a page's title and a link's text, each address loses its name and password; what the person selects in a page and the text of a box it shows stay as the page wrote them.
   Each load has its own: two views that open one address with two accounts sign in with their own ones, and the next load of that address has none.
   For a [new window](#new-windows) that a page asks for, `form` names them, and the module hands it back; without it the address opens without them.
   A module gets no such name for a link or a picture of the [context menu](#a-views-context-menu), so an address it opens from there opens without them, a stated limit.
   An entry of the kept history whose state still held them comes back without its scroll position and form texts, and asks for the sign-in again after a restart.
-  A page's icon is asked for without them.
+  A page's icon is asked for without them, also where the page's own icon address holds them, and the icon's site gets no `Authorization` header.
   A link from another app goes to the running app through the hand-over of its start, never through a file, and the module gets it whole, once, to open it: keep it nowhere.
 
 In an app with agents none of this holds, and the allowed origins decide on every address of this computer and its network, whoever asks.

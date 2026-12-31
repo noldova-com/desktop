@@ -462,6 +462,30 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("an app without agents", true)
+  @TestData("an engine that says nothing of names and passwords", false)
+  public async tellsItsModuleNoNameAndPasswordInWhatTheEnginesProtocolSays(_name: string, takesLogins: boolean): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ methods: [{ name: "Page.getNavigationHistory" }], events: ["Page.frameNavigated", "Network.requestWillBeSentExtraInfo"] });
+    const harness = await new OpenWebViewHarness(declaration, "linux", null, true, false, new SiteGate(), false, () => Promise.resolve(), takesLogins).startAsync();
+    const { contents, open } = harness;
+    const [whole, shown] = ["http://person:word@device.example/noted", "http://device.example/noted"];
+    const entry = { id: 1, url: whole, userTypedURL: whole, title: `Panel at ${whole} today` };
+    const told = takesLogins ? shown : whole;
+    contents.debugger.replies.set("Page.getNavigationHistory", () => Promise.resolve({ currentIndex: 0, entries: [entry] }));
+
+    const answer = await open.sendAsync(1, "Page.getNavigationHistory", {}, 1000);
+    contents.debugger.receive("Page.frameNavigated", { frame: { id: "frame", url: whole, name: `At ${whole}` } });
+    contents.debugger.receive("Network.requestWillBeSentExtraInfo", { headers: { Accept: "*/*", Authorization: "Basic cGVyc29uOndvcmQ=" } });
+    contents.debugger.replies.set("Page.getNavigationHistory", () => Promise.reject(new Error(`No history of ${whole}`)));
+    const failed = await open.sendAsync(2, "Page.getNavigationHistory", {}, 1000);
+
+    Assert.areEqual(JSON.stringify({ currentIndex: 0, entries: [{ id: 1, url: told, userTypedURL: told, title: `Panel at ${told} today` }] }), JSON.stringify(answer.value));
+    Assert.areEqual(JSON.stringify([{ frame: { id: "frame", url: told, name: `At ${told}` } }, { headers: { Accept: "*/*", ...takesLogins ? {} : { Authorization: "Basic cGVyc29uOndvcmQ=" } } }]),
+      JSON.stringify(harness.events.filter(t => t.kind === WebViewEventKind.Protocol).map(t => t.details["params"])));
+    Assert.areEqual(`No history of ${told}`, failed.failure?.message);
+  }
+
+  @TestMethod
   public async keepsTheNetworkDomainItsPrivacyGuardUsesFromTheModuleUntilTheModuleEnablesIt(): Promise<void> {
     const declaration = WebViewDeclaration.fromJson({ methods: [{ name: "Network.enable" }, { name: "Network.disable" }], events: ["Network.requestWillBeSent"] });
     const harness = await new OpenWebViewHarness(declaration).startAsync();

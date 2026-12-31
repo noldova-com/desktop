@@ -38,6 +38,7 @@ export class WebViewLoginsFixture implements AsyncDisposable {
   private readonly mainProcess: MainProcessFixture;
   private readonly server: Server;
   private readonly entered: string[] = [];
+  private readonly icons: string[] = [];
 
   private constructor(mainProcess: MainProcessFixture) {
     this.mainProcess = mainProcess;
@@ -45,6 +46,11 @@ export class WebViewLoginsFixture implements AsyncDisposable {
       const path = request.url ?? String.empty;
       if (path === "/broken") {
         request.destroy();
+        return;
+      }
+      if (path.startsWith("/icon-")) {
+        this.icons.push(`${path} ${request.headers.authorization ?? "without a sign-in"}`);
+        response.writeHead(404).end();
         return;
       }
       const name = WebViewLoginsFixture.LOGINS.get(request.headers.authorization ?? String.empty);
@@ -57,6 +63,9 @@ export class WebViewLoginsFixture implements AsyncDisposable {
         response.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "no-store" }).end("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"></svg>");
       else if (path === "/file")
         response.writeHead(200, { "Content-Type": "text/plain", "Content-Disposition": "attachment; filename=sample.txt" }).end("Sample");
+      else if (path === "/iconed")
+        response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" })
+          .end(`<!doctype html><title>Icons</title>${[this.whole("/icon-own.png"), this.whole("/icon-other.png").replace(WebViewLoginsFixture.HOST, "127.0.0.1")].map(t => `<link rel="icon" href="${t}">`).join("")}<body>Signed in</body>`);
       else if (path.startsWith("/account"))
         response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end(`<!doctype html><title>Account</title><body>${name}</body>`);
       else if (path.startsWith("/noted"))
@@ -84,7 +93,7 @@ export class WebViewLoginsFixture implements AsyncDisposable {
   }
 
   public static findHeld(text: string): readonly string[] {
-    return [WebViewLoginsFixture.NAME, WebViewLoginsFixture.PASSWORD].filter(t => text.includes(t));
+    return [WebViewLoginsFixture.NAME, WebViewLoginsFixture.PASSWORD, ...[...WebViewLoginsFixture.LOGINS.keys()].map(t => t.replace("Basic ", String.empty))].filter(t => text.includes(t));
   }
 
   public async allowAsync(): Promise<void> {
@@ -132,6 +141,19 @@ export class WebViewLoginsFixture implements AsyncDisposable {
 
   public readEntered(): readonly string[] {
     return [...this.entered];
+  }
+
+  public readIcons(): readonly string[] {
+    return [...new Set(this.icons)].sort();
+  }
+
+  public async watchRequestsAsync(): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.watchRequests", 0);
+  }
+
+  public async readProtocolAsync(): Promise<readonly string[]> {
+    const [reports, history] = [await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.reports", null), await PageBridgeFixture.payloadAsync(this.mainProcess.window, "pages.history", 0)];
+    return [...Array.isArray(reports) ? reports.map(String) : [], `history ${String(history)}`];
   }
 
   public readToldAsync(): Promise<readonly string[]> {

@@ -142,6 +142,7 @@ import { WebViewWheelZoom } from "./web-view-wheel-zoom.js";
 export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
+  private readonly logins: WebViewLogins;
   private readonly local: WebViewLocalAccess;
   private readonly localAddresses: WebViewLocalAddresses = new WebViewLocalAddresses(WebViewLocalAddresses.readOwn);
   private readonly declaration: WebViewDeclaration;
@@ -377,6 +378,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.partition = partition;
     this.session = session;
     this.check = check;
+    this.logins = new WebViewLogins(check.takesLogins);
     this.local = new WebViewLocalAccess(check, offersLocal);
     this.declaration = declaration;
     this.siteUse = new WebViewSiteUse(declaration.privacy?.siteUse === true, t => this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: t }), this.sound);
@@ -999,7 +1001,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   public navigateAsync(asked: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false,
     keepsAsking: boolean = false, opensLocal: boolean = false, lead: WebViewPageLead | null = null): Promise<JsonObject | null> {
-    const url = this.check.takesLogins ? WebViewLogins.withoutLogin(asked) : asked;
+    const url = this.logins.hide(asked);
     if (keepsAsking)
       this.permissions.noteControl();
     if (isOpening)
@@ -2003,9 +2005,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const delivered = isInput ? handled.finally(() => this.untilDeliveredAsync(t => t.noteSent === noteSent)) : handled;
     const known = isInput && this.pause.asksFirst ? delivered.finally(() => this.untilKeysDeliveredAsync().then(() => this.pause.askAsync(guest))) : delivered;
     known.then(
-      reply => finish(OpenWebView.answer(call, reply)),
+      reply => finish(this.answer(call, reply)),
       (error: unknown) => finish(new WebViewAnswered(call, null,
-        new WebViewFailure(WebViewFailureKind.Protocol, Resources.webViewServerErrorCode, error instanceof Error ? error.message : String(error)))));
+        new WebViewFailure(WebViewFailureKind.Protocol, Resources.webViewServerErrorCode, this.logins.hideText(error instanceof Error ? error.message : String(error))))));
   }
 
   private afterPageCallAsync(guest: IWebViewContents, sent: Promise<unknown>): Promise<unknown> {
@@ -4009,7 +4011,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return;
     if (method === Resources.bindingCalledEvent && fields[Resources.nameField] === Resources.linkBinding) {
       const address = fields[Resources.payloadField];
-      this.pressedLink = this.hasLinkPress() && Object.isString(address) ? this.check.takesLogins ? WebViewLogins.withoutLogin(address) : address : null;
+      this.pressedLink = this.hasLinkPress() && Object.isString(address) ? this.logins.hide(address) : null;
       return;
     }
     const shownFrame = method === Resources.frameNavigatedEvent ? OpenWebView.readMainFrameId(fields) : null;
@@ -4022,7 +4024,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     }
     this.noteLoadStart(method, fields);
     const isSent = this.declaration.allowsEvent(method) && !this.privacyGuard.hides(method, this.enabledDomains.has(Resources.networkDomain));
-    const shown = isSent && this.declaration.popUps ? this.popUpAddresses.leaveOut(method, fields, this.committedUrl ?? guest.getURL(), this.mainFrameId) : fields;
+    const told = isSent ? this.logins.hideObject(fields) : fields;
+    const shown = isSent && this.declaration.popUps ? this.popUpAddresses.leaveOut(method, told, this.committedUrl ?? guest.getURL(), this.mainFrameId) : told;
     const event = isSent && !Object.isNull(shown) ? WebViewEventCut.fit(this.info.module, this.info.id, method, shown, Resources.webViewEventLimit) : null;
     if (!Object.isNull(event))
       this.report(event);
@@ -4437,10 +4440,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     };
   }
 
-  private static answer(call: number, reply: unknown): WebViewAnswered {
-    const value = OpenWebView.readObject(reply);
-    if (Object.isNull(value))
+  private answer(call: number, reply: unknown): WebViewAnswered {
+    const read = OpenWebView.readObject(reply);
+    if (Object.isNull(read))
       return new WebViewAnswered(call, null, new WebViewFailure(WebViewFailureKind.Protocol, Resources.webViewServerErrorCode, Resources.webViewReplyNotObject));
+    const value = this.logins.hideObject(read);
     return Buffer.byteLength(JSON.stringify(value)) > Resources.webViewReplyLimit ? OpenWebView.fail(call, WebViewFailureKind.TooLarge) : new WebViewAnswered(call, value);
   }
 

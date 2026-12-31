@@ -60,6 +60,52 @@ export class WebViewLoginsTests {
   }
 
   @TestMethod
+  public hidesLoginsInTheListsTheEngineReports(): void {
+    const { WHOLE, SHOWN } = WebViewLoginsTests;
+    const [open, closed] = [[{}, [WHOLE, SHOWN, [{ url: WHOLE }]]], [{}, [WHOLE]]];
+
+    new WebViewLogins(true).hideIn(open);
+    new WebViewLogins(false).hideIn(closed);
+
+    Assert.areEqual(JSON.stringify([{}, [SHOWN, SHOWN, [{ url: SHOWN }]]]), JSON.stringify(open));
+    Assert.areEqual(JSON.stringify([{}, [WHOLE]]), JSON.stringify(closed));
+  }
+
+  @TestMethod
+  public hidesLoginsWhereverAnAnswerOfTheEngineHoldsThem(): void {
+    const { WHOLE, SHOWN } = WebViewLoginsTests;
+    const answer = { currentIndex: 1, isDone: true, none: null, entries: [{ id: 3, url: WHOLE, userTypedURL: WHOLE, title: `Panel at ${WHOLE} today` }, WHOLE, [WHOLE]], frame: { parts: { any: WHOLE } }, mail: "person@device.example" };
+
+    const shown = new WebViewLogins(true).hideObject(answer);
+
+    Assert.areEqual(JSON.stringify(answer).replaceAll(WHOLE, SHOWN), JSON.stringify(shown));
+    Assert.isTrue(JSON.stringify(answer).includes(WHOLE));
+    Assert.areEqual(answer, new WebViewLogins(false).hideObject(answer));
+  }
+
+  @TestMethod
+  @TestData("Authorization", "Basic cGVyc29uOndvcmQ=", false)
+  @TestData("authorization", "basic cGVyc29uOndvcmQ=", false)
+  @TestData("Authorization", "Digest username=\"person\", realm=\"home\"", false)
+  @TestData("Authorization", "NTLM TlRMTVNT", false)
+  @TestData("Authorization", "Negotiate TlRMTVNT", false)
+  @TestData("Authorization", "Bearer page-token", true)
+  @TestData("X-Kind", "Basic plan", true)
+  public leavesOutTheHeaderThatSignsIn(name: string, value: string, isKept: boolean): void {
+    const line = `${name}: ${value}\r\n`;
+    const request = { headers: { Accept: "*/*", [name]: value }, requestHeadersText: `GET / HTTP/1.1\r\n${line}Accept: */*\r\n`, text: line };
+
+    const shown = new WebViewLogins(true).hideObject(request);
+
+    Assert.areEqual(JSON.stringify({ headers: { Accept: "*/*", ...isKept ? { [name]: value } : {} }, requestHeadersText: `GET / HTTP/1.1\r\n${isKept ? line : ""}Accept: */*\r\n`, text: line }), JSON.stringify(shown));
+  }
+
+  @TestMethod
+  public keepsAnAuthorizationThatIsNoText(): void {
+    Assert.areEqual("{\"authorization\":{\"kind\":\"Basic\"},\"requestHeadersText\":4}", JSON.stringify(new WebViewLogins(true).hideObject({ authorization: { kind: "Basic" }, requestHeadersText: 4 })));
+  }
+
+  @TestMethod
   @TestData("http://person:word@device.example/", "http://device.example/")
   @TestData("Panel at http://person:word@device.example/ and https://other:word@[::1]:8080, open", "Panel at http://device.example/ and https://[::1]:8080, open")
   @TestData("(WSS://person:it's@device.example)", "(WSS://device.example)")

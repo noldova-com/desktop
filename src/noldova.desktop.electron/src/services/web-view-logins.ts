@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import type { IWebViewHistoryEntry } from "../interfaces/i-web-view-history-entry.js";
 import { WebViewHistory } from "../models/web-view-history.js";
@@ -59,13 +60,44 @@ export class WebViewLogins {
       return;
     for (const [index, value] of values.entries())
       if (Object.isString(value))
-        Reflect.set(values, index, this.hideText(WebViewLogins.withoutLogin(value)));
+        Reflect.set(values, index, WebViewLogins.cleanText(value));
+      else if (Array.isArray(value))
+        this.hideIn(value);
       else if (Object.isObject(value))
         this.hideFields(value);
   }
 
+  public hideObject(value: JsonObject): JsonObject {
+    return this.isOpen ? WebViewLogins.cleanObject(value) : value;
+  }
+
   public hideHistory(history: WebViewHistory): WebViewHistory {
     return this.isOpen ? new WebViewHistory(history.entries.map(t => this.hideEntry(t)), history.index) : history;
+  }
+
+  private static cleanObject(value: JsonObject): JsonObject {
+    return Object.fromEntries(Object.entries(value).filter(([name, item]) => !WebViewLogins.isLoginHeader(name, item))
+      .map(([name, item]) => [name, name === Resources.requestHeadersTextField && Object.isString(item) ? item.replaceAll(Resources.loginHeaderLine, String.empty) : WebViewLogins.cleanValue(item)]));
+  }
+
+  private static cleanValue(value: JsonValue): JsonValue {
+    if (Object.isString(value))
+      return WebViewLogins.cleanText(value);
+    if (!Object.isObject(value))
+      return value;
+    return WebViewLogins.isList(value) ? value.map(t => WebViewLogins.cleanValue(t)) : WebViewLogins.cleanObject(value);
+  }
+
+  private static cleanText(text: string): string {
+    return text.includes(Resources.loginMark) ? WebViewLogins.withoutLogin(text).replaceAll(Resources.loginInText, String.empty) : text;
+  }
+
+  private static isList(value: JsonObject | readonly JsonValue[]): value is readonly JsonValue[] {
+    return Array.isArray(value);
+  }
+
+  private static isLoginHeader(name: string, value: JsonValue): boolean {
+    return name.toLowerCase() === Resources.authorizationHeader.toLowerCase() && Object.isString(value) && Resources.loginHeaderValue.test(value);
   }
 
   private hideFields(value: object): void {

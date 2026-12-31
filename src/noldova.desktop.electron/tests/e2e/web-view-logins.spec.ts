@@ -74,6 +74,24 @@ test("an address with a name and password signs in however the view gets there, 
   await mainProcess.checkpointAsync("web-view-logins");
 });
 
+test("what the engine's protocol tells a module and what an icon is asked for with hold no name and password", async ({ local, logins }) => {
+  await logins.watchRequestsAsync();
+  await local.openForPersonAsync(logins.whole("/noted"));
+  await expect(local.view).toHaveAttribute("data-address", logins.shown("/noted"));
+  await expect.poll(() => local.runAsync("document.body.textContent")).toBe("Signed in");
+  await expect.poll(async () => (await logins.readProtocolAsync()).at(-1)).toContain(`Panel at ${logins.shown("/noted")} today`);
+  await expect.poll(async () => (await logins.readProtocolAsync()).filter(t => t.startsWith("Network.requestWillBeSentExtraInfo ")).length).toBeGreaterThan(0);
+
+  await local.openForPersonAsync(logins.whole("/iconed"));
+  await expect.poll(() => logins.readIcons()).toEqual(["/icon-other.png without a sign-in", "/icon-own.png without a sign-in"]);
+
+  const protocol = await logins.readProtocolAsync();
+  for (const [method, path] of [["Page.frameNavigated ", "/noted"], ["Network.requestWillBeSent ", "/noted"], ["Page.frameNavigated ", "/iconed"], ["history ", "/iconed"]] as const)
+    expect(protocol.filter(t => t.startsWith(method) && t.includes(logins.shown(path))).length, `${method}${path}`).toBeGreaterThan(0);
+  expect(protocol.filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
+  expect((await logins.readToldAsync()).filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
+});
+
 test("a wrong password shows the site's own answer", async ({ local, logins }) => {
   await local.openForPersonAsync(logins.whole("/typed", "wrong-secret"));
 
