@@ -21,6 +21,7 @@ import { BackupRecord } from "../../../src/services/database/backup-record.js";
 import { BackupRetention } from "../../../src/services/database/backup-retention.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { FailingReadsFixture } from "../../fixtures/failing-reads.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
 @TestClass
@@ -83,11 +84,33 @@ export class BackupRetentionTests {
 
     const said = `The runtime could not read the record of the backup ${path.join(folder.path, unreadable)}, so it keeps that backup and uses the others: `;
     Assert.areEqual(path.join(folder.path, BackupRetentionTests.NEWEST), newest);
-    Assert.areEqual(BackupRetentionTests.list([".backup-guard"], [unreadable, BackupRetentionTests.NEWEST]), (await readdir(folder.path)).sort().join(","));
+    Assert.areEqual(BackupRetentionTests.list([".backup-guard", `${unreadable}-linked`], [unreadable, BackupRetentionTests.NEWEST]),
+      (await readdir(folder.path)).sort().join(","));
     for (const text of [told.text, output.text]) {
       Assert.isTrue(text.startsWith(said), text);
       Assert.areEqual(2, text.split("\n").length, text);
     }
+  }
+
+  @TestMethod
+  @TestData(1)
+  @TestData(2)
+  @TestData(3)
+  public async neverRemovesABackupWhenOneReadOfItsRecordFailed(read: number): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const older = "desktop-before-update-20261001T080910Z.sqlite";
+    for (const name of [older, BackupRetentionTests.NEWEST])
+      await BackupRetentionTests.writeBackupAsync(folder.path, name);
+    const output = new TextOutputFixture();
+    using reads = new FailingReadsFixture(path.join(folder.path, `${older}-record`), [read]);
+
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
+
+    const hasFailed = reads.failures > 0;
+    Assert.areEqual(read === 1, hasFailed);
+    Assert.areEqual(hasFailed, (await readdir(folder.path)).includes(older));
+    const said = `could not read the record of the backup ${path.join(folder.path, older)}, so it keeps that backup`;
+    Assert.areEqual(hasFailed, output.text.includes(said), output.text);
   }
 
   @TestMethod

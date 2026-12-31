@@ -561,6 +561,7 @@ SQLite holds every durable record.
   Once the runtime has started, and after a module is switched on, it runs the same full integrity check on each such clone, one at a time and the newest first, in a Node.js process of its own, since nothing can stop a check inside the runtime's process before it ends and a quit would wait for it.
   A clone that passes gets its record, loses the `-unchecked` file and only then lets the older backups go.
   The record is of exactly the file that was checked: when another file has taken its name meanwhile, neither result counts, the `-unchecked` file and every older backup stay, and the next start checks again.
+  When its record can't be read, before or after it is written, the clone, the record and the `-unchecked` file stay as well, the log says why, and the next clone is checked.
   The end of a check, with its record and the removal of older backups, takes turns with switching modules on and off, since a migration needs the same guard of the `backups` folder.
   So does every other removal while the app runs: of a copy after its seven days, and of a daily backup that is unfinished or replaced.
   Only a clone with the name of a migration's backup waits for that check; `DatabaseBackup.createAsync` checks a clone with any other name before it publishes it.
@@ -714,6 +715,7 @@ SQLite holds every durable record.
   A crash or a power loss therefore leaves no record or a whole one, and a temporary file left behind goes with the other leftovers of an interrupted backup.
   A backup whose record is there but can't be read, as on a damaged drive, is never removed, and neither is one with a `-restored` or `-unreported` file, whatever its record says.
   It never counts as one that passed its check either, but it stops nothing: every other backup is listed, offered for a restore and followed by new ones as always, and the log names the backup and why its record can't be read.
+  Each step that removes or changes a backup's files reads the record once and decides by that one reading, so a drive that fails only now and then can't make a record that is there look missing.
   When the `backups` folder itself can't be read, the notice about a damaged database and the state of the daily backup say so.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
@@ -765,6 +767,7 @@ SQLite holds every durable record.
   That is never a reason to delete one: when more are needed, the new copy is thrown away, all of them stay, and the module can read since when, also after the folder was moved to another drive or computer, where no record fits its file any more; the next day tries again, or sooner once the person let one go or removed it.
   So a protected module that stops giving a script has no new daily backup after three more days.
   A minute after a start, or later once nothing runs, the runtime reads the daily backups the same way when there is more than one, compared with the newest healthy one, so the module can read which are kept.
+  A healthy one whose record matches goes before a newer one without such a record, so the last daily backup a restore can offer never goes for one it can't.
   It reads one file at a time, stops when the app quits, and begins again after a daily backup that has become due, which waits for no more than the file being read; until it's done, nothing can be let go.
   Judging, publishing, deleting and letting go take turns, so no two of them see each other's half-done work.
   When the person lets one go, the runtime reads and compares it again: it goes only when its content and its loss, the set of its missing pieces whatever their order, are exactly what the person was shown.

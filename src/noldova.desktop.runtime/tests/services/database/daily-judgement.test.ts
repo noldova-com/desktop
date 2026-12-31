@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
@@ -752,6 +752,27 @@ export class DailyJudgementTests {
     Assert.areEqual("20261002,20261003", left);
     Assert.areEqual(`null ${run.locate("20261003")} ${Resources.heldNotRead}`, held.map(t => `${String(t.id)} ${t.file} ${String(t.problem)}`).join());
     Assert.areEqual("20261004 0", `${await run.listAsync()} ${next.held.length}`);
+  }
+
+  @TestMethod
+  @TestData("cannot be read", true)
+  @TestData("is missing", false)
+  public async keepsTheLastCheckedBackupWhenTheRecordOfANewerOne(_name: string, isUnreadable: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyRunFixture.createAsync(folder.path, "a");
+    for (const day of ["20261001", "20261002"])
+      await run.writeAsync(day, "a", false, false);
+    run.repair = null;
+    const newer = run.locate("20261002");
+    await rm(`${newer}-record`);
+    if (isUnreadable)
+      await mkdir(`${newer}-record`);
+
+    const status = await run.useAsync(new Date("2026-10-02T07:00:00Z"), t => t.readStatusAsync());
+
+    Assert.areEqual("20261001,20261002", await run.listAsync());
+    Assert.areEqual(run.locate("20261001"), status.file);
+    Assert.areEqual(isUnreadable, run.output.text.includes(`could not read the record of the backup ${newer}, so it keeps that backup`), run.output.text);
   }
 
   @TestMethod

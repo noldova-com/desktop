@@ -17,6 +17,25 @@ import { FilePresence } from "../files/file-presence.js";
 import { OneStepFile } from "../files/one-step-file.js";
 
 export class BackupRecord {
+  private readonly file: string;
+  private readonly text: string | null;
+  private readonly problem: string | null;
+
+  private constructor(file: string, text: string | null, problem: string | null) {
+    this.file = file;
+    this.text = text;
+    this.problem = problem;
+  }
+
+  public static async readAsync(file: string): Promise<BackupRecord> {
+    try {
+      return new BackupRecord(file, await BackupRecord.readTextAsync(file), null);
+    }
+    catch (error) {
+      return new BackupRecord(file, null, String(error));
+    }
+  }
+
   public static async writeAsync(file: string, diagnostics: Writable, status: BigIntStats | null = null): Promise<void> {
     try {
       const text = BackupRecord.describe(status ?? await lstat(file, { bigint: true }));
@@ -32,15 +51,11 @@ export class BackupRecord {
   }
 
   public static async describesContentAsync(file: string, status: BigIntStats): Promise<boolean> {
-    const text = await BackupRecord.readTextAsync(file);
-    if (Object.isNull(text) || !Resources.recordPattern.test(text))
-      return false;
-    const [recorded, current] = [text, BackupRecord.describe(status)].map(t => t.slice(0, t.lastIndexOf(Resources.recordSeparator)));
-    return recorded === current;
+    return new BackupRecord(file, await BackupRecord.readTextAsync(file), null).describesContent(status);
   }
 
   public static async matchesAsync(file: string, status: BigIntStats): Promise<boolean> {
-    return await BackupRecord.findTextAsync(file) === BackupRecord.describe(status);
+    return new BackupRecord(file, await BackupRecord.readTextAsync(file), null).matches(status);
   }
 
   public static areSame(status: BigIntStats, other: BigIntStats): boolean {
@@ -51,28 +66,28 @@ export class BackupRecord {
     return status.dev === other.dev && status.ino === other.ino && status.size === other.size && status.mtimeNs === other.mtimeNs;
   }
 
-  public static async isMalformedAsync(file: string): Promise<boolean> {
-    const text = await BackupRecord.findTextAsync(file);
-    return !Object.isNull(text) && !Resources.recordPattern.test(text);
+  public get isUnreadable(): boolean {
+    return !Object.isNull(this.problem);
   }
 
-  public static async findProblemAsync(file: string): Promise<string | null> {
-    try {
-      await BackupRecord.readTextAsync(file);
-      return null;
-    }
-    catch (error) {
-      return String(error);
-    }
+  public get isMalformed(): boolean {
+    return !Object.isNull(this.text) && !Resources.recordPattern.test(this.text);
   }
 
-  private static async findTextAsync(file: string): Promise<string | null> {
-    try {
-      return await BackupRecord.readTextAsync(file);
-    }
-    catch {
-      return null;
-    }
+  public matches(status: BigIntStats): boolean {
+    return this.text === BackupRecord.describe(status);
+  }
+
+  public describesContent(status: BigIntStats): boolean {
+    if (Object.isNull(this.text) || this.isMalformed)
+      return false;
+    const [recorded, current] = [this.text, BackupRecord.describe(status)].map(t => t.slice(0, t.lastIndexOf(Resources.recordSeparator)));
+    return recorded === current;
+  }
+
+  public tellProblem(diagnostics: Writable): void {
+    if (!Object.isNull(this.problem))
+      diagnostics.write(Resources.formatBackupRecordUnreadable(this.file, this.problem));
   }
 
   private static readTextAsync(file: string): Promise<string | null> {

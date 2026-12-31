@@ -29,6 +29,8 @@ import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-fo
 import { BackupCheckStarterFixture } from "../../fixtures/backup-check-starter.fixture.js";
 import { CopyHandleFixture } from "../../fixtures/copy-handle.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
+import { FailingReadsFixture } from "../../fixtures/failing-reads.fixture.js";
 import { FolderSpaceFixture } from "../../fixtures/folder-space.fixture.js";
 import { HeldBackupCheckFixture } from "../../fixtures/held-backup-check.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
@@ -510,6 +512,36 @@ export class DailyBackupsTests {
     Assert.areEqual("the source", await readFile(unreadable, "utf8"));
     const { text } = settings.diagnostics;
     Assert.isTrue(text.includes(`could not read the record of the backup ${unreadable}, so it keeps that backup`), text);
+  }
+
+  @TestMethod
+  @TestData(1)
+  @TestData(2)
+  public async tellsInTheStatusThatOneReadOfTheBackupsFolderFailed(read: number): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    const entry = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW)).open("notes");
+    using reads = new FailingReadsFixture(directory.backupsFolder, [read]);
+
+    const status = await entry.readStatusAsync();
+
+    const hasFailed = reads.failures > 0;
+    Assert.areEqual(read === 1, hasFailed);
+    Assert.areEqual(hasFailed ? "The folder with the backups couldn't be read." : null, status.problem);
+    Assert.areEqual(hasFailed ? null : path.join(directory.backupsFolder, DailyBackupsTests.OLDER), status.file);
+  }
+
+  @TestMethod
+  public async passesOnAStatusFailureThatIsNotTheFolders(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    const entry = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW)).open("notes");
+    const failure = new TypeError("Fixture could not read the file");
+    using _stat = new FailedStatFixture(path.join(directory.backupsFolder, DailyBackupsTests.OLDER), failure);
+
+    Assert.areEqual<unknown>(failure, await Assert.throwsAsync(() => entry.readStatusAsync(), TypeError));
   }
 
   @TestMethod

@@ -18,6 +18,7 @@ import { FilePresence } from "../files/file-presence.js";
 import { OneStepFile } from "../files/one-step-file.js";
 import type { BackupChecks } from "./backup-checks.js";
 import type { BackupFileName } from "./backup-file-name.js";
+import { BackupRecord } from "./backup-record.js";
 import { DailyBaseline } from "./daily-baseline.js";
 import { DailyReading } from "./daily-reading.js";
 import { DailyRemoval } from "./daily-removal.js";
@@ -143,7 +144,11 @@ export class DailyJudgement {
   }
 
   private async findHealthyAsync(series: DailySeries): Promise<DailyReading | null> {
-    for (const name of series.names.toReversed()) {
+    const checked: BackupFileName[] = [];
+    const others: BackupFileName[] = [];
+    for (const name of series.names.toReversed())
+      (await DailyJudgement.isCheckedAsync(series.locate(name)) ? checked : others).push(name);
+    for (const name of [...checked, ...others]) {
       const reading = await this.readAsync(series, name);
       if (!Object.isNull(reading) && !Object.isNull(reading.content))
         return reading;
@@ -176,5 +181,10 @@ export class DailyJudgement {
       if (!this.signal.aborted)
         this.diagnostics.write(Resources.formatDailyBackupNotRepaired(file));
     }
+  }
+
+  private static async isCheckedAsync(file: string): Promise<boolean> {
+    const known = await KnownFile.readAsync(file);
+    return !Object.isNull(known) && (await BackupRecord.readAsync(file)).matches(known.status);
   }
 }
