@@ -1013,7 +1013,7 @@ export declare enum WebViewEventKind {
   PermissionRequested = "PermissionRequested",
 
   /**
-   * A question ended without the module's answer, since the page left, stopped or closed, or an agent took the view, so the module takes it away; its sole detail is the question's `id`.
+   * A question ended without the module's answer, since the page left, stopped or closed, an agent took the view, or the person set a permission the page asks for to `Ask` or `Block` elsewhere or forgot it, so the module takes it away; its sole detail is the question's `id`.
    * Only the window part of the view's module gets it.
    */
   PermissionSettled = "PermissionSettled",
@@ -1022,6 +1022,12 @@ export declare enum WebViewEventKind {
    * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
    */
   PermissionUsed = "PermissionUsed",
+
+  /**
+   * The camera or the microphone a page was let use has ended, since the person took one of them back; its details are the site's `origin` and the `permissions` the page had.
+   * The host then loads the page again. Only the window part of the view's module gets it.
+   */
+  DevicesEnded = "DevicesEnded",
 
   /**
    * A page got the files or the folder the person chose or dropped on it; its only detail is the page's `origin`, never which files or how many.

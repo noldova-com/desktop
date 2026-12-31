@@ -125,7 +125,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
     WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
@@ -1266,9 +1266,15 @@ export class WebViewHost {
 
   private bookOf(module: string, profileKey: string): WebViewPermissionBook {
     const id = Resources.formatWebViewPartition(module, profileKey);
-    const book = this.permissionBooks.get(id) ?? new WebViewPermissionBook(this.profiles.locate(module, profileKey), module, this.log);
+    const book = this.permissionBooks.get(id) ?? new WebViewPermissionBook(this.profiles.locate(module, profileKey), module, this.log,
+      (origin, permissions) => this.endDevicesAsync(module, profileKey, origin, permissions));
     this.permissionBooks.set(id, book);
     return book;
+  }
+
+  private async endDevicesAsync(module: string, profileKey: string, origin: string | null, permissions: readonly WebViewPermission[]): Promise<void> {
+    await Promise.all(this.viewsOf(module, profileKey).map(open => open.endDevicesAsync(origin, permissions,
+      () => [...this.views.values()].filter(t => t !== open && t.contents?.isDestroyed() === false && open.contents?.sharesProcess(t.contents.id) === true))));
   }
 
   private async findBookAsync(module: unknown, profileKey: unknown): Promise<WebViewPermissionBook | null> {

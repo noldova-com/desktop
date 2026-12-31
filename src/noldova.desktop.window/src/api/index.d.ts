@@ -5517,6 +5517,8 @@ export interface IWindowWebViews {
   /**
    * Keeps what the person chose for a site, whether a page asked or not;
    * `Ask` forgets an earlier choice. A page sees it once it is loaded again.
+   * For the camera and the microphone, `Ask` and `Block` also load the site's
+   * pages that were let use it again, and the promise settles once it ended there.
    *
    * @param profileKey The profile's key.
    * @param choice The site, the permission and what the person chose.
@@ -5535,7 +5537,8 @@ export interface IWindowWebViews {
 
   /**
    * Forgets what the person chose for one site of a profile, or for all of
-   * them, so they ask again.
+   * them, so they ask again. Pages that were let use the camera or the
+   * microphone are loaded again, and the promise settles once it ended there.
    *
    * @param profileKey The profile's key.
    * @param origin The site's exact origin; every site when omitted.

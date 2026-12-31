@@ -441,6 +441,115 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async loadsOnlyThePagesThatHoldTheCameraThePersonTakesBack(): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }) }, "linux", fake);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const request = { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] };
+      const camera = { origin: "https://example.com", permission: "Camera" };
+      const setAsync = (profile: string, setting: string): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewPermissionSet", event, "browser", profile, { ...camera, setting }));
+      for (const profile of ["workspace-1", "workspace-1", "workspace-1", "workspace-2"])
+        await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, profile);
+      await setAsync("workspace-1", "Allow");
+      await setAsync("workspace-2", "Allow");
+      const all = [0, 1, 2, 3].map(t => WebViewHostTests.view(electron, t).contents);
+      for (const [index, contents] of all.entries()) {
+        contents.show("https://example.com/");
+        if (index !== 2)
+          Assert.isTrue(await electron.webViews.session(index === 3 ? "persist:browser.workspace-2" : WebViewHostTests.PARTITION).askPermissionAsync(contents.id, "media", request));
+      }
+
+      const taken = setAsync("workspace-1", "Block");
+      const countAsked = (): string => all.map(t => t.calls.filter(u => u === "reload").length).join(",");
+      await Condition.waitAsync(() => countAsked() === "1,1,0,0");
+      for (const contents of all.slice(0, 2))
+        contents.show("https://example.com/");
+
+      Assert.areEqual(true, await taken);
+      Assert.areEqual("1,1,0,0", countAsked());
+      Assert.areEqual(2, WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "DevicesEnded").length);
+    });
+  }
+
+  @TestMethod
+  public async loadsTheOtherTabsOfAnEndedProcessAgainWhenThePersonTakesTheCameraBack(): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }) }, "linux", fake);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const camera = { origin: "https://example.com", permission: "Camera" };
+      const setAsync = (setting: string): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewPermissionSet", event, "browser", "workspace-1", { ...camera, setting }));
+      for (let index = 0; index < 3; index++)
+        await WebViewHostTests.openAsync(electron);
+      await setAsync("Allow");
+      const all = [0, 1, 2].map(t => WebViewHostTests.view(electron, t).contents);
+      for (const contents of all)
+        contents.show("https://example.com/");
+      const [holder, sharing] = all;
+      Assert.isDefined(holder);
+      Assert.isDefined(sharing);
+      holder.processPeers = [sharing.id];
+      sharing.processPeers = [holder.id];
+      holder.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+      Assert.isTrue(await electron.webViews.session(WebViewHostTests.PARTITION).askPermissionAsync(holder.id, "media", { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] }));
+
+      const taken = setAsync("Block");
+      await Condition.waitAsync(() => holder.calls.includes("end process"));
+      for (const contents of [holder, sharing])
+        contents.emit("render-process-gone", {}, { reason: "killed" });
+      await taken;
+      await Condition.waitAsync(() => sharing.calls.includes("reload"));
+
+      Assert.areEqual("1,1,0", all.map(t => t.calls.filter(u => u === "reload").length).join(","));
+      Assert.isFalse(WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).some(t => t["kind"] === "Crashed"));
+    });
+  }
+
+  @TestMethod
+  public async answersOnceTheCameraEndedInEveryViewAndReportsAnotherProcessThatCrashesMeanwhile(): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }) }, "linux", fake);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const camera = { origin: "https://example.com", permission: "Camera" };
+      const setAsync = (setting: string): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewPermissionSet", event, "browser", "workspace-1", { ...camera, setting }));
+      for (let index = 0; index < 4; index++)
+        await WebViewHostTests.openAsync(electron);
+      await setAsync("Allow");
+      const all = [0, 1, 2, 3].map(t => WebViewHostTests.view(electron, t).contents);
+      const [first, second, crashing, neighbor] = all;
+      Assert.isDefined(first);
+      Assert.isDefined(second);
+      Assert.isDefined(crashing);
+      Assert.isDefined(neighbor);
+      crashing.processPeers = [neighbor.id];
+      neighbor.processPeers = [crashing.id];
+      for (const contents of all)
+        contents.show("https://example.com/");
+      for (const contents of [first, second]) {
+        contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+        Assert.isTrue(await electron.webViews.session(WebViewHostTests.PARTITION).askPermissionAsync(contents.id, "media", { requestingUrl: "https://example.com/", isMainFrame: true, mediaTypes: ["video"] }));
+      }
+      const count = (kind: string): number => WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === kind).length;
+      let isAnswered = false;
+
+      const taken = setAsync("Block").then(() => {
+        isAnswered = true;
+      });
+      await Condition.waitAsync(() => [first, second].every(t => t.calls.includes("end process")));
+      crashing.emit("render-process-gone", {}, { reason: "crashed" });
+      const crashes = count("Crashed");
+      first.emit("render-process-gone", {}, { reason: "killed" });
+      await Condition.waitAsync(() => count("DevicesEnded") === 1);
+      const isAnsweredEarly = isAnswered;
+      second.emit("render-process-gone", {}, { reason: "killed" });
+      await taken;
+
+      Assert.isFalse(isAnsweredEarly);
+      Assert.areEqual("1 2", `${crashes} ${count("DevicesEnded")}`);
+      Assert.areEqual("1,1,0,0", all.map(t => t.calls.filter(u => u === "reload").length).join(","));
+    });
+  }
+
+  @TestMethod
   public async refusesAPageWhenTheSystemCannotBeAskedAndAllowsItWhereTheEngineAsksNobody(): Promise<void> {
     await WebViewHostTests.runWithProfilesAsync(async fake => {
       const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }) }, "linux", fake);

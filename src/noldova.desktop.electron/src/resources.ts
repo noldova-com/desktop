@@ -443,6 +443,15 @@ export class Resources {
   public static readonly webViewAbortedLoadCode: number = -3;
   public static readonly webViewRtcPolicy: "disable_non_proxied_udp" = "disable_non_proxied_udp";
   public static readonly pageEnableMethod: string = "Page.enable";
+  public static readonly fetchEnableMethod: string = "Fetch.enable";
+  public static readonly fetchDisableMethod: string = "Fetch.disable";
+  public static readonly requestPausedEvent: string = "Fetch.requestPaused";
+  public static readonly continueRequestMethod: string = "Fetch.continueRequest";
+  public static readonly fulfillRequestMethod: string = "Fetch.fulfillRequest";
+  public static readonly networkIdField: string = "networkId";
+  public static readonly requestIdField: string = "requestId";
+  public static readonly documentRequests: object = { patterns: [{ urlPattern: "*", resourceType: "Document", requestStage: "Request" }] };
+  public static readonly pageReplacementTimeout: number = 1_000;
   public static readonly enableCommand: string = "enable";
   public static readonly disableCommand: string = "disable";
   public static readonly getFrameTreeMethod: string = "Page.getFrameTree";
@@ -5267,8 +5276,21 @@ export class Resources {
     return `Web view ${view} loads a page without its profile's privacy settings: ${reason}`;
   }
 
+  public static formatWebViewDevicesPageEnded(view: string): string {
+    return `Web view ${view} ends its page's process, since the page didn't leave when the person took back its camera or microphone, and loads it again.`;
+  }
+
+  public static createEmptyPage(title: string): object {
+    const page = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${title}</title>`;
+    return {
+      responseCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }, { name: "Cache-Control", value: "no-store" }],
+      body: Buffer.from(page, "utf8").toString("base64")
+    };
+  }
+
   public static formatWebViewStuckPageEnded(view: string): string {
-    return `Web view ${view} ends its page's process, since the page didn't respond and held back the person's load, and starts that load again.`;
+    return `Web view ${view} ends its page's process, since the page didn't respond and held back the person's load, and starts that load again unless it sends a form.`;
   }
 
   public static formatWebViewStuckScriptEnded(view: string): string {
