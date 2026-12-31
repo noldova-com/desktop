@@ -82,6 +82,7 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   The element allows its page's new windows, so each request reaches the host, which [judges it](#new-windows) and opens none itself.
 - Since the view is an element of the window's page, the module's own menus, and Noldova Desktop's own menus, dialogs, cards and notifications, lie over it like over any other element, and the page under them stays live.
 - A view behind another tab of its group keeps its place, its page and its size, takes no clicks or focus, and still takes `navigateAsync`, `actAsync` and finding; it is hidden by `visibility` and `opacity`, never removed, so a tab switch shows the next view with no blank frame, and its page keeps running.
+  A document opened behind another has no view before its tab shows, unless the part asks for its page with `prepareDocument`; its view is then such a view from the start and loads its page there.
   A view is opaque, so a page that sets no background stands on the engine's white, and one that asks for a dark color scheme, with `color-scheme`, on the engine's dark color, as in a web browser; the module's own color never shows through a page.
   The element stays unseen, by `opacity`, until its first page commits, and again after a move in the window until its page is back, so the module's own color shows meanwhile and the empty start never flashes white.
   A stated limit: a page that paints no content, such as an empty body, takes no click for up to half a second after its new document starts, as in a web browser on the same engine, since the engine holds a new page's input until its first contentful paint, or for 500 ms when none comes.
@@ -1651,7 +1652,7 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
 
 ### An app without agents
 
-An app that names no `permissionsModule` ([BUILD.md](BUILD.md)) has no agents, and its views open every address by the engine's own rules, as other browsers do, whatever the name leads to: this computer, a router, or a company's site inside a VPN.
+An app that names no `permissionsModule` ([BUILD.md](BUILD.md)) has no agents, and its views open every address by the engine's own rules, whatever the name leads to: this computer, a router, or a company's site inside a VPN.
 It counts for every such app that shows web pages, also one that names no `browserModule`.
 
 - It holds however the view gets there: an address the person typed, a link, a bookmark, the history, a redirect, a new tab, a pop-up, a restored tab or a link from another app.
@@ -1670,8 +1671,9 @@ It counts for every such app that shows web pages, also one that names no `brows
   A request to a name or an address of this computer then waits until it does, and one to another IP address goes on; when the ports can't be read, the ones that waited are refused.
 - The host asks about the ports once more as the last step before a request is sent and before its answer reaches the page, also for a worker's request and an icon, so a port that joins the list meanwhile is closed to them too.
   A page refused then raises `NavigationRefused` with `isAppPort` as well.
-- What this leaves open, as in other browsers: a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
-  The site can read the answer only where the device allows it.
+- What this leaves open: a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
+  Other browsers may ask the person before a public site reaches a device on their network; here only macOS itself may ask, once for the whole app.
+  A site whose own name leads to the device may read the answer too, any other site only where the device allows it.
 - One port of the app isn't on the list: on macOS, handing over an update opens one for a moment, which answers `404` to everything that doesn't bring its secret.
 - An address with a user name or a password in it, such as `http://name:password@router/`, opens and signs in as the engine does it, however the view gets there; an app with agents refuses it.
   Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.

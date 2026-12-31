@@ -765,6 +765,118 @@ describe("LiveViewService", () => {
     expect([shown, todos.element.classList.contains("nol-tab-content-painted")]).toEqual([false, true]);
   });
 
+  it("makes a view behind the shown one of its slot, hidden and without input, renders its changes there, and shows the same view later", async () => {
+    await showAsync(todo, 0);
+    views.request(plan);
+
+    views.prepare(plan, slot(0), true);
+    await application.whenStable();
+    const element = DomFixture.oneOf(slot(0), `[data-tab-content="${plan.key}"]`, HTMLElement);
+    const made = [element.inert, element.ariaHidden, element.classList.contains("nol-tab-content-concealed"), views.shownTabs().has(plan.key), element.querySelector(".text")?.textContent];
+    TestPageComponent.text.set("second");
+    await application.whenStable();
+    const changed = element.querySelector(".text")?.textContent;
+    views.hide(todo, slot(0));
+    const shown = await showAsync(plan, 0, true);
+
+    expect([made, changed]).toEqual([[true, "true", true, false, "first"], "second"]);
+    expect([shown.element === element, element.inert, element.classList.contains("nol-tab-content-concealed"), shown.isShown(), shown.isDocked(), views.shownTabs().has(plan.key),
+      TestPageComponent.destroyed]).toEqual([true, false, false, true, true, true, 0]);
+  });
+
+  it("makes the new view of a tab that closed and opened again behind another only once the slot no longer keeps its old one", async () => {
+    const layout = TestBed.inject(LayoutService);
+    await showAsync(plan, 0);
+    const gate = gateOf(todo);
+    views.hide(plan, slot(0));
+    views.show(todo, slot(0), false);
+    layout.close(plan);
+    TestBed.tick();
+    layout.openDocument(plan, false, null, false);
+    views.request(plan);
+    const requested = views.requestedTabs();
+
+    const viewsOfPlan = (): NodeListOf<Element> => slot(0).querySelectorAll(`[data-tab-content="${plan.key}"]`);
+    views.prepare(plan, slot(0), false);
+    const kept = [views.requestedTabs(), viewsOfPlan().length, TestPageComponent.destroyed];
+    gate.release();
+    await application.whenStable();
+    const gone = [views.requestedTabs(), viewsOfPlan().length, TestPageComponent.destroyed];
+    views.prepare(plan, slot(0), false);
+    await application.whenStable();
+
+    expect([requested, kept, gone]).toEqual([[plan], [[plan], 1, 0], [[plan], 0, 1]]);
+    expect([views.requestedTabs(), viewsOfPlan().length]).toEqual([[], 1]);
+  });
+
+  it("keeps one request for each open tab without a view until its view is made, the tab closes or its window part goes", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const closedNote = new DocumentTab("notes.note", "closed");
+    await showAsync(todo, 0);
+
+    for (const tab of [todo, closedNote, plan, plan, firstNote, secondNote])
+      views.request(tab);
+    const requested = views.requestedTabs();
+    await showAsync(plan, 1);
+    const afterShown = views.requestedTabs();
+    layout.close(firstNote);
+    TestBed.tick();
+    const afterClosed = views.requestedTabs();
+    views.destroy(t => t.equals(secondNote));
+
+    expect([requested, afterShown, afterClosed, views.requestedTabs()]).toEqual([[plan, firstNote, secondNote], [firstNote, secondNote], [secondNote], []]);
+  });
+
+  it("makes no view for a tab that closed and opened again at once without a new request, and gives it a new view when it shows", async () => {
+    const layout = TestBed.inject(LayoutService);
+    await showAsync(todo, 0);
+    views.prepare(plan, slot(0), false);
+    await application.whenStable();
+    const old = DomFixture.oneOf(slot(0), `[data-tab-content="${plan.key}"]`, HTMLElement);
+    views.request(firstNote);
+
+    for (const tab of [plan, firstNote]) {
+      layout.close(tab);
+      layout.openDocument(tab, false, null, false);
+    }
+    const requested = views.requestedTabs();
+    await application.whenStable();
+    const left = [old.isConnected, TestPageComponent.destroyed];
+    const shown = await showAsync(plan, 1);
+
+    expect([requested, left, shown.element === old, textOf(shown)]).toEqual([[], [false, 1], false, "first"]);
+  });
+
+  it("asks a page made behind another for its data once, as it is made, and shows it at once when the person goes there while the data still comes", async () => {
+    const asked: (string | undefined)[] = [];
+    host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default, instance => {
+      asked.push(instance);
+      return new Promise(() => undefined);
+    }));
+    const todos = await showAsync(todo, 0);
+    views.prepare(firstNote, slot(0), false);
+    await application.whenStable();
+    const before = [...asked];
+    views.hide(todo, slot(0));
+
+    const shown = views.show(firstNote, slot(0), false);
+    const text = textOf(shown);
+    await application.whenStable();
+
+    expect([before, asked, text]).toEqual([["1"], ["1"], "first"]);
+    expect([stateOf(todos, todo), stateOf(shown, firstNote)]).toEqual([[false, false], [false, true]]);
+  });
+
+  it("keeps a request for a tab that waits to open", () => {
+    const waiting = new DocumentTab("notes.note", "waiting");
+    vi.spyOn(TestBed.inject(LayoutService), "waitsToOpen").mockImplementation(t => t.equals(waiting));
+
+    views.request(waiting);
+    TestBed.tick();
+
+    expect(views.requestedTabs()).toEqual([waiting]);
+  });
+
   it("moves a view hidden in one slot into sight in another", async () => {
     const content = await showAsync(plan, 0);
     views.hide(plan, slot(0));
@@ -912,6 +1024,17 @@ describe("LiveViewService", () => {
     await showAsync(plan, 1);
 
     expect([waiting, views.isMoving(plan), content.element.parentElement, page.calls, told]).toEqual([[true, false], false, slot(1), ["in", "moved", "moved"], []]);
+  });
+
+  it("leaves the web page of a tab that closed and opened again at once in its slot, as the new opening moves no page", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const content = await showAsync(plan, 0);
+    const page = MovedPageFixture.addTo(content.element);
+
+    layout.close(plan);
+    layout.openDocument(plan, false, null, false);
+
+    expect([views.isMoving(plan), content.element.parentElement, page.calls]).toEqual([false, slot(0), ["in"]]);
   });
 
   it("puts a view with a web page back in its slot once the window has drawn its groups in another order", async () => {
