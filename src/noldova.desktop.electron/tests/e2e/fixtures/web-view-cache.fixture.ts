@@ -13,7 +13,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { type ElectronApplication, expect, type Locator } from "@playwright/test";
-import type { OnHeadersReceivedListenerDetails, OnResponseStartedListenerDetails, HeadersReceivedResponse } from "electron";
+import type { OnBeforeRedirectListenerDetails, OnHeadersReceivedListenerDetails, OnResponseStartedListenerDetails, HeadersReceivedResponse } from "electron";
 
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.ts";
 import { CommandSearchFixture } from "./command-search.fixture.ts";
@@ -223,10 +223,13 @@ export class WebViewCacheFixture implements AsyncDisposable {
         const requests = profile.webRequest;
         const onHeaders = requests.onHeadersReceived.bind(requests);
         const onStarted = requests.onResponseStarted.bind(requests);
+        const onRedirect = requests.onBeforeRedirect.bind(requests);
         Reflect.set(requests, "onHeadersReceived", (listener: (details: OnHeadersReceivedListenerDetails, callback: (response: HeadersReceivedResponse) => void) => void) =>
           onHeaders((details, callback) => listener(report(details, false), callback)));
         Reflect.set(requests, "onResponseStarted", (listener: (details: OnResponseStartedListenerDetails) => void) =>
           onStarted(details => listener(report(details, details.fromCache))));
+        Reflect.set(requests, "onBeforeRedirect", (listener: (details: OnBeforeRedirectListenerDetails) => void) =>
+          onRedirect(details => listener(report(details, details.fromCache))));
         return profile;
       };
     }, WebViewCacheFixture.PUBLIC_ADDRESS);
@@ -275,6 +278,8 @@ export class WebViewCacheFixture implements AsyncDisposable {
       response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "max-age=0" }).end(`document.title += " with part ${time}";`);
     else if (file.startsWith("/large"))
       response.writeHead(200, headers).end(WebViewCacheFixture.PART.repeat(20));
+    else if (file === "/moved")
+      response.writeHead(301, { ...headers, Location: "/file" }).end();
     else if (file.startsWith("/varied"))
       response.writeHead(200, { ...headers, "No-Vary-Search": "params" }).end("varied");
     else if (file.startsWith("/late") && time <= 2)
