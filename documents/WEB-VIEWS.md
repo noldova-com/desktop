@@ -1671,7 +1671,7 @@ It counts for every such app that shows web pages, also one that names no `brows
   A page refused then raises `NavigationRefused` with `isAppPort` as well.
 - What this leaves open: a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
   Other browsers may ask the person before a public site reaches a device on their network; here only macOS itself may ask, once for the whole app.
-  A site whose own name leads to the device can read the answer as its own page's, unless the device checks the name it is asked by; any other site can read it only where the device allows it.
+  A site whose own name leads to the device may read the answer too, any other site only where the device allows it.
 - One port of the app isn't on the list: on macOS, handing over an update opens one for a moment, which answers `404` to everything that doesn't bring its secret.
 - An address with a user name or a password in it, such as `http://name:password@router/`, opens and signs in as the engine does it, however the view gets there; an app with agents refuses it.
   Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.
