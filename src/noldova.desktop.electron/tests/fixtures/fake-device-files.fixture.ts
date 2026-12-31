@@ -20,6 +20,7 @@ export class FakeDeviceFiles {
   public readonly windowList: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly launcherEntries: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowStorage: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly microphone: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowStates: Map<string, FakeDeviceFileStore> = new Map();
 
   public constructor(keptTexts: FakeDeviceFileStore = new FakeDeviceFileStore()) {
@@ -45,6 +46,8 @@ export class FakeDeviceFiles {
         return this.launcherEntries;
       case "window-storage.json":
         return this.windowStorage;
+      case "microphone.json":
+        return this.microphone;
       default:
         return this.createWindowState(fileName);
     }

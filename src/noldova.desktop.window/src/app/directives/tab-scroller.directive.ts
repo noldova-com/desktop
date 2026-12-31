@@ -18,7 +18,6 @@ import { Resources } from "../../resources.js";
   exportAs: "nolTabScroller",
   host: {
     "(wheel)": "scrollAcross($event)",
-    "(scroll)": "scrolled()",
     "(focusin)": "revealFocused($event)"
   }
 })
@@ -35,6 +34,7 @@ export class TabScrollerDirective {
   private unfoldedWidth: number = 0;
   private isActiveWhole: boolean = false;
   private followedScroll: number = Number.NaN;
+  private missedAt: number = Number.NaN;
   private grip: { readonly x: number; readonly scroll: number } | undefined;
 
   public readonly actionBar = input.required<HTMLElement>({ alias: "nolTabScroller" });
@@ -43,6 +43,8 @@ export class TabScrollerDirective {
   public readonly rowCount = input<number>(0, { alias: "nolTabScrollerRows" });
   public readonly shrinks = input<boolean>(false, { alias: "nolTabScrollerShrinks" });
   public readonly row = input<HTMLElement | null>(null, { alias: "nolTabScrollerRow" });
+  public readonly isHeld = input<boolean>(false, { alias: "nolTabScrollerHeld" });
+  public readonly headsWidth = input<number>(0, { alias: "nolTabScrollerHeads" });
   public readonly focusReleased = output();
   public readonly isOverflowing: Signal<boolean> = this.isOverflowingValue.asReadonly();
   public readonly isCompact: Signal<boolean> = this.isCompactValue.asReadonly();
@@ -54,16 +56,22 @@ export class TabScrollerDirective {
       const isMoved = this.measureActions();
       this.measureTabs();
       if (isMoved || wasActiveWhole)
-        this.reveal();
+        this.revealActive();
       this.follow();
     });
-    inject(DestroyRef).onDestroy(() => this.observer.disconnect());
+    const listening = new AbortController();
+    this.host.ownerDocument.defaultView?.addEventListener(Resources.scrollEvent, event => this.scrolled(event), { capture: true, signal: listening.signal });
+    inject(DestroyRef).onDestroy(() => {
+      listening.abort();
+      this.observer.disconnect();
+    });
     afterNextRender(() => {
       this.observer.observe(this.host);
       this.observer.observe(this.actionBar());
     });
     afterRenderEffect(() => {
       const frame = this.frame();
+      this.headsWidth();
       const view = [frame.group.active?.key, frame.bounds.width, this.isOverflowingValue(), this.isCompactValue(), appearance.typography()];
       const buttons = [this.rowCount(), appearance.typography(), this.shrinks()];
       const isStale = buttons.some((t, index) => t !== this.measured[index]);
@@ -77,8 +85,9 @@ export class TabScrollerDirective {
       const isMoved = this.measureActions();
       if (!this.measureTabs())
         this.restoreFocus();
-      if (isMoved || wasActiveWhole || view.some((t, index) => t !== this.revealed[index]))
-        this.reveal();
+      const isMissed = !this.isHeld() && this.host.scrollLeft === this.missedAt;
+      if (isMoved || wasActiveWhole || isMissed || view.some((t, index) => t !== this.revealed[index]))
+        this.revealActive();
       this.revealed = view;
       this.follow();
     });
@@ -112,9 +121,13 @@ export class TabScrollerDirective {
   protected revealFocused(event: FocusEvent): void {
     if (event.target instanceof HTMLElement && event.target.matches(Resources.tabKeySelector))
       this.reveal(event.target);
+    else if (this.isHeld())
+      this.host.scrollLeft = this.followedScroll;
   }
 
-  protected scrolled(): void {
+  private scrolled(event: Event): void {
+    if (event.target !== this.host)
+      return;
     if (this.host.scrollLeft === this.followedScroll)
       this.placeThumb();
     else
@@ -125,7 +138,7 @@ export class TabScrollerDirective {
     this.placeThumb();
     this.followedScroll = this.host.scrollLeft;
     const active = this.host.querySelector<HTMLElement>(Resources.selectedTabSelector);
-    this.isActiveWhole = !Object.isNull(active) && Math.abs(this.shiftOf(active)) <= TabScrollerDirective.TOLERANCE;
+    this.isActiveWhole = !Object.isNull(active) && Math.abs(this.shiftOf(active)) < TabScrollerDirective.SCROLL_STEP;
   }
 
   private placeThumb(): void {
@@ -199,9 +212,14 @@ export class TabScrollerDirective {
     return true;
   }
 
-  private reveal(tab: HTMLElement | null = this.host.querySelector<HTMLElement>(Resources.selectedTabSelector)): void {
-    if (Object.isNull(tab))
-      return;
+  private revealActive(): void {
+    this.missedAt = this.isHeld() ? this.host.scrollLeft : Number.NaN;
+    const active = this.host.querySelector<HTMLElement>(Resources.selectedTabSelector);
+    if (!this.isHeld() && !Object.isNull(active))
+      this.reveal(active);
+  }
+
+  private reveal(tab: HTMLElement): void {
     const shift = this.shiftOf(tab);
     if (Math.abs(shift) > TabScrollerDirective.TOLERANCE)
       this.host.scrollLeft += this.isRightToLeft() ? -shift : shift;
@@ -237,4 +255,5 @@ export class TabScrollerDirective {
   }
 
   private static readonly TOLERANCE: number = 0.5;
+  private static readonly SCROLL_STEP: number = 1;
 }

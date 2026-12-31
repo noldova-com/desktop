@@ -45,6 +45,10 @@ export class RuntimeEvents {
       void this.owners.trash.answerAsync(event.payload);
       return;
     }
+    if (event.name.text === ShellEvents.microphoneReceiverLost.text) {
+      this.owners.loseMicrophoneReceiver(event.payload);
+      return;
+    }
     if (event.name.text === ShellEvents.quitting.text) {
       this.owners.quitForRuntime();
       return;

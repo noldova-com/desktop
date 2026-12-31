@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AccentEdgeReach, AccentEdgeSide, DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens } from "@noldova/desktop.window";
+import { AccentEdgeReach, AccentEdgeSide, DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, MicrophoneState, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { LinkGesture as KitLinkGesture } from "@noldova/ui.components.angular";
 
 import * as api from "../../src/api/index";
@@ -18,6 +18,7 @@ import { DockSide as SourceDockSide } from "../../src/app/enums/dock-side";
 import { DocumentMarkerPlacement as SourceDocumentMarkerPlacement } from "../../src/app/enums/document-marker-placement";
 import { DocumentMarkerTone as SourceDocumentMarkerTone } from "../../src/app/enums/document-marker-tone";
 import { LinkPlace as SourceLinkPlace } from "../../src/app/enums/link-place";
+import { MicrophoneState as SourceMicrophoneState } from "../../src/app/enums/microphone-state";
 import { FileNotOpenedException as SourceFileNotOpenedException } from "../../src/app/exceptions/file-not-opened.exception";
 import { FileNotShownException as SourceFileNotShownException } from "../../src/app/exceptions/file-not-shown.exception";
 import { InAppBrowserTakenException as SourceInAppBrowserTakenException } from "../../src/app/exceptions/in-app-browser-taken.exception";
@@ -35,8 +36,8 @@ import { TimeFormatService as SourceTimeFormatService } from "../../src/app/serv
 
 describe("the window's API", () => {
   it("publishes the window-part contract", () => {
-    expect([AccentEdgeReach, AccentEdgeSide, DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens])
-      .toEqual([SourceAccentEdgeReach, SourceAccentEdgeSide, SourceDockSide, SourceDocumentContribution, SourceDocumentMarkerPlacement, SourceDocumentMarkerTone, SourceFileNotOpenedException, SourceFileNotShownException, SourceInAppBrowserTakenException, SourceKeepsCtrlKeysDirective, KitLinkGesture, SourceLinkPlace, SourcePlaceholderContribution, SourceRuntimeRequestException, SourceSettingsRow, SourceTimeFormatService, SourceUndoProviderTakenException, SourceViewContribution, SourceViewToolbarBandComponent, SourceWindowException, SourceWindowPartTokens]);
+    expect([AccentEdgeReach, AccentEdgeSide, DockSide, DocumentContribution, DocumentMarkerPlacement, DocumentMarkerTone, FileNotOpenedException, FileNotShownException, InAppBrowserTakenException, KeepsCtrlKeysDirective, LinkGesture, LinkPlace, MicrophoneState, PlaceholderContribution, RuntimeRequestException, SettingsRow, TimeFormatService, UndoProviderTakenException, ViewContribution, ViewToolbarBandComponent, WindowException, WindowPartTokens])
+      .toEqual([SourceAccentEdgeReach, SourceAccentEdgeSide, SourceDockSide, SourceDocumentContribution, SourceDocumentMarkerPlacement, SourceDocumentMarkerTone, SourceFileNotOpenedException, SourceFileNotShownException, SourceInAppBrowserTakenException, SourceKeepsCtrlKeysDirective, KitLinkGesture, SourceLinkPlace, SourceMicrophoneState, SourcePlaceholderContribution, SourceRuntimeRequestException, SourceSettingsRow, SourceTimeFormatService, SourceUndoProviderTakenException, SourceViewContribution, SourceViewToolbarBandComponent, SourceWindowException, SourceWindowPartTokens]);
   });
 
   it("leaves what only the build's generated source uses to the build entry", () => {

@@ -153,6 +153,37 @@ export declare enum LinkPlace {
 }
 
 /**
+ * What the app's own microphone does, as {@link IWindowMicrophone.state} gives it.
+ */
+export declare enum MicrophoneState {
+  /**
+   * This app, or this system, has no microphone for its window.
+   */
+  Unavailable = "Unavailable",
+
+  /**
+   * It doesn't listen.
+   */
+  Off = "Off",
+
+  /**
+   * It was started from this window and no sound came yet, such as while the
+   * system asks the person.
+   */
+  Starting = "Starting",
+
+  /**
+   * It listens for this window.
+   */
+  Listening = "Listening",
+
+  /**
+   * It is in use from another window of the app.
+   */
+  Elsewhere = "Elsewhere"
+}
+
+/**
  * The tone of a status bar item's text and icon, which colours them.
  */
 export declare enum StatusBarItemTone {
@@ -2519,6 +2550,11 @@ export interface IWindowPartContext {
    * module's runtime part reads a value, as `documents/MODULES.md` says.
    */
   readonly secrets: IWindowSecrets;
+
+  /**
+   * The app's own microphone: what it does, and the button that starts it.
+   */
+  readonly microphone: IWindowMicrophone;
 
   /**
    * The window's {@link TimeFormatService}, the one its root injector holds
@@ -5129,6 +5165,59 @@ export interface IWindowPartContext {
    * ```
    */
   onDependencyChanged(listener: (moduleId: string, isActive: boolean) => void): () => void;
+}
+
+/**
+ * The app's own microphone, as {@link IWindowPartContext.microphone} gives it.
+ * A window part never gets the sound and can't start it: it says where its
+ * button is, and the main process starts at a real click there. The sound goes
+ * to the runtime part the app names when it is built.
+ */
+export interface IWindowMicrophone {
+  /**
+   * What it does now, for this window.
+   */
+  readonly state: Signal<MicrophoneState>;
+
+  /**
+   * How loud the sound is while it listens, from 0 to 1, and 0 otherwise.
+   */
+  readonly loudness: Signal<number>;
+
+  /**
+   * Tells the main process where the button that starts it is, and follows it
+   * as it moves. The window has one such button, and a new one replaces the
+   * one before. A click counts once the button has been in its place for a
+   * second and is at most 64 pixels wide and high. A button that is hidden,
+   * covered or partly out of sight has no place, and the second starts again
+   * once it is back.
+   *
+   * @param button The button's element.
+   * @returns A function that takes the button away again.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function offer(context: IWindowPartContext, button: HTMLElement): () => void {
+   *   return context.microphone.placeButton(button);
+   * }
+   * ```
+   */
+  placeButton(button: HTMLElement): () => void;
+
+  /**
+   * Stops listening, from whichever window it was started.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function stop(context: IWindowPartContext): void {
+   *   context.microphone.stop();
+   * }
+   * ```
+   */
+  stop(): void;
 }
 
 /**

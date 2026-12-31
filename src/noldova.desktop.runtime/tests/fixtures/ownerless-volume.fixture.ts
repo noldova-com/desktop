@@ -13,7 +13,7 @@ import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folde
 import { OwnerlessMountFixture } from "./ownerless-mount.fixture.js";
 
 export class OwnerlessVolumeFixture implements AsyncDisposable {
-  private static readonly MOUNT_POINT: string = "shared";
+  private static readonly MOUNT_POINT: string = "discovery";
 
   private readonly folder: TemporaryFolderFixture;
   private readonly mount: OwnerlessMountFixture;

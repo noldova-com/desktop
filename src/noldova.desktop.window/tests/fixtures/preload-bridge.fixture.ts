@@ -27,10 +27,13 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly fieldMenuListeners: Set<(request: unknown) => void> = new Set();
   private readonly updateSaveListeners: Set<(requestId: string) => void> = new Set();
   private readonly trayListeners: Set<(isAvailable: unknown) => void> = new Set();
+  private readonly blockListeners: Set<(isBlocked: unknown) => void> = new Set();
   private readonly fullScreenListeners: Set<(isFullScreen: unknown) => void> = new Set();
   private readonly coveredListeners: Set<(areas: unknown) => void> = new Set();
   private readonly maximizedListeners: Set<(isMaximized: unknown) => void> = new Set();
   private readonly inFrontListeners: Set<(isInFront: unknown) => void> = new Set();
+  private readonly microphoneStateListeners: Set<(state: unknown) => void> = new Set();
+  private readonly microphoneLevelListeners: Set<(level: unknown) => void> = new Set();
   private readonly otherWindowsListeners: Set<(value: unknown) => void> = new Set();
   private readonly tabsOverListeners: Set<(value: unknown) => void> = new Set();
   private readonly tabsArrivedListeners: Set<(value: unknown) => void> = new Set();
@@ -67,9 +70,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
   public trayAvailable: Promise<unknown> = Promise.resolve(true);
+  public notificationsBlocked: Promise<unknown> = Promise.resolve(false);
+  public notificationSettingsOpened: number = 0;
   public fullScreen: Promise<unknown> = Promise.resolve(false);
   public maximized: Promise<unknown> = Promise.resolve(false);
   public inFront: Promise<unknown> = Promise.resolve(true);
+  public microphone: Promise<unknown> = Promise.resolve(null);
+  public readonly microphonePlaces: (JsonObject | null)[] = [];
+  public microphoneStops: number = 0;
   public windowAnswer: unknown = true;
   public openPath: unknown = null;
   public readonly waitingCommands: unknown[] = [];
@@ -548,6 +556,25 @@ export class PreloadBridgeFixture implements IPreloadBridge {
       listener(isAvailable);
   }
 
+  public readNotificationsBlocked(): Promise<unknown> {
+    return this.notificationsBlocked;
+  }
+
+  public onNotificationsBlocked(listener: (isBlocked: unknown) => void): () => void {
+    this.blockListeners.add(listener);
+    return () => this.blockListeners.delete(listener);
+  }
+
+  public changeNotificationsBlocked(isBlocked: unknown): void {
+    for (const listener of this.blockListeners)
+      listener(isBlocked);
+  }
+
+  public openNotificationSettings(): Promise<boolean> {
+    this.notificationSettingsOpened++;
+    return Promise.resolve(true);
+  }
+
   public readFullScreen(): Promise<unknown> {
     return this.fullScreen;
   }
@@ -578,6 +605,38 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public onInFront(listener: (isInFront: unknown) => void): () => void {
     this.inFrontListeners.add(listener);
     return () => this.inFrontListeners.delete(listener);
+  }
+
+  public placeMicrophone(place: JsonObject | null): void {
+    this.microphonePlaces.push(place);
+  }
+
+  public stopMicrophone(): void {
+    this.microphoneStops++;
+  }
+
+  public readMicrophone(): Promise<unknown> {
+    return this.microphone;
+  }
+
+  public onMicrophoneState(listener: (state: unknown) => void): () => void {
+    this.microphoneStateListeners.add(listener);
+    return () => this.microphoneStateListeners.delete(listener);
+  }
+
+  public onMicrophoneLevel(listener: (level: unknown) => void): () => void {
+    this.microphoneLevelListeners.add(listener);
+    return () => this.microphoneLevelListeners.delete(listener);
+  }
+
+  public changeMicrophone(state: unknown): void {
+    for (const listener of this.microphoneStateListeners)
+      listener(state);
+  }
+
+  public hearMicrophone(level: unknown): void {
+    for (const listener of this.microphoneLevelListeners)
+      listener(level);
   }
 
   public changeInFront(isInFront: unknown): void {

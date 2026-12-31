@@ -72,6 +72,7 @@ import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
 import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js";
+import { KeyFolder } from "../discovery/key-folder.js";
 import { DiscardFileGrantsMethod } from "../files/discard-file-grants-method.js";
 import { EndFileGrantsMethod } from "../files/end-file-grants-method.js";
 import { FileFlush } from "../files/file-flush.js";
@@ -93,6 +94,8 @@ import { CommandsMethod } from "../modules/commands-method.js";
 import { ModuleHost } from "../modules/module-host.js";
 import { ModulesMethod } from "../modules/modules-method.js";
 import { RunCommandMethod } from "../modules/run-command-method.js";
+import { MicrophoneCenter } from "../microphone/microphone-center.js";
+import { MicrophoneMethod } from "../microphone/microphone-method.js";
 import { ClearNotificationsMethod } from "../notifications/clear-notifications-method.js";
 import { DismissNotificationMethod } from "../notifications/dismiss-notification-method.js";
 import { MarkNotificationsReadMethod } from "../notifications/mark-notifications-read-method.js";
@@ -299,11 +302,12 @@ export class RuntimeHost implements IIdleParticipant {
     this.daily = new DailyBackups(lock.dataDirectory, log.diagnostics,
       (t, u, v) => this.meetDamage(t, new DatabaseDamagedException(this.nameOf(t), u, Resources.sqliteCorruptCode, v)),
       () => new Date(), () => this.work.isEmpty);
+    const microphone = new MicrophoneCenter(options.microphoneModule, this.server.closures, log.diagnostics, this.events.declare(ShellEvents.microphoneReceiverLost));
     this.modules = new ModuleHost(
       declarations, lock.dataDirectory, this.methods, this.events, this.commands, this.notifications, new PackageRuntimePartLoader(), log.diagnostics,
       this.work, new DiagnosticRedactor(homedir(), [ProductInfo.current.name]), this.server.closures, this.webViews, new PermissionCenter(options.permissionsModule),
       this.grants, this.secrets, appSurface, platform, noldovaDesktop, this.server.windowKeys, this.awake, progress, this.trash,
-      (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t), Resources.moduleStopNoticeLimit, this.launcherEntries);
+      (t, u) => this.meetDamage(t, u), this.updates, t => this.daily.open(t), Resources.moduleStopNoticeLimit, this.launcherEntries, microphone);
     this.quit = new QuitRelay(this.server, this.events.declare(ShellEvents.quitting));
     this.methods.register(ShellMethods.stop, new StopMethod(this.work, () => this.server.handshakesEndedAsync(), t => this.server.countOtherClients(t) + this.server.connectingCount - this.quit.countWaiting(t),
       (t, u) => this.quit.recordStop(t.connection, u.quitsAll), t => this.stopAnswered(t)));
@@ -319,6 +323,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.appShortcutsChanged, new AppShortcutsChangedMethod(appSurface));
     this.methods.register(ShellMethods.mainWindowChanged, new MainWindowChangedMethod(appSurface));
     this.methods.register(ShellMethods.mainWindow, new MainWindowMethod(appSurface));
+    this.methods.register(ShellMethods.microphone, new MicrophoneMethod(microphone));
     this.methods.register(ShellMethods.webViewAnswered, new WebViewAnsweredMethod(this.webViews));
     this.methods.register(ShellMethods.webViewEvents, new WebViewEventsMethod(this.webViews));
     this.methods.register(ShellMethods.readWebViewBlockedPorts, new ReadWebViewBlockedPortsMethod(this.webViews));
@@ -388,6 +393,7 @@ export class RuntimeHost implements IIdleParticipant {
       log = opened;
       for (const line of [unclosed, unrecorded].filter(t => !Object.isNull(t)))
         opened.writeLine(line);
+      await KeyFolder.requirePrivateAsync(lock.dataDirectory, true, platform);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));

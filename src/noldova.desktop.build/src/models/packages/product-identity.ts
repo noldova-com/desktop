@@ -63,6 +63,7 @@ export class ProductIdentity {
   public readonly hasStatusBar: boolean;
   public readonly browserModule: string | null;
   public readonly updateExplanation: string | null;
+  public readonly microphoneModule: string | null;
   public readonly webCacheSize: number | null;
 
   public constructor(
@@ -93,7 +94,8 @@ export class ProductIdentity {
     hasStatusBar: boolean = true,
     browserModule: string | null = null,
     webCacheSize: number | null = null,
-    updateExplanation: string | null = null) {
+    updateExplanation: string | null = null,
+    microphoneModule: string | null = null) {
     const titleBarName = titleBar.name;
     const titleBarIcon = titleBar.icon;
     ProductIdentity.require(name.trim().length > 0 && !Resources.productUnsafeNamePattern.test(name), Resources.productNameField, Resources.productNameExpected);
@@ -172,6 +174,7 @@ export class ProductIdentity {
     this.browserModule = browserModule;
     this.webCacheSize = webCacheSize;
     this.updateExplanation = updateExplanation;
+    this.microphoneModule = microphoneModule;
   }
 
   public static async readAsync(root: string): Promise<ProductIdentity> {
@@ -237,7 +240,8 @@ export class ProductIdentity {
       ProductIdentity.readFlag(product, Resources.productStatusBarField, Resources.productStatusBarExpected, true),
       ProductIdentity.readModule(product, Resources.productBrowserModuleField),
       ProductIdentity.readWebCacheSize(product),
-      ProductIdentity.readUpdateExplanation(product));
+      ProductIdentity.readUpdateExplanation(product),
+      ProductIdentity.readModule(product, Resources.microphoneModuleField));
   }
 
   public get updateFeed(): string {

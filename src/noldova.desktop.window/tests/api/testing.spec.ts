@@ -17,7 +17,7 @@ import * as testing from "../../src/api/testing";
 describe("the window's testing entry", () => {
   it("publishes the fakes of the context the window hands a module's window part", () => {
     expect(Object.values(published)).toEqual(Object.values(testing));
-    expect(Object.keys(testing).sort()).toEqual(["FakeTimeFormats", "FakeWindowPartContext", "FakeWindowSecrets", "FakeWindowWebViews"]);
+    expect(Object.keys(testing).sort()).toEqual(["FakeTimeFormats", "FakeWindowMicrophone", "FakeWindowPartContext", "FakeWindowSecrets", "FakeWindowWebViews"]);
   });
 
   it("gives the window's time format service the fake's formats, the 12-hour defaults until a test changes them", () => {

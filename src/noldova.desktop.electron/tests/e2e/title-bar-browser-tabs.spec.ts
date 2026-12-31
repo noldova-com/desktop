@@ -274,6 +274,48 @@ test.describe("the browser-style document tabs in the window row", () => {
     expect(visited["ControlOrMeta+Shift+F6"]?.slice(1).toReversed().filter(t => groups.includes(t))).toEqual(groups);
   });
 
+  test("keeps the card of a new group open when its name takes so much room that the row scrolls by itself, and gives the group the typed name", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const tabs = window.locator("nol-window-row nol-tab");
+    const row = window.locator("nol-window-row .nol-tab-group-scroller");
+    await expect(tabs).toHaveCount(2);
+    await widenTitleBarAsync(mainProcess);
+    let width = 640;
+    await mainProcess.useViewportAsync(width, 480);
+    for (let count = 3; count <= 10; count++) {
+      await window.locator("nol-window-row .nol-tab-group-row-end").getByRole("button", { name: "New tab" }).click();
+      await expect(tabs).toHaveCount(count);
+    }
+    await expect.poll(() => row.evaluate(t => t.scrollLeft)).toBeGreaterThan(0);
+    const missingAsync = (): Promise<number> => row.evaluate(async t => {
+      for (let frame = 0; frame < 3; frame++)
+        await new Promise(resolve => {
+          requestAnimationFrame(resolve);
+        });
+      return t.scrollWidth - t.clientWidth;
+    });
+    for (let missing = await missingAsync(); missing > 0; missing = await missingAsync()) {
+      width += missing + 2;
+      expect(width).toBeLessThan(2000);
+      await mainProcess.useViewportAsync(width, 480);
+    }
+    expect(await row.evaluate(t => t.scrollLeft)).toBe(0);
+
+    await tabs.last().click({ button: "right" });
+    await window.getByRole("menuitem", { name: "Add to group" }).click();
+    await window.getByRole("menuitem", { name: "New group" }).click();
+    const field = window.locator(".nol-tab-set-card .nol-tab-set-field");
+    await expect(field).toBeFocused();
+    await expect.poll(() => row.evaluate(t => t.scrollLeft)).toBeGreaterThan(0);
+    await window.keyboard.type("Trip");
+    await expect(field).toHaveValue("Trip");
+    await mainProcess.checkpointAsync("title-bar-browser-tabs-new-group");
+    await window.keyboard.press("Enter");
+
+    await expect(field).toHaveCount(0);
+    await expect(window.locator("nol-window-row .nol-tab-set-name")).toHaveText("Trip");
+  });
+
   test("keeps the equal tabs, the new-tab button after them and the 6rem drag region in a window a small screen opens", async ({ mainProcess }) => {
     await reopenAsync(mainProcess, SMALL_SCREEN_WINDOW);
 
@@ -366,7 +408,7 @@ mouseTest.describe("the browser's tabs in a panel with Auto-hide", () => {
     };
     await PageBridgeFixture.evaluateAsync(window, t => t.request("desktop.setSetting", { name: "desktop.tabsSide", value: "Panel" }));
     await expect(window.locator("nol-tab-group[data-side=Left] nol-tab-list nol-tab").first()).toBeVisible();
-    await window.locator("nol-tab-group[data-side=Left]").getByRole("button", { name: "Panel actions" }).click();
+    await window.locator("nol-tab-group[data-side=Left]").getByRole("tab", { name: "Tabs", exact: true }).click({ button: "right" });
     await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
     await expect(window.locator("nol-tab-group[data-side=Left]")).toHaveCount(0);
     const shown = await TabDragFixture.boxOfAsync(page);

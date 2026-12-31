@@ -8,7 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import fs, { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
+import fs, { mkdir, readdir, rename, symlink, utimes, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import path from "node:path";
@@ -32,6 +32,7 @@ import {
   type IMethodHandler,
   type IProcessStarter,
   type IRuntimeClientListener,
+  KeyFolderNotPrivateException,
   LaunchLimitReachedException,
   LaunchSettings,
   LaunchSpaceException,
@@ -89,7 +90,9 @@ import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
 import { RuntimeUnreachableException } from "../../../src/exceptions/runtime-unreachable.exception.js";
+import { KeyFolderRefusal } from "../../../src/models/key-folder-refusal.js";
 import { LeftoverRuntimeEnder } from "../../../src/services/client/leftover-runtime-ender.js";
+import { KeyFolder } from "../../../src/services/discovery/key-folder.js";
 import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
 import { DiscoveryReader } from "../../../src/services/discovery/discovery.reader.js";
 import { PeerAccountCheck } from "../../../src/services/endpoint/peer-account-check.js";
@@ -315,6 +318,78 @@ export class RuntimeLauncherTests {
     await client.stopAsync(StopPolicy.IfIdle);
 
     Assert.areEqual(1, recorded.length);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async startsAndConnectsToNothingWhenItsKeyFolderIsNoFolderOfItsOwn(): Promise<void> {
+    await RuntimeLauncherTests.runWithFakeAsync(async fake => {
+      const starter = new ScriptedStarterFixture(String.empty);
+      const folder = fake.dataDirectory.discoveryFolder;
+      await rename(folder, `${folder}-moved`);
+      await symlink(`${folder}-moved`, folder);
+      const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter);
+
+      await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), KeyFolderNotPrivateException);
+      await Assert.throwsAsync(() => launcher.attachAsync("cli", new ClientListenerFixture(), StopPolicy.IfIdle, new AttachOptions(false)), KeyFolderNotPrivateException);
+
+      Assert.areEqual(0, starter.processIds.length);
+      Assert.areEqual(0, fake.server.acceptedSockets.length);
+    });
+  }
+
+  @TestMethod
+  public async startsAndConnectsToNothingWhenTheCheckOfItsKeyFolderRefuses(): Promise<void> {
+    await RuntimeLauncherTests.runWithFakeAsync(async fake => {
+      const starter = new ScriptedStarterFixture(String.empty);
+      const refusal = new KeyFolderNotPrivateException(fake.dataDirectory.root, "its rights stayed 777", false);
+      const checking = mock.method(KeyFolder, "requirePrivateAsync", () => Promise.reject(refusal));
+      try {
+        const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter);
+
+        Assert.areEqual(refusal, await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), KeyFolderNotPrivateException));
+      }
+      finally {
+        checking.mock.restore();
+      }
+
+      Assert.areEqual(0, starter.processIds.length);
+      Assert.areEqual(0, fake.server.acceptedSockets.length);
+    });
+  }
+
+  @TestMethod
+  public async readsTheRefusalARuntimeItStartedWrote(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const refusal = new KeyFolderNotPrivateException(launch.dataDirectory.discoveryFolder, "it belongs to another user", true);
+    const starter = await FinishedStarterFixture.prepareAsync(0, KeyFolderRefusal.format(refusal));
+
+    const refused = await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, starter).attachAsync("main", new ClientListenerFixture()),
+      KeyFolderNotPrivateException);
+
+    Assert.areEqual(JSON.stringify([refusal.message, refusal.folder, refusal.reason, true]), JSON.stringify([refused.message, refused.folder, refused.reason, refused.isOfAnotherAccount]));
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async keepsTheRefusalOfARuntimeWhoseOwnCheckOfTheKeyFolderFails(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const folder = launch.dataDirectory.discoveryFolder;
+    const starter: IProcessStarter = {
+      startAsync: async (executable, launchArguments, environment, errorFile) => {
+        await rename(folder, `${folder}-moved`);
+        await symlink(`${folder}-moved`, folder);
+        return await launch.starter.startAsync(executable, launchArguments, environment, errorFile);
+      }
+    };
+
+    const refused = await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, starter).attachAsync("main", new ClientListenerFixture()),
+      KeyFolderNotPrivateException);
+
+    Assert.areEqual(launch.dataDirectory.root, refused.folder);
+    Assert.isFalse(refused.isOfAnotherAccount);
+    Assert.isTrue(refused.reason.startsWith("Error: E"), refused.reason);
+    Assert.isFalse(existsSync(launch.dataDirectory.shellDatabase));
   }
 
   @TestMethod
@@ -1855,7 +1930,7 @@ export class RuntimeLauncherTests {
     Assert.isTrue(isConnected, "a check tick finds the publication after the watch ended");
     Assert.areEqual(JSON.stringify([`The folder ${fake.dataDirectory.discoveryFolder} could not be watched for changes, ` +
       "so the launcher checks it every 100 ms instead: Error: EPERM: operation not permitted, watch"]), JSON.stringify(logged));
-    Assert.areEqual(fake.dataDirectory.root, watches.folders.join(","));
+    Assert.areEqual(process.platform === "win32" ? fake.dataDirectory.root : fake.dataDirectory.discoveryFolder, watches.folders.join(","));
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }
 

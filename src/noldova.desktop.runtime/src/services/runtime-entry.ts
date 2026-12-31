@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 
 import { DataDirectoryOwnedException } from "../exceptions/data-directory-owned.exception.js";
+import { KeyFolderNotPrivateException } from "../exceptions/key-folder-not-private.exception.js";
 import { UpdateInProgressException } from "../exceptions/update-in-progress.exception.js";
+import { KeyFolderRefusal } from "../models/key-folder-refusal.js";
 import { RuntimeOptions } from "../models/runtime-options.js";
 import { Resources } from "../resources.js";
 import { ErrorText } from "./diagnostics/error-text.js";
@@ -51,6 +53,8 @@ export class RuntimeEntry {
       if (failure instanceof DataDirectoryOwnedException)
         return Resources.ownedExitCode;
       error.write(Resources.formatFailureLine(String(failure)));
+      if (failure instanceof KeyFolderNotPrivateException)
+        error.write(Resources.formatFailureLine(KeyFolderRefusal.format(failure)));
       return failure instanceof UpdateInProgressException ? Resources.updatingExitCode : Resources.failureExitCode;
     }
 

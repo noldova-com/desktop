@@ -43,6 +43,7 @@ import { DebianPackage } from "./services/debian-package.js";
 import { DailyCheckMark } from "./services/daily-check-mark.js";
 import { DeviceFileStore } from "./services/device-file-store.js";
 import { DeviceIdentity } from "./services/device-identity.js";
+import { ElectronMicrophone } from "./services/electron-microphone.js";
 import { ElectronWebViewEngine } from "./services/electron-web-view-engine.js";
 import { ElectronWindowCover } from "./services/electron-window-cover.js";
 import { ElectronWindowLayer } from "./services/electron-window-layer.js";
@@ -51,6 +52,7 @@ import { FeedSession } from "./services/feed-session.js";
 import { FeedUpdater } from "./services/feed-updater.js";
 import { InstallerHandoff } from "./services/installer-handoff.js";
 import { InstallerStart } from "./services/installer-start.js";
+import { MacNotificationStatus } from "./services/mac-notification-status.js";
 import { MainProcessRecord } from "./services/main-process-record.js";
 import { MainProcess } from "./services/main-process.js";
 import { MessageBoxButtons } from "./services/message-box-buttons.js";
@@ -77,6 +79,7 @@ if (process.platform === Resources.macPlatform)
 const starter = process.platform === Resources.windowsPlatform ? new ReadyProcessStarter(new UtilityProcessStarter(utilityProcess, process.env), () => app.whenReady()) : new ChildProcessStarter();
 const programs = new ChildProgramHost(process.platform, Resources.programTimeout);
 const presence = ProcessPresence.create(process.platform);
+const notificationStatus = new MacNotificationStatus();
 const isDebianPackage = DebianPackage.isInstalled(process.platform, process.execPath);
 
 function createHandoff(installation: Installation, updater: IUpdater, verifyAsync: (installer: string) => Promise<string | null>,
@@ -120,6 +123,7 @@ await MainProcess.startAsync(
         }
       }
     },
+    ...Object.isNull(ProductInfo.current.microphoneModule) ? {} : { microphone: new ElectronMicrophone(ProductInfo.current.microphoneModule) },
     ipcMain,
     session,
     protocol,
@@ -150,7 +154,14 @@ await MainProcess.startAsync(
         return Object.isNull(window) ? Promise.resolve({ canceled: true, filePath: String.empty }) : dialog.showSaveDialog(window, options);
       }
     },
-    notifications: { isSupported: () => Notification.isSupported(), create: t => new Notification(t) },
+    notifications: {
+      isSupported: () => Notification.isSupported(),
+      create: t => new Notification(t),
+      ...process.platform === Resources.macPlatform ? {
+        readStatusAsync: () => notificationStatus.readAsync(),
+        openSettingsAsync: () => shell.openExternal(Resources.formatMacNotificationSettings(ProductInfo.current.applicationId))
+      } : {}
+    },
     theme: nativeTheme,
     tray: {
       create: t => new Tray(t),

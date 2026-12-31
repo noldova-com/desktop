@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { UpdateStateKind } from "../enums/update-state-kind.js";
 import { StaleUpdateException } from "../exceptions/stale-update.exception.js";
@@ -26,6 +26,8 @@ import { UpdateVersion } from "../models/update-version.js";
 import { Resources } from "../resources.js";
 
 export class UpdateController {
+  private static readonly UNREAD: unique symbol = Symbol();
+
   private readonly updater: IUpdater;
   private readonly record: IDeviceFileStore;
   private readonly lock: IUpdateCheckLock;
@@ -223,7 +225,8 @@ export class UpdateController {
     }
     this.ready = undefined;
     this.set(new UpdateStatus(UpdateStateKind.Failed, null, null, this.current.checkedAt, reason, this.mustMove));
-    await this.record.deleteAsync().catch((failure: unknown) => this.log(Resources.formatUpdateRecordDropped(String(failure))));
+    if (found !== UpdateController.UNREAD)
+      await this.record.deleteAsync().catch((failure: unknown) => this.log(Resources.formatUpdateRecordDropped(String(failure))));
   }
 
   private async notifyOnceAsync(): Promise<void> {
@@ -324,6 +327,10 @@ export class UpdateController {
 
   private async checkHeldAsync(before: UpdateStatus, isRequested: boolean): Promise<void> {
     const found = await this.inspectRecordAsync();
+    if (found === UpdateController.UNREAD) {
+      this.fail(before, isRequested, Resources.updateRecordUnread);
+      return;
+    }
     const previous = found instanceof UpdateReadyRecord ? before : await this.forgetLostAsync(before);
     if (found instanceof UpdateReadyRecord && !this.mustMove) {
       if (!Object.isNull(this.readRefusal())) {
@@ -495,17 +502,17 @@ export class UpdateController {
   private async readRecordAsync(): Promise<UpdateReadyRecord | null> {
     const found = await this.inspectRecordAsync();
     if (!Object.isString(found))
-      return found;
+      return found === UpdateController.UNREAD ? null : found;
     this.log(Resources.formatUpdateRecordDropped(found));
     await this.record.deleteAsync().catch((error: unknown) => this.log(Resources.formatUpdateRecordDropped(String(error))));
     return null;
   }
 
-  private async inspectRecordAsync(): Promise<UpdateReadyRecord | string | null> {
+  private async inspectRecordAsync(): Promise<UpdateReadyRecord | string | typeof UpdateController.UNREAD | null> {
     try {
-      const json = await this.record.readAsync();
-      if (Object.isNull(json))
-        return null;
+      const json = await this.openRecordAsync();
+      if (Object.isNull(json) || json === UpdateController.UNREAD)
+        return json;
       const record = UpdateReadyRecord.fromJson(json);
       if (!UpdateVersion.isNewer(record.version, this.currentVersion)) {
         await this.updater.dropPackageAsync(record.version);
@@ -518,6 +525,15 @@ export class UpdateController {
     catch (error) {
       return String(error);
     }
+  }
+
+  private openRecordAsync(): Promise<JsonObject | typeof UpdateController.UNREAD | null> {
+    return this.record.readAsync().catch((error: unknown) => {
+      if (error instanceof JsonException)
+        throw error;
+      this.log(Resources.formatUpdateRecordUnread(String(error)));
+      return UpdateController.UNREAD;
+    });
   }
 
   private async locateAsync(record: UpdateReadyRecord): Promise<UpdateReadyRecord | null> {

@@ -16,6 +16,7 @@ import {
 } from "@noldova/desktop.protocol";
 
 import { FileSaveOutcome } from "../../../src/app/enums/file-save-outcome";
+import { MicrophoneState } from "../../../src/app/enums/microphone-state";
 import { QuitChoice } from "../../../src/app/enums/quit-choice";
 import { UpdateAction } from "../../../src/app/enums/update-action";
 import { PreloadBridgeException } from "../../../src/app/exceptions/preload-bridge.exception";
@@ -104,6 +105,9 @@ describe("PreloadBridgeService", () => {
     answerQuit: (): Promise<boolean> => Promise.resolve(true),
     readTrayAvailable: (): Promise<unknown> => Promise.resolve(true),
     onTrayAvailable: (): (() => void) => () => undefined,
+    readNotificationsBlocked: (): Promise<unknown> => Promise.resolve(false),
+    onNotificationsBlocked: (): (() => void) => () => undefined,
+    openNotificationSettings: (): Promise<boolean> => Promise.resolve(true),
     readFullScreen: (): Promise<unknown> => Promise.resolve(false),
     onFullScreen: (): (() => void) => () => undefined,
     readMaximized: (): Promise<unknown> => Promise.resolve(false),
@@ -143,6 +147,11 @@ describe("PreloadBridgeService", () => {
     pasteIntoWebView: (): Promise<boolean> => Promise.resolve(false),
     setDeveloperToolsLook: (): void => undefined,
     placeLayer: (): void => undefined,
+    placeMicrophone: (): void => undefined,
+    stopMicrophone: (): void => undefined,
+    readMicrophone: (): Promise<unknown> => Promise.resolve(null),
+    onMicrophoneState: (): (() => void) => () => undefined,
+    onMicrophoneLevel: (): (() => void) => () => undefined,
     onCoveredAreas: (): (() => void) => () => undefined,
     zoomWebView: (): Promise<unknown> => Promise.resolve(null),
     findInWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -238,6 +247,9 @@ describe("PreloadBridgeService", () => {
     ["no answerQuit", { ...complete, answerQuit: null }],
     ["no readTrayAvailable", { ...complete, readTrayAvailable: null }],
     ["no onTrayAvailable", { ...complete, onTrayAvailable: null }],
+    ["no readNotificationsBlocked", { ...complete, readNotificationsBlocked: null }],
+    ["no onNotificationsBlocked", { ...complete, onNotificationsBlocked: null }],
+    ["no openNotificationSettings", { ...complete, openNotificationSettings: null }],
     ["no readFullScreen", { ...complete, readFullScreen: null }],
     ["no onFullScreen", { ...complete, onFullScreen: null }],
     ["no readMaximized", { ...complete, readMaximized: null }],
@@ -277,6 +289,11 @@ describe("PreloadBridgeService", () => {
     ["no pasteIntoWebView", { ...complete, pasteIntoWebView: null }],
     ["no setDeveloperToolsLook", { ...complete, setDeveloperToolsLook: null }],
     ["no placeLayer", { ...complete, placeLayer: null }],
+    ["no placeMicrophone", { ...complete, placeMicrophone: null }],
+    ["no stopMicrophone", { ...complete, stopMicrophone: null }],
+    ["no readMicrophone", { ...complete, readMicrophone: null }],
+    ["no onMicrophoneState", { ...complete, onMicrophoneState: null }],
+    ["no onMicrophoneLevel", { ...complete, onMicrophoneLevel: null }],
     ["no onCoveredAreas", { ...complete, onCoveredAreas: null }],
     ["no zoomWebView", { ...complete, zoomWebView: null }],
     ["no findInWebView", { ...complete, findInWebView: null }],
@@ -1351,6 +1368,36 @@ describe("PreloadBridgeService", () => {
     expect(reports).toEqual([true, false]);
   });
 
+  it("passes the microphone's button and its end on, and takes only a state it knows and a loudness that is a number", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const states: MicrophoneState[] = [];
+    const levels: number[] = [];
+
+    const unknown = await service.readMicrophoneAsync();
+    bridge.microphone = Promise.resolve("Listening");
+    const known = await service.readMicrophoneAsync();
+    const stopStates = service.onMicrophoneState(t => states.push(t));
+    const stopLevels = service.onMicrophoneLevel(t => levels.push(t));
+    for (const state of ["Starting", "Recording", null])
+      bridge.changeMicrophone(state);
+    for (const level of [0.25, "loud", null])
+      bridge.hearMicrophone(level);
+    stopStates();
+    stopLevels();
+    bridge.changeMicrophone("Off");
+    bridge.hearMicrophone(0.5);
+    service.placeMicrophone({ x: 1, y: 2, width: 3, height: 4 });
+    service.placeMicrophone(null);
+    service.stopMicrophone();
+
+    expect([unknown, known]).toEqual([MicrophoneState.Unavailable, MicrophoneState.Listening]);
+    expect(states).toEqual([MicrophoneState.Starting, MicrophoneState.Unavailable, MicrophoneState.Unavailable]);
+    expect(levels).toEqual([0.25]);
+    expect(bridge.microphonePlaces).toEqual([{ x: 1, y: 2, width: 3, height: 4 }, null]);
+    expect(bridge.microphoneStops).toBe(1);
+  });
+
   it("asks the main process to act on the window, counting anything but a yes as refused", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
@@ -1471,6 +1518,25 @@ describe("PreloadBridgeService", () => {
 
     expect(reads).toEqual([true, false, true, true]);
     expect(reports).toEqual([false, true]);
+  });
+
+  it("reads whether the system blocks the app's notifications, counting anything but a yes as no, passes on each yes or no and opens the system's settings", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const [reports, reads]: [boolean[], boolean[]] = [[], []];
+
+    for (const value of [true, false, null]) {
+      bridge.notificationsBlocked = Promise.resolve(value);
+      reads.push(await service.readNotificationsBlockedAsync());
+    }
+    const stop = service.onNotificationsBlocked(t => reports.push(t));
+    for (const value of [true, "no", false])
+      bridge.changeNotificationsBlocked(value);
+    stop();
+    bridge.changeNotificationsBlocked(true);
+    const opened = await service.openNotificationSettingsAsync();
+
+    expect([reads, reports, opened, bridge.notificationSettingsOpened]).toEqual([[true, false, false], [true, false], true, 1]);
   });
 
   it("refuses a kept layout that is not a JSON object", async () => {

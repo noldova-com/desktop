@@ -273,6 +273,230 @@ describe("SettingsComponent", () => {
     expect(texts(".nol-settings-group-title")).toEqual(["Date and time", "Clock"]);
   });
 
+  for (const [definition, committed, typed] of [[SettingsFixture.timeFormat, "HH:mm", "HH:mm:ss"], [SettingsFixture.panelSize, "14", "15"]] as const) {
+    for (const order of ["before", "after"]) {
+      it(`keeps typing in ${definition.title} until Escape ${order} the previous save fails`, async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(2026, 8, 10, 13, 5));
+        settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+        render();
+        if (definition === SettingsFixture.panelSize)
+          await page.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+        const row = `[data-setting='${definition.name.text}']`;
+        const field = DomFixture.oneOf(element(), `${row} input`, HTMLInputElement);
+        let fail: (error: Error) => void = () => undefined;
+        settings.held = new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        });
+        field.value = committed;
+        field.dispatchEvent(new Event("change"));
+        fixture.detectChanges();
+        await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+        field.value = typed;
+        field.dispatchEvent(new Event("input"));
+        fixture.detectChanges();
+        const escape = (): void => {
+          field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+          fixture.detectChanges();
+        };
+        if (order === "before") {
+          escape();
+          expect(field.value).toBe(committed);
+        }
+        const failure = new Error("The disk is full.");
+        fail(failure);
+        await vi.waitFor(() => expect(errors).toEqual([failure]));
+        fixture.detectChanges();
+
+        if (order === "after") {
+          expect(field.value).toBe(typed);
+          if (definition === SettingsFixture.timeFormat)
+            expect(texts(`${row} .nol-setting-row-note`)).toEqual(["Shows as 13:05:00"]);
+          escape();
+        }
+        expect(field.value).toBe(String(definition.defaultValue));
+        if (definition === SettingsFixture.timeFormat)
+          expect(texts(`${row} .nol-setting-row-note`)).toEqual(["Shows as 1:05 PM"]);
+      });
+    }
+  }
+
+  for (const number of ["0.5", "-5", "14e0"]) {
+    it(`lets the browser finish typing ${number} in a number setting`, async () => {
+      settings.definitions.set([SettingsFixture.define("clock.offset", "Offset", "The offset.", SettingType.number(-20, 20, 0.5), 1, "Clock", "Ticks")]);
+      render();
+      await page.getByRole("treeitem", { name: "Clock", exact: true }).click();
+      const field = DomFixture.oneOf(element(), "[data-setting='clock.offset'] input", HTMLInputElement);
+      field.focus();
+      field.select();
+      for (const key of number) {
+        await userEvent.keyboard(key);
+        fixture.detectChanges();
+      }
+
+      expect(field.valueAsNumber).toBe(Number(number));
+    });
+  }
+
+  for (const [name, title, query, refused, stored] of [["desktop.panelSize", "Appearance", "Interface text size", "99", "13"],
+    ["clock.sites", "Clock", "Sites", "git hub.com", "example.org"]] as const) {
+    it(`keeps a refused ${name} and its error when changing pages or searching`, async () => {
+      await renderSitesAsync("example.org");
+      await searchAsync(String.empty);
+      const open = async (label: string): Promise<void> => {
+        await page.getByRole("treeitem", { name: label, exact: true }).click();
+        fixture.detectChanges();
+      };
+      const field = (): HTMLInputElement => DomFixture.oneOf(element(), `[data-setting='${name}'] input`, HTMLInputElement);
+      const read = (): readonly string[] => [field().value, String(field().getAttribute("aria-invalid")), ...texts(`[data-setting='${name}'] [role=alert]`)];
+      await open(title);
+      field().value = refused;
+      field().dispatchEvent(new Event("input"));
+      field().dispatchEvent(new Event("change"));
+      fixture.detectChanges();
+      const original = read();
+      expect(original).toEqual([refused, "true", expect.stringMatching(/.+/)]);
+      await open("Notifications");
+      await open(title);
+      expect(read()).toEqual(original);
+      await searchAsync("greeting");
+      await searchAsync(query);
+      expect(read()).toEqual(original);
+      field().focus();
+      await userEvent.keyboard("{Escape}");
+      fixture.detectChanges();
+
+      expect(read()).toEqual([stored, "null"]);
+    });
+  }
+
+  for (const [definition, first, second, typed] of [[SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm:ss"], [SettingsFixture.panelSize, "14", "15", "16"]] as const) {
+    for (const fails of [true, false]) {
+      it(`keeps typing in ${definition.title} across two saves when the second ${fails ? "fails" : "succeeds"}`, async () => {
+        settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+        render();
+        if (definition === SettingsFixture.panelSize)
+          await page.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+        const field = DomFixture.oneOf(element(), `[data-setting='${definition.name.text}'] input`, HTMLInputElement);
+        const edit = (text: string, event: string): void => {
+          field.value = text;
+          field.dispatchEvent(new Event(event));
+          fixture.detectChanges();
+        };
+        let saved = (): void => undefined;
+        settings.held = new Promise<void>(resolve => saved = resolve);
+        edit(first, "change");
+        await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+        const failure = new Error("The disk is full.");
+        let finish = (): void => undefined;
+        settings.held = new Promise<void>((resolve, reject) => {
+          finish = () => fails ? reject(failure) : resolve();
+        });
+        edit(second, "change");
+        edit(typed, "input");
+        saved();
+        await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+        fixture.detectChanges();
+        const between = field.value;
+        finish();
+        if (fails)
+          await vi.waitFor(() => expect(errors).toEqual([failure]));
+        else
+          await vi.waitFor(() => expect(String(settings.values().get(definition.name.text))).toBe(second));
+        fixture.detectChanges();
+
+        expect([between, field.value]).toEqual([typed, typed]);
+      });
+    }
+  }
+
+  it("keeps the draft and its save error until a retry succeeds", async () => {
+    const field = await renderSitesAsync("example.org");
+    settings.failure = new Error("The disk is full.");
+    field.value = "github.com";
+    field.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    await searchAsync("greeting");
+    await searchAsync("Sites");
+    const restored = DomFixture.oneOf(element(), "[data-setting='clock.sites'] input", HTMLInputElement);
+    expect([restored.value, sitesMessage()]).toEqual(["github.com", "Could not save this setting."]);
+    settings.failure = null;
+    settings.held = Promise.resolve();
+    restored.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(settings.values().get("clock.sites")).toBe("github.com"));
+    fixture.detectChanges();
+    settings.values.set(new Map([["clock.sites", "example.org"]]));
+    fixture.detectChanges();
+
+    expect([restored.value, sitesMessage()]).toEqual(["example.org", String.empty]);
+  });
+
+  it("keeps a newer draft across a save and a change from another window", async () => {
+    settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+    render();
+    const field = DomFixture.oneOf(element(), "[data-setting='desktop.timeFormat'] input", HTMLInputElement);
+    let save = (): void => undefined;
+    settings.held = new Promise<void>(resolve => {
+      save = resolve;
+    });
+    field.value = "HH:mm";
+    field.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+    field.value = "HH:mm:ss";
+    field.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    save();
+    await vi.waitFor(() => expect(settings.values().get("desktop.timeFormat")).toBe("HH:mm"));
+    fixture.detectChanges();
+    const afterSave = field.value;
+    settings.values.set(new Map([["desktop.timeFormat", "H:mm"]]));
+    fixture.detectChanges();
+
+    expect([afterSave, field.value]).toEqual(["HH:mm:ss", "HH:mm:ss"]);
+  });
+
+  it("queues a second Clock choice behind the first one and shows it immediately", async () => {
+    settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+    render();
+    let save = (): void => undefined;
+    settings.held = new Promise<void>(resolve => {
+      save = resolve;
+    });
+    await page.getByRole("radio", { name: "24-hour" }).click();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+    const first = texts("[data-setting='desktop.clock'] [role=radio][aria-checked=true]")[0];
+    await page.getByRole("radio", { name: "12-hour" }).click();
+    const second = texts("[data-setting='desktop.clock'] [role=radio][aria-checked=true]")[0];
+    const sent = settings.calls.length;
+    save();
+    await fixture.whenStable();
+
+    expect([first, second, sent]).toEqual(["24-hour", "12-hour", 2]);
+    await vi.waitFor(() => expect(settings.values().get("desktop.dateTimeFormat")).toBe("MMM d, yyyy, h:mm a"));
+    expect(settings.calls).toHaveLength(4);
+    expect(settings.values().get("desktop.timeFormat")).toBe("h:mm a");
+  });
+
+  it("restores the Clock and its time format when saving fails", async () => {
+    settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+    render();
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+    const time = DomFixture.oneOf(element(), "[data-setting='desktop.timeFormat'] input", HTMLInputElement);
+    await page.getByRole("radio", { name: "24-hour" }).click();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+    const waiting = time.value;
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    fixture.detectChanges();
+
+    expect([waiting, time.value]).toEqual(["HH:mm", "h:mm a"]);
+    expect(texts("[data-setting='desktop.clock'] [role=radio][aria-checked=true]")[0]).toBe("12-hour");
+  });
+
   it("shows each format as the time now looks in it, from the text as it is typed until it is committed, and sets both formats from the Clock row", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 8, 10, 13, 5));
@@ -296,7 +520,7 @@ describe("SettingsComponent", () => {
 
     const dateTime = `Shows as ${new Date(2026, 8, 10).toLocaleString("en-GB", { month: "short" })} 10, 2026, 1:05 PM`;
 
-    expect(shown).toEqual([["Shows as 13:05:00", dateTime], ["Shows as Thu 1:05 PM", dateTime], ["Shows as 13:05:00", dateTime]]);
+    expect(shown).toEqual([["Shows as 13:05:00", dateTime], ["Shows as Thu 1:05 PM", dateTime], ["Shows as Thu 1:05 PM", dateTime]]);
     expect(settings.calls).toEqual([
       "set desktop.timeFormat \"EEE h:mm a\"", "set desktop.timeFormat \"h:mm a\"", "set desktop.dateTimeFormat \"MMM d, yyyy, h:mm a\"",
       "reset desktop.timeFormat", "reset desktop.dateTimeFormat"
@@ -556,6 +780,31 @@ describe("SettingsComponent", () => {
     expect([field.value, sitesMessage(), field.getAttribute("aria-invalid"), settings.calls]).toEqual(["git hub.com", "Enter hosts only.", "true", ["set clock.sites \"github.com\""]]);
   });
 
+  it("keeps a refused entry when an earlier save fails and restores the stored text on Escape", async () => {
+    const field = await renderSitesAsync("example.org");
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+    field.value = "github.com";
+    field.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+    field.value = "git hub.com";
+    field.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    fixture.detectChanges();
+    const refused = [field.value, sitesMessage()];
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    expect(refused).toEqual(["git hub.com", "Enter hosts only."]);
+    expect([field.value, sitesMessage()]).toEqual(["example.org", String.empty]);
+  });
+
   it("stops showing a stored text's refusal once the person commits a text the check accepts, before and after it is saved", async () => {
     const field = await renderSitesAsync("git hub.com");
     let save = (): void => undefined;
@@ -777,6 +1026,66 @@ describe("SettingsComponent", () => {
 
     expect(boxes).toEqual([["Notes notifications", true], ["Reminder notifications", true]]);
     expect(settings.calls).toEqual(["set desktop.mutedModules [\"notes\"]"]);
+  });
+
+  it("takes the next arrow press from the latest opacity while an earlier save answers", async () => {
+    settings.definitions.set([...SettingsFixture.all, SettingsFixture.windowOpacity]);
+    const host = render();
+    await page.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+    fixture.detectChanges();
+    const thumb = DomFixture.one(host, "[data-setting='desktop.windowOpacity'] [role=slider]");
+    const press = (): void => {
+      thumb.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+    let first = (): void => undefined;
+    let second = (): void => undefined;
+    settings.held = new Promise<void>(resolve => {
+      first = resolve;
+    });
+    press();
+    await vi.waitFor(() => expect(settings.calls).toEqual(["set desktop.windowOpacity 95"]));
+    settings.held = new Promise<void>(resolve => {
+      second = resolve;
+    });
+    press();
+    first();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+    fixture.detectChanges();
+    const waiting = thumb.getAttribute("aria-valuenow");
+    press();
+    second();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(3));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(waiting).toBe("90");
+    expect(settings.calls).toEqual(["set desktop.windowOpacity 95", "set desktop.windowOpacity 90", "set desktop.windowOpacity 85"]);
+    expect(thumb.getAttribute("aria-valuenow")).toBe("85");
+  });
+
+  it("shows Unlimited while saving null and restores the saved number when the save fails", async () => {
+    settings.definitions.set([SettingsFixture.define("chat.depth", "Depth", "How deep work goes.", SettingType.number(2, 100, 1, false, true), 3, "Chat", "Replies")]);
+    settings.values.set(new Map([["chat.depth", 7]]));
+    const host = render();
+    await page.getByRole("treeitem", { name: "Chat", exact: true }).click();
+    fixture.detectChanges();
+    const field = DomFixture.oneOf(host, "[data-setting='chat.depth'] input[type=number]", HTMLInputElement);
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+
+    await page.getByRole("checkbox", { name: "Unlimited Depth" }).click();
+    fixture.detectChanges();
+    const waiting = [field.disabled, field.value];
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    fixture.detectChanges();
+
+    expect(waiting).toEqual([true, String.empty]);
+    expect([field.disabled, field.value]).toEqual([false, "7"]);
   });
 
   it("keeps both of two quick changes to a list while the first is still on its way, and shows what is stored again when a change fails", async () => {
@@ -1416,6 +1725,34 @@ describe("SettingsComponent", () => {
     fixture.detectChanges();
 
     expect([before, during, note()]).toEqual([undefined, "Said at noon.", undefined]);
+  });
+
+  it.each([ThemeMode.Light, ThemeMode.Dark])("moves only the rows below when the line about blocked notifications comes and goes, %s", async mode => {
+    render(mode, "40rem");
+    await page.getByRole("treeitem", { name: "Notifications", exact: true }).click();
+    fixture.detectChanges();
+    const places = (selector: string): readonly (readonly number[])[] => [...element().querySelectorAll(selector)].map(t => {
+      const { left, top, width, height } = t.getBoundingClientRect();
+      return [left, top, width, height].map(u => Math.round(u * 10));
+    });
+    const fixed = "[data-setting='desktop.doNotDisturb'] .nol-setting-row-heading, [data-setting='desktop.doNotDisturb'] input, .nol-tree-label, h1, h2, h3";
+    const below = (): number => DomFixture.one(element(), "[data-setting='desktop.mutedModules']").getBoundingClientRect().top;
+    const note = (): Element | null => element().querySelector("[data-setting='desktop.doNotDisturb'] .nol-setting-row-note");
+    const [still, start] = [places(fixed), below()];
+
+    bridge.changeNotificationsBlocked(true);
+    fixture.detectChanges();
+    const [during, moved, line] = [places(fixed), below(), note()];
+    const text = line?.textContent?.replaceAll(/\s+/gu, " ").trim();
+    const height = line?.getBoundingClientRect().height ?? 0;
+    bridge.changeNotificationsBlocked(false);
+    fixture.detectChanges();
+
+    expect(text).toBe("macOS blocks notifications from this app.Open System Settings");
+    expect([during, places(fixed)]).toEqual([still, still]);
+    expect(moved - start).toBeGreaterThanOrEqual(height);
+    expect(height).toBeGreaterThan(0);
+    expect([below(), note()]).toEqual([start, null]);
   });
 
   it("notes on the tray icon's row while the main process shows no tray icons, drops the note once it does, and ignores a report that is not a yes or no", async () => {

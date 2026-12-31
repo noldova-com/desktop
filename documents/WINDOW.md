@@ -155,6 +155,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Whenever the active tab changes, by a click, the keyboard, "Show all tabs" or a command, it scrolls into view whole, between the row's start and its buttons, as does any tab of the row that takes the focus; the row scrolls and nothing around it does.
   A tab that anything else scrolls into view, such as the kit while the person renames it, stops between the row's start and its buttons too.
   When the buttons change width, the active tab scrolls into view again; when a tab changes size, an active tab that lay whole stays whole, and a row the person scrolled it out of stays where it is.
+  While a group's card is open the row doesn't scroll by itself, so the card stays at its name, and the focus that comes back to the name as the card closes doesn't scroll it either; once the card is closed the active tab scrolls into view as above, unless the person scrolled the row meanwhile, which closes the card.
   This holds for the documents' groups as for the docks', and the arrow keys, Home and End move along every tab of the group, making the tab they reach the active one, which scrolls into view and takes the focus.
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
@@ -170,7 +171,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A press on a view in the strip, the dock's toggle or anything else that shows a view then opens the dock over the document area, beside its strip, so nothing else changes its size or place.
   The dock slides out and back, at once for a person who asks for less motion, and lies above a web page too, which gets no pointer or key where the dock covers it.
   It closes on a press or the focus outside it, a press in a web page included, on Escape from inside it that nothing there handled, never on one from a page or a field outside it that kept the focus while the pointer opened the dock, on a second press on the view it shows, and on the dock's toggle, and gives the focus back to where it was.
-  A press or the focus on a button in the window's row, the status bar or a toolbar that runs the dock's toggle doesn't close it by itself: the toggle does, once the button is released.
+  A press or the focus on a button in the window's row, the status bar or a toolbar that runs the dock's toggle doesn't close it by itself: the toggle does, once the button is released, and it does what the button said when the press began, however long it is held.
   It stays open while the press or the focus is in a menu or a dialog, and while the focus only moved without the person's press or key.
   Its edge resizes it as any dock's, and the window's layout keeps which docks have it.
   Turning it on slides an open dock shut once, from where it stands, with the documents at their full size under it from the start; turning it off slides the dock open from its strip, or keeps an open one, at the same size, and the documents follow under its edge.
@@ -378,6 +379,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The group shows as one tinted piece that starts with its name and a dot in its color; a click on the name folds the group to that name and the number of its tabs, which a group without a name shows in the name's place alone, beside the selected tab when the group holds it, and another opens it.
   A tab's menu makes a group, adds the tab to one or takes it out again; a tab dropped on the middle of a tab without a group makes a group of the two, one dropped between two tabs of a group or on its name joins it, and a group dragged by its name moves whole.
   A tab that opens after a tab of a group joins that group, and a group goes with its last tab.
+  A new group made from a tab's menu opens its card by itself once the row stands still.
   A right click or F2 on the name opens the group's card with its name, its color, the rows modules add at the menu place `desktop.tabSet`, Ungroup and Close; the arrow keys of the row or the panel stop at the name too, and Show all tabs lists the tabs under their groups.
   A row whose command is disabled shows so and leaves the card open.
   A view that stands among the documents can be in a group as a document's tab can; one in a dock can't.
@@ -572,7 +574,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The Clock lists 12-hour, then 24-hour, and defaults to 12-hour.
   It isn't stored: it reads 12-hour while the time format has an `h`, `hh` or `a`, choosing a clock sets both formats to its usual shape, and its Reset resets both.
   A format the person stored keeps its shape, but a choice equal to the old 24-hour default isn't kept: a write equal to a default resets rather than stores, so a Clock set to 24-hour while that was the default, or the old patterns typed exactly, now reads 12-hour.
-  Beside each format's field, a note shows the time Settings opened at in the text as it is typed, and in the stored format once it is committed or the stored format changes; a blank format goes back to its default.
+  Clock changes and resets wait behind earlier changes to each format, and the selected clock follows the latest time format.
+  Beside each format's field, a note shows the time Settings opened at using the text in the field.
+  A blank format goes back to its default.
+  Settings keeps a typed number or text with its error across page changes and searches until that edit is saved or the person takes it back.
+  Escape returns to the latest setting.
+  An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
@@ -660,6 +667,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ## When the runtime starts again
 
+- When the folder with the runtime's key can't be made private, nothing starts, and the startup card says so with the folder's full path, what the person can do, and one button, Show folder, that shows it in the system's file manager.
+  It names the data directory, or, when the data directory or its `discovery` folder belongs to another account, that folder, with a text of its own; an owner that can't be read isn't taken for another account, and on a disk under Linux whose owner is set when it's mounted, such as a FAT, exFAT or FUSE one, the card asks for another place instead.
 - While the runtime copies data, checks the copy or applies a migration, the startup card names the operation, shows its elapsed time and says it can take several minutes.
   If the app sets `desktop.product.updateExplanation`, the card reserves space for it as soon as a migration starts and shows it in place of “This can take several minutes.” after three seconds of updating.
   Other operations and apps without that text keep the standard message.
@@ -702,7 +711,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Each window has a key that stays across restarts: the first window's is `main`, so the bounds and layout kept before there were several windows stay with it, and each new window gets `window-` and a random UUID.
   The main process keeps each window's bounds and layout under its key, in the runtime and, for its bounds, on the device, in `window-state.json` for `main` and `window-state-<key>.json` for the others.
 - The device's `window-list.json` lists the keys of the open windows, in the order they were last focused.
-  Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a list that can't be read is logged and one window opens.
+  Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a damaged list is logged and one window opens.
+  A list that can't be read now opens one window too, but the app never writes over it: it reads it again before the next write, keeps its windows in it except those closed meanwhile, and until then doesn't report the open windows to the runtime, so nothing of the others is removed.
   Since the app restores its own windows, it turns macOS's window restoration off for every app, the development binary and packaged apps alike: before macOS finishes launching it, the main process registers the default `ApplePersistenceIgnoreState` on, which a person's own settings don't set, so a start after a crash or a force quit never stops on macOS's alert asking to reopen the windows, which would hold the app before it is ready.
   A window closed while others stay open leaves the list, and the main process forgets its bounds and layout, after any layout write it sent, so the next start doesn't bring it back.
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
@@ -892,6 +902,24 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A window saves, removes and checks a module's secrets through the runtime, which the main process forwards, and never reads one.
 - The window sends each error it doesn't handle to the main process once, which redacts it and writes at most ten a minute from each window to its log.
 
+## The app's own microphone
+
+An app that names a module for it takes the microphone for its own window ([MODULES.md](MODULES.md#the-apps-own-microphone)); in every other app none of this is there.
+
+- The window's page never gets the microphone: its session refuses it, and a hidden page of the main process's own, in a session of its own, opens it.
+- The microphone starts only once the person said yes, which the main process keeps in `microphone.json` in the device folder, for that module, that account and that folder alone, where Windows' security identifier tells the account, so another account of the same name doesn't count; without that file, with a copy from elsewhere, or with one it can't read, it stays off.
+- It starts at a press of the left mouse button and its release, both inside the button's place, which the page told before.
+  The place counts when it is at most 64 pixels wide and high, lies wholly in the window, and neither it nor the window moved, zoomed or changed its size for a second.
+  A button that is hidden, mostly transparent, covered at its middle or under the pointer, or cut off by a pixel or more has no place, and once it is back it waits a whole second again.
+  The page notices this from changes to the button, to what is around it and to the page's styles, from running animations, and from the engine's own report of what is in sight, which comes at most ten times a second.
+  So it can miss a button that is out of sight for less than about a tenth of a second when nothing it follows changes.
+  A press counts only when the microphone could start as it began, and every start and every end drops the presses under way.
+  A press is dropped when the pointer leaves the place, another key or button comes between, the window leaves the front, or the page goes; a touch and what the system makes of it count for nothing.
+- One window at a time has the microphone in the whole app, and the runtime part must take the start before the microphone opens.
+- It ends when a window asks, when its window is hidden, minimized, closed or no longer in front, when its page reloads or crashes, when the screen locks or the computer sleeps, when the runtime part stops receiving or falls behind, when the runtime's connection ends, when it fails, and after five minutes.
+  Nothing starts it again but another press.
+- It is there on macOS and Windows, not on Linux, where Electron doesn't report a locked screen.
+
 ## Menus above a native view
 
 A native view that stands over a part of the window, such as docked developer tools, lies above everything the page draws.
@@ -947,6 +975,9 @@ A web view needs no layer: it is a part of the page.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
 - Every notification but one shown only for the moment stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
+- While macOS blocks the app's notifications, Settings says so under Do not disturb, with a button that opens the app's page in System Settings; the main process looks when a window opens and each time one gets the focus, so the line goes once the person comes back from allowing them.
+  A new app says nothing until it was allowed once or an earlier start sent a notification, as [ARCHITECTURE.md](ARCHITECTURE.md#code) says why.
+  On Windows the app doesn't look yet, and Linux has no common way to find out, so Settings says nothing there.
 
 ## Tray
 
@@ -1011,7 +1042,8 @@ A web view needs no layer: it is a part of the page.
   It isn't posted as a notification, since the runtime that would show it may be what failed.
   A part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
-  A list, such as the muted modules or the spelling languages, shows each change at once and builds the next one on it, and shows what the runtime has again when a change isn't saved.
+  Each setting shows the latest change while earlier saves finish, so the next change builds on it.
+  If the last save fails and the field has no draft, the setting shows the value the runtime has again.
   Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
@@ -1034,6 +1066,7 @@ A web view needs no layer: it is a part of the page.
   From then on no window takes keys or the pointer, except in a dialog of the quit itself, until the app has ended or the person cancelled, which gives each window its focus back.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
+  A read of a file in the device folder that fails is tried again twice, 50 ms apart; only a missing file counts as empty, and kept texts that still can't be read are never written over.
   It keeps at most 100 texts of up to a million characters each; one more, one that can't be read or written any more, or a second one under the same key in one window, isn't kept and counts as lost.
   It keeps the texts of two windows under the same key apart: a window reads its own and those of windows that aren't open any more, and forgets another window's text only once that window is closed and it has read the text itself.
   A part reads its module's kept texts with `readKeptTextsAsync()`, for example when it activates, and calls `forgetKeptTextAsync()` with the key once its module saved the text; a registration released as saved forgets its text by itself.

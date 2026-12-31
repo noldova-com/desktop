@@ -58,6 +58,9 @@ export interface IPreloadChannels {
   readonly readSpelling: string;
   readonly readStartup: string;
   readonly readTrayAvailable: string;
+  readonly readNotificationsBlocked: string;
+  readonly notificationsBlocked: string;
+  readonly openNotificationSettings: string;
   readonly readUpdate: string;
   readonly ready: string;
   readonly replaceMisspelling: string;
@@ -116,6 +119,11 @@ export interface IPreloadChannels {
   readonly developerToolsPicture: string;
   readonly developerToolsShare: string;
   readonly layerPlace: string;
+  readonly microphonePlace: string;
+  readonly microphoneStop: string;
+  readonly readMicrophone: string;
+  readonly microphoneState: string;
+  readonly microphoneLevel: string;
   readonly coveredAreas: string;
   readonly developerToolsOpen: string;
   readonly webViewKeep: string;

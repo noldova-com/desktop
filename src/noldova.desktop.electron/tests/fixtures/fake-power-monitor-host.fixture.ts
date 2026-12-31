@@ -17,9 +17,17 @@ export class FakePowerMonitorHost implements IPowerMonitorHost {
     return this.listeners.count("shutdown");
   }
 
-  public on(event: "shutdown", listener: () => void): this {
+  public on(event: "shutdown" | "lock-screen" | "suspend", listener: () => void): this {
     this.listeners.add(event, listener);
     return this;
+  }
+
+  public lockScreen(): void {
+    this.listeners.emit("lock-screen");
+  }
+
+  public suspend(): void {
+    this.listeners.emit("suspend");
   }
 
   public shutDown(): void {

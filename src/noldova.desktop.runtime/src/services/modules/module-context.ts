@@ -37,6 +37,7 @@ import type { IAppShortcuts } from "../../interfaces/i-app-shortcuts.js";
 import type { IAppUpdates } from "../../interfaces/i-app-updates.js";
 import type { IAppWindows } from "../../interfaces/i-app-windows.js";
 import type { IRuntimeFiles } from "../../interfaces/i-runtime-files.js";
+import type { IRuntimeMicrophone } from "../../interfaces/i-runtime-microphone.js";
 import type { IRuntimeWebViews } from "../../interfaces/i-runtime-web-views.js";
 import type { ISecretBackend } from "../../interfaces/i-secret-backend.js";
 import type { IToolsContext } from "../../interfaces/i-tools-context.js";
@@ -71,6 +72,8 @@ import { ModuleFiles } from "../files/module-files.js";
 import { LauncherEntries } from "../launcher/launcher-entries.js";
 import { AppUpdates } from "../lifetime/app-updates.js";
 import { ModuleAppUpdates } from "../lifetime/module-app-updates.js";
+import { MicrophoneCenter } from "../microphone/microphone-center.js";
+import { ModuleMicrophone } from "../microphone/module-microphone.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import type { NotificationPolicy } from "../notifications/notification-policy.js";
 import { ModulePermissions } from "../permissions/module-permissions.js";
@@ -127,6 +130,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
   public readonly appWindows: IAppWindows;
   public readonly shortcuts: IAppShortcuts;
   public readonly updates: IAppUpdates;
+  public readonly microphone: IRuntimeMicrophone;
 
   public constructor(
     declaration: ModuleDeclaration,
@@ -156,7 +160,8 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     updates: AppUpdates = new AppUpdates(diagnostics),
     openDailyBackup: (moduleId: string) => IModuleDailyBackup & Disposable =
     t => new ModuleDailyBackup(t, dataDirectory.backupsFolder, diagnostics, () => undefined, () => null),
-    launcher: LauncherEntries = new LauncherEntries([], () => undefined)) {
+    launcher: LauncherEntries = new LauncherEntries([], () => undefined),
+    microphone: MicrophoneCenter = new MicrophoneCenter(null, closures, diagnostics)) {
     this.declaration = declaration;
     this.dependencyStates = dependencyStates;
     this.moduleDatabase = database;
@@ -188,6 +193,7 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     this.appWindows = new ModuleAppWindows(appSurface, this.registrations, this.stopping.signal);
     this.shortcuts = new ModuleAppShortcuts(appSurface, this.registrations, this.stopping.signal);
     this.updates = new ModuleAppUpdates(updates, this.registrations, this.stopping.signal);
+    this.microphone = new ModuleMicrophone(declaration.id, microphone, this.registrations, this.stopping.signal);
     if (!Object.isNull(declaration.webViews))
       this.registrations.push(webViews.attach(declaration.id));
   }

@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
 import { DockSide } from "../enums/dock-side.js";
+import type { IDockPress } from "../interfaces/i-dock-press.js";
 import type { IFormerPlace } from "../interfaces/i-former-place.js";
 import type { Bounds } from "../models/layout/bounds.js";
 import { DockTurn } from "../models/layout/dock-turn.js";
@@ -43,6 +44,8 @@ export class AutoHideService {
   private fresh: ReadonlySet<DockSide> = new Set();
   private spot: DOMPointReadOnly | null = null;
   private slippedSide: DockSide | null = null;
+  private readonly presses: Map<number, IDockPress> = new Map();
+  private clicked: IDockPress | null = null;
   private isPressed: boolean = false;
   private restTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private leaveTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -56,10 +59,23 @@ export class AutoHideService {
     const options = { capture: true, signal: listening.signal };
     this.document.addEventListener(Resources.pointerDownEvent, event => {
       this.fresh = new Set();
+      this.notePress(event);
       this.closeOutside(event.target);
     }, options);
     this.document.addEventListener(Resources.focusInEvent, event => this.closeOutside(event.target, new Set([...this.fresh, this.pointedState()])), options);
-    this.document.addEventListener(Resources.keyDownEvent, () => this.fresh = new Set(), options);
+    this.document.addEventListener(Resources.pointerUpEvent, event => {
+      if (Object.isNull(this.pressOf(event)))
+        this.presses.delete(event.pointerId);
+    }, options);
+    this.document.addEventListener(Resources.pointerCancelEvent, event => this.presses.delete(event.pointerId), options);
+    this.document.addEventListener(Resources.clickEvent, event => {
+      this.clicked = this.pressOf(event);
+      this.presses.delete(event.pointerId);
+    }, options);
+    this.document.addEventListener(Resources.keyDownEvent, () => {
+      this.fresh = new Set();
+      this.clicked = null;
+    }, options);
     for (const type of Resources.pointerPlaceEvents)
       this.document.addEventListener(type, event => this.notePointer(event), options);
     for (const type of Resources.windowEdgeEvents)
@@ -95,8 +111,7 @@ export class AutoHideService {
     effect(() => {
       if (Object.values(DockSide).some(t => this.listsTabs(t)))
         return;
-      clearTimeout(this.leaveTimer);
-      this.left.set(null);
+      this.forgetLeave();
     });
     effect(() => {
       if (Object.isNull(this.windowTabs.foldedSide()))
@@ -121,11 +136,19 @@ export class AutoHideService {
   }
 
   public toggle(side: DockSide): void {
+    const press = this.clicked?.side === side ? this.clicked : null;
+    this.clicked = null;
+    if (!Object.isNull(press) && press.isShown !== this.layout.isDockShown(side)) {
+      if (this.windowTabs.listSide() === side)
+        this.forgetLeave();
+      this.stay(side);
+      return;
+    }
     if (!this.layout.geometry().isHiding(side))
       this.layout.toggleDock(side);
     else if (this.slippedSide === side)
       this.slippedSide = null;
-    else if (this.leavingState().has(side))
+    else if (this.leavingState().has(side) && Object.isNull(press))
       this.stay(side);
     else
       this.close(side);
@@ -195,8 +218,7 @@ export class AutoHideService {
 
   public enter(side: DockSide | null): void {
     if (!Object.isNull(side) && this.listsTabs(side)) {
-      clearTimeout(this.leaveTimer);
-      this.left.set(null);
+      this.forgetLeave();
       this.pointedState.set(side);
     }
   }
@@ -215,10 +237,14 @@ export class AutoHideService {
     this.close(side);
   }
 
-  private forgetWork(): void {
-    clearTimeout(this.restTimer);
+  private forgetLeave(): void {
     clearTimeout(this.leaveTimer);
     this.left.set(null);
+  }
+
+  private forgetWork(): void {
+    clearTimeout(this.restTimer);
+    this.forgetLeave();
     this.formerState.set(null);
   }
 
@@ -271,6 +297,19 @@ export class AutoHideService {
       this.formerState.set({ side, bounds, box });
   }
 
+  private notePress(event: PointerEvent): void {
+    const side = Object.values(DockSide).find(t => AutoHideService.isToggle(t, event.target));
+    this.clicked = null;
+    this.presses.delete(event.pointerId);
+    if (!Object.isUndefined(side) && event.button === 0)
+      this.presses.set(event.pointerId, { side, isShown: this.layout.isDockShown(side) });
+  }
+
+  private pressOf(event: PointerEvent): IDockPress | null {
+    const press = this.presses.get(event.pointerId);
+    return Object.isUndefined(press) || !AutoHideService.isToggle(press.side, event.target) ? null : press;
+  }
+
   private notePointer(event: PointerEvent): void {
     if (event.pointerType === Resources.touchPointerType)
       return;
@@ -297,7 +336,7 @@ export class AutoHideService {
     if (!(target instanceof Element) || !Object.isNull(target.closest(Resources.overlaySelector)))
       return;
     for (const side of Object.values(DockSide))
-      if (!kept.has(side) && !AutoHideService.isInside(side, target) && Object.isNull(target.closest(Resources.formatDockToggles(side))))
+      if (!kept.has(side) && !AutoHideService.isInside(side, target) && !AutoHideService.isToggle(side, target))
         this.close(side);
   }
 
@@ -314,6 +353,10 @@ export class AutoHideService {
 
   private static holds(box: DOMRectReadOnly, spot: DOMPointReadOnly): boolean {
     return spot.x >= box.left && spot.x < box.right && spot.y >= box.top && spot.y < box.bottom;
+  }
+
+  private static isToggle(side: DockSide, target: EventTarget | null): boolean {
+    return target instanceof Element && !Object.isNull(target.closest(Resources.formatDockToggles(side)));
   }
 
   private static isInside(side: DockSide, target: Element): boolean {

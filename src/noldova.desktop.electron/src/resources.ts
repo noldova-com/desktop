@@ -150,6 +150,35 @@ export class Resources {
   public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
   public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
+  public static readonly microphonePlaceChannel: string = "desktop:microphonePlace";
+  public static readonly microphoneStopChannel: string = "desktop:microphoneStop";
+  public static readonly readMicrophoneChannel: string = "desktop:readMicrophone";
+  public static readonly microphoneStateChannel: string = "desktop:microphoneState";
+  public static readonly microphoneLevelChannel: string = "desktop:microphoneLevel";
+  public static readonly microphoneOpenedChannel: string = "desktop:microphoneOpened";
+  public static readonly microphoneSoundChannel: string = "desktop:microphoneSound";
+  public static readonly microphoneFailedChannel: string = "desktop:microphoneFailed";
+  public static readonly microphoneConsentFile: string = "microphone.json";
+  public static readonly receiverField: string = "receiver";
+  public static readonly ownerField: string = "owner";
+  public static readonly deviceFolderOwnerHash: string = "sha256";
+  public static readonly lockScreenEvent: "lock-screen" = "lock-screen";
+  public static readonly suspendEvent: "suspend" = "suspend";
+  public static readonly microphoneScheme: string = "desktop-microphone";
+  public static readonly microphoneAddress: string = "desktop-microphone://listener/";
+  public static readonly microphonePage: string = "<!doctype html><title>Microphone</title>";
+  public static readonly microphonePageHeaders: Readonly<Record<string, string>> = { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'" };
+  public static readonly microphonePreloadFile: string = "../microphone-preload.cjs";
+  public static readonly microphonePermission: string = "media";
+  public static readonly microphoneMediaTypes: string = "audio";
+  public static readonly microphoneElsewhere: string = "Elsewhere";
+  public static readonly microphoneButtonLimit: number = 64;
+  public static readonly microphoneButtonSettleTime: number = 1000;
+  public static readonly microphoneTimeLimit: number = 300_000;
+  public static readonly microphoneUnansweredLimit: number = 30;
+  public static readonly microphoneSampleBytes: number = 2;
+  public static readonly microphoneLoudest: number = 32_768;
+  public static readonly touchTypes: readonly string[] = ["touchStart", "touchMove", "touchEnd", "touchCancel"];
   public static readonly isEmptyField: string = "isEmpty";
   public static readonly globalXField: string = "globalX";
   public static readonly globalYField: string = "globalY";
@@ -351,6 +380,9 @@ export class Resources {
   public static readonly updateFailureChannel: string = "desktop:updateFailure";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
+  public static readonly readNotificationsBlockedChannel: string = "desktop:readNotificationsBlocked";
+  public static readonly notificationsBlockedChannel: string = "desktop:notificationsBlocked";
+  public static readonly openNotificationSettingsChannel: string = "desktop:openNotificationSettings";
   public static readonly readFullScreenChannel: string = "desktop:readFullScreen";
   public static readonly fullScreenChannel: string = "desktop:fullScreen";
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
@@ -516,6 +548,10 @@ export class Resources {
   public static readonly scrollPhaseAddonFile: string = "scroll-phase.node";
   public static readonly watchScrollsFunction: "watchScrolls" = "watchScrolls";
   public static readonly closeScrollWatchFunction: "closeWatch" = "closeWatch";
+  public static readonly notificationStatusAddonFile: string = "notification-status.node";
+  public static readonly readNotificationStatusFunction: "readStatus" = "readStatus";
+  public static readonly notificationsDeniedStatus: number = 1;
+  public static readonly notificationsAllowedStatus: number = 2;
   public static readonly scrollBeganBit: number = 1;
   public static readonly scrollEndedBit: number = 8;
   public static readonly scrollCancelledBit: number = 16;
@@ -816,6 +852,7 @@ export class Resources {
   public static readonly markField: string = "mark";
   public static readonly networkFolder: string = "Network";
   public static readonly cookiesFile: string = "Cookies";
+  public static readonly existingDatabaseSearch: string = "?mode=rw";
   public static readonly cookieMarksQuery: string = "SELECT DISTINCT CAST(substr(encrypted_value, 1, 3) AS TEXT) AS mark FROM cookies WHERE is_persistent = 1 AND length(encrypted_value) > 0";
   public static readonly entriesField: string = "entries";
   public static readonly hostsField: string = "hosts";
@@ -1763,6 +1800,7 @@ export class Resources {
   public static readonly waitAction: string = "wait";
   public static readonly retryAction: string = "retry";
   public static readonly endLeftoverAction: string = "endLeftover";
+  public static readonly showFolderAction: string = "showFolder";
   public static readonly programFolderPattern: RegExp = /^.*[/\\]/u;
   public static readonly programSuffixPattern: RegExp = /\.(?:exe|appimage)$/iu;
   public static readonly nameSeparatorsPattern: RegExp = /[^\p{L}\p{N}]/gu;
@@ -1923,11 +1961,15 @@ export class Resources {
   public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
+  public static readonly notificationsAllowedKey: string = "notificationsAllowed";
+  public static readonly notificationSentKey: string = "notificationSent";
   public static readonly keyringStateKey: string = "keyring";
   public static readonly fileNameParameter: string = "fileName";
   public static readonly executablePathParameter: string = "executablePath";
   public static readonly temporarySuffix: string = ".tmp";
   public static readonly appearanceLimit: number = 4096;
+  public static readonly deviceFileReadLimit: number = 3;
+  public static readonly deviceFileReadDelay: number = 50;
   public static readonly appearanceTooLarge: string = "The appearance preferences are larger than 4096 characters.";
   public static readonly keepAppearanceChannel: string = "desktop:keepAppearance";
   public static readonly readSpellingChannel: string = "desktop:readSpelling";
@@ -2163,6 +2205,9 @@ export class Resources {
     readSpelling: Resources.readSpellingChannel,
     readStartup: Resources.readStartupChannel,
     readTrayAvailable: Resources.readTrayAvailableChannel,
+    readNotificationsBlocked: Resources.readNotificationsBlockedChannel,
+    notificationsBlocked: Resources.notificationsBlockedChannel,
+    openNotificationSettings: Resources.openNotificationSettingsChannel,
     readUpdate: Resources.readUpdateChannel,
     ready: Resources.readyChannel,
     replaceMisspelling: Resources.replaceMisspellingChannel,
@@ -2203,6 +2248,11 @@ export class Resources {
     developerToolsPicture: Resources.developerToolsPictureChannel,
     developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
+    microphonePlace: Resources.microphonePlaceChannel,
+    microphoneStop: Resources.microphoneStopChannel,
+    readMicrophone: Resources.readMicrophoneChannel,
+    microphoneState: Resources.microphoneStateChannel,
+    microphoneLevel: Resources.microphoneLevelChannel,
     coveredAreas: Resources.coveredAreasChannel,
     developerToolsOpen: Resources.developerToolsOpenChannel,
     webViewAttach: Resources.webViewAttachChannel,
@@ -2974,6 +3024,22 @@ export class Resources {
 
   public static get aboutTitle(): string {
     return `About ${Resources.applicationName}`;
+  }
+
+  public static formatMicrophonePlaceInvalid(reason: string): string {
+    return `The window named no place for its microphone button that can be used: ${reason}`;
+  }
+
+  public static formatMicrophoneConsentNotRead(reason: string): string {
+    return `Whether the microphone may be used could not be read, so it stays off: ${reason}`;
+  }
+
+  public static formatMicrophoneEnded(reason: string): string {
+    return `The microphone was closed: ${reason}.`;
+  }
+
+  public static formatMicrophoneFailed(reason: string): string {
+    return `The microphone gave no sound: ${reason}`;
   }
 
   public static formatBrowserRequestFailure(reason: string): string {
@@ -4258,6 +4324,10 @@ export class Resources {
     return `The runtime was not told that the windows had saved for the update: ${message}`;
   }
 
+  public static formatKeyFolderRefused(message: string, reason: string): string {
+    return `${message} What the check found: ${reason}`;
+  }
+
   public static formatRuntimeNotStarted(reason: string): string {
     return `The runtime could not be started or reached, so the window offers to try again: ${reason}`;
   }
@@ -5228,6 +5298,22 @@ export class Resources {
     return `../native/${platform}-${architecture}/${Resources.scrollPhaseAddonFile}`;
   }
 
+  public static formatNotificationStatusAddonUrl(platform: string, architecture: string): string {
+    return `../native/${platform}-${architecture}/${Resources.notificationStatusAddonFile}`;
+  }
+
+  public static formatNotificationStatusNotRead(reason: string): string {
+    return `The app can't read whether the system blocks its notifications, so Settings says nothing about it: ${reason}`;
+  }
+
+  public static formatNotificationSettingsNotOpened(reason: string): string {
+    return `The system's notification settings did not open: ${reason}`;
+  }
+
+  public static formatMacNotificationSettings(applicationId: string): string {
+    return `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${applicationId}`;
+  }
+
   public static formatScrollPhasesNotHeard(reason: string): string {
     return `The app doesn't hear when fingers leave the trackpad, so a swipe waits for its scroll to end: ${reason}`;
   }
@@ -5568,6 +5654,12 @@ export class Resources {
 
   public static formatUpdateInstalled(version: string): string {
     return `version ${version} is no newer than the installed one`;
+  }
+
+  public static readonly updateRecordUnread: string = "The ready update's record could not be read.";
+
+  public static formatUpdateRecordUnread(reason: string): string {
+    return `The ready update's record could not be read, so it stays, and no update is looked for until it can be: ${reason}`;
   }
 
   public static formatUpdateRecordDropped(reason: string): string {

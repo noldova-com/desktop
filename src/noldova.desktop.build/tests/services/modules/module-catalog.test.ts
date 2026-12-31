@@ -916,6 +916,15 @@ export class ModuleCatalogTests {
   }
 
   @TestMethod
+  public async takesAMicrophoneModuleOnlyWhenDesktopModulesListsIt(): Promise<void> {
+    await ModuleCatalogTests.productRunAsync({ microphoneModule: "sample", name: String.empty }, ModuleCatalogTests.INVALID_NAME);
+    for (const microphoneModule of ["notes", null])
+      await ModuleCatalogTests.productRunAsync(
+        { microphoneModule },
+        `The root package.json's desktop.product.microphoneModule must be the id of a module in desktop.modules, not ${JSON.stringify(microphoneModule)}.\n`);
+  }
+
+  @TestMethod
   public async listsAFixturePackageInATestBuild(): Promise<void> {
     const folder = Resources.formatFolderFile(Resources.modulePackageFixturesFolder, "radio");
     const packageName = "@noldova/desktop.fixture.packages.radio";

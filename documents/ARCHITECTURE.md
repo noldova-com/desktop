@@ -146,6 +146,11 @@ The code rules only this repository has; the organization's standards, `https://
   It reads each event's phases, hands every event on unchanged, and reports only a phase that begins or ends; a mouse wheel has none.
   Its test on macOS runs the package's own addon against a stand-in for `NSEvent`, so another mask, a changed event or a monitor left in place fails it.
   When the addon can't load or listen, the main process logs why and goes on without it.
+- **Blocked notifications on macOS:** `NotificationBlock` in Electron tells whether the system blocks the app's notifications, from the status that Electron's `notification-status` addon reads with `UNUserNotificationCenter`, a public call that needs no permission and changes nothing.
+  macOS gives the same status, denied, before it has asked the person, so the app counts as blocked only when the status was allowed once on this device, or when an earlier start sent a system notification, with which macOS asks.
+  The main process keeps the two as `notificationsAllowed` and `notificationSent` in the device's state.
+  The addon refuses a process that isn't an app, which the call would end.
+  When the status can't be read, the main process logs why once and the app says nothing.
 - **Jobs on Windows:** the runtime puts each program it starts in a job object that holds what the program starts and ends all of it when the job closes, so nothing a program starts outlives it there, a crash of the runtime included.
   A pseudo-terminal's program is the exception: its job holds only the program, and what the program starts leaves the job at once.
   At the terminal's stop the runtime ends what it finds through the program's running descendants, and closing the pseudo console ends the console programs attached to it, as a hangup ends them on macOS and Linux; an app whose launcher has exited, such as an editor that `code .` opens, is found through neither, so it outlives the terminal and the runtime's stop, as it does on macOS and Linux and from Windows' own terminals.

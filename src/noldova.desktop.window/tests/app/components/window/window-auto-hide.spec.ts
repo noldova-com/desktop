@@ -161,7 +161,7 @@ describe("A dock with Auto-hide", () => {
     const animate = Element.prototype.animate;
     vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, frames, options) {
       const animation = animate.call(this, frames, options);
-      if (typeof options === "object" && options.duration === Resources.dockSlideDuration)
+      if (Object.isObject(options) && options.duration === Resources.dockSlideDuration)
         animation.pause();
       return animation;
     });
@@ -239,8 +239,23 @@ describe("A dock with Auto-hide", () => {
     await settleAsync();
   }
 
-  function press(element: Element): void {
-    element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+  function press(element: Element, pointerId: number = 1, button: number = 0): void {
+    element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerId, button }));
+  }
+
+  function release(element: Element, pointerId: number = 1): void {
+    for (const type of ["pointerup", "click"])
+      element.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, pointerId }));
+  }
+
+  async function openAndLeaveAsync(): Promise<HTMLElement> {
+    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
+    useTimers();
+    pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
+    advance(Resources.autoHideRestDelay);
+    await settleAsync();
+    pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
+    return DomFixture.one(root, ".nol-window-row-left-dock");
   }
 
   function isOpen(side: DockSide): boolean {
@@ -371,6 +386,36 @@ describe("A dock with Auto-hide", () => {
         expect(second).toEqual([false, false, true]);
       });
 
+  for (const [name, side, selector] of toggles)
+    for (const isAutoHide of [true, false])
+      it(`does what ${name} said when the press began, whatever moves the dock meanwhile: ${isAutoHide ? "Auto-hide" : "docked"}`, async () => {
+        await renderAsync(isAutoHide ? closed(...sides) : sides.reduce((current, t) => current.toggleAutoHide(t).toggleDock(t), closed(...sides)), "panel", ThemeMode.Light, true);
+        addToggles();
+        await settleAsync();
+        const button = DomFixture.one(root, selector);
+        const useKey = (): void => TestBed.inject(CommandService).run(Resources.toggleDockCommands[side]);
+        const pressAgain = (): void => {
+          press(button, 2);
+          release(button, 2);
+        };
+        const read: unknown[] = [];
+        for (const moves of [[], [useKey], [useKey, useKey], [pressAgain], [pressAgain, useKey]])
+          for (const waitAsync of [drawAsync, settleAsync])
+            for (const isShown of [false, true]) {
+              const before = layout.isDockShown(side);
+              press(button);
+              for (const move of moves) {
+                move();
+                await waitAsync();
+              }
+              release(button);
+              await settleAsync();
+              read.push([before === isShown, layout.isDockShown(side) === !isShown]);
+            }
+
+        expect(read).toEqual(read.map(() => [true, true]));
+      });
+
   it("closes on a press on another dock's button, which opens that dock", async () => {
     await renderAsync(closed(...sides), "panel", ThemeMode.Light, true);
     addToggles();
@@ -381,50 +426,124 @@ describe("A dock with Auto-hide", () => {
     expect(sides.map(t => isOpen(t))).toEqual([true, false, false]);
   });
 
-  it("closes on a press on its button while it slides in because the pointer left it, and opens again on a second one", async () => {
-    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
-    const button = DomFixture.one(root, ".nol-window-row-left-dock");
-    const leaveAsync = async (presses: number): Promise<boolean> => {
-      pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
-      advance(Resources.autoHideRestDelay);
-      await settleAsync();
-      pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
-      advance(Resources.autoHideLeaveDelay);
-      await drawAsync();
-      const label = [isOpen(DockSide.Left), button.getAttribute("aria-label")];
-      for (let count = 0; count < presses; count++) {
+  for (const isSliding of [false, true])
+    for (const isHeld of [false, true])
+      it(`stays shut after a ${isHeld ? "long" : "quick"} press on its button that begins ${isSliding ? "while it slides in because the pointer left it" : "right after the pointer left it"}, and opens on the next one`, async () => {
+        const button = await openAndLeaveAsync();
+        if (isSliding)
+          advance(Resources.autoHideLeaveDelay);
+        await drawAsync();
+        const label = button.getAttribute("aria-label");
         press(button);
         button.focus();
-        button.click();
-        await drawAsync();
-      }
-      await settleAsync();
-      expect(label).toEqual([true, "Hide the left dock"]);
-      return isOpen(DockSide.Left);
-    };
-    useTimers();
+        if (isHeld) {
+          advance(Resources.autoHideLeaveDelay);
+          await settleAsync();
+          button.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+          press(document.body, 2);
+          release(document.body, 2);
+        }
+        const atRelease = isOpen(DockSide.Left);
+        release(button);
+        await settleAsync();
+        advance(Resources.autoHideLeaveDelay);
+        await settleAsync();
+        const after = [isOpen(DockSide.Left), button.getAttribute("aria-label")];
+        press(button);
+        release(button);
+        await settleAsync();
 
-    expect([await leaveAsync(1), await leaveAsync(2)]).toEqual([false, true]);
+        expect([label, atRelease]).toEqual(["Hide the left dock", !isHeld]);
+        expect(after).toEqual([false, "Show the left dock"]);
+        expect(isOpen(DockSide.Left)).toBe(true);
+      });
+
+  it("stays shut after a second press on its button while it still says Hide", async () => {
+    const button = await openAndLeaveAsync();
+    for (let count = 0; count < 2; count++) {
+      press(button);
+      release(button);
+      await drawAsync();
+    }
+    const isLeaving = TestBed.inject(AutoHideService).leaving().has(DockSide.Left);
+    await settleAsync();
+
+    expect([isLeaving, isOpen(DockSide.Left)]).toEqual([true, false]);
   });
 
-  it("opens again on a second press on its button, though the pointer left it just before the first", async () => {
-    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
-    const button = DomFixture.one(root, ".nol-window-row-left-dock");
-    useTimers();
-    pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
-    advance(Resources.autoHideRestDelay);
-    await settleAsync();
-    pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
-    press(button);
-    button.click();
-    await drawAsync();
-    const isLeaving = TestBed.inject(AutoHideService).leaving().has(DockSide.Left);
+  it("closes on its key while it slides in because the pointer left it, and stays on a second one", async () => {
+    await openAndLeaveAsync();
     advance(Resources.autoHideLeaveDelay);
-    press(button);
-    button.click();
+    await drawAsync();
+    const autoHide = TestBed.inject(AutoHideService);
+    autoHide.toggle(DockSide.Left);
+    await drawAsync();
+    const isLeaving = autoHide.leaving().has(DockSide.Left);
+    autoHide.toggle(DockSide.Left);
     await settleAsync();
 
     expect([isLeaving, isOpen(DockSide.Left)]).toEqual([true, true]);
+  });
+
+  it("opens on its key while its button is held, and closes when that is released", async () => {
+    const button = await openAndLeaveAsync();
+    press(button);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+    const isShut = !isOpen(DockSide.Left);
+    TestBed.inject(AutoHideService).toggle(DockSide.Left);
+    await settleAsync();
+    const isOpened = isOpen(DockSide.Left);
+    release(button);
+    await settleAsync();
+
+    expect([isShut, isOpened, isOpen(DockSide.Left)]).toEqual([true, true, false]);
+  });
+
+  for (const when of ["before the pointer's leave counts", "while it slides in", "after a rename that held the leave"])
+    it(`stays open after a press on its button that began at Show and ends ${when}, until the next leave`, async () => {
+      const button = await openAndLeaveAsync();
+      advance(Resources.autoHideLeaveDelay);
+      await settleAsync();
+      const isShut = !isOpen(DockSide.Left);
+      press(button);
+      TestBed.inject(AutoHideService).toggle(DockSide.Left);
+      await settleAsync();
+      const group = DomFixture.one(root, groupSelector(DockSide.Left));
+      pointer("pointerenter", group);
+      const renames = TestBed.inject(TabRenameService);
+      renames.onRenamed("notes.note", () => undefined);
+      if (when.startsWith("after"))
+        renames.begin(note(0));
+      pointer("pointerleave", group);
+      if (!when.startsWith("before"))
+        advance(Resources.autoHideLeaveDelay);
+      await drawAsync();
+      release(button);
+      renames.cancel();
+      await drawAsync();
+      advance(Resources.autoHideLeaveDelay);
+      await settleAsync();
+      const isKept = isOpen(DockSide.Left);
+      pointer("pointerleave", group);
+      advance(Resources.autoHideLeaveDelay);
+      await settleAsync();
+
+      expect([isShut, isKept, isOpen(DockSide.Left)]).toEqual([true, true, false]);
+    });
+
+  it.each([["released elsewhere", 0, "pointerup"], ["cancelled", 0, "pointercancel"], ["made with another button", 2, null]] as const)("forgets a press on its button that was %s", async (_, pressed, end) => {
+    const button = await openAndLeaveAsync();
+    press(button, 1, pressed);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+    const isShut = !isOpen(DockSide.Left);
+    if (end !== null)
+      document.body.dispatchEvent(new PointerEvent(end, { bubbles: true, pointerId: 1 }));
+    release(button);
+    await settleAsync();
+
+    expect([isShut, isOpen(DockSide.Left)]).toEqual([true, true]);
   });
 
   it("stays when the app moves the focus before the person did anything, and closes once they did", async () => {

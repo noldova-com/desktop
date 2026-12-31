@@ -17,6 +17,9 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DeviceFileStore } from "@noldova/desktop.electron";
 import { FolderCreation } from "@noldova/desktop.runtime";
 
+import { CodedError } from "../fixtures/coded-error.fixture.js";
+import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
+
 @TestClass
 export class DeviceFileStoreTests {
   @TestMethod
@@ -85,6 +88,34 @@ export class DeviceFileStoreTests {
       Assert.areEqual("$: The text is not valid JSON.", (await Assert.throwsAsync(() => store.readAsync(), JsonException)).message);
       await writeFile(join(folder, "appearance.json"), "[\"Dark\"]");
       await Assert.throwsAsync(() => store.readAsync(), JsonException);
+    });
+  }
+
+  @TestMethod
+  public async triesAFailedReadTwiceMoreAndCountsOnlyAMissingFileAsNoneAtOnce(): Promise<void> {
+    await DeviceFileStoreTests.withFolderAsync(async folder => {
+      const file = join(folder, "kept-texts.json");
+      await writeFile(file, "{\"text\":\"One\"}");
+      const store = new DeviceFileStore(folder, "kept-texts.json");
+
+      const [read, readCalls] = await (async () => {
+        using failing = new FailingFileCallFixture("readFile", file, "EIO", [0, 1]);
+        return [await store.readAsync(), failing.calls] as const;
+      })();
+      const [failure, failureCalls] = await (async () => {
+        using failing = new FailingFileCallFixture("readFile", file, "EIO");
+        return [await Assert.throwsAsync(() => store.readAsync(), CodedError), failing.calls] as const;
+      })();
+      const [missing, missingCalls] = await (async () => {
+        using failing = new FailingFileCallFixture("readFile", file, "ENOENT");
+        return [await store.readAsync(), failing.calls] as const;
+      })();
+
+      Assert.areEqual("{\"text\":\"One\"}", JSON.stringify(read));
+      Assert.areEqual("EIO", failure.code);
+      Assert.isNull(missing);
+      Assert.areEqual("3,3,1", [readCalls, failureCalls, missingCalls].join(","));
+      Assert.areEqual("{\"text\":\"One\"}", JSON.stringify(await store.readAsync()));
     });
   }
 

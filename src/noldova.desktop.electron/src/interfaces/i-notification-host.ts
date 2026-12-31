@@ -13,4 +13,6 @@ import type { ISystemNotification } from "./i-system-notification.js";
 export interface INotificationHost {
   isSupported(): boolean;
   create(options: NotificationConstructorOptions): ISystemNotification;
+  readStatusAsync?(): Promise<number>;
+  openSettingsAsync?(): Promise<void>;
 }

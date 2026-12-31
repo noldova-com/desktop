@@ -11,6 +11,7 @@ import type { JsonObject } from "@noldova/context.json";
 import { FileGrantsEnded, ShellMethods, WindowAction } from "@noldova/desktop.protocol";
 import { RuntimeBuild } from "@noldova/desktop.runtime";
 
+import { MicrophoneEnd } from "../enums/microphone-end.js";
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
 import type { IIpcHost } from "../interfaces/i-ipc-host.js";
 import type { IIpcOwners } from "../interfaces/i-ipc-owners.js";
@@ -18,6 +19,7 @@ import type { StorageEntry } from "../models/storage-entry.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { FileOriginStorage } from "./file-origin-storage.js";
+import type { MicrophoneControl } from "./microphone-control.js";
 import type { OpenWindow } from "./open-window.js";
 
 export class IpcRouter {
@@ -39,6 +41,9 @@ export class IpcRouter {
     ipc.on(Resources.keepAppearanceChannel, (event, preferences) => owners.appearance.keep(this.findTrusted(event), preferences));
     ipc.handle(Resources.readSpellingChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.spelling.toJson());
     ipc.handle(Resources.readTrayAvailableChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.trayHosts.isAvailable);
+    ipc.handle(Resources.readNotificationsBlockedChannel, event => Object.isNull(this.findTrusted(event)) ? null : owners.notificationBlock.checkAsync());
+    ipc.handle(Resources.openNotificationSettingsChannel,
+      event => Object.isNull(this.findTrusted(event)) ? false : owners.notificationBlock.openSettingsAsync());
     ipc.handle(Resources.readFullScreenChannel, event => this.findTrusted(event)?.window.isFullScreen() ?? null);
     ipc.handle(Resources.readMaximizedChannel, event => this.findTrusted(event)?.window.isMaximized() ?? null);
     ipc.handle(Resources.readInFrontChannel, event => this.findTrusted(event)?.isInFront ?? null);
@@ -110,7 +115,25 @@ export class IpcRouter {
       if (!Object.isNull(open))
         owners.placeLayer(open, name, place);
     });
+    ipc.handle(Resources.readMicrophoneChannel, event => {
+      const open = this.findTrusted(event);
+      return Object.isNull(open) ? null : owners.microphone?.readState(open) ?? null;
+    });
+    if (!Object.isNull(owners.microphone))
+      this.listenToMicrophone(owners.microphone);
     this.listenToWebViews();
+  }
+
+  private listenToMicrophone(microphone: MicrophoneControl): void {
+    this.ipc.on(Resources.microphonePlaceChannel, (event, place) => {
+      const open = this.findTrusted(event);
+      if (!Object.isNull(open))
+        microphone.tellPlace(open, place);
+    });
+    this.ipc.on(Resources.microphoneStopChannel, event => {
+      if (!Object.isNull(this.findTrusted(event)))
+        microphone.end(MicrophoneEnd.Stopped);
+    });
   }
 
   private listenToWebViews(): void {

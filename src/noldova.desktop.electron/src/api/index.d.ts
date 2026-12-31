@@ -71,6 +71,16 @@ export declare enum StartupStateKind {
   LeftoverRuntime = "LeftoverRuntime",
 
   /**
+   * The folder with the runtime's key can't be made private to the person's account, so nothing started; the person may show the data directory.
+   */
+  KeyFolderNotPrivate = "KeyFolderNotPrivate",
+
+  /**
+   * The folder with the runtime's key, or the data directory around it, belongs to another account, so nothing started; the person may show that folder.
+   */
+  KeyFolderOfAnotherAccount = "KeyFolderOfAnotherAccount",
+
+  /**
    * The runtime could not be started or reached; the person may try again.
    */
   Failed = "Failed",
@@ -8723,6 +8733,38 @@ export interface INotificationHost {
    * ```
    */
   create(options: NotificationConstructorOptions): ISystemNotification;
+
+  /**
+   * Reads whether the operating system lets the app notify; left out where the app can't find out.
+   *
+   * @returns The status as macOS counts it, `UNAuthorizationStatus`: 1 when it is denied, which macOS also answers before it asked the person, and 2 when it is allowed.
+   * @throws {Error} When it can't be read.
+   * @example
+   * ```ts
+   * import type { INotificationHost } from "@noldova/desktop.electron";
+   *
+   * export async function isAllowedAsync(host: INotificationHost): Promise<boolean> {
+   *   return await host.readStatusAsync?.() === 2;
+   * }
+   * ```
+   */
+  readStatusAsync?(): Promise<number>;
+
+  /**
+   * Opens the app's page in the operating system's notification settings; left out where `readStatusAsync` is.
+   *
+   * @returns A promise that settles once the settings were asked to open.
+   * @throws {Error} When they didn't open.
+   * @example
+   * ```ts
+   * import type { INotificationHost } from "@noldova/desktop.electron";
+   *
+   * export async function openAsync(host: INotificationHost): Promise<void> {
+   *   await host.openSettingsAsync?.();
+   * }
+   * ```
+   */
+  openSettingsAsync?(): Promise<void>;
 }
 
 /**
@@ -8746,6 +8788,40 @@ export interface IPowerMonitorHost {
    * ```
    */
   on(event: "shutdown", listener: () => void): unknown;
+
+  /**
+   * Listens for the screen locking, which ends the app's own microphone. Electron tells it on macOS and Windows.
+   *
+   * @param event `lock-screen`.
+   * @param listener Called when the screen locks.
+   * @returns The host.
+   * @example
+   * ```ts
+   * import type { IPowerMonitorHost } from "@noldova/desktop.electron";
+   *
+   * export function followLock(host: IPowerMonitorHost, onLock: () => void): void {
+   *   host.on("lock-screen", onLock);
+   * }
+   * ```
+   */
+  on(event: "lock-screen", listener: () => void): unknown;
+
+  /**
+   * Listens for the computer going to sleep, which ends the app's own microphone.
+   *
+   * @param event `suspend`.
+   * @param listener Called when the computer goes to sleep.
+   * @returns The host.
+   * @example
+   * ```ts
+   * import type { IPowerMonitorHost } from "@noldova/desktop.electron";
+   *
+   * export function followSleep(host: IPowerMonitorHost, onSleep: () => void): void {
+   *   host.on("suspend", onSleep);
+   * }
+   * ```
+   */
+  on(event: "suspend", listener: () => void): unknown;
 }
 
 /**
@@ -10185,12 +10261,136 @@ export interface IBrowserHost {
 }
 
 /**
+ * The app's own microphone, as a hidden page of Noldova Desktop's own opens it.
+ */
+export interface IMicrophoneHost {
+  /**
+   * The scheme the hidden page is served from, registered before Electron is ready.
+   */
+  readonly scheme: CustomScheme;
+
+  /**
+   * The id of the module that takes the sound. The person's yes counts for this module only.
+   */
+  readonly receiver: string;
+
+  /**
+   * Reads whose device folder this is: the account that runs the app and the folder on this disk, as one text. The
+   * person's yes counts only while the text stays the same, so a copy of the folder holds none.
+   *
+   * @param deviceFolder The device folder's full path.
+   * @returns A promise of the text; it rejects when the folder can't be read.
+   * @example
+   * ```ts
+   * import type { IMicrophoneHost } from "@noldova/desktop.electron";
+   *
+   * export function readOwnerAsync(host: IMicrophoneHost): Promise<string> {
+   *   return host.readOwnerAsync("/home/ada/.notes/device");
+   * }
+   * ```
+   */
+  readOwnerAsync(deviceFolder: string): Promise<string>;
+
+  /**
+   * Opens the microphone.
+   *
+   * @param listener What is told when it opened, heard sound or failed.
+   * @returns The open microphone.
+   * @example
+   * ```ts
+   * import type { IMicrophoneCapture, IMicrophoneHost, IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function open(host: IMicrophoneHost, listener: IMicrophoneListener): IMicrophoneCapture {
+   *   return host.open(listener);
+   * }
+   * ```
+   */
+  open(listener: IMicrophoneListener): IMicrophoneCapture;
+}
+
+/**
+ * An open microphone.
+ */
+export interface IMicrophoneCapture {
+  /**
+   * Closes it and the page that held it; its listener hears nothing more.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneCapture } from "@noldova/desktop.electron";
+   *
+   * export function close(capture: IMicrophoneCapture): void {
+   *   capture.close();
+   * }
+   * ```
+   */
+  close(): void;
+}
+
+/**
+ * What hears an open microphone.
+ */
+export interface IMicrophoneListener {
+  /**
+   * The microphone opened.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function tellOpened(listener: IMicrophoneListener): void {
+   *   listener.onOpened();
+   * }
+   * ```
+   */
+  onOpened(): void;
+
+  /**
+   * The next piece of sound.
+   *
+   * @param samples Signed 16-bit little-endian samples, one channel, 16,000 a second.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function tellSilence(listener: IMicrophoneListener): void {
+   *   listener.onSound(new Uint8Array(3_200));
+   * }
+   * ```
+   */
+  onSound(samples: Uint8Array): void;
+
+  /**
+   * The microphone couldn't open, or stopped by itself.
+   *
+   * @param reason Why, for the log.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function tellFailed(listener: IMicrophoneListener): void {
+   *   listener.onFailed("No microphone was found.");
+   * }
+   * ```
+   */
+  onFailed(reason: string): void;
+}
+
+/**
  * The parts of Electron's main-process API the main process uses, which the real modules satisfy and package tests replace
  * with fakes.
  */
 export interface IElectron {
   /** Only the declared browser module accepts system links. */
   readonly browser?: IBrowserHost;
+
+  /**
+   * The app's own microphone; left out in an app that names no `desktop.product.microphoneModule`, which then never uses
+   * the microphone for its own window.
+   */
+  readonly microphone?: IMicrophoneHost;
 
   /**
    * The application's lifecycle.
@@ -10838,6 +11038,21 @@ export declare class StartupState {
    * ```
    */
   public static leftoverRuntime(leftover: LeftoverRuntime | null): StartupState;
+
+  /**
+   * The state when the folder with the runtime's key can't be made private to the person's account. Its detail is the folder's full path.
+   *
+   * @param folder The folder's full path.
+   * @param isOfAnotherAccount Whether the folder belongs to another account.
+   * @returns The state.
+   * @example
+   * ```ts
+   * import { StartupState } from "@noldova/desktop.electron";
+   *
+   * export const state: StartupState = StartupState.keyFolderNotPrivate("/Volumes/Shared/data", false);
+   * ```
+   */
+  public static keyFolderNotPrivate(folder: string, isOfAnotherAccount: boolean): StartupState;
 
   /**
    * The state when the runtime could not be started or reached.
@@ -12821,8 +13036,8 @@ export declare class DeviceState {
   public constructor(store: IDeviceFileStore, log: (text: string) => void);
 
   /**
-   * Reads the state, from the file the first time and from memory after that. A file that is missing or cannot be read
-   * counts as empty.
+   * Reads the state, from the file the first time and from memory after that. A file that is missing or damaged counts as
+   * empty. One that cannot be read now does too, but is read again the next time and never written over until then.
    *
    * @returns A promise of the state, which never rejects.
    * @example
@@ -12970,9 +13185,9 @@ export declare class DeviceFileStore implements IDeviceFileStore {
   public constructor(folder: string, fileName: string);
 
   /**
-   * Reads the object kept last, after any write still in progress.
+   * Reads the object kept last, after any write still in progress. A read that fails is tried again twice, shortly after.
    *
-   * @returns A promise of the object, or `null` when the file does not exist.
+   * @returns A promise of the object, or `null` when the file does not exist; it rejects when the file is there but cannot be read.
    * @throws {JsonException} Asynchronously when the file is not JSON or holds JSON that is not an object.
    * @example
    * ```ts
@@ -13036,6 +13251,7 @@ export declare class RuntimeStartup {
    * @param now Reads the current time, in milliseconds.
    * @param wait Resolves after the given number of milliseconds, or rejects once the signal aborts.
    * @param updates Reads the launch barrier, saves the windows and quits, while it follows an update.
+   * @param showFolder Shows a folder in the system's file manager. Defaults to showing nothing.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -13058,7 +13274,8 @@ export declare class RuntimeStartup {
     log: (message: string) => void,
     now: () => number,
     wait: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    updates: IUpdateHost);
+    updates: IUpdateHost,
+    showFolder?: (folder: string) => void);
 
   /**
    * The latest state.

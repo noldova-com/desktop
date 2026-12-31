@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ElementRef, Injector, type Signal, afterNextRender, computed, inject, input, viewChild } from "@angular/core";
+import { Component, DestroyRef, ElementRef, Injector, type Signal, afterNextRender, afterRenderEffect, computed, inject, input, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { OverlayAlignment, OverlaySide, PopoverDirective, PopoverTriggerDirective, TextFieldComponent, TooltipDirective } from "@noldova/ui.components.angular";
@@ -26,10 +26,12 @@ import { TabSetService } from "../../services/tab-set.service.js";
   styleUrl: "./tab-set-head.component.css"
 })
 export class TabSetHeadComponent {
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly tabRows: TabRowService = inject(TabRowService);
   private readonly trigger: Signal<PopoverTriggerDirective> = viewChild.required(PopoverTriggerDirective);
   private readonly nameField: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("name", { read: ElementRef });
+  private frame: number = 0;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly start: OverlayAlignment = OverlayAlignment.Start;
@@ -45,10 +47,17 @@ export class TabSetHeadComponent {
 
   public constructor() {
     afterNextRender(() => {
-      if (this.sets.named() !== this.set().id)
-        return;
-      this.sets.ask(null);
-      this.trigger().toggle();
+      if (this.isAsked())
+        this.askOnceStill([]);
+    });
+    afterRenderEffect(() => {
+      const isOpen = this.trigger().isOpen();
+      this.host.style.minInlineSize = isOpen ? Resources.formatPixels(this.host.getBoundingClientRect().width) : String.empty;
+      this.sets.noteCard(this.set().id, isOpen);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      cancelAnimationFrame(this.frame);
+      this.sets.noteCard(this.set().id, false);
     });
   }
 
@@ -92,5 +101,24 @@ export class TabSetHeadComponent {
     for (const color of this.colors.slice(index, index + 1))
       this.sets.recolor(this.set(), color);
     event.currentTarget.querySelectorAll<HTMLElement>(Resources.tabSetColorSelector)[index]?.focus();
+  }
+
+  private askOnceStill(places: readonly number[]): void {
+    this.frame = requestAnimationFrame(() => {
+      const place = this.host.getBoundingClientRect().left;
+      const recent = [...places, place].slice(-Resources.stillTabSetHeadFrames);
+      if (recent.length < Resources.stillTabSetHeadFrames || recent.some(t => t !== place)) {
+        this.askOnceStill(recent);
+        return;
+      }
+      if (!this.isAsked())
+        return;
+      this.sets.ask(null);
+      this.trigger().toggle();
+    });
+  }
+
+  private isAsked(): boolean {
+    return this.sets.named() === this.set().id;
   }
 }

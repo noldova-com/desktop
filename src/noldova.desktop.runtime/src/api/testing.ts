@@ -17,6 +17,7 @@ export { FakeModuleSettings } from "../testing/models/fake-module-settings.js";
 export { FakeModuleTrash } from "../testing/models/fake-module-trash.js";
 export { FakePermissionsContext } from "../testing/models/fake-permissions-context.js";
 export { FakeRuntimeFiles } from "../testing/models/fake-runtime-files.js";
+export { FakeRuntimeMicrophone } from "../testing/models/fake-runtime-microphone.js";
 export { FakeRuntimePartContext } from "../testing/models/fake-runtime-part-context.js";
 export { FakeRuntimeWebViews } from "../testing/models/fake-runtime-web-views.js";
 export { FakeToolsContext } from "../testing/models/fake-tools-context.js";

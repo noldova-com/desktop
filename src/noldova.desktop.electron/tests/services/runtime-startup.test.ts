@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rename, symlink } from "node:fs/promises";
+import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
@@ -15,28 +17,38 @@ import {
   UpdateProcess, UpdateSaved
 } from "@noldova/desktop.protocol";
 import {
+  ChildProcessStarter,
   ConnectionClosedException,
   ConnectionRefusedException,
+  DataDirectory,
   EndpointRefusedException,
+  Installation,
+  KeyFolderNotPrivateException,
   LaunchLimitReachedException,
+  LaunchSettings,
   LaunchTimedOutException,
   LeftoverRuntime,
   PeerAccountException,
   PreShellDataFoundException,
+  RuntimeBuild,
+  RuntimeEntry,
   RuntimeHandoverException,
+  RuntimeLauncher,
   StartExplanation,
   StopTimedOutException,
   UpdateBarrierStatus,
   UpdateInProgressException,
   WorkInProgressException
 } from "@noldova/desktop.runtime";
-import { RuntimeStartup, type StartupState } from "@noldova/desktop.electron";
+import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+import { type IRuntimeLauncher, RuntimeStartup, type StartupState } from "@noldova/desktop.electron";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeClock } from "../fixtures/fake-clock.fixture.js";
 import { FakeRuntimeConnection } from "../fixtures/fake-runtime-connection.fixture.js";
 import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.js";
 import { FakeUpdateHost } from "../fixtures/fake-update-host.fixture.js";
+import { PlatformFixture } from "../fixtures/platform.fixture.js";
 
 @TestClass
 export class RuntimeStartupTests {
@@ -49,6 +61,7 @@ export class RuntimeStartupTests {
   private readonly handedOver: string[] = [];
   private readonly events: string[] = [];
   private readonly logged: string[] = [];
+  private readonly shown: string[] = [];
   private readonly clock: FakeClock = new FakeClock();
   private readonly updates: FakeUpdateHost = new FakeUpdateHost();
 
@@ -378,6 +391,60 @@ export class RuntimeStartupTests {
     await startup.actAsync("retry");
 
     Assert.areEqual(JSON.stringify(errors.map(t => ({ kind: "Failed", details: [t.message] }))), JSON.stringify([first, startup.current.toJson()]));
+  }
+
+  @TestMethod
+  @TestData(false, "KeyFolderNotPrivate")
+  @TestData(true, "KeyFolderOfAnotherAccount")
+  public async namesTheFolderThatCannotBeKeptPrivateAndShowsIt(isOfAnotherAccount: boolean, kind: string): Promise<void> {
+    const error = new KeyFolderNotPrivateException("/Volumes/Shared/data", "its rights stayed 777", isOfAnotherAccount);
+    const startup = this.create(new FakeRuntimeLauncher(error, new LaunchTimedOutException()));
+
+    await startup.startAsync();
+    const state = startup.current.toJson();
+    const isRetried = await startup.actAsync("retry");
+    const isShown = await startup.actAsync("showFolder");
+
+    Assert.areEqual(JSON.stringify({ kind, details: ["/Volumes/Shared/data"] }), JSON.stringify(state));
+    Assert.isFalse(isRetried);
+    Assert.isTrue(isShown);
+    Assert.areEqual("/Volumes/Shared/data", this.shown.join());
+    Assert.areEqual(`${error.message} What the check found: its rights stayed 777`, this.logged.join());
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async namesTheFolderThatOnlyTheStartedRuntimeRefused(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    const settings = new LaunchSettings(directory, process.execPath, RuntimeEntry.entryPath, { ...process.env }, process.platform);
+    const startup = this.create(new RuntimeLauncher(settings, RuntimeBuild.identity, new Installation(path.join(folder.path, "installation"), () => Promise.resolve(false)), () => undefined, {
+      startAsync: async (executable, launchArguments, environment, errorFile) => {
+        await rename(directory.discoveryFolder, `${directory.discoveryFolder}-moved`);
+        await symlink(`${directory.discoveryFolder}-moved`, directory.discoveryFolder);
+        return await new ChildProcessStarter().startAsync(executable, launchArguments, environment, errorFile);
+      }
+    }));
+
+    await startup.startAsync();
+    const isRetried = await startup.actAsync("retry");
+    const isShown = await startup.actAsync("showFolder");
+
+    Assert.areEqual(JSON.stringify({ kind: "KeyFolderNotPrivate", details: [directory.root] }), JSON.stringify(startup.current.toJson()));
+    Assert.areEqual("false,true", [isRetried, isShown].join());
+    Assert.areEqual(directory.root, this.shown.join());
+  }
+
+  @TestMethod
+  public async takesShowFolderAlsoWhereNothingCanShowIt(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher(new KeyFolderNotPrivateException("/Volumes/Shared/data", "its rights stayed 777", false));
+    const startup = new RuntimeStartup(launcher, () => undefined, () => false, RuntimeStartupTests.WAIT_INTERVAL, () => undefined, () => undefined, () => this.clock.now(),
+      (t, signal) => this.clock.waitAsync(t, signal), this.updates);
+
+    await startup.startAsync();
+
+    Assert.isTrue(await startup.actAsync("showFolder"));
+    Assert.areEqual("KeyFolderNotPrivate", startup.current.kind);
   }
 
   @TestMethod
@@ -964,7 +1031,7 @@ export class RuntimeStartupTests {
   }
 
   private create(
-    launcher: FakeRuntimeLauncher,
+    launcher: IRuntimeLauncher,
     handsOver: boolean = false,
     wait: (milliseconds: number, signal: AbortSignal) => Promise<void> = (t, signal) => this.clock.waitAsync(t, signal)): RuntimeStartup {
     return new RuntimeStartup(
@@ -979,6 +1046,7 @@ export class RuntimeStartupTests {
       t => this.logged.push(t),
       () => this.clock.now(),
       wait,
-      this.updates);
+      this.updates,
+      t => this.shown.push(t));
   }
 }

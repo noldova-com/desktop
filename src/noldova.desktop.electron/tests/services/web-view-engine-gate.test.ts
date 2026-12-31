@@ -117,7 +117,7 @@ export class WebViewEngineGateTests {
     }
 
     Assert.areEqual("", made.join(","));
-    Assert.areEqual("electron-developer-tools-window.ts,electron-web-view-contents.ts,electron-web-view-engine.ts,electron-web-view-session.ts", reached.sort().join(","));
+    Assert.areEqual("electron-developer-tools-window.ts,electron-microphone.ts,electron-web-view-contents.ts,electron-web-view-engine.ts,electron-web-view-session.ts", reached.sort().join(","));
     Assert.areEqual("setWindowOpenHandler,onBeforeRequest,serveSavedPages,executeJavaScript,executeJavaScriptInIsolatedWorld,executeJavaScriptInMainFrame,executeJavaScriptInFrame,executeJavaScriptInNamedWorld",
       Resources.wholeEngineMembers.join(","));
   }

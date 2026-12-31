@@ -174,6 +174,13 @@ export class Resources {
   public static readonly dropPlateSelector: string = "[data-drop-plate]";
   public static readonly directionSelector: string = "[data-direction]";
   public static readonly scrollEvent: "scroll" = "scroll";
+  public static readonly pointerOverEvent: "pointerover" = "pointerover";
+  public static readonly buttonPlaceThresholds: number[] = Array.from({ length: 101 }, (_, t) => t / 100);
+  public static readonly buttonSightOptions: IntersectionObserverInit & { readonly delay: number; readonly trackVisibility: boolean } = { delay: 100, trackVisibility: true };
+  public static readonly buttonChanges: MutationObserverInit = { attributes: true, childList: true };
+  public static readonly buttonAnimationEvents: readonly string[] = ["animationstart", "transitionrun"];
+  public static readonly buttonOpacity: number = 0.5;
+  public static readonly runningAnimation: string = "running";
   public static readonly directionData: string = "direction";
   public static readonly tabIndexSelector: string = "[data-tab-index]";
   public static readonly tabIndexData: string = "tabIndex";
@@ -351,6 +358,7 @@ export class Resources {
   public static readonly settingArgument: string = "setting";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
   public static readonly openBackupsFolderCommand: string = "desktop.openBackupsFolder";
+  public static readonly openNotificationSettingsCommand: string = "desktop.openNotificationSettings";
   public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
   public static readonly moduleArgument: string = "module";
   public static readonly backupMadeAtArgument: string = "backupMadeAt";
@@ -441,8 +449,10 @@ export class Resources {
   public static readonly emptyOptionValue: string = "None";
   public static readonly noLanguagesNote: string = "No spelling languages are offered on this device.";
   public static readonly macSpellingNote: string = "On macOS the system chooses the spelling languages.";
+  public static readonly notificationsBlockedNote: string = "macOS blocks notifications from this app.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
+  public static readonly settingSaveFailed: string = "Could not save this setting.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
   public static readonly settingDescriptionIdPrefix: string = "nol-setting-description-";
   public static readonly checkboxInputSelector: string = "input";
@@ -856,6 +866,8 @@ export class Resources {
   public static readonly windowFocusEvent: "focus" = "focus";
   public static readonly windowBlurEvent: "blur" = "blur";
   public static readonly pointerDownEvent: "pointerdown" = "pointerdown";
+  public static readonly pointerUpEvent: "pointerup" = "pointerup";
+  public static readonly pointerCancelEvent: "pointercancel" = "pointercancel";
   public static readonly pointerPlaceEvents: readonly ("pointerdown" | "pointermove" | "pointerover")[] = ["pointerdown", "pointermove", "pointerover"];
   public static readonly windowEdgeEvents: readonly ("pointerenter" | "pointerleave")[] = ["pointerenter", "pointerleave"];
   public static readonly pointerEndEvents: readonly ("lostpointercapture" | "pointercancel" | "pointerup")[] = ["pointerup", "pointercancel", "lostpointercapture"];
@@ -975,6 +987,7 @@ export class Resources {
   public static readonly shortMoveLossUnanswered: string = "the page doesn’t answer";
   public static readonly addToTabSetLabel: string = "Add to group";
   public static readonly newTabSetLabel: string = "New group";
+  public static readonly stillTabSetHeadFrames: number = 3;
   public static readonly leaveTabSetLabel: string = "Remove from group";
   public static readonly tabSetGlyph: IconName = "library_add";
   public static readonly leaveTabSetGlyph: IconName = "remove";
@@ -1436,6 +1449,7 @@ export class Resources {
   public static readonly copyPathLabel: string = "Copy path";
   public static readonly openLogFolderLabel: string = "Open log folder";
   public static readonly openBackupsFolderLabel: string = "Open backups folder";
+  public static readonly openNotificationSettingsTitle: string = "Open System Settings";
   public static readonly logFolderNotOpenedTitle: string = "The log folder didn't open";
   public static readonly backupsFolderNotOpenedTitle: string = "The backups folder didn't open";
   public static readonly selectionCopyRefused: string = "The selection was not copied: the main process refused it, and its log says why.";
@@ -1542,6 +1556,8 @@ export class Resources {
   public static readonly tryAgain: string = "Try again";
   public static readonly endLeftoverAction: string = "endLeftover";
   public static readonly cancelAction: string = "cancel";
+  public static readonly showFolderAction: string = "showFolder";
+  public static readonly showFolder: string = "Show folder";
   public static readonly endLeftover: string = "End it and open";
   public static readonly leftoverRuntimeText: string = "Ending it also stops what it was still doing. Cancel leaves it running.";
   public static readonly leftoverRuntimeKept: string = "Restart the computer, then open the app again. If you can't restart now, try again later. It may still finish by itself.";
@@ -1672,6 +1688,7 @@ export class Resources {
   ];
   public static readonly noLength: string = "0";
   public static readonly toolsLeastShare: number = 0.1;
+  public static readonly toolsPictureWait: number = 500;
   public static readonly dockField: string = "dock";
   public static readonly shareField: string = "share";
   public static readonly visibleVisibility: string = "visible";
@@ -1942,6 +1959,18 @@ export class Resources {
 
   public static formatLeftoverRuntimeTitle(productName: string): string {
     return `${productName} is still running in the background and doesn't answer`;
+  }
+
+  public static formatKeyFolderNotPrivateTitle(productName: string): string {
+    return `${productName} can't keep this folder private`;
+  }
+
+  public static formatKeyFolderNotPrivateText(productName: string): string {
+    return `Other accounts on this computer could read what's in it. Move the folder back to its usual place, or to a disk that keeps files private. Then open ${productName} again.`;
+  }
+
+  public static formatKeyFolderOfAnotherAccountText(productName: string): string {
+    return `This folder belongs to another account on this computer. Make your account its owner, then open ${productName} again.`;
   }
 
   public static formatFailedTitle(productName: string): string {

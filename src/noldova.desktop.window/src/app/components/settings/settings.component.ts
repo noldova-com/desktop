@@ -23,6 +23,7 @@ import type { SettingsPageEntry } from "../../models/settings/settings-page-entr
 import type { SettingsRow } from "../../models/settings/settings-row.js";
 import { ShortcutRow } from "../../models/settings/shortcut-row.js";
 import { TextMatch } from "../../models/settings/text-match.js";
+import { TextEntry } from "../../models/text-entry.js";
 import { Resources } from "../../../resources.js";
 import { ClockSettingService } from "../../services/clock-setting.service.js";
 import { CommandService } from "../../services/command.service.js";
@@ -59,8 +60,6 @@ import { ShortcutsComponent } from "../shortcuts/shortcuts.component.js";
   }
 })
 export class SettingsComponent {
-  private static readonly LISTED_KINDS: ReadonlySet<SettingKind> = new Set([SettingKind.List, SettingKind.Modules, SettingKind.Languages]);
-
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
   private readonly commands: CommandService = inject(CommandService);
@@ -77,7 +76,7 @@ export class SettingsComponent {
   private readonly pageHost: Signal<SettingsPageHostComponent | undefined> = viewChild(SettingsPageHostComponent);
   private readonly isOpening: WritableSignal<boolean> = signal(false);
   private readonly isTrayAvailable: WritableSignal<boolean> = signal(true);
-  private readonly drafts: WritableSignal<ReadonlyMap<string, readonly [string, string]>> = signal(new Map());
+  private readonly drafts: WritableSignal<ReadonlyMap<string, TextEntry>> = signal(new Map());
   private readonly now: Date = new Date();
   private focusedControl: HTMLElement | null = null;
   private readonly injector = inject(Injector);
@@ -106,9 +105,11 @@ export class SettingsComponent {
   protected readonly values: Signal<ReadonlyMap<string, JsonValue>> = computed(() => new Map([...this.settings.values(), [Resources.clockSetting, this.clock.value()]]));
   protected readonly setFlags: Signal<ReadonlyMap<string, Signal<boolean>>> = computed(() =>
     new Map([...this.settings.definitions().map(t => [t.name.text, this.settings.isSet(t.name.text)] as const), [Resources.clockSetting, this.clock.isSet]]));
-  protected readonly lists: Signal<ReadonlyMap<string, Signal<JsonValue | undefined>>> = computed(() =>
-    new Map(this.settings.definitions().filter(t => SettingsComponent.LISTED_KINDS.has(t.type.kind)).map(t =>
-      [t.name.text, computed(() => this.switches.pending().get(t.name.text) ?? this.values().get(t.name.text))] as const)));
+  protected readonly latestValues: Signal<ReadonlyMap<string, Signal<JsonValue | undefined>>> = computed(() =>
+    new Map(this.settings.definitions().map(t => [t.name.text, computed(() => {
+      const pending = this.switches.pending().get(t.name.text);
+      return Object.isUndefined(pending) ? this.values().get(t.name.text) : pending;
+    })] as const)));
   protected readonly isRuntimeReady: Signal<boolean> = computed(() => this.startup.state().isReady);
   protected readonly isSearching: Signal<boolean> = computed(() => this.query().trim().length > 0);
   protected readonly pages: Signal<readonly SettingsPage[]> = computed(() =>
@@ -228,11 +229,8 @@ export class SettingsComponent {
     const name = definition.name.text;
     if (definition.type.kind === SettingKind.Languages)
       return this.spelling.noteFor(this.values().get(name));
-    if (this.isFormat(definition)) {
-      const stored = this.storedText(definition);
-      const [text, base] = this.drafts().get(name) ?? [stored, stored];
-      return Resources.formatPatternPreview(DatePattern.format(this.now, base === stored ? text : stored));
-    }
+    if (this.isFormat(definition))
+      return Resources.formatPatternPreview(DatePattern.format(this.now, this.draftFor(definition)?.text ?? this.latestText(definition)));
     return name === Resources.trayIconSetting && !this.isTrayAvailable() ? Resources.noTrayHostNote : this.settingNotes.read(name);
   }
 
@@ -240,15 +238,31 @@ export class SettingsComponent {
     return definition.name.text === Resources.timeFormatSetting || definition.name.text === Resources.dateTimeFormatSetting;
   }
 
-  protected draft(definition: SettingDefinition, text: string): void {
-    this.drafts.update(t => new Map([...t, [definition.name.text, [text, this.storedText(definition)] as const]]));
+  protected draft(definition: SettingDefinition, entry: TextEntry | undefined): void {
+    if (Object.isUndefined(entry))
+      this.dropDraft(definition);
+    else
+      this.drafts.update(t => new Map([...t, [definition.name.text, entry]]));
+  }
+
+  protected draftFor(definition: SettingDefinition): TextEntry | undefined {
+    return this.drafts().get(definition.name.text);
   }
 
   protected change(definition: SettingDefinition, value: JsonValue): void {
     this.revealer?.disconnect();
-    this.dropDraft(definition);
+    if (definition === this.clock.definition)
+      this.dropDraft(definition);
+    const entry = this.draftFor(definition);
     const changing = definition === this.clock.definition ? this.clock.chooseAsync(value) : this.switches.setAsync(definition.name.text, value);
-    changing.catch((error: unknown) => this.errors.handleError(error));
+    void changing.then(() => {
+      if (!Object.isUndefined(entry) && this.draftFor(definition) === entry)
+        this.dropDraft(definition);
+    }, (error: unknown) => {
+      if (!Object.isUndefined(entry) && this.draftFor(definition) === entry)
+        this.draft(definition, new TextEntry(entry.text, Resources.settingSaveFailed));
+      this.errors.handleError(error);
+    });
   }
 
   protected reset(definition: SettingDefinition): void {
@@ -337,8 +351,13 @@ export class SettingsComponent {
     return String(this.values().get(definition.name.text) ?? definition.defaultValue);
   }
 
+  private latestText(definition: SettingDefinition): string {
+    return String(this.switches.pending().get(definition.name.text) ?? this.storedText(definition));
+  }
+
   private dropDraft(definition: SettingDefinition): void {
-    this.drafts.update(t => new Map([...t].filter(([name]) => name !== definition.name.text)));
+    const names = definition === this.clock.definition ? [Resources.timeFormatSetting, Resources.dateTimeFormatSetting] : [definition.name.text];
+    this.drafts.update(t => new Map([...t].filter(([name]) => !names.includes(name))));
   }
 
   private keepFocus(): void {

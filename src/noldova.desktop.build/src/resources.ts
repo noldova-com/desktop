@@ -1098,6 +1098,7 @@ export class Resources {
   public static readonly modulesField: string = "modules";
   public static readonly productField: string = "product";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly microphoneModuleField: string = "microphoneModule";
   public static readonly browserModuleField: string = "browserModule";
   public static readonly modulesListSection: string = `${Resources.desktopField}.${Resources.modulesField}`;
   public static readonly textType: string = "Text";
@@ -2036,6 +2037,8 @@ export class Resources {
   public static readonly smokeMomentReplaced: string = "after the AppImage was replaced";
   public static readonly smokeMainQuit: string = "The main process quit.\n";
   public static readonly smokeFingersNotHeard: string = "doesn't hear when fingers leave the trackpad";
+  public static readonly smokeNotificationsNotRead: string = "can't read whether the system blocks its notifications";
+  public static readonly smokeNotificationsRead: string = "The installed app's log has no trouble with reading whether the system blocks its notifications.";
   public static readonly smokeFingersHeard: string = "The installed app's log has no trouble with hearing when fingers leave the trackpad.";
   public static readonly smokeMainEndedWithWindow: string = "The app starts with its tray icon off, and its main process ended with its last window.\n";
   public static readonly smokeRuntimeStopped: string = "The runtime stopped once idle.\n";
@@ -4946,6 +4949,10 @@ export class Resources {
 
   public static formatSmokeMainDidNotExit(slug: string, tail: string): string {
     return `The main process did not exit within ${Resources.smokeQuitLimit} ms after ${slug} quit said it quit:\n${tail}`;
+  }
+
+  public static formatSmokeNotificationsNotRead(line: string): string {
+    return `The installed app can't load or start the part that reads whether the system blocks its notifications: ${line}`;
   }
 
   public static formatSmokeFingersNotHeard(line: string): string {

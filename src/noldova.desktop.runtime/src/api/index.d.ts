@@ -21,7 +21,7 @@ import { inspect } from "node:util";
 import { type ArgumentException, type ArgumentOutOfRangeException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, LauncherEntry, LauncherReport, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
+  AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, LauncherEntry, LauncherReport, MainWindow, MicrophoneEvent, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WaitingItem, WebViewAction,
   WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDataKind, WebViewDeclaration, WebViewDocument, WebViewDownloadPermit, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
 } from "@noldova/desktop.protocol";
@@ -3819,6 +3819,44 @@ export declare class PosixFolderProtector implements IFolderProtector {
 }
 
 /**
+ * Tells the current user's account on Windows by its security identifier,
+ * which no other account has, also one made later under the same name.
+ */
+export declare class WindowsAccount {
+  /**
+   * Creates the reader.
+   *
+   * @param command Runs `whoami.exe` from `%SystemRoot%\System32`.
+   * @param environment Supplies `SystemRoot`.
+   * @example
+   * ```ts
+   * import { SystemCommand, WindowsAccount } from "@noldova/desktop.runtime";
+   *
+   * export const account: WindowsAccount = new WindowsAccount(new SystemCommand(), { SystemRoot: "C:\\Windows" });
+   * ```
+   */
+  public constructor(command: SystemCommand, environment: NodeJS.ProcessEnv);
+
+  /**
+   * Reads the current user's security identifier.
+   *
+   * @returns A promise that resolves with the identifier, such as
+   * `S-1-5-21-1004336348-1177238915-682003330-1001`.
+   * @throws {SystemCommandException} The promise rejects when `SystemRoot` is
+   * not set, `whoami.exe` fails or its answer has no identifier.
+   * @example
+   * ```ts
+   * import type { WindowsAccount } from "@noldova/desktop.runtime";
+   *
+   * export function readAsync(account: WindowsAccount): Promise<string> {
+   *   return account.readIdentifierAsync();
+   * }
+   * ```
+   */
+  public readIdentifierAsync(): Promise<string>;
+}
+
+/**
  * Restricts a folder to the current user on Windows: it removes inherited
  * permissions and grants the user full control, inherited by files and folders
  * created inside.
@@ -4051,6 +4089,45 @@ export declare class RuntimeUnreachableException extends ConnectionException {
    * ```
    */
   public constructor(endpoint: string, options?: ExceptionOptions);
+}
+
+/**
+ * The exception thrown on macOS and Linux when the folder with the runtime's key can't be made private to the person's account, or that can't be told.
+ * Nothing was started or connected to. Its message says what the person can do.
+ */
+export declare class KeyFolderNotPrivateException extends RuntimeException {
+  /**
+   * The folder's full path: the one that belongs to another account, the data directory or its `discovery` folder, and the data directory otherwise.
+   */
+  public readonly folder: string;
+
+  /**
+   * What the check found.
+   */
+  public readonly reason: string;
+
+  /**
+   * Whether the folder belongs to another account for certain and its owner can be changed. It is `false` when its owner can't be read, and on a disk that lets nobody change one.
+   */
+  public readonly isOfAnotherAccount: boolean;
+
+  /**
+   * Creates the exception.
+   *
+   * @param folder The folder's full path.
+   * @param reason What the check found.
+   * @param isOfAnotherAccount Whether the folder belongs to another account for certain.
+   * @param options The error that stopped the check, when there was one.
+   * @example
+   * ```ts
+   * import { KeyFolderNotPrivateException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new KeyFolderNotPrivateException("/Volumes/Shared/data", "it belongs to another user", true);
+   * }
+   * ```
+   */
+  public constructor(folder: string, reason: string, isOfAnotherAccount: boolean, options?: ExceptionOptions);
 }
 
 /**
@@ -10325,6 +10402,91 @@ export interface IModuleSettings {
 }
 
 /**
+ * The app's own microphone, as {@link IRuntimePartContext.microphone} gives it. The person starts and ends it in a window;
+ * no part can start it.
+ */
+export interface IRuntimeMicrophone {
+  /**
+   * Takes the microphone's sound until the function it returns runs or the part deactivates. While nothing takes it, a
+   * microphone that starts is ended at once.
+   *
+   * @param receiver What takes the sound.
+   * @returns A function that ends the receiving.
+   * @throws {ArgumentException} When the app doesn't name this module in `desktop.product.microphoneModule`, or the
+   * module already takes the sound.
+   * @throws {ModuleDeactivatedException} When the part has deactivated.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function countSamples(context: IRuntimePartContext, tell: (count: number) => void): () => void {
+   *   let count = 0;
+   *   return context.microphone.receive({
+   *     onStarted: () => { count = 0; },
+   *     onSound: samples => { count += samples.length; },
+   *     onEnded: () => tell(count)
+   *   });
+   * }
+   * ```
+   */
+  receive(receiver: IMicrophoneReceiver): () => void;
+}
+
+/**
+ * What a runtime part gives {@link IRuntimeMicrophone.receive}. The calls of one start come in order: `onStarted`, any
+ * number of `onSound`, then `onEnded` once. When `onStarted` or `onSound` throws, or the receiving ends during a start,
+ * that start ends and nothing more of it comes, `onEnded` included: the receiver then cleans up itself.
+ */
+export interface IMicrophoneReceiver {
+  /**
+   * The microphone started.
+   *
+   * @param window The id of the window the person started it in.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver } from "@noldova/desktop.runtime";
+   *
+   * export function start(receiver: IMicrophoneReceiver): void {
+   *   receiver.onStarted(3);
+   * }
+   * ```
+   */
+  onStarted(window: number): void;
+
+  /**
+   * The next piece of sound.
+   *
+   * @param samples Signed 16-bit samples, one channel, 16,000 a second; the array is the receiver's to keep.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver } from "@noldova/desktop.runtime";
+   *
+   * export function hearSilence(receiver: IMicrophoneReceiver): void {
+   *   receiver.onSound(new Int16Array(1_600));
+   * }
+   * ```
+   */
+  onSound(samples: Int16Array): void;
+
+  /**
+   * The microphone ended: the person ended it, its window or the screen went, its time was over, or it failed.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver } from "@noldova/desktop.runtime";
+   *
+   * export function end(receiver: IMicrophoneReceiver): void {
+   *   receiver.onEnded();
+   * }
+   * ```
+   */
+  onEnded(): void;
+}
+
+/**
  * A runtime part's secrets in this machine's secret store: tokens and keys
  * its module keeps by name, which the main process encrypts with the
  * system's keyring, as `documents/MODULES.md` says. A part saves, reads,
@@ -10678,6 +10840,12 @@ export interface IRuntimePartContext {
    * this part alone, in its own process.
    */
   readonly secrets: IModuleSecrets;
+
+  /**
+   * The sound of the app's own microphone, for the one module the app names when it is built, as `documents/MODULES.md`
+   * says.
+   */
+  readonly microphone: IRuntimeMicrophone;
 
   /**
    * Moves the module's own files to the system's trash, as
@@ -12778,6 +12946,12 @@ export declare class RuntimeOptions {
   public readonly permissionsModule: string | null;
 
   /**
+   * The id of the module that takes the sound of the app's own microphone, as the build's
+   * `desktop.product.microphoneModule` names it, or `null` when the app names none.
+   */
+  public readonly microphoneModule: string | null;
+
+  /**
    * Creates the options.
    *
    * @param dataDirectory The data directory.
@@ -12790,6 +12964,7 @@ export declare class RuntimeOptions {
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
    * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
    * @param permissionsModule The id of the module that answers permission requests, or `null`. Defaults to `ProductInfo.current.permissionsModule`.
+   * @param microphoneModule The id of the module that takes the sound of the app's own microphone, or `null`. Defaults to `ProductInfo.current.microphoneModule`.
    * @throws {ArgumentException} When the start log's name is not of that form.
    * @example
    * ```ts
@@ -12799,7 +12974,7 @@ export declare class RuntimeOptions {
    * ```
    */
   public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number,
-    settingsSource?: DataDirectory | null, permissionsModule?: string | null);
+    settingsSource?: DataDirectory | null, permissionsModule?: string | null, microphoneModule?: string | null);
 
   /**
    * Reads the options from entry arguments.
@@ -13312,6 +13487,12 @@ export declare class ProductInfo {
    * `desktop.product.permissionsModule`, or `null` when the app names none and every request is denied.
    */
   public readonly permissionsModule: string | null;
+
+  /**
+   * The id of the module that takes the sound of the app's own microphone, from `desktop.product.microphoneModule`, or
+   * `null` when the app names none and never uses it.
+   */
+  public readonly microphoneModule: string | null;
 
   /**
    * The id of the module that makes the app a web browser, from `desktop.product.browserModule`, or `null`
@@ -16006,6 +16187,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @param launcher The modules' launcher entries, which its `setLauncherEntries`
    * sets; a list no one hears by default.
+   * @param microphone The app's microphone, which its `microphone` receives; one
+   * no module may receive by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -16052,7 +16235,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     trash?: IModuleTrash,
     updates?: AppUpdates,
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
-    launcher?: LauncherEntries);
+    launcher?: LauncherEntries,
+    microphone?: MicrophoneCenter);
 
   /**
    * The module's id.
@@ -16107,6 +16291,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.secrets}.
    */
   public readonly secrets: IModuleSecrets;
+
+  /**
+   * See {@link IRuntimePartContext.microphone}.
+   */
+  public readonly microphone: IRuntimeMicrophone;
 
   /**
    * See {@link IRuntimePartContext.trash}.
@@ -17261,6 +17450,7 @@ export declare class ModuleHost {
    * @param stopNoticeLimit How long a module's stop may take, in milliseconds, before `diagnostics` names it; 5 seconds by default.
    * @param launcher The modules' launcher entries, which every module's `setLauncherEntries` sets; a list no one hears by
    * default.
+   * @param microphone The app's microphone, which every module's `microphone` receives; one no module may receive by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -17305,7 +17495,8 @@ export declare class ModuleHost {
     updates?: AppUpdates,
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
     stopNoticeLimit?: number,
-    launcher?: LauncherEntries);
+    launcher?: LauncherEntries,
+    microphone?: MicrophoneCenter);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -18348,6 +18539,66 @@ export declare class LauncherEntries {
    * ```
    */
   public clear(owner: string): void;
+}
+
+/**
+ * Passes the sound of the app's microphone to the one module that may receive it.
+ */
+export declare class MicrophoneCenter {
+  /**
+   * Creates the center, which has no receiver.
+   *
+   * @param moduleId The id of the module that may receive the microphone, or `null` when none may.
+   * @param closures The runtime's closed connections; a microphone ends with the connection it came by.
+   * @param diagnostics The stream a receiver's error is written to.
+   * @param lost The event that tells the main process that a start lost its receiver; none by default.
+   * @example
+   * ```ts
+   * import { ClientClosures, MicrophoneCenter } from "@noldova/desktop.runtime";
+   *
+   * export function createMicrophone(): MicrophoneCenter {
+   *   return new MicrophoneCenter("notes", new ClientClosures(process.stderr), process.stderr);
+   * }
+   * ```
+   */
+  public constructor(moduleId: string | null, closures: ClientClosures, diagnostics: Writable, lost?: EventChannel | null);
+
+  /**
+   * Makes a module's receiver the one that hears the microphone, until the registration is disposed.
+   *
+   * @param moduleId The module's id.
+   * @param receiver What hears the microphone.
+   * @returns The registration, which ends the receiving.
+   * @throws {ArgumentException} When another module may receive the microphone, or a receiver is there already.
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver, MicrophoneCenter, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function receive(microphone: MicrophoneCenter, receiver: IMicrophoneReceiver): Registration {
+   *   return microphone.receive("notes", receiver);
+   * }
+   * ```
+   */
+  public receive(moduleId: string, receiver: IMicrophoneReceiver): Registration;
+
+  /**
+   * Passes one event of the microphone to the receiver.
+   *
+   * @param connection The number of the connection the event came by.
+   * @param event The event.
+   * @returns `true` when the receiver took it; `false` when there is none, when the event belongs to no start the
+   * receiver still hears, or when the receiver failed, which ends the hearing.
+   * @example
+   * ```ts
+   * import type { MicrophoneEvent } from "@noldova/desktop.protocol";
+   * import type { MicrophoneCenter } from "@noldova/desktop.runtime";
+   *
+   * export function pass(microphone: MicrophoneCenter, event: MicrophoneEvent): boolean {
+   *   return microphone.hear(1, event);
+   * }
+   * ```
+   */
+  public hear(connection: number, event: MicrophoneEvent): boolean;
 }
 
 /**
