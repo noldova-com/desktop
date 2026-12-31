@@ -139,16 +139,16 @@ jobs:
             grep -qE '^src/noldova\.desktop\.electron/(src/services/(main-process[^/]*|[^/]*(window|tray|taskbar)[^/]*|launch[^/]*|secret[^/]*|protected-storage|terminal-relaunch|web-view-contents-rules)|src/models/(window|taskbar)[^/]*|src/enums/tray[^/]*|src/interfaces/i-(tray|window)[^/]*|tests/e2e/(fixtures/.*|(taskbar|window-controls|modules-document|tray-quit|window-state|secrets|web-view-certificates)\.spec))\.ts$|^\.github/workflows/(build-and-test|end-to-end-specs)\.yml$' <<< "$1"
           }
           windows_specs() {
-            local file name specs=()
+            local folder=src/noldova.desktop.electron/tests/e2e file name names=() specs=()
             if has_windows "$1"; then
-              read -r -a specs <<< 'taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts secrets.spec.ts web-view-certificates.spec.ts'
+              read -r -a names <<< 'taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts secrets.spec.ts web-view-certificates.spec.ts'
             fi
             while IFS= read -r file; do
-              name="${file#src/noldova.desktop.electron/tests/e2e/}"
-              if [ "$name" != "$file" ] && [[ "$name" == *.spec.ts ]] && [ -f "$file" ] && [[ " ${specs[*]} " != *" $name "* ]]; then
-                specs+=("$name")
-              fi
+              if [[ "$file" == "$folder/"*.spec.ts ]]; then names+=("${file#"$folder/"}"); fi
             done <<< "$1"
+            for name in "${names[@]}"; do
+              if [ -f "$folder/$name" ] && [[ " ${specs[*]} " != *" $name "* ]]; then specs+=("$name"); fi
+            done
             echo "${specs[*]}"
           }
           windows_shards() {
@@ -215,7 +215,8 @@ jobs:
           specs="$renamed/src/noldova.desktop.electron/tests/e2e"
           mkdir -p "$renamed/src" "$renamed/documents" "$specs/fixtures"
           echo 'export {};' > "$renamed/src/notes.ts"
-          for name in changed kept removed renamed-before taskbar; do echo "export const name = '$name';" > "$specs/$name.spec.ts"; done
+          named='taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts secrets.spec.ts web-view-certificates.spec.ts'
+          for name in changed.spec.ts kept.spec.ts removed.spec.ts renamed-before.spec.ts $named; do echo "export const name = '$name';" > "$specs/$name"; done
           git -C "$renamed" add src
           git -C "$renamed" -c user.name=check -c user.email=check@localhost commit -qm before
           git -C "$renamed" mv src/notes.ts documents/notes.md
@@ -226,9 +227,14 @@ jobs:
           git -C "$renamed" -c user.name=check -c user.email=check@localhost commit -qm after
           expect_code true "$(cd "$renamed" && changes)"
           expect_same 'specs added, changed, renamed and removed' 'added.spec.ts changed.spec.ts renamed-after.spec.ts' "$(cd "$renamed" && windows_specs "$(changes)")"
-          named='taskbar.spec.ts window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts secrets.spec.ts web-view-certificates.spec.ts'
           expect_same 'a named spec and another one' "$named kept.spec.ts" "$(cd "$renamed" && windows_specs $'src/noldova.desktop.electron/tests/e2e/kept.spec.ts\nsrc/noldova.desktop.electron/tests/e2e/taskbar.spec.ts')"
-          expect_same 'a fixture' "$named" "$(windows_specs 'src/noldova.desktop.electron/tests/e2e/fixtures/main-process.fixture.ts')"
+          git -C "$renamed" mv "$specs/taskbar.spec.ts" "$specs/taskbar-actions.spec.ts"
+          git -C "$renamed" rm -q "$specs/secrets.spec.ts"
+          git -C "$renamed" -c user.name=check -c user.email=check@localhost commit -qm later
+          left='window-controls.spec.ts modules-document.spec.ts tray-quit.spec.ts window-state.spec.ts web-view-certificates.spec.ts'
+          expect_same 'a named spec renamed and another removed' "$left taskbar-actions.spec.ts" "$(cd "$renamed" && windows_specs "$(changes)")"
+          expect_same 'a later change once they are gone' "$left" "$(cd "$renamed" && windows_specs 'src/noldova.desktop.electron/src/services/main-process.ts')"
+          expect_same 'a fixture, where every spec this workflow names must exist' "$named" "$(windows_specs 'src/noldova.desktop.electron/tests/e2e/fixtures/main-process.fixture.ts')"
           expect_same 'no spec and no window code' '' "$(windows_specs $'README.md\nsrc/noldova.desktop.electron/tests/services/main-process.test.ts')"
           expect_same '20 specs' 1 "$(windows_shards "$(printf 'a.spec.ts %.0s' {1..20})")"
           expect_same '21 specs' 5 "$(windows_shards "$(printf 'a.spec.ts %.0s' {1..21})")"

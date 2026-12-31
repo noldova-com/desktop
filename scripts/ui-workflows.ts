@@ -88,12 +88,12 @@ export class UiWorkflows {
   }
 
   private async splitAsync(playwrightArguments: readonly string[]): Promise<readonly string[]> {
-    const shard = UiWorkflowShard.find(playwrightArguments);
-    if (Object.isNull(shard))
-      return playwrightArguments;
     const specs = (await this.files.listAsync())
       .filter(t => t.startsWith(UiWorkflowsResources.specFolder) && t.endsWith(UiWorkflowsResources.specSuffix))
       .map(t => t.slice(UiWorkflowsResources.specFolder.length));
+    const shard = UiWorkflowShard.find(playwrightArguments);
+    if (Object.isNull(shard))
+      return playwrightArguments.map(t => specs.includes(t) ? UiWorkflowsResources.formatSpecFilter(t) : t);
     if (specs.length < shard.count)
       return playwrightArguments;
     const chosen = shard.choose(specs, UiWorkflowsResources.specSeconds, UiWorkflowsResources.builds);

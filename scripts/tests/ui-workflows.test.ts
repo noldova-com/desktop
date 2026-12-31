@@ -84,9 +84,26 @@ describe("the UI workflows' shards", () => {
       few.push(folder.ran.slice(-2));
     }
 
-    assert.deepEqual(named, formatRun(folder, "--shard=1/2", "quit.spec.ts"));
+    assert.deepEqual(named, formatRun(folder, "--shard=1/2", UiWorkflowsResources.formatSpecFilter("quit.spec.ts")));
     assert.deepEqual(few, [formatRun(folder, "--shard=1/2"), formatRun(folder, "--shard=2/2")]);
   });
+
+  for (const shard of ["--shard=1/1", "--shard=2/5"])
+    it(`gives Playwright only the files a run with ${shard} names, and a part of a name or a line as it came`, async () => {
+      await using folder = await UiWorkflowsFolderFixture.createAsync();
+      const specs = ["quit.spec.ts", "tray-quit.spec.ts", "nested/quit.spec.ts"];
+      await folder.addSpecsAsync(specs);
+      const paths = specs.map(t => `C:\\repo\\${UiWorkflowsResources.specFolder}${t}`.replaceAll("/", "\\"));
+
+      await folder.runWorkflowsAsync([shard, "quit.spec.ts"]);
+      const named = folder.ran.slice(-2);
+      await folder.runWorkflowsAsync([shard, "quit", "quit.spec.ts:12"]);
+
+      const filter = UiWorkflowsResources.formatSpecFilter("quit.spec.ts");
+      assert.deepEqual(named, formatRun(folder, shard, filter));
+      assert.deepEqual(paths.filter(t => new RegExp(filter, "gi").test(t)), paths.slice(0, 1));
+      assert.deepEqual(folder.ran.slice(-2), formatRun(folder, shard, "quit", "quit.spec.ts:12"));
+    });
 
   it("leaves a shard past the last one to Playwright, which refuses it, rather than running every spec", async () => {
     await using folder = await UiWorkflowsFolderFixture.createAsync();
