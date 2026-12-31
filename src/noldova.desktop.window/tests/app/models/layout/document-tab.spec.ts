@@ -17,6 +17,7 @@ describe("DocumentTab", () => {
     expect(new DocumentTab("notes.note", "plan").isMovable).toBe(false);
     expect(new DocumentTab("notes.note", "plan").leadsSpinner).toBe(true);
     expect(new DocumentTab("notes.note", "plan").staysInDock).toBe(false);
+    expect(new DocumentTab("notes.note", "plan").reopensInDock).toBe(false);
     expect(new DocumentTab("notes.note", "plan").isAvailable(registry)).toBe(true);
     expect(new DocumentTab("files.tree").isAvailable(registry)).toBe(false);
   });

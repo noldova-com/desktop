@@ -24,8 +24,10 @@ export class Dock {
   public readonly isCollapsed: boolean;
   public readonly isMaximized: boolean;
   public readonly isFolded: boolean;
+  public readonly closedViews: readonly string[];
 
-  public constructor(side: DockSide, root: LayoutNode | null, size: number | null, isCollapsed: boolean, isMaximized: boolean = false, isFolded: boolean = false) {
+  public constructor(side: DockSide, root: LayoutNode | null, size: number | null, isCollapsed: boolean, isMaximized: boolean = false,
+    isFolded: boolean = false, closedViews: readonly string[] = []) {
     if (!Object.isNull(size) && !(Number.isFinite(size) && size >= 0))
       throw new ArgumentOutOfRangeException(Resources.sizeParameterName, size, Resources.invalidSize);
 
@@ -35,6 +37,7 @@ export class Dock {
     this.isCollapsed = isCollapsed;
     this.isMaximized = isMaximized;
     this.isFolded = isFolded;
+    this.closedViews = closedViews;
   }
 
   public static createEmpty(side: DockSide): Dock {
@@ -76,27 +79,31 @@ export class Dock {
   }
 
   public withRoot(root: LayoutNode | null): Dock {
-    return root === this.root ? this : new Dock(this.side, root, this.size, this.isCollapsed, this.isMaximized, this.isFolded);
+    return root === this.root ? this : new Dock(this.side, root, this.size, this.isCollapsed, this.isMaximized, this.isFolded, this.closedViews);
   }
 
   public withSize(size: number | null): Dock {
-    return size === this.size ? this : new Dock(this.side, this.root, size, this.isCollapsed, this.isMaximized, this.isFolded);
+    return size === this.size ? this : new Dock(this.side, this.root, size, this.isCollapsed, this.isMaximized, this.isFolded, this.closedViews);
   }
 
   public withCollapsed(isCollapsed: boolean): Dock {
-    return isCollapsed === this.isCollapsed ? this : new Dock(this.side, this.root, this.size, isCollapsed, this.isMaximized, this.isFolded);
+    return isCollapsed === this.isCollapsed ? this : new Dock(this.side, this.root, this.size, isCollapsed, this.isMaximized, this.isFolded, this.closedViews);
   }
 
   public withMaximized(isMaximized: boolean): Dock {
-    return isMaximized === this.isMaximized ? this : new Dock(this.side, this.root, this.size, this.isCollapsed, isMaximized, this.isFolded);
+    return isMaximized === this.isMaximized ? this : new Dock(this.side, this.root, this.size, this.isCollapsed, isMaximized, this.isFolded, this.closedViews);
   }
 
   public fold(): Dock {
-    return this.isExpanded ? new Dock(this.side, this.root, this.size, true, false, true) : this.withMaximized(false);
+    return this.isExpanded ? new Dock(this.side, this.root, this.size, true, false, true, this.closedViews) : this.withMaximized(false);
   }
 
   public unfold(): Dock {
-    return this.isFolded ? new Dock(this.side, this.root, this.size, false, false, false) : this.withMaximized(false);
+    return this.isFolded ? new Dock(this.side, this.root, this.size, false, false, false, this.closedViews) : this.withMaximized(false);
+  }
+
+  public withClosedView(name: string): Dock {
+    return new Dock(this.side, this.root, this.size, this.isCollapsed, this.isMaximized, this.isFolded, [name, ...this.closedViews.filter(t => t !== name)]);
   }
 
   public withVisibleTabs(registry: ViewRegistry): Dock {
@@ -107,7 +114,8 @@ export class Dock {
     return {
       [Resources.rootField]: this.root?.toJson() ?? null, [Resources.sizeField]: this.size, [Resources.collapsedField]: this.isCollapsed,
       ...this.isMaximized ? { [Resources.maximizedField]: true } : {},
-      ...this.isFolded ? { [Resources.foldedField]: true } : {}
+      ...this.isFolded ? { [Resources.foldedField]: true } : {},
+      ...this.closedViews.length === 0 ? {} : { [Resources.closedViewsField]: [...this.closedViews] }
     };
   }
 }

@@ -35,6 +35,8 @@ export abstract class Tab {
 
   public abstract get staysInDock(): boolean;
 
+  public abstract get reopensInDock(): boolean;
+
   public static isName(name: string): boolean {
     return Resources.contributionNamePattern.test(name);
   }

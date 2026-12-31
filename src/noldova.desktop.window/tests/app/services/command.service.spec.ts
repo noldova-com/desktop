@@ -23,6 +23,7 @@ import { CommandContribution } from "../../../src/app/models/command-contributio
 import { CommandKey } from "../../../src/app/models/command-key";
 import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { CommandService } from "../../../src/app/services/command.service";
+import { LayoutService } from "../../../src/app/services/layout.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
@@ -31,6 +32,7 @@ import { UndoService } from "../../../src/app/services/undo.service";
 import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
+import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { ModuleStatusFixture } from "../../fixtures/module-status.fixture";
 import { ViewDialogFixture } from "../../fixtures/view-dialog.fixture";
@@ -603,6 +605,7 @@ describe("CommandService", () => {
   it("names the command the window would run for a key, so an element that keeps Ctrl keys can leave it only its own module's and Ctrl+Shift keys", async () => {
     const service = start("win32");
     service.setCommands([command("notes.find", "Mod+U"), command("notes.toggle", "Mod+L"), command("tasks.add", "Mod+G")]);
+    TestBed.inject(LayoutService).setRegistry(LayoutFixture.createRegistry());
     bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "notes.find": "F6", "desktop.selectAll": "Mod+E" }, isSet: true });
     const input = keeper();
     input.focus();

@@ -657,6 +657,7 @@ export class Resources {
   public static readonly collapsedField: string = "collapsed";
   public static readonly maximizedField: string = "maximized";
   public static readonly foldedField: string = "folded";
+  public static readonly closedViewsField: string = "closedViews";
   public static readonly bottomSpanField: string = "bottomSpan";
   public static readonly toolbarsField: string = "toolbars";
   public static readonly viewToolbarsField: string = "viewToolbars";

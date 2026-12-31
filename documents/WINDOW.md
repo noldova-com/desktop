@@ -120,6 +120,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The bottom dock opens at its default height, 12.5 rem in the default look, in a workspace at least 46.5 rem high, the default 1280×800 window's; in a shorter one that height gives way in proportion, down to the minimum, so a 905×616 window's bottom dock is 10 rem, and a height the person chose stays as it is.
   A dock opened from its strip or its toggle, or by showing one of its views, opening an instance in it or moving a view into it, whether the person or a window part does it, opens anyway, at what the document's minimum leaves, down to its groups' own minimum, such as 6.25 rem for a bottom dock of one group, and stays closed when even that doesn't fit.
   The window keeps one such dock open at a time, so opening another lets it close the one before, and it stops keeping it once the window has room for it.
+- Showing a dock that has no tab, by its button, its shortcut, the command palette or a menu, opens the view that was closed there last, in front, wherever the app puts that view at first.
+  When that view can't open there now, since its module is gone or failed or the view is open elsewhere, the one closed before it opens, and after those the first view the app has for that side, by its group and order.
+  A view with instances, such as a terminal, doesn't count, as only its module can open one, and neither does Tabs, which its setting shows.
+  The command is disabled while the dock has no tab and there is no such view, and it is checked exactly while the dock shows.
+  Each dock's closed views are saved with the window's layout, and Reset the layout forgets them.
 - A view shows in a dock or in the middle, and a document in a tab of a document group.
 - A window part may ask for an accent edge on the group that holds one of its module's tabs, with the context's `showViewAccentEdge` for a view's tab or `showDocumentAccentEdge` for a document's, naming one or more sides, `Top`, `End`, `Bottom` or `Start`, each once; it gets a function that ends the ask.
   The group draws the accent colour, or the system's highlight colour under forced colors, over its card's border on those sides, with the card's corners and width, while that tab is the group's shown tab; `Start` and `End` follow the writing direction.

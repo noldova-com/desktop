@@ -127,7 +127,9 @@ export class LayoutReader {
     const collapsed = json.readBoolean(Resources.collapsedField) || (isEmptyCollapsing && Object.isNull(node));
     const maximized = json.hasField(Resources.maximizedField) && json.readBoolean(Resources.maximizedField);
     const folded = json.hasField(Resources.foldedField) && json.readBoolean(Resources.foldedField);
-    return LayoutReader.construct(json, () => new Dock(side, node, size, collapsed, maximized, folded));
+    const closed = json.hasField(Resources.closedViewsField)
+      ? json.readStringArray(Resources.closedViewsField).filter(t => Resources.contributionNamePattern.test(t)) : [];
+    return LayoutReader.construct(json, () => new Dock(side, node, size, collapsed, maximized, folded, closed));
   }
 
   private readNode(json: JsonReader): LayoutNode {
