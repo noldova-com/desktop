@@ -21,6 +21,7 @@ import { Resources } from "../../resources.js";
 import { SystemCommand } from "../commands/system-command.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { FolderCreation } from "../files/folder-creation.js";
+import { DiskOwners } from "./disk-owners.js";
 import { FolderAccessFactory } from "./folder-access-factory.js";
 
 export class KeyFolder {
@@ -30,16 +31,18 @@ export class KeyFolder {
   private readonly user: number;
   private readonly openFolderAsync: (folder: string) => Promise<IFolderHandle>;
   private readonly readOwnerAsync: (folder: string) => Promise<number>;
+  private readonly disks: Pick<DiskOwners, "canChangeAsync">;
 
   public constructor(dataDirectory: DataDirectory, access: IFolderAccess, removeEntriesAsync: (folder: string) => Promise<unknown>, user: number = userInfo().uid,
     openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW),
-    readOwnerAsync: (folder: string) => Promise<number> = t => lstat(t).then(u => u.uid)) {
+    readOwnerAsync: (folder: string) => Promise<number> = t => lstat(t).then(u => u.uid), disks: Pick<DiskOwners, "canChangeAsync"> = new DiskOwners()) {
     this.dataDirectory = dataDirectory;
     this.access = access;
     this.removeEntriesAsync = removeEntriesAsync;
     this.user = user;
     this.openFolderAsync = openFolderAsync;
     this.readOwnerAsync = readOwnerAsync;
+    this.disks = disks;
   }
 
   public static async requirePrivateAsync(dataDirectory: DataDirectory, isMade: boolean, platform: string = process.platform): Promise<void> {
@@ -74,11 +77,10 @@ export class KeyFolder {
     const { root, discoveryFolder } = this.dataDirectory;
     const isOwn = await this.readIsOwnAsync(discoveryFolder);
     const isRootOwn = await this.readIsOwnAsync(root);
-    if (isOwn !== true && isRootOwn === false)
-      return new KeyFolderNotPrivateException(root, reason, true, options);
-    return isOwn === false
-      ? new KeyFolderNotPrivateException(discoveryFolder, reason, true, options)
-      : new KeyFolderNotPrivateException(root, reason, false, options);
+    const foreign = isOwn !== true && isRootOwn === false ? root : isOwn === false ? discoveryFolder : null;
+    return Object.isNull(foreign) || !await this.disks.canChangeAsync(foreign)
+      ? new KeyFolderNotPrivateException(root, reason, false, options)
+      : new KeyFolderNotPrivateException(foreign, reason, true, options);
   }
 
   private async readIsOwnAsync(folder: string): Promise<boolean | null> {

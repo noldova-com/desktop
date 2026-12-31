@@ -1668,6 +1668,7 @@ export class Resources {
   public static readonly refusedLinkCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unreadableLinkCodes: readonly string[] = ["EACCES", "EPERM", "ENOENT", "ELOOP"];
   public static readonly unreadableDescriptorCodes: readonly string[] = ["EINVAL", "ENOENT", "EACCES", "EPERM"];
+  public static readonly mountedOwnerDiskKinds: readonly number[] = [0x4d44, 0x2011bab0, 0x65735546];
   public static readonly missingPathCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"];
   public static readonly unwatchableFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ENOSPC", "EMFILE"];

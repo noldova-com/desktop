@@ -136,6 +136,19 @@ export class KeyFolderTests {
   }
 
   @TestMethod
+  public async asksForAnotherPlaceWhenTheDiskLetsNobodyChangeAnOwner(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const asked: string[] = [];
+    const foreign = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER,
+      () => Promise.reject(new Error("EACCES: permission denied")), () => Promise.resolve(502), { canChangeAsync: t => Promise.resolve(asked.push(t) === 0) });
+
+    const refused = await Assert.throwsAsync(() => foreign.closeAsync(true), KeyFolderNotPrivateException);
+
+    Assert.isFalse(refused.isOfAnotherAccount);
+    Assert.areEqual([folder.path, folder.path].join(), [refused.folder, ...asked].join());
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async takesAnOwnerItCannotReadForNoOtherAccount(isRootOfAnotherAccount: boolean): Promise<void> {

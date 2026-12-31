@@ -4069,7 +4069,7 @@ export declare class KeyFolderNotPrivateException extends RuntimeException {
   public readonly reason: string;
 
   /**
-   * Whether the folder belongs to another account for certain. It is `false` when its owner can't be read.
+   * Whether the folder belongs to another account for certain and its owner can be changed. It is `false` when its owner can't be read, and on a disk that lets nobody change one.
    */
   public readonly isOfAnotherAccount: boolean;
 
