@@ -34,8 +34,16 @@ export class PageCoverService {
     const drawn = [...this.document.querySelectorAll(Resources.pageCoverSelector)];
     return drawn.some(t => !area.contains(t) && PageCoverService.touches(t, place)) || PageCoverService.pointsOf(place).some(([x, y]) => {
       const top = this.document.elementFromPoint(x, y);
-      return !Object.isNull(top) && !area.contains(top) && !top.contains(area);
+      return !Object.isNull(top) && !area.contains(top) && !top.contains(area) && Object.isNull(top.closest(Resources.dockOverPartsSelector)) && !top.matches(Resources.dockOutsideSelector);
     });
+  }
+
+  public findPart(area: Element, place: DOMRectReadOnly): DOMRectReadOnly | null {
+    let part = place;
+    for (const over of this.document.querySelectorAll(Resources.dockOverPartsSelector))
+      part = PageCoverService.cut(part, PageCoverService.boxOf(over));
+    const isPart = part.width > 0 && part.height > 0 && (part.width < place.width || part.height < place.height);
+    return isPart && !this.isCovered(area, part) ? part : null;
   }
 
   public hasDialog(): boolean {
@@ -68,8 +76,28 @@ export class PageCoverService {
   }
 
   private static touches(element: Element, place: DOMRectReadOnly): boolean {
-    const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
-    return width > 0 && height > 0 && left < place.right && right > place.left && top < place.bottom && bottom > place.top;
+    return PageCoverService.meets(PageCoverService.boxOf(element), place);
+  }
+
+  private static meets(box: DOMRectReadOnly, place: DOMRectReadOnly): boolean {
+    return box.width > 0 && box.height > 0 && box.left < place.right && box.right > place.left && box.top < place.bottom && box.bottom > place.top;
+  }
+
+  private static cut(place: DOMRectReadOnly, box: DOMRectReadOnly): DOMRectReadOnly {
+    if (!PageCoverService.meets(box, place))
+      return place;
+    const isAcross = box.top <= place.top && box.bottom >= place.bottom;
+    const left = isAcross && box.left <= place.left ? Math.ceil(box.right) : place.left;
+    const right = isAcross && box.right >= place.right ? Math.floor(box.left) : place.right;
+    const bottom = box.left <= place.left && box.right >= place.right && box.bottom >= place.bottom ? Math.floor(box.top) : place.bottom;
+    return new DOMRectReadOnly(left, place.top, Math.max(right - left, 0), Math.max(bottom - place.top, 0));
+  }
+
+  private static boxOf(element: Element): DOMRectReadOnly {
+    if (!(element instanceof HTMLElement) || !element.matches(Resources.dockOverPartsSelector) || Object.isNull(element.offsetParent))
+      return element.getBoundingClientRect();
+    const around = element.offsetParent.getBoundingClientRect();
+    return new DOMRectReadOnly(around.left + element.offsetLeft, around.top + element.offsetTop, element.offsetWidth, element.offsetHeight);
   }
 
   private static pointsOf(place: DOMRectReadOnly): readonly (readonly [number, number])[] {

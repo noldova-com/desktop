@@ -219,6 +219,7 @@ class Preload {
       pasteIntoWebView: (moduleId: string, view: string): Promise<boolean> => this.askAsync("webViewPaste", moduleId, view),
       placeDeveloperTools: (moduleId: string, view: string, place: unknown, isAway: boolean): Promise<boolean> =>
         this.askAsync("developerToolsPlace", moduleId, view, place, isAway),
+      showDeveloperToolsPart: (moduleId: string, view: string, part: unknown): Promise<boolean> => this.askAsync("developerToolsPart", moduleId, view, part),
       captureDeveloperTools: (moduleId: string, view: string): Promise<unknown> => this.invokeAsync("developerToolsPicture", moduleId, view),
       keepDeveloperToolsShare: (dock: string, share: number): void => this.send("developerToolsShare", dock, share),
       setDeveloperToolsLook: (look: unknown): void => this.send("developerToolsLook", look),

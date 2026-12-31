@@ -18,6 +18,7 @@ export interface IDeveloperToolsWindow {
   close(): void;
   moveTo(dock: WebViewToolsDock, bounds: Rectangle, isMaximized: boolean): void;
   place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void;
+  showPartAsync(part: Rectangle | null): Promise<void>;
   captureAsync(): Promise<string>;
   setTitle(title: string): void;
   setStyles(styles: string): void;

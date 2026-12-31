@@ -757,6 +757,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
+  public showDeveloperToolsPart(moduleId: string, view: string, part: unknown): Promise<boolean> {
+    this.webViewCalls.push(`part-developer-tools ${moduleId} ${view} ${JSON.stringify(part)}`);
+    return Promise.resolve(true);
+  }
+
   public captureDeveloperTools(moduleId: string, view: string): Promise<unknown> {
     this.webViewCalls.push(`capture-developer-tools ${moduleId} ${view}`);
     return Promise.resolve(this.developerToolsPicture);

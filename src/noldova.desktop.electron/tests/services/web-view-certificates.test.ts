@@ -25,4 +25,19 @@ export class WebViewCertificatesTests {
 
     Assert.areEqual(isUntrusted, new WebViewCertificates(book, new FakeWebViewSession()).isUntrusted(address));
   }
+
+  @TestMethod
+  @TestData(true, "isStrict")
+  @TestData(false, "id")
+  public async countsASiteAsStrictWhenTheEngineCannotTell(isUntold: boolean, field: string): Promise<void> {
+    const session = new FakeWebViewSession();
+    if (isUntold)
+      Reflect.set(session, "refusesUntrustedAsync", undefined);
+    const certificates = new WebViewCertificates(new WebViewCertificateBook(), session);
+
+    const isTrusted = await certificates.judgePageAsync(new WebViewCertificateRefusal("https://printer.example", "printer.example", "ERR_CERT_AUTHORITY_INVALID", "A"));
+
+    Assert.isFalse(isTrusted);
+    Assert.areEqual(`certificate,${field}`, Object.keys(certificates.describeFailure("https://printer.example/", true)).join(","));
+  }
 }

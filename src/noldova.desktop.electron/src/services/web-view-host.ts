@@ -482,6 +482,15 @@ export class WebViewHost {
     return true;
   }
 
+  public async showDeveloperToolsPartAsync(windowId: number, module: unknown, view: unknown, part: unknown): Promise<boolean> {
+    const open = this.find(windowId, module, view);
+    const tools = Object.isNull(open) ? undefined : this.tools.get(open);
+    const read = Object.isNull(part) ? null : WebViewHost.read(() => LayerPlace.fromJson(part));
+    if (Object.isUndefined(tools) || Object.isNull(read) && !Object.isNull(part))
+      return false;
+    return await tools.showPartAsync(read?.bounds ?? null);
+  }
+
   public async captureDeveloperToolsAsync(windowId: number, module: unknown, view: unknown): Promise<string | null> {
     const open = this.find(windowId, module, view);
     return Object.isNull(open) ? null : await this.tools.get(open)?.captureAsync() ?? null;

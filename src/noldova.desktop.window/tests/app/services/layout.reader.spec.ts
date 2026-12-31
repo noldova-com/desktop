@@ -116,6 +116,13 @@ describe("LayoutReader", () => {
     expect(LayoutReader.read(read.toJson())).toEqual(read);
   });
 
+  it("reads which docks have Auto-hide, and none for a layout saved without it", () => {
+    const read = LayoutReader.read(saved({ Left: { root: { tabs: [{ view: "files.tree" }], active: 0 }, size: 20, collapsed: true, autoHide: true } }));
+
+    expect([read.dock(DockSide.Left).isAutoHide, read.dock(DockSide.Left).size, LayoutReader.read(saved()).dock(DockSide.Left).isAutoHide]).toEqual([true, 20, false]);
+    expect(LayoutReader.read(read.toJson())).toEqual(read);
+  });
+
   it("reads the views closed in a dock, passing over a name no view can have, and a dock saved without them as none", () => {
     const read = LayoutReader.read(saved({ Left: { ...dock(null, null, true), closedViews: ["files.search", "search", "gone.view"] } }));
 
