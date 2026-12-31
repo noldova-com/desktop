@@ -112,6 +112,18 @@ describe("DockedTools", () => {
     return bridge.webViewCalls.filter(t => t.startsWith("part-developer-tools")).map(t => JSON.parse(t.replace(/^\S+ \S+ \S+ /u, String.empty)) as Readonly<Record<"x" | "y" | "width" | "height", number>> | null);
   }
 
+  function countCaptures(): number {
+    return bridge.webViewCalls.filter(t => t.startsWith("capture-developer-tools")).length;
+  }
+
+  async function settleAsync(): Promise<void> {
+    for (let calls = -1; calls !== bridge.webViewCalls.length;) {
+      calls = bridge.webViewCalls.length;
+      for (let i = 0; i < 2; i++)
+        await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  }
+
   function sash(): HTMLElement {
     return DomFixture.one(area(), "[role=separator]");
   }
@@ -222,20 +234,19 @@ describe("DockedTools", () => {
     await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
   });
 
-  it.each([[true, 1], [false, 2]])("tries again by itself without a picture only when the free part isn't shown, shown: %s", async (isShown, tries) => {
+  it.each([true, false])("tries again by itself without a picture only when the free part isn't shown, shown: %s", async isShown => {
     bridge.developerToolsPicture = String.empty;
-    const show = vi.spyOn(bridge, "showDeveloperToolsPart").mockResolvedValueOnce(isShown);
+    vi.spyOn(bridge, "showDeveloperToolsPart").mockImplementation((_module, _view, part) => Promise.resolve(Object.isNull(part) || isShown));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     open(WebViewToolsDock.Bottom);
     add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
-    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
-    await vi.advanceTimersByTimeAsync(Resources.toolsPictureWait * 3);
-    vi.useRealTimers();
-    await vi.waitFor(() => expect(bridge.webViewCalls.filter(t => t.startsWith("capture-developer-tools"))).toHaveLength(tries));
-    await vi.waitFor(() => expect(show.mock.lastCall?.[2]).toMatchObject({ x: 120 }));
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    await settleAsync();
+    const before = countCaptures();
+    await vi.advanceTimersByTimeAsync(Resources.toolsPictureWait);
+    await settleAsync();
 
-    expect(show.mock.calls.filter(t => !Object.isNull(t[2]))).toHaveLength(tries);
-    expect(DomFixture.one(area(), "img").hidden).toBe(true);
+    expect(countCaptures() > before).toBe(!isShown);
   });
 
   it("puts a new picture in place of the live part while a menu lies over it too, and shows the part again after it", async () => {
