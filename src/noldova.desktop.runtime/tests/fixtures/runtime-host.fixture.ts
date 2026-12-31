@@ -51,14 +51,16 @@ export class RuntimeHostFixture implements AsyncDisposable {
 
   private readonly connections: RawConnectionFixture[] = [];
   private readonly permissionsModule: string | null;
+  private readonly microphoneModule: string | null;
   private currentHost: RuntimeHost | null = null;
 
   public readonly root: string;
   public readonly dataDirectory: DataDirectory;
 
-  private constructor(root: string, permissionsModule: string | null) {
+  private constructor(root: string, permissionsModule: string | null, microphoneModule: string | null) {
     this.root = root;
     this.permissionsModule = permissionsModule;
+    this.microphoneModule = microphoneModule;
     this.dataDirectory = new DataDirectory(path.join(root, "data"));
   }
 
@@ -68,8 +70,8 @@ export class RuntimeHostFixture implements AsyncDisposable {
     return this.currentHost;
   }
 
-  public static async createAsync(permissionsModule: string | null = null): Promise<RuntimeHostFixture> {
-    return new RuntimeHostFixture((await SocketFolderFixture.createAsync("nol-host-")).path, permissionsModule);
+  public static async createAsync(permissionsModule: string | null = null, microphoneModule: string | null = null): Promise<RuntimeHostFixture> {
+    return new RuntimeHostFixture((await SocketFolderFixture.createAsync("nol-host-")).path, permissionsModule, microphoneModule);
   }
 
   public async startAsync(idleGraceMilliseconds: number = 30_000, declarationsFile?: string, takeoverMilliseconds?: number,
@@ -78,7 +80,7 @@ export class RuntimeHostFixture implements AsyncDisposable {
     settingsSource: DataDirectory | null = null): Promise<RuntimeHost> {
     const declared = Object.isUndefined(declarationsFile) ? await this.writeNoModulesAsync() : declarationsFile;
     const options = new RuntimeOptions(this.dataDirectory, idleGraceMilliseconds, serverSettings, declared, startLogName, takeoverMilliseconds, installationFolder, launchTimeoutMilliseconds,
-      settingsSource, this.permissionsModule);
+      settingsSource, this.permissionsModule, this.microphoneModule);
     this.currentHost = await RuntimeHost.startAsync(options, process.platform, environment, presence);
     return this.currentHost;
   }

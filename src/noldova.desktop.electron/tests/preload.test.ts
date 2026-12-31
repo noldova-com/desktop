@@ -44,7 +44,7 @@ export class PreloadTests {
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "placeMicrophone", "stopMicrophone", "readMicrophone", "onMicrophoneState", "onMicrophoneLevel", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -206,6 +206,8 @@ export class PreloadTests {
     PreloadTests.invoke(api["keepDeveloperToolsShare"], "Right", 0.4);
     PreloadTests.invoke(api["setDeveloperToolsLook"], { font: "serif" });
     PreloadTests.invoke(api["placeLayer"], "desktop-menus", null);
+    PreloadTests.invoke(api["placeMicrophone"], { x: 1, y: 2, width: 3, height: 4 });
+    PreloadTests.invoke(api["stopMicrophone"]);
     PreloadTests.invoke(api["setWebViewShortcuts"], ["Mod+K"]);
     PreloadTests.invoke(api["setAppShortcuts"], "shortcuts");
     PreloadTests.invoke(api["answerWebViewShortcut"], 3, false);
@@ -231,6 +233,8 @@ export class PreloadTests {
       ["desktop:developerToolsShare", "Right", 0.4],
       ["desktop:developerToolsLook", { font: "serif" }],
       ["desktop:layerPlace", "desktop-menus", null],
+      ["desktop:microphonePlace", { x: 1, y: 2, width: 3, height: 4 }],
+      ["desktop:microphoneStop"],
       ["desktop:webViewShortcuts", ["Mod+K"]],
       ["desktop:appShortcuts", "shortcuts"],
       ["desktop:webViewShortcutAnswer", 3, false],
@@ -327,6 +331,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["readFullScreen"]),
       PreloadTests.invoke(api["readMaximized"]),
       PreloadTests.invoke(api["readInFront"]),
+      PreloadTests.invoke(api["readMicrophone"]),
       PreloadTests.invoke(api["actOnWindow"], "Minimize"),
       PreloadTests.invoke(api["browserDefaults"], "browser", false),
       PreloadTests.invoke(api["chooseBrowserFile"], "browser", "3"),
@@ -406,6 +411,7 @@ export class PreloadTests {
       ["desktop:readFullScreen"],
       ["desktop:readMaximized"],
       ["desktop:readInFront"],
+      ["desktop:readMicrophone"],
       ["desktop:windowAction", "Minimize"],
       ["desktop:browserDefaults", "browser", false],
       ["desktop:chooseBrowserFile", "browser", "3"],
@@ -520,6 +526,8 @@ export class PreloadTests {
   @TestData("onWebViewShortcut", "desktop:webViewShortcut", 1)
   @TestData("onWebViewInput", "desktop:webViewInput", 1)
   @TestData("onCoveredAreas", "desktop:coveredAreas", 1)
+  @TestData("onMicrophoneState", "desktop:microphoneState", 1)
+  @TestData("onMicrophoneLevel", "desktop:microphoneLevel", 1)
   @TestData("onHistoryPress", "desktop:historyPress", 1)
   @TestData("onOtherWindows", "desktop:otherWindows", 1)
   @TestData("onTabsOver", "desktop:tabsOver", 1)

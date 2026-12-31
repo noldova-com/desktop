@@ -50,6 +50,7 @@ import type { IViewCloseOptions } from "./i-view-close-options.js";
 import type { IViewInstanceOptions } from "./i-view-instance-options.js";
 import type { IViewUpdate } from "./i-view-update.js";
 import type { IWindowDialog } from "./i-window-dialog.js";
+import type { IWindowMicrophone } from "./i-window-microphone.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowSecrets } from "./i-window-secrets.js";
 import type { IWindowWebViews } from "./i-window-web-views.js";
@@ -57,6 +58,7 @@ import type { IWindowWebViews } from "./i-window-web-views.js";
 export interface IWindowPartContext {
   readonly webViews: IWindowWebViews;
   readonly secrets: IWindowSecrets;
+  readonly microphone: IWindowMicrophone;
   readonly timeFormats: TimeFormatService;
   readonly agentControl: Signal<AgentControlState | null>;
   readonly maximizedDock: Signal<DockSide | null>;

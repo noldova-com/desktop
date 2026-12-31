@@ -120,6 +120,7 @@ export class RuntimeApiTests {
       "OutputGuard",
       "MethodFailureException",
       "MethodRegistry",
+      "MicrophoneCenter",
       "Migration",
       "MigratedDatabase",
       "MigrationException",

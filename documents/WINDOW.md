@@ -873,6 +873,20 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A window saves, removes and checks a module's secrets through the runtime, which the main process forwards, and never reads one.
 - The window sends each error it doesn't handle to the main process once, which redacts it and writes at most ten a minute from each window to its log.
 
+## The app's own microphone
+
+An app that names a module for it takes the microphone for its own window ([MODULES.md](MODULES.md#the-apps-own-microphone)); in every other app none of this is there.
+
+- The window's page never gets the microphone: its session refuses it, and a hidden page of the main process's own, in a session of its own, opens it.
+- The microphone starts only once the person said yes, which the main process keeps in `microphone.json` in the device folder, for that module alone; without that file, or with one it can't read, it stays off.
+- It starts at a press of the left mouse button and its release, both inside the button's place, which the page told before.
+  The place counts when it is at most 64 pixels wide and high, lies wholly in the window, and neither it nor the window moved, zoomed or changed its size for a second.
+  A press is dropped when the pointer leaves the place, another key or button comes between, the window leaves the front, or the page goes; a touch and what the system makes of it count for nothing.
+- One window at a time has the microphone in the whole app, and the runtime part must take the start before the microphone opens.
+- It ends when a window asks, when its window is hidden, minimized, closed or no longer in front, when its page reloads or crashes, when the screen locks or the computer sleeps, when the runtime part no longer takes the sound or falls behind, when it fails, and after five minutes.
+  Nothing starts it again but another press.
+- It is there on macOS and Windows, not on Linux, where Electron doesn't report a locked screen.
+
 ## Menus above a native view
 
 A native view that stands over a part of the window, such as docked developer tools, lies above everything the page draws.

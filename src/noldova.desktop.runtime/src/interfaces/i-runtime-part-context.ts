@@ -32,6 +32,7 @@ import type { IModuleSettings } from "./i-module-settings.js";
 import type { IModuleTrash } from "./i-module-trash.js";
 import type { IPermissionsContext } from "./i-permissions-context.js";
 import type { IRuntimeFiles } from "./i-runtime-files.js";
+import type { IRuntimeMicrophone } from "./i-runtime-microphone.js";
 import type { IRuntimeWebViews } from "./i-runtime-web-views.js";
 import type { IToolsContext } from "./i-tools-context.js";
 
@@ -63,6 +64,8 @@ export interface IRuntimePartContext {
   readonly shortcuts: IAppShortcuts;
 
   readonly updates: IAppUpdates;
+
+  readonly microphone: IRuntimeMicrophone;
 
   getWorkFolderAsync(): Promise<string>;
 

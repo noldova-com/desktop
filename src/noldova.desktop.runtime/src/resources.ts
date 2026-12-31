@@ -824,6 +824,7 @@ export class Resources {
   public static readonly linuxUpdateKeysField: string = "linuxUpdateKeys";
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly microphoneModuleField: string = "microphoneModule";
   public static readonly browserModuleField: string = "browserModule";
   public static readonly updateExplanationField: string = "updateExplanation";
   public static readonly updateExplanationDelay: number = 3000;
@@ -1390,6 +1391,8 @@ export class Resources {
   public static readonly fileGrantsNotFromPage: string = "Only a window's page discards its file grants.";
   public static readonly appSurfaceNotFromMainProcess: string = "Only the main process reports the app's windows and shortcuts.";
   public static readonly mainWindowNotFromMainProcess: string = "Only the main process reports its main window.";
+  public static readonly microphoneNotFromMainProcess: string = "Only the main process passes sound from the microphone.";
+  public static readonly receiverParameter: string = "receiver";
   public static readonly windowKeysNotFromMainProcess: string = "Only the main process reports its window keys.";
   public static readonly appWindowsName: string = "windows";
   public static readonly appShortcutsName: string = "shortcuts";
@@ -2817,6 +2820,18 @@ export class Resources {
 
   public static formatAppUpdateNotHeard(reason: string): string {
     return `A part failed to hear that an update's preparation started or was given up: ${reason}\n`;
+  }
+
+  public static formatMicrophoneNotNamed(moduleId: string): string {
+    return `The app's package.json doesn't name ${moduleId} in desktop.product.microphoneModule, so it receives no sound from the microphone.`;
+  }
+
+  public static formatMicrophoneTaken(moduleId: string): string {
+    return `${moduleId} already receives the sound from the microphone; end that first.`;
+  }
+
+  public static formatMicrophoneNotReceived(reason: string): string {
+    return `The part that receives the sound from the microphone failed, so it ended: ${reason}\n`;
   }
 
   public static formatWindowKeysNotHeard(reason: string): string {

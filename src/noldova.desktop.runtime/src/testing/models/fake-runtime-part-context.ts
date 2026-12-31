@@ -24,6 +24,7 @@ import { FakeModuleSettings } from "./fake-module-settings.js";
 import { FakeModuleTrash } from "./fake-module-trash.js";
 import { FakePermissionsContext } from "./fake-permissions-context.js";
 import { FakeRuntimeFiles } from "./fake-runtime-files.js";
+import { FakeRuntimeMicrophone } from "./fake-runtime-microphone.js";
 import { FakeRuntimeWebViews } from "./fake-runtime-web-views.js";
 import { FakeToolsContext } from "./fake-tools-context.js";
 
@@ -42,6 +43,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly webViews: FakeRuntimeWebViews = new FakeRuntimeWebViews();
   public readonly files: FakeRuntimeFiles = new FakeRuntimeFiles();
   public readonly secrets: FakeModuleSecrets = new FakeModuleSecrets();
+  public readonly microphone: FakeRuntimeMicrophone = new FakeRuntimeMicrophone();
   public readonly trash: FakeModuleTrash = new FakeModuleTrash();
   public readonly appWindows: FakeAppWindows = new FakeAppWindows();
   public readonly shortcuts: FakeAppShortcuts = new FakeAppShortcuts();
@@ -104,7 +106,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   }
 
   protected override parts(): readonly Pick<Fake<object>, "beStrict">[] {
-    return [this.database, this.dailyBackup, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.trash,
+    return [this.database, this.dailyBackup, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.microphone, this.trash,
       this.appWindows, this.shortcuts, this.updates];
   }
 }

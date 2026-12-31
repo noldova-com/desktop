@@ -2955,6 +2955,104 @@ export declare class FileShareResolve {
 }
 
 /**
+ * What the main process tells about the app's own microphone.
+ */
+export declare enum MicrophoneEventKind {
+  /**
+   * The microphone started for a window.
+   */
+  Started = "Started",
+
+  /**
+   * The next piece of sound.
+   */
+  Heard = "Heard",
+
+  /**
+   * The microphone ended, whatever ended it.
+   */
+  Ended = "Ended"
+}
+
+/**
+ * The payload of `desktop.microphone`: the app's own microphone started, heard sound or ended. Each start has a number
+ * of its own, so sound that comes late from an earlier start is never taken for the current one's.
+ */
+export declare class MicrophoneEvent {
+  /**
+   * What happened.
+   */
+  public readonly kind: MicrophoneEventKind;
+
+  /**
+   * The start's number, a positive integer.
+   */
+  public readonly attempt: number;
+
+  /**
+   * The id of the window the microphone started for.
+   */
+  public readonly window: number;
+
+  /**
+   * The sound as Base64: signed 16-bit little-endian samples, one channel, 16,000 a second; empty unless it is `Heard`.
+   */
+  public readonly samples: string;
+
+  /**
+   * Creates the payload.
+   *
+   * @param kind What happened.
+   * @param attempt The start's number, a positive integer.
+   * @param window The window's id, a positive integer.
+   * @param samples The sound as Base64, at most 131,072 characters; empty by default.
+   * @throws ArgumentOutOfRangeException synchronously when a number is not a positive integer, the sound is too long,
+   * `Heard` has no sound, or another kind has some.
+   *
+   * @example
+   * ```ts
+   * import { MicrophoneEvent, MicrophoneEventKind } from "@noldova/desktop.protocol";
+   *
+   * export const started: MicrophoneEvent = new MicrophoneEvent(MicrophoneEventKind.Started, 1, 3);
+   * ```
+   */
+  public constructor(kind: MicrophoneEventKind, attempt: number, window: number, samples?: string);
+
+  /**
+   * Reads a payload from its wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The payload.
+   * @throws JsonException synchronously when a field is missing, is one the constructor refuses, or is unknown; its path
+   * names the field.
+   *
+   * @example
+   * ```ts
+   * import { MicrophoneEvent } from "@noldova/desktop.protocol";
+   *
+   * export const ended: MicrophoneEvent = MicrophoneEvent.fromJson({ kind: "Ended", attempt: 1, window: 3 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): MicrophoneEvent;
+
+  /**
+   * Gives the payload's wire form.
+   *
+   * @returns The JSON object, without `samples` when there are none.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { MicrophoneEvent, MicrophoneEventKind } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new MicrophoneEvent(MicrophoneEventKind.Ended, 1, 3).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The payload of `desktop.windowClosed`: a window of the asking main process
  * closed for good.
  */
@@ -8462,6 +8560,13 @@ export declare class ShellMethods {
    * The runtime keeps each device's 20 newest and publishes `desktop.recentCommandsChanged`.
    */
   public static readonly recordCommand: QualifiedName;
+
+  /**
+   * `desktop.microphone`: the main process tells the runtime that the app's own microphone started, heard sound or ended;
+   * its payload is a `MicrophoneEvent` and its answer whether the part the app names took it. The runtime refuses it
+   * from any other client, and ends the sound itself when the main process's connection closes.
+   */
+  public static readonly microphone: QualifiedName;
 
   /**
    * `desktop.windowClosed`: the main process tells the runtime that one of its windows closed for good; its payload is a

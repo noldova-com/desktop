@@ -45,6 +45,7 @@ export class ProductInfoTests {
     updateFeed: "https://example.com/feed/",
     permissionsModule: "studio",
     browserModule: "pages",
+    microphoneModule: "recorder",
     webCacheSize: 250,
     updateExplanation: "Your files are kept.",
     installFolder: "Fixture Works",
@@ -77,6 +78,7 @@ export class ProductInfoTests {
       Assert.areEqual("first,second", product.linuxUpdateKeys.join());
       Assert.areEqual("Your files are kept.", product.updateExplanation);
       Assert.areEqual(250, product.webCacheSize);
+      Assert.areEqual("recorder", product.microphoneModule);
       Assert.isTrue(product.isManyWindows);
       Assert.isTrue(product.hasWindowOpacity);
       Assert.areEqual(
@@ -96,10 +98,11 @@ export class ProductInfoTests {
       Assert.isNull(unsigned.windowsPublisher);
       await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "linuxUpdateKeys"))));
       Assert.areEqual(0, ProductInfo.read(file).linuxUpdateKeys.length);
-      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "browserModule" && key !== "updateExplanation" && key !== "webCacheSize" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows" && key !== "windowOpacity"))));
+      await writeFile(file, JSON.stringify(Object.fromEntries(Object.entries(ProductInfoTests.PRODUCT).filter(([key]) => key !== "permissionsModule" && key !== "browserModule" && key !== "microphoneModule" && key !== "updateExplanation" && key !== "webCacheSize" && key !== "installFolder" && key !== "website" && key !== "tray" && key !== "manyWindows" && key !== "windowOpacity"))));
       Assert.isNull(ProductInfo.read(file).tray);
       Assert.isNull(ProductInfo.read(file).permissionsModule);
       Assert.isNull(ProductInfo.read(file).browserModule);
+      Assert.isNull(ProductInfo.read(file).microphoneModule);
       Assert.isNull(ProductInfo.read(file).localAddressModule);
       Assert.isNull(ProductInfo.read(file).installFolder);
       Assert.isNull(ProductInfo.read(file).website);

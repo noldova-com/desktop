@@ -16,6 +16,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { TabContentComponent } from "../../../../src/app/components/tab-content/tab-content.component";
 import { ViewToolbarBandComponent } from "../../../../src/app/components/view-toolbar-band/view-toolbar-band.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
+import { MicrophoneState } from "../../../../src/app/enums/microphone-state";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { FileSaveOutcome } from "../../../../src/app/enums/file-save-outcome";
 import { WindowPartFailureException } from "../../../../src/app/exceptions/window-part-failure.exception";
@@ -183,6 +184,7 @@ describe("TabContentComponent", () => {
     platform: "linux",
     timeFormats: new FakeTimeFormats().service,
     windowKey: "main",
+    microphone: { state: signal(MicrophoneState.Off), loudness: signal(0), placeButton: () => () => undefined, stop: () => undefined },
     isElevated: false,
     isBrowserApp: false,
     isWindowTranslucent: signal(false),

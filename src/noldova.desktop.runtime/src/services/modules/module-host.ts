@@ -41,6 +41,7 @@ import { FileGrantTable } from "../files/file-grant-table.js";
 import type { LauncherEntries } from "../launcher/launcher-entries.js";
 import { AppUpdates } from "../lifetime/app-updates.js";
 import { StartProgress } from "../lifetime/start-progress.js";
+import type { MicrophoneCenter } from "../microphone/microphone-center.js";
 import type { NotificationCenter } from "../notifications/notification-center.js";
 import { NotificationPolicy } from "../notifications/notification-policy.js";
 import { PermissionCenter } from "../permissions/permission-center.js";
@@ -76,6 +77,7 @@ export class ModuleHost {
   private readonly work: WorkTracker;
   private readonly awake: WorkTracker;
   private readonly launcher: LauncherEntries | undefined;
+  private readonly microphone: MicrophoneCenter | undefined;
   private readonly redactor: DiagnosticRedactor;
   private readonly closures: ClientClosures;
   private readonly windowKeys: WindowKeys;
@@ -135,7 +137,8 @@ export class ModuleHost {
     updates: AppUpdates = new AppUpdates(diagnostics),
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
     stopNoticeLimit: number = Resources.moduleStopNoticeLimit,
-    launcher?: LauncherEntries) {
+    launcher?: LauncherEntries,
+    microphone?: MicrophoneCenter) {
     this.declarations = declarations;
     this.noldovaDesktop = noldovaDesktop;
     this.progress = progress;
@@ -150,6 +153,7 @@ export class ModuleHost {
     this.work = work;
     this.awake = awake;
     this.launcher = launcher;
+    this.microphone = microphone;
     this.redactor = redactor;
     this.closures = closures;
     this.windowKeys = windowKeys;
@@ -436,7 +440,7 @@ export class ModuleHost {
     const context = new ModuleContext(
       declaration, this.dataDirectory, this.methods, this.events, this.commands, this.notifications, this.notificationPolicy, this.services, this.tools,
       settings, this.work, processes, this.diagnostics, this.redactor, database, this.closures, this.webViews, this.grants, this.dependencyStates, this.secrets,
-      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates, this.openDailyBackup, this.launcher);
+      this.appSurface, this.windowKeys, this.awake, this.trash, this.updates, this.openDailyBackup, this.launcher, this.microphone);
     try {
       await part.activateAsync(context);
     }
