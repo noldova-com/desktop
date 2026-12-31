@@ -570,7 +570,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Clock changes and resets wait behind earlier changes to each format, and the selected clock follows the latest time format.
   Beside each format's field, a note shows the time Settings opened at using the text in the field.
   A blank format goes back to its default.
-  Text and numbers typed after a save started stay in the field when that save finishes, even if it fails.
+  Settings keeps a typed number or text with its error across page changes and searches until that edit is saved or the person takes it back.
+  Escape returns to the latest setting.
+  An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
@@ -1010,7 +1012,7 @@ A web view needs no layer: it is a part of the page.
   A part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
   Each setting shows the latest change while earlier saves finish, so the next change builds on it.
-  If the last save fails, the setting shows the value the runtime has again.
+  If the last save fails and the field has no draft, the setting shows the value the runtime has again.
   Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.

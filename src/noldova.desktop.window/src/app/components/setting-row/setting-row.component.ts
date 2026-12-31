@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type Signal, type WritableSignal, computed, input, linkedSignal, output, untracked } from "@angular/core";
+import { Component, ElementRef, type Signal, computed, effect, input, linkedSignal, output, untracked, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, ChoicePillsComponent, FieldMessageComponent, SelectComponent, SelectOption, SliderComponent, TextFieldComponent, TooltipDirective }
@@ -36,6 +36,7 @@ import { SettingListComponent } from "../setting-list/setting-list.component.js"
 export class SettingRowComponent {
   private static count: number = 0;
 
+  private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("field", { read: ElementRef<HTMLInputElement> });
   private readonly index: number = SettingRowComponent.count++;
 
   protected readonly resources: typeof Resources = Resources;
@@ -59,23 +60,14 @@ export class SettingRowComponent {
     const kept = this.kept();
     return this.isUnlimited() ? null : kept;
   });
-  protected readonly error: WritableSignal<string | null> = linkedSignal<JsonValue, string | null>({ source: this.current, computation: () => null });
   protected readonly refusal: Signal<string | null> = computed(() => {
     const check = this.check();
     const value = this.current();
     return Object.isNull(check) || this.definition().type.kind === SettingKind.List ? null : untracked(() => check(this.asString(value)));
   });
-  protected readonly entry: WritableSignal<TextEntry | null> = linkedSignal<JsonValue, TextEntry | null>({
-    source: this.current,
-    computation: (_current, previous) => {
-      const entry = previous?.value ?? null;
-      return Object.isNull(entry) || Object.isNull(entry.message) ? null : entry;
-    }
-  });
-  protected readonly fieldText: Signal<string> = computed(() => this.entry()?.text ?? this.asString(this.current()));
   protected readonly message: Signal<string | null> = computed(() => {
-    const entry = this.entry();
-    return this.error() ?? (Object.isNull(entry) ? this.refusal() : entry.message);
+    const draft = this.draft();
+    return Object.isUndefined(draft) ? this.refusal() : draft.message;
   });
   protected readonly describedBy: Signal<string> = computed(() =>
     [this.descriptionId, ...Object.isNull(this.note()) ? [] : [this.noteId], ...Object.isNull(this.message()) ? [] : [this.errorId]].join(Resources.idListSeparator));
@@ -105,7 +97,7 @@ export class SettingRowComponent {
 
   public readonly definition = input.required<SettingDefinition>();
   public readonly value = input<JsonValue | undefined>(undefined);
-  public readonly draft = input<string | undefined>(undefined);
+  public readonly draft = input<TextEntry | undefined>(undefined);
   public readonly newest = input<Signal<JsonValue | undefined> | undefined>(undefined);
   public readonly isSet = input<boolean>(false);
   public readonly query = input<string>(String.empty);
@@ -120,17 +112,29 @@ export class SettingRowComponent {
   public readonly supplied = input<readonly SettingOption[] | null>(null);
   public readonly check = input<((value: string) => string | null) | null>(null);
   public readonly changed = output<JsonValue>();
-  public readonly drafted = output<string | undefined>();
+  public readonly drafted = output<TextEntry | undefined>();
   public readonly reset = output<void>();
   public readonly run = output<void>();
   public readonly noteRun = output<SettingNoteAction>();
 
+  public constructor() {
+    effect(() => {
+      const field = this.field()?.nativeElement;
+      if (Object.isUndefined(field))
+        return;
+      const stored = field.type === "number" ? String(this.shownNumber() ?? String.empty) : this.asString(this.current());
+      const text = this.draft()?.text ?? stored;
+      if (field.value !== text)
+        field.value = text;
+    });
+  }
+
   protected choose(value: JsonValue): void {
-    this.error.set(null);
     this.changed.emit(value);
   }
 
   protected chooseUnlimited(isChecked: boolean): void {
+    this.drafted.emit(undefined);
     if (isChecked) {
       this.choose(null);
       return;
@@ -143,39 +147,25 @@ export class SettingRowComponent {
       return;
     const value = event.target.valueAsNumber;
     const type = this.definition().type;
-    if (!Number.isNaN(value) && type.accepts(value)) {
+    const accepted = !Number.isNaN(value) && type.accepts(value);
+    this.drafted.emit(new TextEntry(event.target.value, accepted ? null : Resources.formatNumberRange(type.minimum, type.maximum, type.step)));
+    if (accepted)
       this.choose(value);
-      return;
-    }
-    this.error.set(Resources.formatNumberRange(type.minimum, type.maximum, type.step));
-  }
-
-  protected revertNumber(event: Event): void {
-    if (!(event.target instanceof HTMLInputElement))
-      return;
-    if (Object.isNull(this.error()) && event.target.valueAsNumber === this.current())
-      return;
-    event.stopPropagation();
-    event.target.value = String(this.current());
-    this.drafted.emit(undefined);
-    this.error.set(null);
   }
 
   protected draftText(event: Event): void {
     if (event.target instanceof HTMLInputElement)
-      this.drafted.emit(event.target.value);
+      this.drafted.emit(new TextEntry(event.target.value, null));
   }
 
-  protected revertText(event: Event): void {
+  protected revert(event: Event): void {
     if (!(event.target instanceof HTMLInputElement))
       return;
     const stored = this.asString(this.current());
-    if (Object.isNull(this.entry()) && Object.isNull(this.error()) && event.target.value === stored)
+    if (Object.isUndefined(this.draft()) && event.target.value === stored)
       return;
     event.stopPropagation();
     event.target.value = stored;
-    this.entry.set(null);
-    this.error.set(null);
     this.drafted.emit(undefined);
   }
 
@@ -185,12 +175,12 @@ export class SettingRowComponent {
     const value = event.target.value;
     if (this.isRequired() && String.isNullOrWhitespace(value)) {
       event.target.value = this.asString(this.definition().defaultValue);
-      this.entry.set(null);
+      this.drafted.emit(undefined);
       this.reset.emit();
       return;
     }
     const refused = this.check()?.(value) ?? null;
-    this.entry.set(new TextEntry(value, refused));
+    this.drafted.emit(new TextEntry(value, refused));
     if (Object.isNull(refused))
       this.choose(value);
   }

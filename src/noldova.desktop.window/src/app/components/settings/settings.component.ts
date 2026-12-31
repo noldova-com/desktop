@@ -23,6 +23,7 @@ import type { SettingsPageEntry } from "../../models/settings/settings-page-entr
 import type { SettingsRow } from "../../models/settings/settings-row.js";
 import { ShortcutRow } from "../../models/settings/shortcut-row.js";
 import { TextMatch } from "../../models/settings/text-match.js";
+import { TextEntry } from "../../models/text-entry.js";
 import { Resources } from "../../../resources.js";
 import { ClockSettingService } from "../../services/clock-setting.service.js";
 import { CommandService } from "../../services/command.service.js";
@@ -75,7 +76,7 @@ export class SettingsComponent {
   private readonly pageHost: Signal<SettingsPageHostComponent | undefined> = viewChild(SettingsPageHostComponent);
   private readonly isOpening: WritableSignal<boolean> = signal(false);
   private readonly isTrayAvailable: WritableSignal<boolean> = signal(true);
-  private readonly drafts: WritableSignal<ReadonlyMap<string, readonly [string, string, string]>> = signal(new Map());
+  private readonly drafts: WritableSignal<ReadonlyMap<string, TextEntry>> = signal(new Map());
   private readonly now: Date = new Date();
   private focusedControl: HTMLElement | null = null;
   private readonly injector = inject(Injector);
@@ -229,7 +230,7 @@ export class SettingsComponent {
     if (definition.type.kind === SettingKind.Languages)
       return this.spelling.noteFor(this.values().get(name));
     if (this.isFormat(definition))
-      return Resources.formatPatternPreview(DatePattern.format(this.now, this.draftFor(definition) ?? this.latestText(definition)));
+      return Resources.formatPatternPreview(DatePattern.format(this.now, this.draftFor(definition)?.text ?? this.latestText(definition)));
     return name === Resources.trayIconSetting && !this.isTrayAvailable() ? Resources.noTrayHostNote : this.settingNotes.read(name);
   }
 
@@ -237,28 +238,31 @@ export class SettingsComponent {
     return definition.name.text === Resources.timeFormatSetting || definition.name.text === Resources.dateTimeFormatSetting;
   }
 
-  protected draft(definition: SettingDefinition, text: string | undefined): void {
-    if (Object.isUndefined(text)) {
+  protected draft(definition: SettingDefinition, entry: TextEntry | undefined): void {
+    if (Object.isUndefined(entry))
       this.dropDraft(definition);
-      return;
-    }
-    this.drafts.update(t => new Map([...t, [definition.name.text, [text, this.storedText(definition), this.latestText(definition)] as const]]));
+    else
+      this.drafts.update(t => new Map([...t, [definition.name.text, entry]]));
   }
 
-  protected draftFor(definition: SettingDefinition): string | undefined {
-    const draft = this.drafts().get(definition.name.text);
-    if (Object.isUndefined(draft))
-      return undefined;
-    const [text, stored, queued] = draft;
-    const value = this.storedText(definition);
-    return value === stored || value === queued ? text : undefined;
+  protected draftFor(definition: SettingDefinition): TextEntry | undefined {
+    return this.drafts().get(definition.name.text);
   }
 
   protected change(definition: SettingDefinition, value: JsonValue): void {
     this.revealer?.disconnect();
-    this.dropDraft(definition);
+    if (definition === this.clock.definition)
+      this.dropDraft(definition);
+    const entry = this.draftFor(definition);
     const changing = definition === this.clock.definition ? this.clock.chooseAsync(value) : this.switches.setAsync(definition.name.text, value);
-    changing.catch((error: unknown) => this.errors.handleError(error));
+    void changing.then(() => {
+      if (!Object.isUndefined(entry) && this.draftFor(definition) === entry)
+        this.dropDraft(definition);
+    }, (error: unknown) => {
+      if (!Object.isUndefined(entry) && this.draftFor(definition) === entry)
+        this.draft(definition, new TextEntry(entry.text, Resources.settingSaveFailed));
+      this.errors.handleError(error);
+    });
   }
 
   protected reset(definition: SettingDefinition): void {

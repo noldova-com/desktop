@@ -321,7 +321,117 @@ describe("SettingsComponent", () => {
     }
   }
 
-  it("keeps a newer draft when the queued format is saved and drops it on a different stored format", async () => {
+  for (const number of ["0.5", "-5", "14e0"]) {
+    it(`lets the browser finish typing ${number} in a number setting`, async () => {
+      settings.definitions.set([SettingsFixture.define("clock.offset", "Offset", "The offset.", SettingType.number(-20, 20, 0.5), 1, "Clock", "Ticks")]);
+      render();
+      await page.getByRole("treeitem", { name: "Clock", exact: true }).click();
+      const field = DomFixture.oneOf(element(), "[data-setting='clock.offset'] input", HTMLInputElement);
+      field.focus();
+      field.select();
+      for (const key of number) {
+        await userEvent.keyboard(key);
+        fixture.detectChanges();
+      }
+
+      expect(field.valueAsNumber).toBe(Number(number));
+    });
+  }
+
+  for (const [name, title, query, refused, stored] of [["desktop.panelSize", "Appearance", "Interface text size", "99", "13"],
+    ["clock.sites", "Clock", "Sites", "git hub.com", "example.org"]] as const) {
+    it(`keeps a refused ${name} and its error when changing pages or searching`, async () => {
+      await renderSitesAsync("example.org");
+      await searchAsync(String.empty);
+      const open = async (label: string): Promise<void> => {
+        await page.getByRole("treeitem", { name: label, exact: true }).click();
+        fixture.detectChanges();
+      };
+      const field = (): HTMLInputElement => DomFixture.oneOf(element(), `[data-setting='${name}'] input`, HTMLInputElement);
+      const read = (): readonly string[] => [field().value, String(field().getAttribute("aria-invalid")), ...texts(`[data-setting='${name}'] [role=alert]`)];
+      await open(title);
+      field().value = refused;
+      field().dispatchEvent(new Event("input"));
+      field().dispatchEvent(new Event("change"));
+      fixture.detectChanges();
+      const original = read();
+      expect(original).toEqual([refused, "true", expect.stringMatching(/.+/)]);
+      await open("Notifications");
+      await open(title);
+      expect(read()).toEqual(original);
+      await searchAsync("greeting");
+      await searchAsync(query);
+      expect(read()).toEqual(original);
+      field().focus();
+      await userEvent.keyboard("{Escape}");
+      fixture.detectChanges();
+
+      expect(read()).toEqual([stored, "null"]);
+    });
+  }
+
+  for (const [definition, first, second, typed] of [[SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm:ss"], [SettingsFixture.panelSize, "14", "15", "16"]] as const) {
+    for (const fails of [true, false]) {
+      it(`keeps typing in ${definition.title} across two saves when the second ${fails ? "fails" : "succeeds"}`, async () => {
+        settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+        render();
+        if (definition === SettingsFixture.panelSize)
+          await page.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+        const field = DomFixture.oneOf(element(), `[data-setting='${definition.name.text}'] input`, HTMLInputElement);
+        const edit = (text: string, event: string): void => {
+          field.value = text;
+          field.dispatchEvent(new Event(event));
+          fixture.detectChanges();
+        };
+        let saved = (): void => undefined;
+        settings.held = new Promise<void>(resolve => saved = resolve);
+        edit(first, "change");
+        await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+        const failure = new Error("The disk is full.");
+        let finish = (): void => undefined;
+        settings.held = new Promise<void>((resolve, reject) => {
+          finish = () => fails ? reject(failure) : resolve();
+        });
+        edit(second, "change");
+        edit(typed, "input");
+        saved();
+        await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+        fixture.detectChanges();
+        const between = field.value;
+        finish();
+        if (fails)
+          await vi.waitFor(() => expect(errors).toEqual([failure]));
+        else
+          await vi.waitFor(() => expect(String(settings.values().get(definition.name.text))).toBe(second));
+        fixture.detectChanges();
+
+        expect([between, field.value]).toEqual([typed, typed]);
+      });
+    }
+  }
+
+  it("keeps the draft and its save error until a retry succeeds", async () => {
+    const field = await renderSitesAsync("example.org");
+    settings.failure = new Error("The disk is full.");
+    field.value = "github.com";
+    field.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    await searchAsync("greeting");
+    await searchAsync("Sites");
+    const restored = DomFixture.oneOf(element(), "[data-setting='clock.sites'] input", HTMLInputElement);
+    expect([restored.value, sitesMessage()]).toEqual(["github.com", "Could not save this setting."]);
+    settings.failure = null;
+    settings.held = Promise.resolve();
+    restored.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(settings.values().get("clock.sites")).toBe("github.com"));
+    fixture.detectChanges();
+    settings.values.set(new Map([["clock.sites", "example.org"]]));
+    fixture.detectChanges();
+
+    expect([restored.value, sitesMessage()]).toEqual(["example.org", String.empty]);
+  });
+
+  it("keeps a newer draft across a save and a change from another window", async () => {
     settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
     render();
     const field = DomFixture.oneOf(element(), "[data-setting='desktop.timeFormat'] input", HTMLInputElement);
@@ -342,7 +452,7 @@ describe("SettingsComponent", () => {
     settings.values.set(new Map([["desktop.timeFormat", "H:mm"]]));
     fixture.detectChanges();
 
-    expect([afterSave, field.value]).toEqual(["HH:mm:ss", "H:mm"]);
+    expect([afterSave, field.value]).toEqual(["HH:mm:ss", "HH:mm:ss"]);
   });
 
   it("queues a second Clock choice behind the first one and shows it immediately", async () => {
