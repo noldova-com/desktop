@@ -133,6 +133,7 @@ export class IpcRouter {
     ipc.handle(Resources.webViewPasteChannel, (event, module, view) => this.onWebView(event, false, t => views.paste(t, module, view)));
     ipc.handle(Resources.developerToolsPlaceChannel, (event, module, view, place, isAway) =>
       this.onWebView(event, false, t => views.placeDeveloperTools(t, module, view, place, isAway)));
+    ipc.handle(Resources.developerToolsPartChannel, (event, module, view, part) => this.onWebView(event, false, t => views.showDeveloperToolsPartAsync(t, module, view, part)));
     ipc.handle(Resources.developerToolsPictureChannel, (event, module, view) => this.onWebView(event, null, t => views.captureDeveloperToolsAsync(t, module, view)));
     ipc.on(Resources.developerToolsShareChannel, (event, dock, share) => this.onWebView(event, undefined, () => views.keepDeveloperToolsShare(dock, share)));
     ipc.on(Resources.developerToolsLookChannel, (event, look) => this.onWebView(event, false, t => views.setDeveloperToolsLook(t, look)));

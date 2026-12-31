@@ -145,6 +145,9 @@ export class Resources {
   public static readonly developerToolsPlaceChannel: string = "desktop:developerToolsPlace";
   public static readonly developerToolsPictureTurns: number = 10;
   public static readonly developerToolsPictureWait: number = 30;
+  public static readonly developerToolsPartChannel: string = "desktop:developerToolsPart";
+  public static readonly developerToolsPartWait: number = 300;
+  public static readonly developerToolsMetrics: "Emulation.setDeviceMetricsOverride" = "Emulation.setDeviceMetricsOverride";
   public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
   public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
@@ -1362,7 +1365,7 @@ export class Resources {
   public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
   public static readonly executionContextNameField: string = "executionContextName";
   public static readonly linkRecordWorld: string = "noldova.linkRecord";
-  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; const plain = address => { const url = URL.parse(address); if (url === null) return address; url.username = url.password = ""; return url.href; }; const matches = address => record !== null && performance.now() - record.event.timeStamp <= span && !record.event.defaultPrevented && [record.address, plain(record.address)].includes(address); globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; })()`;
+  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; let press = null; let isWaiting = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href, press }; }; const expect = () => { record = null; press = null; isWaiting = true; }; const forget = () => { record = null; press = null; isWaiting = false; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { expect(); isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (!event.isTrusted || keep.includes(event.key)) return; if (event.repeat) record = null; else expect(); }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = forget; globalThis.noldovaNotePress = number => { press = isWaiting ? number : null; if (isWaiting && record !== null) record.press = number; isWaiting = false; }; globalThis.noldovaExpectKeys = () => { forget(); relayedUntil = performance.now() + span; }; const plain = address => { const url = URL.parse(address); if (url === null) return address; url.username = url.password = ""; return url.href; }; const matches = address => record !== null && performance.now() - record.event.timeStamp <= span && !record.event.defaultPrevented && [record.address, plain(record.address)].includes(address); globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; globalThis.noldovaTakePressedLink = (address, number) => { if (!matches(address)) return null; const isSame = record.press === number; record = null; return isSame; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly downloadRequestLimit: number = 5;
@@ -2210,6 +2213,7 @@ export class Resources {
     webViewPaste: Resources.webViewPasteChannel,
     developerToolsLook: Resources.developerToolsLookChannel,
     developerToolsPlace: Resources.developerToolsPlaceChannel,
+    developerToolsPart: Resources.developerToolsPartChannel,
     developerToolsPicture: Resources.developerToolsPictureChannel,
     developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
@@ -3008,6 +3012,14 @@ export class Resources {
 
   public static formatPermissionRefusedScript(name: string): string {
     return `console.warn(${JSON.stringify(`"${name}" was refused: a page here can't use it, or only right after the person's own press in the frame that asks.`)})`;
+  }
+
+  public static formatNotePressScript(press: number): string {
+    return `globalThis.noldovaNotePress?.(${press})`;
+  }
+
+  public static formatTakePressedLinkScript(address: string, press: number): string {
+    return `globalThis.noldovaTakePressedLink?.(${JSON.stringify(address)}, ${press})`;
   }
 
   public static formatTakeLinkScript(address: string): string {
@@ -4072,6 +4084,10 @@ export class Resources {
     return `The window's bounds from the runtime could not be kept on this device, so its next start waits for the runtime's: ${reason}`;
   }
 
+  public static formatDeveloperToolsShift(x: number, y: number): string {
+    return `html { transform: translate(${-x}px, ${-y}px) !important; }`;
+  }
+
   public static formatDeveloperToolsTitle(page: string): string {
     return String.isNullOrWhitespace(page) ? Resources.developerToolsLabel : `${Resources.developerToolsLabel} - ${page}`;
   }
@@ -4086,6 +4102,10 @@ export class Resources {
 
   public static formatDeveloperToolsNotOpened(failure: string): string {
     return `The developer tools of a web view couldn't be opened: ${failure}`;
+  }
+
+  public static formatDeveloperToolsPartNotShown(error: string): string {
+    return `The developer tools beside an open panel couldn't be shown: ${error}`;
   }
 
   public static formatLayerPlaceInvalid(windowId: number, failure: string): string {

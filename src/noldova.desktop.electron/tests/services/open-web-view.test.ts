@@ -54,6 +54,7 @@ import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-res
 import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeFormPage } from "../fixtures/fake-form-page.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
+import { FakeLinkPage } from "../fixtures/fake-link-page.fixture.js";
 import { FakePreventableEvent } from "../fixtures/fake-preventable-event.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
@@ -8265,7 +8266,7 @@ export class OpenWebViewTests {
   @TestData("https://frame.test/", false, false)
   public async opensAnAppForANewWindowOnlyWhenThePersonPressedThatLinkInThePageItself(referrer: string, isLink: boolean, opens: boolean): Promise<void> {
     const harness = await OpenWebViewTests.openWithAppLinksAsync();
-    harness.contents.onLink = () => Promise.resolve(isLink);
+    harness.contents.onLink = () => Promise.resolve(isLink ? true : null);
 
     harness.contents.inputInPage("mouseDown");
     harness.contents.openWindow("mailto:ada@example.com", referrer);
@@ -8346,24 +8347,25 @@ export class OpenWebViewTests {
   @TestData("another place", false)
   @TestData("another place after that link", false)
   @TestData("another place after that link asked for another app", false)
+  @TestData("another place after that link, pressed while an agent had control", false)
+  @TestData("another place after that link, pressed before an agent had control", false)
   @TestData("another place while the app is looked up", false)
   @TestData("that link in a page that can't be read", false)
   public async opensAMailLinkAtOnceOnlyWhenThePersonPressed(way: string, opens: boolean): Promise<void> {
     const harness = await OpenWebViewTests.openWithAppLinksAsync();
     const { contents } = harness;
     const main = new FakeWebViewFrame(1, "https://example.com");
-    let pressedLink: string | null = null;
-    contents.onLink = code => {
-      if (way === "that link in a page that can't be read")
-        return Promise.reject(new Error("The page is gone."));
-      const isLink = !Object.isNull(pressedLink) && code.includes(`"${pressedLink}"`);
-      pressedLink = isLink || code.includes("noldovaForgetLink") ? null : pressedLink;
-      return Promise.resolve(isLink);
-    };
-    const press = (isLink: boolean): void => {
+    const page = new FakeLinkPage();
+    contents.onLink = code => way === "that link in a page that can't be read" ? Promise.reject(new Error("The page is gone.")) : page.runAsync(code);
+    const pressAsync = (isLink: boolean): Promise<void> => {
       harness.time += 100;
+      page.time += 100;
       contents.inputInPage("mouseDown");
-      pressedLink = isLink ? "mailto:ada@example.com" : pressedLink;
+      if (isLink) {
+        page.down();
+        page.click("mailto:ada@example.com");
+      }
+      return OpenWebViewTests.drainAsync();
     };
     const followAsync = (address: string): Promise<void> => {
       contents.navigateFrame(address, true, main);
@@ -8371,19 +8373,28 @@ export class OpenWebViewTests {
     };
 
     if (way === "that link after another place")
-      press(false);
-    if (way.startsWith("another place after that link")) {
-      press(true);
+      await pressAsync(false);
+    if (way.endsWith("had control")) {
+      const isWhile = way.includes("while");
+      if (isWhile)
+        await harness.open.setControlledAsync(true);
+      await pressAsync(true);
+      if (!isWhile)
+        await harness.open.setControlledAsync(true);
+      await harness.open.setControlledAsync(false);
+    }
+    else if (way.startsWith("another place after that link")) {
+      await pressAsync(true);
       await followAsync(way.endsWith("app") ? "meetings:join" : "mailto:ada@example.com");
     }
     if (way === "another place while the app is looked up")
       harness.onFindApp = () => {
-        press(false);
+        contents.inputInPage("mouseDown");
         return Promise.resolve();
       };
     harness.events.length = 0;
     harness.openedApps.length = 0;
-    press(way.startsWith("that link") || way === "another place while the app is looked up");
+    await pressAsync(way.startsWith("that link") || way === "another place while the app is looked up");
     await followAsync("mailto:ada@example.com");
 
     Assert.areEqual(opens ? "mailto:ada@example.com" : String.empty, harness.openedApps.join("|"));
@@ -8548,6 +8559,35 @@ export class OpenWebViewTests {
     Assert.areEqual("AppLinkRequested 1,AppLinkSettled 1,AppLinkRequested 2", harness.events.map(t => `${t.kind} ${String(t.details["id"])}`).join(","));
     Assert.isTrue(await open.appLinks?.answerAsync("2", true) ?? false);
     Assert.areEqual("meetings:second", harness.openedApps.join("|"));
+  }
+
+  @TestMethod
+  public async opensANewerPressesMailLinkAtOnceWhenAnOlderOnesRedirectAskedInBetween(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithAppLinksAsync();
+    const { contents, open } = harness;
+    const main = new FakeWebViewFrame(1, "https://example.com");
+    const page = new FakeLinkPage();
+    contents.onLink = code => page.runAsync(code);
+    const pressAsync = (address: string): Promise<void> => {
+      harness.time += 100;
+      page.time += 100;
+      contents.inputInPage("mouseDown");
+      page.down();
+      page.click(address);
+      return OpenWebViewTests.drainAsync();
+    };
+    await pressAsync("https://example.com/go");
+    contents.navigateFrame("https://example.com/go", true, main);
+    await pressAsync("mailto:ada@example.com");
+
+    const isOlderFollowed = open.followsExternalLink({ requestingUrl: "https://example.com/", isMainFrame: true, externalURL: "meetings:first" });
+    await OpenWebViewTests.drainAsync();
+    contents.navigateFrame("mailto:ada@example.com", true, main);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.isTrue(isOlderFollowed);
+    Assert.areEqual("AppLinkRequested,AppLinkSettled", harness.events.map(t => t.kind).join(","));
+    Assert.areEqual("mailto:ada@example.com", harness.openedApps.join("|"));
   }
 
   @TestMethod
@@ -12997,10 +13037,12 @@ export class OpenWebViewTests {
     contents.origin = "https://example.com";
     let isPressed = false;
     contents.on("input-event", () => isPressed = true);
-    contents.onLink = () => {
+    contents.onLink = code => {
+      if (!code.includes("noldovaTake"))
+        return Promise.resolve(undefined);
       const isLink = isPressed;
       isPressed = false;
-      return Promise.resolve(isLink);
+      return Promise.resolve(isLink ? true : null);
     };
     harness.time = 10000;
     harness.events.length = 0;

@@ -115,6 +115,7 @@ export interface IPreloadBridge {
   leaveWebViewMenu(moduleId: string, view: string, number: number): Promise<boolean>;
   openDeveloperTools(moduleId: string, view: string, dock?: string): Promise<boolean>;
   placeDeveloperTools(moduleId: string, view: string, place: unknown, isAway: boolean): Promise<boolean>;
+  showDeveloperToolsPart(moduleId: string, view: string, part: unknown): Promise<boolean>;
   captureDeveloperTools(moduleId: string, view: string): Promise<unknown>;
   keepDeveloperToolsShare(dock: string, share: number): void;
   closeDeveloperTools(moduleId: string, view: string): Promise<boolean>;

@@ -18,3 +18,7 @@
 :host(.nol-split-sash-at-row) {
   margin-top: calc(var(--nol-window-row-height) * -1);
 }
+
+:host(.nol-split-sash-over) {
+  z-index: 3;
+}

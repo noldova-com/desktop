@@ -115,6 +115,7 @@ export class Resources {
     ["desktop.settings", ["desktop.app"]],
     ["desktop.commandLine", ["desktop.app"]],
     ["desktop.tabArrange", ["desktop.tab"]],
+    ["desktop.autoHideDock", ["desktop.tab"]],
     ["desktop.tabToolbars", ["desktop.tab"]],
     ["desktop.tabClose", ["desktop.tab"]],
     ["desktop.tabDestinations", ["desktop.tabMoveTo"]],

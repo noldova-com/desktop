@@ -18,6 +18,7 @@ import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "
 
 import { MarkComponent } from "../mark/mark.component";
 import { HandedLinks } from "./handed-links";
+import { ShownAppQuestion } from "./shown-app-question";
 import { ShownQuestion } from "./shown-question";
 import { ShownView } from "./shown-view";
 
@@ -52,7 +53,7 @@ export class PageComponent {
   protected readonly tools: WritableSignal<string> = signal("none");
   protected readonly layer: WritableSignal<string> = signal("none");
   protected readonly questions: WritableSignal<readonly ShownQuestion[]> = signal([]);
-  protected readonly appQuestions: WritableSignal<readonly WebViewEvent[]> = signal([]);
+  protected readonly appQuestions: WritableSignal<readonly ShownAppQuestion[]> = signal([]);
   protected readonly choices: WritableSignal<string> = signal(String.empty);
   protected readonly answers: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   protected readonly dismissals: WritableSignal<string> = signal(String.empty);
@@ -100,6 +101,11 @@ export class PageComponent {
       .catch((error: unknown) => this.failure.set(`The address failed: ${String(error)}`));
   }
 
+  protected showSecond(): void {
+    this.handles[0]?.hide();
+    this.handles[1]?.show();
+  }
+
   protected openHanded(): void {
     const address = HandedLinks.take(this.instance());
     if (!Object.isNull(address))
@@ -115,9 +121,9 @@ export class PageComponent {
     this.chooseAsync(text).catch((error: unknown) => this.failure.set(`The choice failed: ${String(error)}`));
   }
 
-  protected replyToLink(question: unknown, isOpened: boolean): void {
-    this.appQuestions.set([]);
-    this.handles[0]?.answerAppLinkAsync?.(String(question), isOpened).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
+  protected replyToLink(question: ShownAppQuestion, isOpened: boolean): void {
+    this.appQuestions.update(list => list.filter(t => t !== question));
+    this.handles.find(t => t.id === question.view)?.answerAppLinkAsync?.(question.id, isOpened).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
   }
 
   private async replyAsync(question: string, answer: WebViewPermissionAnswer): Promise<void> {
@@ -201,9 +207,9 @@ export class PageComponent {
     if (event.kind === WebViewEventKind.PermissionRequested)
       this.questions.update(list => [...list, new ShownQuestion(event)]);
     if (event.kind === WebViewEventKind.AppLinkRequested)
-      this.appQuestions.set([event]);
+      this.appQuestions.update(list => [...list, new ShownAppQuestion(id, event)]);
     if (event.kind === WebViewEventKind.AppLinkSettled)
-      this.appQuestions.set([]);
+      this.appQuestions.update(list => list.filter(t => t.view !== id || t.id !== event.details["id"]));
     if (event.kind === WebViewEventKind.PermissionSettled)
       this.questions.update(list => list.filter(t => t.id !== event.details["id"]));
     if (!Object.isNull(key) && (PageComponent.SEARCHES.has(key) || PageComponent.STEPS.includes(key)))

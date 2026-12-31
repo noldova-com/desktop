@@ -6647,6 +6647,24 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async showsAPartOnlyOfTheToolsOfTheModulesOwnView(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const ask = (...values: readonly unknown[]): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:developerToolsPart", event, ...values));
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION).contents.id);
+    const part = { x: 110, y: 20, width: 200, height: 200, hasKeyboard: true };
+
+    const early = await ask("browser", opened, part);
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened, "Right");
+    const refused = [await ask("notes", opened, part), await ask("browser", "9", part), await ask("browser", opened, "part")];
+    const shown = [await ask("browser", opened, part), await ask("browser", opened, null)];
+
+    Assert.areEqual("false [false,false,false] [true,true]", `${early} ${JSON.stringify(refused)} ${JSON.stringify(shown)}`);
+    Assert.areEqual("show,part 110 20 200 200,part ", electron.webViews.toolsWindows[0]?.calls.join(","));
+  }
+
+  @TestMethod
   public async logsAKeptPlaceOfTheDeveloperToolsItCantReadAndOpensThemAtTheBottom(): Promise<void> {
     const process = new FakeMainProcessEnvironment("linux");
     process.webViews = new Map([["browser", WebViewHostTests.DECLARATION]]);

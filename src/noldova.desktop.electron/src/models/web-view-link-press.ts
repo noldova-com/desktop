@@ -8,8 +8,10 @@
 
 export class WebViewLinkPress {
   public readonly at: number;
+  public readonly number: number;
 
-  public constructor(at: number) {
+  public constructor(at: number, number: number) {
     this.at = at;
+    this.number = number;
   }
 }

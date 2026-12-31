@@ -11,14 +11,14 @@ import type { WebViewLinkPress } from "../models/web-view-link-press.js";
 export class WebViewPressProof {
   public readonly press: WebViewLinkPress;
   public readonly needsLink: boolean;
-  public readonly wasLinkPressedAsync: () => Promise<boolean>;
+  public readonly takeLinkAsync: () => Promise<boolean | null>;
   private readonly readRecent: () => boolean;
   private readonly readLast: () => boolean;
 
-  public constructor(press: WebViewLinkPress, needsLink: boolean, wasLinkPressedAsync: () => Promise<boolean>, readRecent: () => boolean, readLast: () => boolean) {
+  public constructor(press: WebViewLinkPress, needsLink: boolean, takeLinkAsync: () => Promise<boolean | null>, readRecent: () => boolean, readLast: () => boolean) {
     this.press = press;
     this.needsLink = needsLink;
-    this.wasLinkPressedAsync = wasLinkPressedAsync;
+    this.takeLinkAsync = takeLinkAsync;
     this.readRecent = readRecent;
     this.readLast = readLast;
   }

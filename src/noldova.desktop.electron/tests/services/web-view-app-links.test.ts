@@ -44,7 +44,7 @@ class AppLinksHarness {
   }
 
   public followAsync(address: string): Promise<boolean> {
-    return this.links.followAsync(address, "https://example.com", new WebViewPressProof(new WebViewLinkPress(1), this.needsLink, () => Promise.resolve(this.isLinkPressed), () => this.isRecent, () => this.isLast));
+    return this.links.followAsync(address, "https://example.com", new WebViewPressProof(new WebViewLinkPress(1, 1), this.needsLink, () => Promise.resolve(this.isLinkPressed ? true : null), () => this.isRecent, () => this.isLast));
   }
 
   public change(way: string): void {

@@ -35,10 +35,10 @@ export class WebViewAppLinks {
     this.leave();
     const link = new WebViewAppLink(new URL(address).href, origin);
     this.link = link;
-    const isLinkPressed = await press.wasLinkPressedAsync();
-    if (press.needsLink && !isLinkPressed)
+    const isSamePress = await press.takeLinkAsync();
+    if (press.needsLink && Object.isNull(isSamePress))
       return false;
-    const opensAtOnce = isLinkPressed && WebViewAppLinkPolicy.judge(link.address) === WebViewAppLinkKind.Opens;
+    const opensAtOnce = isSamePress === true && WebViewAppLinkPolicy.judge(link.address) === WebViewAppLinkKind.Opens;
     const app = await this.shell.findAppAsync(link.address);
     if (!link.isCurrent || !press.isRecent)
       return false;
