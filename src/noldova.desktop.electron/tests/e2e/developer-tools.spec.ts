@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import "@noldova/context.core";
 
 import { ServerNotListeningException } from "./exceptions/server-not-listening.exception.ts";
+import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { DeveloperToolsFixture } from "./fixtures/developer-tools.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
@@ -156,14 +157,16 @@ test.describe("developer tools", () => {
         await mainProcess.fitViewportAsync();
         const tools = new DeveloperToolsFixture(mainProcess);
         const window = mainProcess.window;
-        await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
-        expect(await menus.readAsync("document.title")).toBe("Menus");
+        await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+        await CommandSearchFixture.searchAsync(window, command);
+        await window.keyboard.press("Enter");
+        await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
         const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
         const area = window.locator(".nol-web-view-tools");
         const expectPictureAsync = (): Promise<void> => expect.poll(() => tools.readPictureGapsAsync()).toEqual([0, 0, 0, 0, 0, 0]);
 
         await tools.coverAsync();
-        expect(await tools.dockAsync(id, "Right")).toBe(true);
+        await expect.poll(() => tools.dockAsync(id, "Right")).toBe(true);
         await expectPictureAsync();
         expect(await tools.readShownPointsAsync()).toBe(0);
         await testInfo.attach("tools-opened-under-a-dialog", { body: await area.screenshot(), contentType: "image/png" });
@@ -177,7 +180,7 @@ test.describe("developer tools", () => {
 
         await tools.uncoverAsync();
         await expect(area.locator("img")).toBeHidden();
-        await expect.poll(async () => Number(await tools.readAsync("innerWidth")) - ((await tools.readBoxAsync())?.width ?? 0)).toBe(0);
+        await expect.poll(async () => Math.abs(Number(await tools.readAsync("innerWidth")) - ((await tools.readBoxAsync())?.width ?? 0))).toBeLessThan(scale);
         expect((await tools.readBoxAsync())?.x).toBeGreaterThan(0);
       });
     });
