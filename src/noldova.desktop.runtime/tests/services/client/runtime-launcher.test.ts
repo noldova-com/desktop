@@ -48,7 +48,7 @@ import {
   Refusal,
   type RequestContext,
   RuntimeBuild,
-  type RuntimeClient,
+  RuntimeClient,
   RuntimeEntry,
   RuntimeExitedException,
   RuntimeHandoverException,
