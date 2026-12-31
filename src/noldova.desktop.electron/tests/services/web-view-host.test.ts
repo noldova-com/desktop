@@ -2372,6 +2372,11 @@ export class WebViewHostTests {
     }
 
     Assert.areEqual("true,false", marks.join(","));
+    const started = { id: 1, url: "https://example.com/a.js", webContentsId: WebViewHostTests.view(electron, 0).contents.id, resourceType: "script" };
+    session.startResponse({ ...started, fromCache: true });
+    const kept = session.clearedAnswers.join(",");
+    session.startResponse({ ...started, fromCache: false });
+    Assert.areEqual("|https://example.com", [kept, session.clearedAnswers.join(",")].join("|"));
   }
 
   @TestMethod

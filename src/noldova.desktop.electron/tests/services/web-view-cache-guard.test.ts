@@ -118,16 +118,50 @@ export class WebViewCacheGuardTests {
   @TestData("a new answer with an empty address", { ip: "" }, true)
   @TestData("a new answer that isn't a stored one", { ip: "", fromCache: false }, true)
   @TestData("a stored answer without an address", { fromCache: true }, false)
-  @TestData("a new answer from the site", { ip: "203.0.113.7" }, false)
-  @TestData("a new answer from the local network", { ip: "192.168.1.20" }, true)
-  public async clearsInAnAppWithoutAgentsTheOriginOfAnAnswerThatDoesNotShowItCameFromTheInternet(_name: string, answer: { readonly ip?: string; readonly fromCache?: boolean },
+  @TestData("a new answer from the site", { ip: "203.0.113.7", fromCache: false }, false)
+  public async clearsInAnAppWithoutAgentsTheOriginOfAnAnswerThatStartsWithoutShowingItCameFromTheInternet(_name: string, answer: { readonly ip?: string; readonly fromCache?: boolean },
     isCleared: boolean): Promise<void> {
     const guard = this.guardWithoutAgents();
     await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
 
-    await guard.judgeAsync({ ...WebViewCacheGuardTests.request(1), ...answer }, true);
+    guard.noteStarted({ ...WebViewCacheGuardTests.request(1), ...answer });
 
     Assert.areEqual(isCleared ? "https://example.com" : "", this.session.clearedAnswers.join(","));
+  }
+
+  @TestMethod
+  @TestData("203.0.113.7", "")
+  @TestData("192.168.1.20", "https://example.com")
+  public async clearsTheOriginOfAnAnswerFromTheLocalNetworkInAnAppWithoutAgents(ip: string, cleared: string): Promise<void> {
+    const guard = this.guardWithoutAgents();
+    await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+
+    await guard.judgeAsync({ ...WebViewCacheGuardTests.request(1), ip }, true);
+
+    Assert.areEqual(cleared, this.session.clearedAnswers.join(","));
+  }
+
+  @TestMethod
+  public async keepsAStoredAnswerThatNamesItsPlaceOnlyOnceItStarts(): Promise<void> {
+    const guard = this.guardWithoutAgents();
+    await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+
+    await guard.judgeAsync({ ...WebViewCacheGuardTests.request(1), fromCache: false }, true);
+    guard.noteStarted({ ...WebViewCacheGuardTests.request(1), fromCache: true });
+
+    Assert.areEqual("", this.session.clearedAnswers.join(","));
+  }
+
+  @TestMethod
+  public async keepsTheOtherAnswersWhenOneWithoutAnAddressWentPastTheCacheOrIsNoSites(): Promise<void> {
+    const guard = this.guardWithoutAgents();
+    await guard.sendAsync({ ...WebViewCacheGuardTests.request(1), requestHeaders: { Range: "bytes=0-1" } }, { cancel: false });
+
+    guard.noteStarted(WebViewCacheGuardTests.request(1));
+    guard.noteStarted(WebViewCacheGuardTests.request(2, "data:,"));
+    this.guard.noteStarted(WebViewCacheGuardTests.request(3));
+
+    Assert.areEqual("", this.session.clearedAnswers.join(","));
   }
 
   @TestMethod

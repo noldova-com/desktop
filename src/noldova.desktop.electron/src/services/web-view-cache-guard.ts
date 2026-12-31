@@ -77,6 +77,13 @@ export class WebViewCacheGuard {
       use?.pass();
   }
 
+  public noteStarted(response: IWebViewRequest): void {
+    const address = WebViewCacheGuard.addressOf(response.url);
+    const isUnproven = this.needsProof && response.fromCache !== true && String.isNullOrWhitespace(response.ip ?? String.empty);
+    if (isUnproven && !Object.isNull(address) && this.running.get(response.id)?.goesPastCache !== true)
+      void this.clearAsync(new URL(address).origin);
+  }
+
   public refusesStored(response: IWebViewRequest): boolean {
     const ip = response.ip ?? String.empty;
     if (response.fromCache !== true || String.isNullOrWhitespace(ip) || this.check.allowsConnection(response.url, [], ip))
@@ -221,9 +228,7 @@ export class WebViewCacheGuard {
 
   private async cameFromElsewhereAsync(request: IWebViewRequest): Promise<boolean> {
     const ip = request.ip ?? String.empty;
-    if (String.isNullOrWhitespace(ip))
-      return this.needsProof && request.fromCache !== true;
-    return !this.check.allowsConnection(request.url, [], ip) || await this.isProxiedAsync(request.url);
+    return !String.isNullOrWhitespace(ip) && (!this.check.allowsConnection(request.url, [], ip) || await this.isProxiedAsync(request.url));
   }
 
   private async isProxiedAsync(url: string): Promise<boolean> {
