@@ -7544,8 +7544,10 @@ export interface IWindowCover {
    * ```ts
    * import type { IWindowCover } from "@noldova/desktop.electron";
    *
-   * export async function beginAsync(cover: IWindowCover): Promise<void> {
-   *   if (!await cover.showAsync())
+   * export async function changeCoveredAsync(cover: IWindowCover, change: () => void): Promise<void> {
+   *   const isCovered = await cover.showAsync();
+   *   change();
+   *   if (isCovered)
    *     cover.hide();
    * }
    * ```
@@ -10128,7 +10130,8 @@ export interface IElectron {
   createLayer(window: IMainProcessWindow): IWindowLayer;
 
   /**
-   * Prepares a plain dark cover for a window's whole content.
+   * Prepares a plain dark cover for a window's whole content. Keep it for as long as the window is open: it loads once, on
+   * macOS when the window's first web view comes and otherwise at the first `showAsync`, which then gives `false`.
    *
    * @param window The window.
    * @returns The cover, hidden until it is shown.
@@ -10136,8 +10139,14 @@ export interface IElectron {
    * ```ts
    * import type { IElectron, IMainProcessWindow } from "@noldova/desktop.electron";
    *
-   * export async function coverContentAsync(electron: IElectron, window: IMainProcessWindow): Promise<void> {
-   *   await electron.createCover(window).showAsync();
+   * export function coverChanges(electron: IElectron, window: IMainProcessWindow): (change: () => void) => Promise<void> {
+   *   const cover = electron.createCover(window);
+   *   return async change => {
+   *     const isCovered = await cover.showAsync();
+   *     change();
+   *     if (isCovered)
+   *       cover.hide();
+   *   };
    * }
    * ```
    */

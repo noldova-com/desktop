@@ -17,11 +17,13 @@ import { WindowCover } from "./window-cover.js";
 
 export class ElectronWindowCover implements ICoverView {
   private readonly window: BrowserWindow;
+  private readonly lost: () => void;
   private readonly view: WebContentsView = new WebContentsView({ webPreferences: { sandbox: true, focusOnNavigation: false } });
   private readonly fitted: () => void = () => this.fit();
 
   private constructor(window: BrowserWindow, lost: () => void) {
     this.window = window;
+    this.lost = lost;
     this.view.setBackgroundColor(Resources.fullScreenCoverColor);
     this.view.setVisible(false);
     window.contentView.addChildView(this.view);
@@ -61,6 +63,7 @@ export class ElectronWindowCover implements ICoverView {
   public close(): void {
     if (!this.window.isDestroyed()) {
       this.window.removeListener(Resources.resizeEvent, this.fitted);
+      this.window.removeListener(Resources.closedEvent, this.lost);
       this.window.contentView.removeChildView(this.view);
     }
     this.view.webContents.close();

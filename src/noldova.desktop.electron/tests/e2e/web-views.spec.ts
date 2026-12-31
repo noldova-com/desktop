@@ -823,6 +823,39 @@ function holdCoverAsync(mainProcess: MainProcessFixture): Promise<void> {
   });
 }
 
+function isCoverLoadedAsync(mainProcess: MainProcessFixture): Promise<boolean> {
+  return mainProcess.application.evaluate(({ BrowserWindow, WebContentsView }) => {
+    const views = BrowserWindow.getAllWindows()[0]?.contentView.children ?? [];
+    return views.some(t => t instanceof WebContentsView && t.webContents.getURL().startsWith("data:") && !t.webContents.isLoading());
+  });
+}
+
+function failCoverLoadsAsync(mainProcess: MainProcessFixture): Promise<void> {
+  return mainProcess.application.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (window === undefined)
+      return;
+    const kind = Object.getPrototypeOf(window.webContents) as typeof window.webContents;
+    const load = kind.loadURL;
+    const notes = { loads: 0 };
+    Reflect.set(globalThis, "failedCovers", notes);
+    kind.loadURL = function (this: typeof kind, ...values: Parameters<typeof load>) {
+      if (!values[0].startsWith("data:"))
+        return load.apply(this, values);
+      notes.loads += 1;
+      return Promise.reject(new Error("The cover can't load."));
+    };
+  });
+}
+
+function readFailedCoversAsync(mainProcess: MainProcessFixture): Promise<unknown> {
+  return mainProcess.application.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    const { loads } = Reflect.get(globalThis, "failedCovers") as { readonly loads: number };
+    return { loads, closed: window?.listenerCount("closed"), resize: window?.listenerCount("resize"), views: window?.contentView.children.length };
+  });
+}
+
 function readCoverNotesAsync(mainProcess: MainProcessFixture): Promise<{ readonly atChange: readonly string[]; readonly hasGrown: boolean; readonly whileShown: string; readonly now: string }> {
   return mainProcess.application.evaluate(() => {
     const { readNow, ...notes } = Reflect.get(globalThis, "coverNotes") as { readonly atChange: readonly string[]; readonly hasGrown: boolean; readonly whileShown: string; readonly readNow: () => string };
@@ -4761,6 +4794,7 @@ test.describe("web views", () => {
       await openFullScreenPageAsync(mainProcess.window, `http://${host}:${portOf(server)}`);
       await noteCoverAsync(mainProcess);
       const before = await readWindowFillAsync(mainProcess);
+      await expect.poll(() => isCoverLoadedAsync(mainProcess), { timeout: 10_000 }).toBe(true);
 
       expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
       await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
@@ -4789,12 +4823,34 @@ test.describe("web views", () => {
       await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
       expect(await mainProcess.application.evaluate(() => Reflect.get(globalThis, "heldCover") as unknown)).toEqual({ hasShown: false });
       await expect.poll(() => readFirstViewAsync(mainProcess, "document.fullscreenElement === null")).toBe(true);
+      await expect.poll(() => isCoverLoadedAsync(mainProcess), { timeout: 10_000 }).toBe(true);
 
       expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
       await expect.poll(async () => (await readCoverNotesAsync(mainProcess)).atChange, { timeout: 10_000 }).toEqual(["hidden", "hidden", "covers"]);
       await expect.poll(async () => (await readWindowFillAsync(mainProcess))?.isFull, { timeout: 10_000 }).toBe(true);
       await pressInFirstViewAsync(mainProcess, "Escape");
       await expect.poll(() => readWindowFillAsync(mainProcess), { timeout: 10_000 }).toEqual(before);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
+  test("covers that can't load leave nothing behind on the window", async ({ mainProcess }) => {
+    test.skip(process.platform !== "darwin", "Only macOS moves a window into and out of full screen with an animation.");
+    const server = await startServerAsync();
+    try {
+      await failCoverLoadsAsync(mainProcess);
+      const without = await readFailedCoversAsync(mainProcess);
+      await openFullScreenPageAsync(mainProcess.window, `http://${host}:${portOf(server)}`);
+      await noteWindowEventsAsync(mainProcess);
+
+      expect(await clickInFirstViewAsync(mainProcess, 50, 50)).toBe(true);
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered");
+      await pressInFirstViewAsync(mainProcess, "Escape");
+
+      await expect.poll(() => readWindowEventsAsync(mainProcess), { timeout: 10_000 }).toBe("entered,left");
+      expect(await readFailedCoversAsync(mainProcess)).toEqual({ ...Object(without), loads: 3 });
     }
     finally {
       await stopServerAsync(server);

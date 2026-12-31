@@ -15,7 +15,7 @@ export class WindowCover implements IWindowCover {
   private readonly open: (lost: () => void) => ICoverView | null;
   private view: ICoverView | null = null;
   private isReady: boolean = false;
-  private showing: symbol | null = null;
+  private showing: PromiseWithResolvers<boolean> | null = null;
 
   public constructor(open: (lost: () => void) => ICoverView | null) {
     this.open = open;
@@ -34,17 +34,32 @@ export class WindowCover implements IWindowCover {
     const view = this.view;
     if (!this.isReady || Object.isNull(view))
       return false;
-    const showing = this.showing ??= Symbol();
     view.show();
-    const isPainted = await view.paintAsync().then(() => true, () => false);
-    return isPainted && this.showing === showing;
+    return await (this.showing ?? this.paint(view)).promise;
   }
 
   public hide(): void {
     if (Object.isNull(this.showing))
       return;
-    this.showing = null;
+    this.answerNo();
     this.view?.hide();
+  }
+
+  private paint(view: ICoverView): PromiseWithResolvers<boolean> {
+    const showing = Promise.withResolvers<boolean>();
+    this.showing = showing;
+    void view.paintAsync().then(() => showing.resolve(true), () => this.hideUnpainted(showing));
+    return showing;
+  }
+
+  private hideUnpainted(showing: PromiseWithResolvers<boolean>): void {
+    if (this.showing === showing)
+      this.hide();
+  }
+
+  private answerNo(): void {
+    this.showing?.resolve(false);
+    this.showing = null;
   }
 
   private noteLoaded(view: ICoverView | null): void {
@@ -57,7 +72,7 @@ export class WindowCover implements IWindowCover {
       return;
     this.view = null;
     this.isReady = false;
-    this.showing = null;
+    this.answerNo();
     view.close();
   }
 }

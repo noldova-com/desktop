@@ -16,12 +16,13 @@ import { WindowCover } from "../../src/services/window-cover.js";
 
 class FakeCoverView implements ICoverView {
   public readonly loaded: PromiseWithResolvers<void> = Promise.withResolvers();
-  public readonly painted: PromiseWithResolvers<void> = Promise.withResolvers();
   public readonly lose: () => void;
   private readonly calls: string[];
+  private readonly paints: PromiseWithResolvers<void>[];
 
-  public constructor(calls: string[], lose: () => void) {
+  public constructor(calls: string[], paints: PromiseWithResolvers<void>[], lose: () => void) {
     this.calls = calls;
+    this.paints = paints;
     this.lose = lose;
   }
 
@@ -35,7 +36,9 @@ class FakeCoverView implements ICoverView {
   }
 
   public paintAsync(): Promise<void> {
-    return this.painted.promise;
+    const paint = Promise.withResolvers<void>();
+    this.paints.push(paint);
+    return paint.promise;
   }
 
   public hide(): void {
@@ -50,53 +53,55 @@ class FakeCoverView implements ICoverView {
 @TestClass
 export class WindowCoverTests {
   @TestMethod
-  @TestData("prepare,loaded,show,painted", "load|show", "true")
-  @TestData("show,loaded", "load", "false")
-  @TestData("prepare,prepare,loaded,show,painted,show", "load|show|show", "true,true")
-  @TestData("prepare,failed,show", "load|close|load", "false")
-  @TestData("prepare,loaded,show,hide,painted", "load|show|hide", "false")
-  @TestData("prepare,loaded,show,hide,show,painted", "load|show|hide|show", "false,true")
-  @TestData("prepare,show,hide,loaded", "load", "false")
-  @TestData("prepare,loaded,hide", "load", "")
-  @TestData("prepare,loaded,show,unpainted", "load|show", "false")
-  @TestData("prepare,loaded,show,lost,painted", "load|show|close", "false")
-  @TestData("prepare,loaded,lost,lost,show", "load|close|load", "false")
-  @TestData("prepare,lost,prepare,loaded first,show", "load|close|load", "false")
-  public async saysWhetherTheCoverIsOverTheWindowAsync(steps: string, expected: string, answers: string): Promise<void> {
+  @TestData("prepare,loaded,show,painted", "load|show|true")
+  @TestData("show,loaded", "load|false")
+  @TestData("prepare,prepare,loaded,show,painted,show", "load|show|true|show|true")
+  @TestData("prepare,loaded,show,show,painted", "load|show|show|true|true")
+  @TestData("prepare,failed,show", "load|close|load|false")
+  @TestData("prepare,loaded,show,hide", "load|show|hide|false")
+  @TestData("prepare,loaded,show,hide,show,painted first,hide", "load|show|hide|false|show|hide|false")
+  @TestData("prepare,loaded,show,hide,show,unpainted first,painted", "load|show|hide|false|show|true")
+  @TestData("prepare,loaded,show,painted,hide,show,painted", "load|show|true|hide|show|true")
+  @TestData("prepare,show,hide,loaded", "load|false")
+  @TestData("prepare,loaded,hide", "load")
+  @TestData("prepare,loaded,show,unpainted", "load|show|hide|false")
+  @TestData("prepare,loaded,show,lost", "load|show|close|false")
+  @TestData("prepare,loaded,show,lost,prepare,loaded,show,painted first,hide", "load|show|close|false|load|show|hide|false")
+  @TestData("prepare,loaded,lost,lost,show", "load|close|load|false")
+  @TestData("prepare,lost,prepare,loaded first,show", "load|close|load|false")
+  public async answersOnceTheCoverIsOverTheWindowOrWontBeAsync(steps: string, expected: string): Promise<void> {
     const calls: string[] = [];
+    const paints: PromiseWithResolvers<void>[] = [];
     const views: FakeCoverView[] = [];
     const cover = new WindowCover(lose => {
-      const view = new FakeCoverView(calls, lose);
+      const view = new FakeCoverView(calls, paints, lose);
       views.push(view);
       return view;
     });
-    const given: Promise<boolean>[] = [];
 
     for (const step of steps.split(",")) {
-      const view = views.at(-1);
-      if (step === "prepare")
+      const [act, which] = step.split(" ");
+      const index = which === "first" ? 0 : -1;
+      if (act === "prepare")
         cover.prepare();
-      else if (step === "show")
-        given.push(cover.showAsync());
-      else if (step === "hide")
+      else if (act === "show")
+        void cover.showAsync().then(t => calls.push(`${t}`));
+      else if (act === "hide")
         cover.hide();
-      else if (step === "loaded")
-        view?.loaded.resolve();
-      else if (step === "loaded first")
-        views[0]?.loaded.resolve();
-      else if (step === "failed")
-        view?.loaded.reject(new Error("The page can't load."));
-      else if (step === "painted")
-        view?.painted.resolve();
-      else if (step === "unpainted")
-        view?.painted.reject(new Error("The page has gone."));
+      else if (act === "loaded")
+        views.at(index)?.loaded.resolve();
+      else if (act === "failed")
+        views.at(index)?.loaded.reject(new Error("The page can't load."));
+      else if (act === "painted")
+        paints.at(index)?.resolve();
+      else if (act === "unpainted")
+        paints.at(index)?.reject(new Error("The page has gone."));
       else
-        view?.lose();
+        views.at(index)?.lose();
       await setImmediate();
     }
 
     Assert.areEqual(expected, calls.join("|"));
-    Assert.areEqual(answers, (await Promise.all(given)).join(","));
   }
 
   @TestMethod
