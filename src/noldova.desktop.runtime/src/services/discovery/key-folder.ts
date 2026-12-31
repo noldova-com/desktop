@@ -7,7 +7,7 @@
  */
 
 import { constants } from "node:fs";
-import { open } from "node:fs/promises";
+import { lstat, open } from "node:fs/promises";
 import { userInfo } from "node:os";
 
 import "@noldova/context.core";
@@ -29,14 +29,17 @@ export class KeyFolder {
   private readonly removeEntriesAsync: (folder: string) => Promise<unknown>;
   private readonly user: number;
   private readonly openFolderAsync: (folder: string) => Promise<IFolderHandle>;
+  private readonly readOwnerAsync: (folder: string) => Promise<number>;
 
   public constructor(dataDirectory: DataDirectory, access: IFolderAccess, removeEntriesAsync: (folder: string) => Promise<unknown>, user: number = userInfo().uid,
-    openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)) {
+    openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW),
+    readOwnerAsync: (folder: string) => Promise<number> = t => lstat(t).then(u => u.uid)) {
     this.dataDirectory = dataDirectory;
     this.access = access;
     this.removeEntriesAsync = removeEntriesAsync;
     this.user = user;
     this.openFolderAsync = openFolderAsync;
+    this.readOwnerAsync = readOwnerAsync;
   }
 
   public static async requirePrivateAsync(dataDirectory: DataDirectory, isMade: boolean, platform: string = process.platform): Promise<void> {
@@ -60,10 +63,41 @@ export class KeyFolder {
         return;
       if (SystemErrorCode.isAny(error, Resources.fullDiskCodes))
         throw error;
-      throw new KeyFolderNotPrivateException(this.dataDirectory.root, String(error), new ExceptionOptions(error));
+      const refused = await this.refuseAsync(String(error), new ExceptionOptions(error));
+      throw refused.isOfAnotherAccount || !await this.isMissingAsync() ? refused : error;
     }
     if (!Object.isNull(reason))
-      throw new KeyFolderNotPrivateException(this.dataDirectory.root, reason);
+      throw await this.refuseAsync(reason);
+  }
+
+  private async refuseAsync(reason: string, options?: ExceptionOptions): Promise<KeyFolderNotPrivateException> {
+    const { root, discoveryFolder } = this.dataDirectory;
+    const isOwn = await this.readIsOwnAsync(discoveryFolder);
+    const isRootOwn = await this.readIsOwnAsync(root);
+    if (isOwn !== true && isRootOwn === false)
+      return new KeyFolderNotPrivateException(root, reason, true, options);
+    return isOwn === false
+      ? new KeyFolderNotPrivateException(discoveryFolder, reason, true, options)
+      : new KeyFolderNotPrivateException(root, reason, false, options);
+  }
+
+  private async readIsOwnAsync(folder: string): Promise<boolean | null> {
+    try {
+      return await this.readOwnerAsync(folder) === this.user;
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private async isMissingAsync(): Promise<boolean> {
+    try {
+      await this.readOwnerAsync(this.dataDirectory.discoveryFolder);
+      return false;
+    }
+    catch (error) {
+      return SystemErrorCode.isAny(error, Resources.missingPathCodes);
+    }
   }
 
   private async repairAsync(isMade: boolean): Promise<string | null> {

@@ -168,12 +168,14 @@ describe("StartupComponent", () => {
     expect(bridge.actions).toEqual(["endLeftover", "cancel"]);
   });
 
-  it("names the folder that can't be kept private and offers to show it", async () => {
-    const fixture = await renderAsync("KeyFolderNotPrivate", ["/Volumes/Shared/data"]);
+  it.each([
+    ["KeyFolderNotPrivate", "Other accounts on this computer could read what's in it. Move the folder back to its usual place, or to a disk that keeps files private. Then open Noldova Desktop Sample again."],
+    ["KeyFolderOfAnotherAccount", "This folder belongs to another account on this computer. Make your account its owner, then open Noldova Desktop Sample again."]
+  ])("names the folder, says what to do and offers to show it in the state %s", async (kind, text) => {
+    const fixture = await renderAsync(kind, ["/Volumes/Shared/data"]);
 
-    expect(texts(fixture, "h1")).toEqual(["Noldova Desktop Sample can't keep its key private"]);
-    expect(texts(fixture, "p")).toEqual(["/Volumes/Shared/data",
-      "Other accounts on this computer could read it. Move the folder back to its usual place, or to a disk that keeps files private. Then open Noldova Desktop Sample again."]);
+    expect(texts(fixture, "h1")).toEqual(["Noldova Desktop Sample can't keep this folder private"]);
+    expect(texts(fixture, "p")).toEqual(["/Volumes/Shared/data", text]);
     expect(texts(fixture, "button")).toEqual(["Show folder"]);
     buttons(fixture)[0]?.click();
     await fixture.whenStable();

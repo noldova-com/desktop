@@ -13,13 +13,15 @@ import { Resources } from "../resources.js";
 import { RuntimeException } from "./runtime.exception.js";
 
 export class KeyFolderNotPrivateException extends RuntimeException {
-  public readonly dataDirectory: string;
+  public readonly folder: string;
   public readonly reason: string;
+  public readonly isOfAnotherAccount: boolean;
 
-  public constructor(dataDirectory: string, reason: string, options?: ExceptionOptions) {
-    super(Resources.formatKeyFolderNotPrivate(ProductInfo.current.name, dataDirectory), options);
+  public constructor(folder: string, reason: string, isOfAnotherAccount: boolean, options?: ExceptionOptions) {
+    super(Resources.formatKeyFolderNotPrivate(ProductInfo.current.name, folder, isOfAnotherAccount), options);
 
-    this.dataDirectory = dataDirectory;
+    this.folder = folder;
     this.reason = reason;
+    this.isOfAnotherAccount = isOfAnotherAccount;
   }
 }

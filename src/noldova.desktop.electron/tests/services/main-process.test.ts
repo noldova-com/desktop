@@ -2989,7 +2989,7 @@ export class MainProcessTests {
 
   @TestMethod
   public async showsTheFolderThatCannotBeKeptPrivateInTheSystemsFileManager(): Promise<void> {
-    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new KeyFolderNotPrivateException("/data", "its rights stayed 777")));
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new KeyFolderNotPrivateException("/data", "its rights stayed 777", false)));
 
     await electron.ipcMain.invoke("desktop:startupAction", MainProcessStartFixture.trustedEvent("linux"), "showFolder");
 

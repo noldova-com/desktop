@@ -56,6 +56,7 @@ describe("RuntimeStatusComponent", () => {
       read(fixture, "Updating", ["2.1.0"]),
       read(fixture, "LeftoverRuntime", ["Process 4100", "/opt/app"]),
       read(fixture, "KeyFolderNotPrivate", ["/Volumes/Shared/data"]),
+      read(fixture, "KeyFolderOfAnotherAccount", ["/Volumes/Shared/data"]),
       read(fixture, "Failed", ["The data folder is read-only."]),
       read(fixture, "Failed", [])
     ];
@@ -69,7 +70,8 @@ describe("RuntimeStatusComponent", () => {
       ["Not connected", "A newer Noldova Desktop Sample is running", "Noldova Desktop Sample 2.1.0 is using this data folder. Use that Noldova Desktop Sample instead."],
       ["Not connected", "Installing Noldova Desktop Sample 2.1.0"],
       ["Not connected", "Noldova Desktop Sample is still running in the background and doesn't answer", "Process 4100"],
-      ["Not connected", "Noldova Desktop Sample can't keep its key private", "/Volumes/Shared/data"],
+      ["Not connected", "Noldova Desktop Sample can't keep this folder private", "/Volumes/Shared/data"],
+      ["Not connected", "Noldova Desktop Sample can't keep this folder private", "/Volumes/Shared/data"],
       ["Not connected", "Noldova Desktop Sample could not start", "The data folder is read-only."],
       ["Not connected", "Noldova Desktop Sample could not start"]
     ]);

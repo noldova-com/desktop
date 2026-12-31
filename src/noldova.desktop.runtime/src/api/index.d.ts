@@ -4059,9 +4059,9 @@ export declare class RuntimeUnreachableException extends ConnectionException {
  */
 export declare class KeyFolderNotPrivateException extends RuntimeException {
   /**
-   * The data directory whose `discovery` folder isn't private.
+   * The folder's full path: the one that belongs to another account, the data directory or its `discovery` folder, and the data directory otherwise.
    */
-  public readonly dataDirectory: string;
+  public readonly folder: string;
 
   /**
    * What the check found.
@@ -4069,21 +4069,27 @@ export declare class KeyFolderNotPrivateException extends RuntimeException {
   public readonly reason: string;
 
   /**
+   * Whether the folder belongs to another account for certain. It is `false` when its owner can't be read.
+   */
+  public readonly isOfAnotherAccount: boolean;
+
+  /**
    * Creates the exception.
    *
-   * @param dataDirectory The data directory whose `discovery` folder isn't private.
+   * @param folder The folder's full path.
    * @param reason What the check found.
+   * @param isOfAnotherAccount Whether the folder belongs to another account for certain.
    * @param options The error that stopped the check, when there was one.
    * @example
    * ```ts
    * import { KeyFolderNotPrivateException } from "@noldova/desktop.runtime";
    *
    * export function fail(): never {
-   *   throw new KeyFolderNotPrivateException("/Volumes/Shared/data", "it belongs to another user");
+   *   throw new KeyFolderNotPrivateException("/Volumes/Shared/data", "it belongs to another user", true);
    * }
    * ```
    */
-  public constructor(dataDirectory: string, reason: string, options?: ExceptionOptions);
+  public constructor(folder: string, reason: string, isOfAnotherAccount: boolean, options?: ExceptionOptions);
 }
 
 /**

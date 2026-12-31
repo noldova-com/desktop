@@ -76,6 +76,11 @@ export declare enum StartupStateKind {
   KeyFolderNotPrivate = "KeyFolderNotPrivate",
 
   /**
+   * The folder with the runtime's key, or the data directory around it, belongs to another account, so nothing started; the person may show that folder.
+   */
+  KeyFolderOfAnotherAccount = "KeyFolderOfAnotherAccount",
+
+  /**
    * The runtime could not be started or reached; the person may try again.
    */
   Failed = "Failed",
@@ -10723,18 +10728,19 @@ export declare class StartupState {
   public static leftoverRuntime(leftover: LeftoverRuntime | null): StartupState;
 
   /**
-   * The state when the folder with the runtime's key can't be made private to the person's account. Its detail is the data directory's full path.
+   * The state when the folder with the runtime's key can't be made private to the person's account. Its detail is the folder's full path.
    *
-   * @param dataDirectory The data directory's full path.
+   * @param folder The folder's full path.
+   * @param isOfAnotherAccount Whether the folder belongs to another account.
    * @returns The state.
    * @example
    * ```ts
    * import { StartupState } from "@noldova/desktop.electron";
    *
-   * export const state: StartupState = StartupState.keyFolderNotPrivate("/Volumes/Shared/data");
+   * export const state: StartupState = StartupState.keyFolderNotPrivate("/Volumes/Shared/data", false);
    * ```
    */
-  public static keyFolderNotPrivate(dataDirectory: string): StartupState;
+  public static keyFolderNotPrivate(folder: string, isOfAnotherAccount: boolean): StartupState;
 
   /**
    * The state when the runtime could not be started or reached.

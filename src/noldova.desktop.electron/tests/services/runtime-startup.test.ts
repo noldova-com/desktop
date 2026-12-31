@@ -383,8 +383,10 @@ export class RuntimeStartupTests {
   }
 
   @TestMethod
-  public async namesTheFolderThatCannotBeKeptPrivateAndShowsIt(): Promise<void> {
-    const error = new KeyFolderNotPrivateException("/Volumes/Shared/data", "its rights stayed 777");
+  @TestData(false, "KeyFolderNotPrivate")
+  @TestData(true, "KeyFolderOfAnotherAccount")
+  public async namesTheFolderThatCannotBeKeptPrivateAndShowsIt(isOfAnotherAccount: boolean, kind: string): Promise<void> {
+    const error = new KeyFolderNotPrivateException("/Volumes/Shared/data", "its rights stayed 777", isOfAnotherAccount);
     const startup = this.create(new FakeRuntimeLauncher(error, new LaunchTimedOutException()));
 
     await startup.startAsync();
@@ -392,7 +394,7 @@ export class RuntimeStartupTests {
     const isRetried = await startup.actAsync("retry");
     const isShown = await startup.actAsync("showFolder");
 
-    Assert.areEqual(JSON.stringify({ kind: "KeyFolderNotPrivate", details: ["/Volumes/Shared/data"] }), JSON.stringify(state));
+    Assert.areEqual(JSON.stringify({ kind, details: ["/Volumes/Shared/data"] }), JSON.stringify(state));
     Assert.isFalse(isRetried);
     Assert.isTrue(isShown);
     Assert.areEqual("/Volumes/Shared/data", this.shown.join());

@@ -2476,9 +2476,10 @@ export class Resources {
     return rights === Resources.privateFolderMode ? null : `its rights stayed ${rights.toString(8)}`;
   }
 
-  public static formatKeyFolderNotPrivate(product: string, folder: string): string {
-    return `${product} can't keep its key private in ${folder}. Other accounts on this computer could read it. ` +
-      `Move the folder back to its usual place, or to a disk that keeps files private. Then open ${product} again.`;
+  public static formatKeyFolderNotPrivate(product: string, folder: string, isOfAnotherAccount: boolean): string {
+    return `${product} can't keep the folder ${folder} private. ${isOfAnotherAccount
+      ? `This folder belongs to another account on this computer. Make your account its owner, then open ${product} again.`
+      : `Other accounts on this computer could read what's in it. Move the folder back to its usual place, or to a disk that keeps files private. Then open ${product} again.`}`;
   }
 
   public static formatMarkNotRestored(reason: string, failure: string): string {

@@ -107,7 +107,7 @@ export class RuntimeStartup {
       await this.endLeftoverAsync(this.leftover);
     else if (action === Resources.cancelAction && kind === StartupStateKind.LeftoverRuntime)
       this.updates.quit();
-    else if (action === Resources.showFolderAction && kind === StartupStateKind.KeyFolderNotPrivate)
+    else if (action === Resources.showFolderAction && (kind === StartupStateKind.KeyFolderNotPrivate || kind === StartupStateKind.KeyFolderOfAnotherAccount))
       this.state.details.forEach(t => this.showFolder(t));
     else if (action === Resources.retryAction && kind === StartupStateKind.Failed) {
       this.unstableEnds = 0;
@@ -297,7 +297,7 @@ export class RuntimeStartup {
     }
     else if (error instanceof KeyFolderNotPrivateException) {
       this.log(Resources.formatKeyFolderRefused(error.message, error.reason));
-      this.update(StartupState.keyFolderNotPrivate(error.dataDirectory));
+      this.update(StartupState.keyFolderNotPrivate(error.folder, error.isOfAnotherAccount));
     }
     else if (error instanceof LaunchException || error instanceof ConnectionException || error instanceof EndpointRefusedException || error instanceof PeerAccountException) {
       this.log(Resources.formatRuntimeNotStarted(error.message));

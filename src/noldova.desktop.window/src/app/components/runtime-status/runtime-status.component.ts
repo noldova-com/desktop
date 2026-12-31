@@ -36,6 +36,7 @@ export class RuntimeStatusComponent {
       case StartupStateKind.LeftoverRuntime:
         return [Resources.formatLeftoverRuntimeTitle(ProductName.current), first];
       case StartupStateKind.KeyFolderNotPrivate:
+      case StartupStateKind.KeyFolderOfAnotherAccount:
         return [Resources.formatKeyFolderNotPrivateTitle(ProductName.current), first];
       case StartupStateKind.Failed:
         return [Resources.formatFailedTitle(ProductName.current), first];

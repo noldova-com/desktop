@@ -641,7 +641,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ## When the runtime starts again
 
-- When the folder with the runtime's key can't be made private, nothing starts, and the startup card says so with the data directory's full path, what the person can do, and one button, Show folder, that shows the data directory in the system's file manager.
+- When the folder with the runtime's key can't be made private, nothing starts, and the startup card says so with the folder's full path, what the person can do, and one button, Show folder, that shows it in the system's file manager.
+  It names the data directory, or, when the data directory or its `discovery` folder belongs to another account, that folder, with a text of its own; an owner that can't be read isn't taken for another account.
 - While the runtime copies data, checks the copy or applies a migration, the startup card names the operation, shows its elapsed time and says it can take several minutes.
   If the app sets `desktop.product.updateExplanation`, the card reserves space for it as soon as a migration starts and shows it in place of “This can take several minutes.” after three seconds of updating.
   Other operations and apps without that text keep the standard message.

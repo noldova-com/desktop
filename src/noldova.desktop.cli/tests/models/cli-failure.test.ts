@@ -118,7 +118,7 @@ export class CliFailureTests {
 
   @TestMethod
   public reportsARefusalForTheAddressTheAccountOrTheKeyFolder(): void {
-    for (const error of [new EndpointRefusedException("tcp://127.0.0.1:4100"), new PeerAccountException("Another account."), new KeyFolderNotPrivateException("/data", "its rights stayed 777")]) {
+    for (const error of [new EndpointRefusedException("tcp://127.0.0.1:4100"), new PeerAccountException("Another account."), new KeyFolderNotPrivateException("/data", "its rights stayed 777", false)]) {
       const failure = CliFailure.fromError(error);
 
       Assert.areEqual(5, failure.exitCode);

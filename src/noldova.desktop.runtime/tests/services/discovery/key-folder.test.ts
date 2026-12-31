@@ -17,6 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { DataDirectory, KeyFolderNotPrivateException } from "@noldova/desktop.runtime";
 
 import type { IFolderAccess } from "../../../src/interfaces/i-folder-access.js";
+import { SystemErrorCode } from "../../../src/models/system-error-code.js";
 import { KeyFolder } from "../../../src/services/discovery/key-folder.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { FolderHandleFixture } from "../../fixtures/folder-handle.fixture.js";
@@ -80,11 +81,10 @@ export class KeyFolderTests {
     const reasons: string[] = [];
     for (const refused of cases) {
       const exception = await Assert.throwsAsync(() => refused.closeAsync(true), KeyFolderNotPrivateException);
-      Assert.areEqual(folder.path, exception.dataDirectory);
-      reasons.push(exception.reason);
+      reasons.push(`${exception.reason} ${exception.isOfAnotherAccount} ${path.relative(folder.path, exception.folder)}`);
     }
 
-    Assert.areEqual(["its rights stayed 777", "it belongs to another user", KeyFolderTests.ENTRY].join("|"), reasons.join("|"));
+    Assert.areEqual(["its rights stayed 777 false ", "it belongs to another user true discovery", `${KeyFolderTests.ENTRY} false `].join("|"), reasons.join("|"));
   }
 
   @TestMethod
@@ -115,6 +115,57 @@ export class KeyFolderTests {
     const refused = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER, () => Promise.reject(full));
 
     Assert.areEqual(full, await Assert.throwsAsync(() => refused.closeAsync(true), Error));
+  }
+
+  @TestMethod
+  @TestData("discovery", "discovery")
+  @TestData(". discovery", "")
+  @TestData(".", null)
+  @TestData("", null)
+  public async tellsAnotherAccountsFolderAlsoWhenItCannotBeOpened(foreign: string, named: string | null): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const locked = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER,
+      () => Promise.reject(new Error("EACCES: permission denied")),
+      t => Promise.resolve(foreign.split(" ").includes(path.relative(folder.path, t) || ".") ? 502 : FolderHandleFixture.USER));
+
+    const refused = await Assert.throwsAsync(() => locked.closeAsync(true), KeyFolderNotPrivateException);
+
+    Assert.areEqual(!Object.isNull(named), refused.isOfAnotherAccount);
+    Assert.areEqual(path.join(folder.path, named ?? "."), refused.folder);
+    Assert.areEqual("Error: EACCES: permission denied", refused.reason);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async takesAnOwnerItCannotReadForNoOtherAccount(isRootOfAnotherAccount: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const unknown = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER,
+      () => Promise.reject(new Error("EIO: not read")),
+      t => isRootOfAnotherAccount && t === folder.path ? Promise.resolve(502) : Promise.reject(new Error("EIO: not read")));
+
+    const refused = await Assert.throwsAsync(() => unknown.closeAsync(true), KeyFolderNotPrivateException);
+
+    Assert.areEqual(isRootOfAnotherAccount, refused.isOfAnotherAccount);
+    Assert.areEqual(folder.path, refused.folder);
+  }
+
+  @TestMethod
+  @TestData("ENOENT", false)
+  @TestData("ENOTDIR", false)
+  @TestData("ENOENT", true)
+  public async leavesAFolderThatCannotBeMadeToWhoeverSaysSoUnlessItsDataDirectoryIsAnotherAccounts(code: string, isRootOfAnotherAccount: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const file = path.join(folder.path, "file");
+    await writeFile(file, "not a folder");
+    const root = path.join(file, "data");
+    const refused = new KeyFolder(new DataDirectory(root), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER, () => Promise.reject(new Error("Never opened.")),
+      t => t === root && isRootOfAnotherAccount ? Promise.resolve(502) : Promise.reject(Object.assign(new Error(code), { code })));
+
+    const failure = await Assert.throwsAsync(() => refused.closeAsync(true), Error);
+
+    Assert.areEqual(isRootOfAnotherAccount, failure instanceof KeyFolderNotPrivateException);
+    Assert.isTrue(isRootOfAnotherAccount || SystemErrorCode.isAny(failure, ["ENOTDIR", "EEXIST"]), String(failure));
   }
 
   @TestMethod
@@ -172,12 +223,13 @@ export class KeyFolderTests {
     await using volume = await OwnerlessVolumeFixture.createAsync();
 
     await KeyFolder.requirePrivateAsync(directory, true);
-    const refused = await Assert.throwsAsync(() => KeyFolder.requirePrivateAsync(new DataDirectory(volume.mountPoint), true), KeyFolderNotPrivateException);
+    const refused = await Assert.throwsAsync(() => KeyFolder.requirePrivateAsync(new DataDirectory(path.dirname(volume.mountPoint)), true), KeyFolderNotPrivateException);
 
     Assert.isTrue(before.includes("group:everyone inherited allow"), before);
     Assert.isFalse(list().includes("everyone"), list());
     Assert.areEqual(0o700, (await stat(directory.discoveryFolder)).mode & 0o7777);
-    Assert.areEqual(volume.mountPoint, refused.dataDirectory);
+    Assert.areEqual(path.dirname(volume.mountPoint), refused.folder, refused.reason);
+    Assert.isFalse(refused.isOfAnotherAccount, refused.reason);
     Assert.isTrue(refused.reason.includes(await realpath(volume.mountPoint)), refused.reason);
   }
 
@@ -186,6 +238,7 @@ export class KeyFolderTests {
   }
 
   private static create(root: string, handle: FolderHandleFixture, removed: string[] = [], access: IFolderAccess = KeyFolderTests.closed()): KeyFolder {
-    return new KeyFolder(new DataDirectory(root), access, t => Promise.resolve(removed.push(t)), FolderHandleFixture.USER, t => handle.openAsync(t));
+    return new KeyFolder(new DataDirectory(root), access, t => Promise.resolve(removed.push(t)), FolderHandleFixture.USER, t => handle.openAsync(t),
+      t => Promise.resolve(t === root ? FolderHandleFixture.USER : handle.user));
   }
 }

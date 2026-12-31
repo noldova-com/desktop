@@ -1919,11 +1919,15 @@ export class Resources {
   }
 
   public static formatKeyFolderNotPrivateTitle(productName: string): string {
-    return `${productName} can't keep its key private`;
+    return `${productName} can't keep this folder private`;
   }
 
   public static formatKeyFolderNotPrivateText(productName: string): string {
-    return `Other accounts on this computer could read it. Move the folder back to its usual place, or to a disk that keeps files private. Then open ${productName} again.`;
+    return `Other accounts on this computer could read what's in it. Move the folder back to its usual place, or to a disk that keeps files private. Then open ${productName} again.`;
+  }
+
+  public static formatKeyFolderOfAnotherAccountText(productName: string): string {
+    return `This folder belongs to another account on this computer. Make your account its owner, then open ${productName} again.`;
   }
 
   public static formatFailedTitle(productName: string): string {
