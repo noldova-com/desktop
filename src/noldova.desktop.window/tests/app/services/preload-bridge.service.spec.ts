@@ -1134,7 +1134,7 @@ describe("PreloadBridgeService", () => {
     }
   });
 
-  it("saves for a quit that goes on by itself at once, and leaves full screen meanwhile", () => {
+  it.each(["Save", "Keep"])("hears %s of a quit that goes on by itself at once, and leaves full screen meanwhile", kind => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const heard: string[] = [];
@@ -1142,9 +1142,9 @@ describe("PreloadBridgeService", () => {
     try {
       service.onCloseRequest((t, u) => heard.push(`${u} ${t}`));
 
-      bridge.requestClose("1", "Save");
+      bridge.requestClose("1", kind);
 
-      expect(heard).toEqual(["Save 1"]);
+      expect(heard).toEqual([`${kind} 1`]);
       expect(fullScreen.exits).toHaveBeenCalledTimes(1);
     }
     finally {

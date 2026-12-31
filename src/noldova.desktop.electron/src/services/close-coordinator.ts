@@ -26,6 +26,7 @@ export class CloseCoordinator {
   private hasUnsavedTextValue: boolean = false;
   private keptValue: readonly KeptModuleText[] = [];
   private isAllKept: boolean = false;
+  private hasNewText: boolean = false;
   private textVersion: number = 0;
   private isKeptByTimeoutValue: boolean = false;
   private isAccepted: boolean = false;
@@ -50,6 +51,14 @@ export class CloseCoordinator {
 
   public get losesText(): boolean {
     return this.hasUnsavedTextValue && !this.isAllKept;
+  }
+
+  public get hasTextSinceSave(): boolean {
+    return this.hasUnsavedTextValue && this.hasNewText;
+  }
+
+  public get losesTextSinceSave(): boolean {
+    return this.hasNewText && this.losesText && !this.isAccepted;
   }
 
   public get kept(): readonly KeptModuleText[] {
@@ -98,10 +107,12 @@ export class CloseCoordinator {
   }
 
   public requestAsync(kind: CloseRequestKind = CloseRequestKind.Close): Promise<boolean> {
-    if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question)) {
+    if ((kind === CloseRequestKind.Close || kind === CloseRequestKind.Ask) && this.pending.size === 0 && Object.isUndefined(this.question)) {
       this.forgetDecision();
       this.clearKept();
     }
+    if (kind === CloseRequestKind.Save)
+      this.hasNewText = false;
     this.failuresValue = [];
     const requestId = randomUUID();
     return new Promise<boolean>(resolve => {
@@ -142,6 +153,7 @@ export class CloseCoordinator {
 
   private report(hasUnsavedText: boolean, reason?: symbol): void {
     this.hasUnsavedTextValue = hasUnsavedText;
+    this.hasNewText = hasUnsavedText;
     this.clearKept();
     this.forgetDecision();
     this.question?.abort(reason);

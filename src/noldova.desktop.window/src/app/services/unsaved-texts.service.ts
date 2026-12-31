@@ -26,6 +26,7 @@ export class UnsavedTextsService {
   private isRefused: boolean = false;
   private keeping: Promise<void> = Promise.resolve();
   private closes: number = 0;
+  private hasStarted: boolean = false;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   public constructor() {
@@ -38,6 +39,8 @@ export class UnsavedTextsService {
     this.texts.add(text);
     this.handed = String.empty;
     this.report(true);
+    if (this.hasStarted)
+      this.startTimer();
     return isSaved => {
       this.texts.delete(text);
       this.handed = String.empty;
@@ -53,7 +56,8 @@ export class UnsavedTextsService {
   public startKeeping(): () => void {
     this.handed = String.empty;
     this.closes++;
-    this.timer ??= setInterval(() => void this.keepAsync(this.closes > 0), Resources.keepTextInterval);
+    this.hasStarted = true;
+    this.startTimer();
     return () => {
       this.closes--;
       this.rest();
@@ -131,6 +135,10 @@ export class UnsavedTextsService {
   private rest(): void {
     if (this.closes === 0 && this.texts.size === 0)
       this.stopTimer();
+  }
+
+  private startTimer(): void {
+    this.timer ??= setInterval(() => void this.keepAsync(this.closes > 0), Resources.keepTextInterval);
   }
 
   private stopTimer(): void {

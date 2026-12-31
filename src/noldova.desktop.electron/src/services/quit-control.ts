@@ -40,6 +40,8 @@ export class QuitControl {
       isLast: t => parts.windows.isLast(t),
       askAllAsync: () => this.askAllAsync(),
       saveAllAsync: () => this.saveAllAsync(),
+      keepTextsAsync: () => this.keepTextsAsync(),
+      losesNewText: () => parts.windows.all.some(t => t.coordinator.losesTextSinceSave),
       stopAsync: (t, withdrawn, ended) => this.stopAsync(t, withdrawn, ended),
       stay: () => parts.startup.resume(),
       findPromptAsync: () => parts.findPromptAsync(),
@@ -96,13 +98,18 @@ export class QuitControl {
   }
 
   private async saveAllAsync(): Promise<QuitRefusal | null> {
-    const windows = [...this.parts.windows.all];
-    const saved = await Promise.all(windows.map(t => t.saveAsync()));
-    const refusing = windows.filter((_t, u) => saved[u] === false);
-    if (refusing.length === 0)
-      return null;
-    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing,
-      refusing.flatMap(t => t.coordinator.failures));
+    let windows: readonly OpenWindow[] = [...this.parts.windows.all];
+    for (let pass = 0; pass < Resources.quitSavePasses && windows.length > 0; pass++) {
+      const refusal = await QuitControl.requestAllAsync(windows, t => t.saveAsync());
+      if (!Object.isNull(refusal))
+        return refusal;
+      windows = this.parts.windows.all.filter(t => t.coordinator.hasTextSinceSave);
+    }
+    return null;
+  }
+
+  private keepTextsAsync(): Promise<QuitRefusal | null> {
+    return QuitControl.requestAllAsync(this.parts.windows.all.filter(t => t.coordinator.hasUnsavedText), t => t.keepTextsAsync());
   }
 
   private watch(prompt: IQuitPrompt | null): QuitWatch {
@@ -126,7 +133,7 @@ export class QuitControl {
     const ending = this.parts.startup.endNowAsync().catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
     const limit = Promise.withResolvers<void>();
     const timer = setTimeout(() => limit.resolve(), Resources.quitNowLimit);
-    await Promise.race([ending, limit.promise]);
+    await Promise.race([Promise.all([ending, this.keepTextsAsync()]), limit.promise]);
     clearTimeout(timer);
     this.parts.exitNow();
   }
@@ -148,5 +155,14 @@ export class QuitControl {
       this.log(Resources.formatRuntimeNotStopped(failure.message));
     await this.parts.startup.endUnstoppedAsync(ended).catch((error: unknown) => this.log(Resources.formatRuntimeNotEnded(String(error))));
     return StopResult.Stopped;
+  }
+
+  private static async requestAllAsync(windows: readonly OpenWindow[], requestAsync: (window: OpenWindow) => Promise<boolean>): Promise<QuitRefusal | null> {
+    const answers = await Promise.all(windows.map(requestAsync));
+    const refusing = windows.filter((_t, u) => answers[u] === false);
+    if (refusing.length === 0)
+      return null;
+    return new QuitRefusal(refusing.every(t => t.coordinator.isKeptByTimeout) ? QuitAnswer.KeptUnsavedText : QuitAnswer.SaveFailed, refusing,
+      refusing.flatMap(t => t.coordinator.failures));
   }
 }

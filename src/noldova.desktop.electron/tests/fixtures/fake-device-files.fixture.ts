@@ -14,13 +14,17 @@ export class FakeDeviceFiles {
   public readonly created: CreatedDeviceFile[] = [];
   public readonly appearance: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly state: FakeDeviceFileStore = new FakeDeviceFileStore();
-  public readonly keptTexts: FakeDeviceFileStore = new FakeDeviceFileStore();
+  public readonly keptTexts: FakeDeviceFileStore;
   public readonly updateReady: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowState: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowList: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly launcherEntries: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowStorage: FakeDeviceFileStore = new FakeDeviceFileStore();
   public readonly windowStates: Map<string, FakeDeviceFileStore> = new Map();
+
+  public constructor(keptTexts: FakeDeviceFileStore = new FakeDeviceFileStore()) {
+    this.keptTexts = keptTexts;
+  }
 
   public create(folder: string, fileName: string): FakeDeviceFileStore {
     this.created.push(new CreatedDeviceFile(folder, fileName));

@@ -2658,6 +2658,7 @@ export class Resources {
   public static readonly quitNoticeDelay: number = 2_000;
   public static readonly quitNoticeShownTimeout: number = 1_000;
   public static readonly quitNowLimit: number = 3_000;
+  public static readonly quitSavePasses: number = 3;
   public static readonly quitExitLimit: number = 2_000;
   public static readonly shutdownEvent: "shutdown" = "shutdown";
   public static readonly shutdownNoticeLimit: number = 5_000;

@@ -208,7 +208,12 @@ export declare enum CloseRequestKind {
   /**
    * The app is quitting and its documents were asked already: only save.
    */
-  Save = "Save"
+  Save = "Save",
+
+  /**
+   * The app is about to end: only keep the unsaved texts on the device, as they are now.
+   */
+  Keep = "Keep"
 }
 
 /**
@@ -642,7 +647,7 @@ export interface IQuitHost {
   askAllAsync(): Promise<QuitRefusal | null>;
 
   /**
-   * Asks every open window to save, without asking its documents again.
+   * Asks every open window to save, without asking its documents again, and again a window whose person typed after its save, twice more at most.
    *
    * @returns A promise of `null` when every window saved, or of the windows that keep Noldova Desktop Sample open and why.
    * @example
@@ -655,6 +660,36 @@ export interface IQuitHost {
    * ```
    */
   saveAllAsync(): Promise<QuitRefusal | null>;
+
+  /**
+   * Asks every window with unsaved text to keep it on the device as it is now.
+   *
+   * @returns A promise of `null` when Noldova Desktop Sample may exit, or of the windows that keep it open and why.
+   * @example
+   * ```ts
+   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
+   *
+   * export function keepAsync(host: IQuitHost): Promise<QuitRefusal | null> {
+   *   return host.keepTextsAsync();
+   * }
+   * ```
+   */
+  keepTextsAsync(): Promise<QuitRefusal | null>;
+
+  /**
+   * Whether exiting now loses text that was typed after its window had saved and isn't kept on the device.
+   *
+   * @returns Whether such text is lost.
+   * @example
+   * ```ts
+   * import type { IQuitHost } from "@noldova/desktop.electron";
+   *
+   * export function mustAsk(host: IQuitHost): boolean {
+   *   return host.losesNewText();
+   * }
+   * ```
+   */
+  losesNewText(): boolean;
 
   /**
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
@@ -732,7 +767,7 @@ export interface IQuitHost {
   exit(): void;
 
   /**
-   * Ends the runtime with the processes it started and quits the application, waiting a few seconds at most and for no window.
+   * Ends the runtime with the processes it started, keeps every window's unsaved texts on the device and quits the application, waiting a few seconds at most.
    *
    * @returns A promise that settles once the application was asked to exit.
    * @example
@@ -2625,7 +2660,8 @@ export declare class QuitWatch {
   public hurry(): void;
 
   /**
-   * Shows the notice again when what it says is no longer true, such as once a window saved its text or it is kept on the device; without a shown notice it does nothing.
+   * Shows the notice again when what it says is no longer true, such as once a window saved its text, it is kept on the device or the person typed more, also
+   * the notice about what couldn't be saved; without a shown notice it does nothing.
    *
    * @example
    * ```ts
@@ -2667,6 +2703,21 @@ export declare class QuitWatch {
    * ```
    */
   public send(): AbortSignal;
+
+  /**
+   * Shows the notice at once instead of after the limit; a shown one stays, and once the person ended the wait it does nothing.
+   *
+   * @example
+   * ```ts
+   * import type { QuitWatch } from "@noldova/desktop.electron";
+   *
+   * export function askNow(watch: QuitWatch): Promise<void> {
+   *   watch.tellNow();
+   *   return watch.whenNothingIsLostAsync();
+   * }
+   * ```
+   */
+  public tellNow(): void;
 
   /**
    * Stops the limit and takes a shown notice away, while the person is asked something else.
@@ -11169,6 +11220,16 @@ export declare class CloseCoordinator {
   public get losesText(): boolean;
 
   /**
+   * Whether the page reported unsaved text after its newest save began, and still has it.
+   */
+  public get hasTextSinceSave(): boolean;
+
+  /**
+   * Whether ending the page now loses unsaved text it reported after its newest save began, which the person didn't agree to.
+   */
+  public get losesTextSinceSave(): boolean;
+
+  /**
    * The page's unsaved texts kept on the device since the newest close began; none once the page reports its unsaved text again.
    */
   public get kept(): readonly KeptModuleText[];
@@ -11898,6 +11959,22 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public saveAsync(): Promise<boolean>;
+
+  /**
+   * Asks the page to keep its unsaved texts on the device as they are now, without saving them. A page that has crashed counts as done
+   * at once. A five-second timeout with text that isn't kept requires consent to close.
+   *
+   * @returns A promise of whether the window may close.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export function keepAsync(open: OpenWindow): Promise<boolean> {
+   *   return open.keepTextsAsync();
+   * }
+   * ```
+   */
+  public keepTextsAsync(): Promise<boolean>;
 
   /**
    * Whether the person is already told why this window isn't closed yet, as {@link ICloseGuard.coverAsync} says.

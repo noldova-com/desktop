@@ -230,6 +230,44 @@ export class QuitWatchTests {
   }
 
   @TestMethod
+  public async describesWhatWasNotSavedAgainOnceMoreIsLostAndNeverQuitsByItselfThen(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.host.failuresLoseText = false;
+      const asking = watched.watch.askAsync(QuitWatchTests.FAILURES);
+      watched.watch.hurry();
+      watched.watch.refresh();
+      const before = watched.prompt.shown.length;
+      watched.host.failuresLoseText = true;
+      watched.watch.refresh();
+      const isLosing = watched.watch.losesText;
+      watched.host.failuresLoseText = false;
+      watched.watch.refresh();
+      mock.timers.tick(60_000);
+      const shown = watched.state;
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
+
+      Assert.areEqual("1 false", `${before} ${isLosing}`);
+      Assert.areEqual("notice Notes couldn't save,notice Notes couldn't save,notice Notes couldn't save |  | false false", shown);
+      Assert.areEqual(QuitChoice.Cancel, await asking);
+    });
+  }
+
+  @TestMethod
+  public async tellsAtOnceOnlyWhileNothingIsShownOrChosen(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.watch.start();
+      watched.watch.tellNow();
+      watched.watch.tellNow();
+      mock.timers.tick(2_000);
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
+      watched.watch.tellNow();
+      await setImmediate();
+
+      Assert.areEqual("notice Busy,none | Cancel | true true", watched.state);
+    });
+  }
+
+  @TestMethod
   public async describesAShownWaitAgainOnceTextIsKeptAndQuitsByItselfOnlyWhileNothingIsLost(): Promise<void> {
     await Watched.runAsync(async watched => {
       watched.host.losesText = true;

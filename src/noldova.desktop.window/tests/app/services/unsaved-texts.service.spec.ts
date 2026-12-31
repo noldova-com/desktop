@@ -73,6 +73,22 @@ describe("UnsavedTextsService", () => {
     expect(timers).toEqual([1, 0]);
   });
 
+  it("goes on by itself with a text begun after a save that left none, and not before the first save", async () => {
+    const releaseEarly = service.register("notes", readPlan);
+    const timers = [vi.getTimerCount()];
+    releaseEarly(false);
+    service.startKeeping()();
+    timers.push(vi.getTimerCount());
+    const release = service.register("notes", readPlan);
+    await vi.advanceTimersByTimeAsync(1_000);
+    timers.push(vi.getTimerCount());
+    const calls = [...bridge.textCalls];
+    release(false);
+    timers.push(vi.getTimerCount());
+
+    expect([timers, calls]).toEqual([[0, 0, 1, 0], [handed("Ship it.", true)]]);
+  });
+
   it("stops with the window, and keeps one timer for two saves at once", () => {
     service.register("notes", readPlan);
     const stops = [service.startKeeping(), service.startKeeping()];

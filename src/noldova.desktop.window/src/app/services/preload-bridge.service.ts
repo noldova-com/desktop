@@ -118,7 +118,7 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
     return this.bridge.onCloseRequest((t, u) => {
-      if (u !== CloseRequestKind.Save) {
+      if (u !== CloseRequestKind.Save && u !== CloseRequestKind.Keep) {
         this.fullScreen.runOutside(() => listener(t, u));
         return;
       }

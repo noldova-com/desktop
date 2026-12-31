@@ -170,9 +170,25 @@ export class QuitFlow implements ICloseGuard {
         return this.refusal.answer;
       await this.stopAsync(outcome === QuitOutcome.StopWork ? StopPolicy.StopWork : StopPolicy.IfIdle, watch);
     }
+    this.refusal = await this.keepTextsAsync(watch);
     if (watch.isChosen)
       return await chosen;
+    if (!Object.isNull(this.refusal)) {
+      this.host.stay();
+      return this.refusal.answer;
+    }
     this.host.exit();
+    return null;
+  }
+
+  private async keepTextsAsync(watch: QuitWatch): Promise<QuitRefusal | null> {
+    while (!watch.isChosen) {
+      const refusal = await this.host.keepTextsAsync();
+      if (!Object.isNull(refusal) || watch.isForced || !this.host.losesNewText())
+        return refusal;
+      watch.tellNow();
+      await watch.whenNothingIsLostAsync();
+    }
     return null;
   }
 

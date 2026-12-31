@@ -24,7 +24,8 @@ export class QuitWatch {
   private readonly stop: AbortController = new AbortController();
   private isForcedValue: boolean = false;
   private isHurried: boolean = false;
-  private wait: QuitNotice | null = null;
+  private notice: QuitNotice | null = null;
+  private failures: readonly SaveFailure[] | null = null;
   private cleared: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private sending: AbortController | undefined;
   private timer: NodeJS.Timeout | undefined;
@@ -49,7 +50,7 @@ export class QuitWatch {
   }
 
   public get losesText(): boolean {
-    return this.wait?.losesText === true;
+    return Object.isNull(this.failures) && this.notice?.losesText === true;
   }
 
   public get signal(): AbortSignal {
@@ -69,13 +70,14 @@ export class QuitWatch {
   }
 
   public refresh(): void {
-    if (Object.isNull(this.wait))
+    if (Object.isNull(this.notice))
       return;
-    const notice = this.host.describeWait();
-    if (JSON.stringify(notice.toJson()) === JSON.stringify(this.wait.toJson()))
+    const notice = Object.isNull(this.failures) ? this.host.describeWait() : this.host.describeFailures(this.failures);
+    if (JSON.stringify(notice.toJson()) === JSON.stringify(this.notice.toJson()))
       return;
-    this.wait = notice;
     this.place(notice);
+    if (!Object.isNull(this.failures))
+      return;
     if (notice.losesText) {
       this.stopTimer();
       this.sending?.abort();
@@ -96,6 +98,13 @@ export class QuitWatch {
       this.start();
     this.sending = new AbortController();
     return this.sending.signal;
+  }
+
+  public tellNow(): void {
+    if (this.isChosen || !Object.isNull(this.settle))
+      return;
+    this.stopTimer();
+    this.tellWait();
   }
 
   public hold(): boolean {
@@ -119,6 +128,7 @@ export class QuitWatch {
   public async askAsync(failures: readonly SaveFailure[]): Promise<QuitChoice> {
     this.stopTimer();
     this.withdraw();
+    this.failures = failures;
     const choice = await new Promise<QuitChoice>(resolve => this.show(this.host.describeFailures(failures), resolve));
     this.isForcedValue = choice === QuitChoice.QuitNow;
     this.start();
@@ -158,17 +168,20 @@ export class QuitWatch {
       this.choose(QuitChoice.QuitNow);
     else if (this.host.isLeftToPerson())
       this.start();
-    else {
-      this.wait = this.host.describeWait();
-      if (this.wait.losesText)
-        this.sending?.abort();
-      this.show(this.wait, t => this.choose(t));
-      this.quitSoon();
-    }
+    else
+      this.tellWait();
+  }
+
+  private tellWait(): void {
+    const notice = this.host.describeWait();
+    if (notice.losesText)
+      this.sending?.abort();
+    this.show(notice, t => this.choose(t));
+    this.quitSoon();
   }
 
   private quitSoon(): void {
-    if (this.isHurried && this.wait?.losesText === false && Object.isUndefined(this.timer))
+    if (this.isHurried && Object.isNull(this.failures) && this.notice?.losesText === false && Object.isUndefined(this.timer))
       this.timer = setTimeout(() => this.quitUnlessLosing(), Resources.shutdownNoticeLimit);
   }
 
@@ -185,6 +198,7 @@ export class QuitWatch {
   }
 
   private place(notice: QuitNotice): void {
+    this.notice = notice;
     this.box?.abort();
     this.box = undefined;
     const prompt = this.prompt ?? this.host.findPrompt();
@@ -218,7 +232,8 @@ export class QuitWatch {
     const prompt = this.prompt;
     this.settle = null;
     this.prompt = null;
-    this.wait = null;
+    this.notice = null;
+    this.failures = null;
     this.box?.abort();
     this.box = undefined;
     this.clear();

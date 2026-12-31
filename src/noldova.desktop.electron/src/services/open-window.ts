@@ -226,6 +226,10 @@ export class OpenWindow implements IQuitPrompt {
     return true;
   }
 
+  public keepTextsAsync(): Promise<boolean> {
+    return this.coordinator.requestAsync(CloseRequestKind.Keep);
+  }
+
   public coverAsync(signal: AbortSignal): Promise<boolean> {
     return this.guard.coverAsync(this, signal);
   }

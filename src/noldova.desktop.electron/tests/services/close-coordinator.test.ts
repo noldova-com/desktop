@@ -307,6 +307,32 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
+  public async knowsTextReportedSinceItsNewestSaveUntilThatIsClearedKeptOrGivenUp(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    const states: string[] = [];
+    const note = (): number => states.push(`${coordinator.hasTextSinceSave} ${coordinator.losesTextSinceSave}`);
+    coordinator.onUnsavedTextTimeout(() => Promise.resolve(true));
+    coordinator.setUnsavedText(true);
+    note();
+    await coordinator.requestAsync(CloseRequestKind.Save);
+    note();
+    coordinator.setUnsavedText(true);
+    note();
+    coordinator.startKeeping()([], true);
+    note();
+    const kept = await coordinator.requestAsync(CloseRequestKind.Keep);
+    note();
+    coordinator.setUnsavedText(true);
+    const givenUp = await coordinator.requestAsync(CloseRequestKind.Keep);
+    note();
+    coordinator.setUnsavedText(false);
+    note();
+
+    Assert.areEqual("true true,false false,true true,true false,true false,true false,false false", states.join(","));
+    Assert.isTrue(kept && givenUp);
+  }
+
+  @TestMethod
   public async holdsOnlyAPendingRequest(): Promise<void> {
     const requestIds: string[] = [];
     const coordinator = new CloseCoordinator(t => requestIds.push(t) > 0, 60000);

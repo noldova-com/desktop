@@ -29,6 +29,7 @@ import { QuitService } from "../../services/quit.service.js";
 import { UpdateFailureService } from "../../services/update-failure.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
 import { StartupService } from "../../services/startup.service.js";
+import { UnsavedTextsService } from "../../services/unsaved-texts.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
@@ -61,6 +62,7 @@ export class WindowComponent {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly closing: ClosingService = inject(ClosingService);
   private readonly checks: CloseCheckService = inject(CloseCheckService);
+  private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
 
   private readonly injector: Injector = inject(Injector);
   private readonly origin: Signal<ElementRef<HTMLElement> | undefined> = viewChild(CdkOverlayOrigin, { read: ElementRef });
@@ -138,6 +140,11 @@ export class WindowComponent {
   }
 
   private async closeAsync(requestId: string, kind: string): Promise<void> {
+    if (kind === CloseRequestKind.Keep) {
+      await this.unsaved.settleAsync();
+      await this.bridge.answerCloseAsync(requestId, true, []);
+      return;
+    }
     const isAsked = kind === CloseRequestKind.Save || await this.checks.confirmWindowCloseAsync(requestId, kind === CloseRequestKind.Ask);
     const failures = isAsked && kind !== CloseRequestKind.Ask ? await this.closing.saveAsync() : [];
     await this.bridge.answerCloseAsync(requestId, isAsked && failures.length === 0, failures);

@@ -14,6 +14,7 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   public readonly answers: ((choice: QuitChoice) => void)[] = [];
   public isLeft: boolean = false;
   public losesText: boolean = false;
+  public failuresLoseText: boolean = true;
   public prompt: IQuitPrompt | null = null;
 
   public isLeftToPerson(): boolean {
@@ -25,7 +26,7 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   }
 
   public describeFailures(failures: readonly SaveFailure[]): QuitNotice {
-    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", true);
+    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", this.failuresLoseText);
   }
 
   public findPrompt(): IQuitPrompt | null {
