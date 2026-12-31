@@ -39,6 +39,13 @@ export class WebViewLogins {
     return name.toLowerCase() === Resources.authorizationHeader.toLowerCase() && Object.isString(value) && Resources.loginHeaderValue.test(value);
   }
 
+  public static isHeaderEntry(entry: unknown): boolean {
+    if (!Object.isObject(entry))
+      return false;
+    const name: unknown = Reflect.get(entry, Resources.nameField);
+    return Object.isString(name) && WebViewLogins.isHeader(name, Reflect.get(entry, Resources.valueField));
+  }
+
   public static hideHeader(headers: string): string {
     return headers.replaceAll(Resources.loginHeaderLine, String.empty);
   }

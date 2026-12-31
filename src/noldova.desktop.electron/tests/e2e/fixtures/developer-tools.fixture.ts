@@ -63,6 +63,13 @@ export class DeveloperToolsFixture {
     }, [script, DeveloperToolsFixture.SCHEME] as const);
   }
 
+  public pressLinksAsync(addresses: readonly string[]): Promise<boolean> {
+    return this.mainProcess.application.evaluate(({ webContents }, urls) => {
+      const page = webContents.getAllWebContents().find(t => t.getType() === "webview" && t.isDevToolsOpened());
+      return urls.every(t => page?.emit("devtools-open-url", {}, t) === true);
+    }, addresses);
+  }
+
   public async waitUntilOpenAsync(): Promise<void> {
     await expect.poll(() => this.countAsync(), { timeout: 20000 }).toBe(1);
     await expect.poll(() => this.findAsync(`all(document).filter(t => t.getAttribute("role") === "tab").length > 3`), { timeout: 60000 }).toBe(true);

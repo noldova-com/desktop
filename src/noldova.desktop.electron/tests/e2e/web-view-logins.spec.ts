@@ -7,6 +7,7 @@
  */
 
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
+import { DeveloperToolsFixture } from "./fixtures/developer-tools.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
 import { WebViewLoginsFixture } from "./fixtures/web-view-logins.fixture.ts";
@@ -90,6 +91,20 @@ test("what the engine's protocol tells a module and what an icon is asked for wi
     expect(protocol.filter(t => t.startsWith(method) && t.includes(logins.shown(path))).length, `${method}${path}`).toBeGreaterThan(0);
   expect(protocol.filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
   expect((await logins.readToldAsync()).filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
+});
+
+test("a link of the developer tools holds no name and password", async ({ local, logins, mainProcess }) => {
+  const tools = new DeveloperToolsFixture(mainProcess);
+  expect(await tools.openAsync(await local.view.getAttribute("data-view") ?? String.empty)).toBe(true);
+  await tools.waitUntilOpenAsync();
+
+  expect(await tools.pressLinksAsync([logins.whole("/tools-link"), logins.shown("/plain-link")])).toBe(true);
+
+  const readAsync = async (): Promise<readonly string[]> => (await logins.readToldAsync()).filter(t => t.includes("NewWindowRequested"));
+  await expect.poll(async () => (await readAsync()).length).toBe(2);
+  const asked = await readAsync();
+  expect([logins.shown("/tools-link"), logins.shown("/plain-link")].map((t, index) => asked[index]?.includes(`"${t}"`))).toEqual([true, true]);
+  expect(asked.filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
 });
 
 test("a wrong password shows the site's own answer", async ({ local, logins }) => {

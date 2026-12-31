@@ -137,6 +137,26 @@ export class WebViewEngineGateTests {
   }
 
   @TestMethod
+  public async hidesLoginsInTheNamesTheListsAndTheTextsOfTheProtocol(): Promise<void> {
+    const { SHOWN, SIGN_IN, WHOLE } = WebViewEngineGateTests;
+    const kept = { name: "Authorization", value: "Bearer page-token" };
+    const said = { byAddress: { [WHOLE]: { state: "first" }, [`${WHOLE}/own`]: "whole", [`${SHOWN}/own`]: "own", [`${WHOLE.replace("person", "other")}`]: "second" },
+      requestHeaders: [{ name: "Accept", value: "*/*" }, { name: "authorization", value: SIGN_IN }, kept, null],
+      requestHeadersText: `GET ${WHOLE} HTTP/1.1\r\nAuthorization: ${SIGN_IN}\r\nX-From: ${WHOLE}\r\n` };
+    const debuggee = Object.assign(new EventEmitter(), { sendCommand: () => Promise.resolve(said) });
+    const shown = new WebViewEngineGate(true).guard({ debugger: debuggee });
+    const told: unknown[] = [];
+    shown.debugger.on("message", (_event: unknown, _name: string, params: unknown) => told.push(params));
+
+    debuggee.emit("message", {}, "CacheStorage.requestEntries", said);
+    told.push(await shown.debugger.sendCommand());
+
+    const clean = { byAddress: { [SHOWN]: { state: "first" }, [`${SHOWN}/own`]: "own" }, requestHeaders: [{ name: "Accept", value: "*/*" }, kept, null],
+      requestHeadersText: `GET ${SHOWN} HTTP/1.1\r\nX-From: ${SHOWN}\r\n` };
+    Assert.areEqual(JSON.stringify([clean, clean]), JSON.stringify(told));
+  }
+
+  @TestMethod
   public givesTheEngineItsHeadersBackWhole(): void {
     const { SHOWN, SIGN_IN, WHOLE } = WebViewEngineGateTests;
     const details = { url: WHOLE, requestHeaders: { Authorization: SIGN_IN, "X-Page": WHOLE }, responseHeaders: { Location: [WHOLE] } };
@@ -158,6 +178,25 @@ export class WebViewEngineGateTests {
     Assert.areEqual(SHOWN, Reflect.get(thrown, "url"));
     Assert.areEqual(-2, Reflect.get(thrown, "errno"));
     Assert.isFalse(String(thrown.stack).includes("word"));
+  }
+
+  @TestMethod
+  public async hidesLoginsInWhatTheEngineThrows(): Promise<void> {
+    const { SHOWN, WHOLE } = WebViewEngineGateTests;
+    const fail = (): never => {
+      throw new Error(`No page at ${WHOLE}`);
+    };
+    const engine = { get title(): string {
+      return fail();
+    }, stop: fail, executeJavaScript: fail, readAsk: () => fail, executeJavaScriptInFrame: () => Promise.reject(new Error(`No page at ${WHOLE}`)), refuseAsync: () => Promise.reject(`No page at ${WHOLE}`), leaveAsync: () => Promise.reject(4) };
+    const shown = new WebViewEngineGate(true).guard(engine);
+
+    const thrown = [() => shown.title, () => shown.stop(), () => shown.executeJavaScript(), () => shown.readAsk()()].map(t => Assert.throws(t, Error).message);
+    const failed = await Assert.throwsAsync(() => shown.executeJavaScriptInFrame(), Error);
+    const reasons = await Promise.allSettled([shown.refuseAsync(), shown.leaveAsync()]);
+
+    Assert.areEqual(Array.from({ length: 5 }, () => `No page at ${SHOWN}`).join("|"), [...thrown, failed.message].join("|"));
+    Assert.areEqual(JSON.stringify([{ status: "rejected", reason: `No page at ${SHOWN}` }, { status: "rejected", reason: 4 }]), JSON.stringify(reasons));
   }
 
   @TestMethod

@@ -35,12 +35,25 @@ export class WebViewEngineGate {
   }
 
   private read(source: object, name: string | symbol, gate: WebViewEngineGate): unknown {
-    const member: unknown = Reflect.get(source, name, source);
+    const member: unknown = gate.attempt(() => Reflect.get(source, name, source));
     if (!Object.isFunction(member))
       return gate.give(member);
     if (Object.isString(name) && Resources.wholeEngineMembers.includes(name))
-      return (...values: unknown[]): unknown => Reflect.apply(member, source, values);
-    return (...values: unknown[]): unknown => gate.give(Reflect.apply(member, source, values.map(t => gate.take(t))));
+      return (...values: unknown[]): unknown => gate.passWhole(gate.attempt(() => Reflect.apply(member, source, values)));
+    return (...values: unknown[]): unknown => gate.give(gate.attempt(() => Reflect.apply(member, source, values.map(t => gate.take(t)))));
+  }
+
+  private attempt(run: () => unknown): unknown {
+    try {
+      return run();
+    }
+    catch (error) {
+      throw this.give(error);
+    }
+  }
+
+  private passWhole(value: unknown): unknown {
+    return value instanceof Promise ? value.catch((error: unknown) => Promise.reject(this.give(error))) : value;
   }
 
   private take(value: unknown): unknown {
@@ -58,11 +71,11 @@ export class WebViewEngineGate {
     if (Object.isString(value))
       return WebViewLogins.hideIn(value);
     if (Object.isFunction(value))
-      return (...values: unknown[]): unknown => this.give(Reflect.apply(value, undefined, values.map(t => this.take(t))));
+      return (...values: unknown[]): unknown => this.give(this.attempt(() => Reflect.apply(value, undefined, values.map(t => this.take(t)))));
     if (!Object.isObject(value) || ArrayBuffer.isView(value))
       return value;
     if (Array.isArray(value))
-      return value.map(t => this.give(t));
+      return value.filter(t => !this.isProtocol || !WebViewLogins.isHeaderEntry(t)).map(t => this.give(t));
     if (value instanceof Promise)
       return value.then(t => this.give(t), (error: unknown) => Promise.reject(this.give(error)));
     if (value instanceof Error)
@@ -73,12 +86,18 @@ export class WebViewEngineGate {
   }
 
   private copy(value: object): object {
-    return Object.fromEntries(Object.entries(value).filter(([name, item]) => !this.isProtocol || !WebViewLogins.isHeader(name, item)).map(([name, item]) => [name, this.giveField(name, item)]));
+    const shown = new Map<string, unknown>();
+    for (const [name, item] of Object.entries(value).filter(([name, item]) => !this.isProtocol || !WebViewLogins.isHeader(name, item))) {
+      const field = WebViewLogins.hideIn(name);
+      if (field === name || (!Object.hasOwn(value, field) && !shown.has(field)))
+        shown.set(field, this.giveField(name, item));
+    }
+    return Object.fromEntries(shown);
   }
 
   private giveField(name: string, value: unknown): unknown {
     if (this.isProtocol)
-      return name === Resources.requestHeadersTextField && Object.isString(value) ? WebViewLogins.hideHeader(value) : this.give(value);
+      return name === Resources.requestHeadersTextField && Object.isString(value) ? WebViewLogins.hideIn(WebViewLogins.hideHeader(value)) : this.give(value);
     return Resources.returnedHeaderFields.includes(name) ? value : this.give(value);
   }
 

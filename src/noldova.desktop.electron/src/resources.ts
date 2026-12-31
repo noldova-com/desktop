@@ -413,7 +413,7 @@ export class Resources {
   public static readonly loginMark: string = "@";
   public static readonly heldLoginPattern: RegExp = /(?:https?|wss?):\/\/[^\s\/?#"<>]*@/i;
   public static readonly loginInText: RegExp = /(?<=(?:https?|wss?):\/\/)[^\s\/?#"<>]*@/gi;
-  public static readonly loginHeaderValue: RegExp = /^(?:basic|digest|ntlm|negotiate)(?:\s|$)/i;
+  public static readonly loginHeaderValue: RegExp = /^\s*(?:basic|digest|ntlm|negotiate)(?:\s|$)/i;
   public static readonly loginHeaderLine: RegExp = /^authorization:[ \t]*(?:basic|digest|ntlm|negotiate)(?:[ \t][^\r\n]*)?(?:\r?\n|$)/gim;
   public static readonly requestHeadersTextField: string = "requestHeadersText";
   public static readonly debuggerMember: string = "debugger";
