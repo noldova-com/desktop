@@ -6,13 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import { JsonException, type JsonObject } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { KeptModuleText, KeptTexts, OpenWindow } from "@noldova/desktop.electron";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { DeviceFileStore, type IDeviceFileStore, KeptModuleText, KeptTexts, OpenWindow } from "@noldova/desktop.electron";
 import { KeptText } from "@noldova/desktop.protocol";
+import { FolderCreation } from "@noldova/desktop.runtime";
 
+import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
 import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
 import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
 import { FakeDisplayHost } from "../fixtures/fake-display-host.fixture.js";
@@ -25,9 +29,10 @@ class KeptTextsFixture {
   public readonly told: OpenWindow[] = [];
   public readonly closed: string[] = [];
   public readonly open: OpenWindow = KeptTextsFixture.openWindow("main");
-  public readonly texts: KeptTexts = new KeptTexts(this.store, t => this.logged.push(t), t => this.told.push(t), t => !this.closed.includes(t));
+  public readonly texts: KeptTexts;
 
-  public constructor() {
+  public constructor(store: IDeviceFileStore | null = null) {
+    this.texts = new KeptTexts(store ?? this.store, t => this.logged.push(t), t => this.told.push(t), t => !this.closed.includes(t));
     this.open.coordinator.setUnsavedText(true);
   }
 
@@ -198,6 +203,32 @@ export class KeptTextsTests {
     Assert.areEqual("The file with the unsaved texts kept on the device is damaged, so it counts as empty.", damaged.logged.join("\n"));
     Assert.areEqual(["The unsaved texts kept on the device could not be read: Error: EMFILE: too many open files",
       "The unsaved texts kept on the device could not be changed: Error: EMFILE: too many open files"].join("\n"), busy.logged.join("\n"));
+  }
+
+  @TestMethod
+  @TestData(0, "true", "One,Two")
+  @TestData(null, "false", "One")
+  public async keepsTheTextsInTheFileWhenItsFirstReadsFail(failing: number | null, isKept: string, expected: string): Promise<void> {
+    const folder = await FolderCreation.createTemporaryAsync("desktop-kept-texts-");
+    try {
+      const file = join(folder, "kept-texts.json");
+      const before = new KeptTextsFixture(new DeviceFileStore(folder, "kept-texts.json"));
+      await before.keepAsync(KeptTextsFixture.of("notes", "plan", "One"));
+      const started = new KeptTextsFixture(new DeviceFileStore(folder, "kept-texts.json"));
+
+      const answer = await (async () => {
+        using _looking = new FailingFileCallFixture("access", file, "EIO", failing);
+        using _reading = new FailingFileCallFixture("readFile", file, "EIO", failing);
+        return await started.keepAsync(KeptTextsFixture.of("notes", "list", "Two"));
+      })();
+
+      Assert.areEqual(isKept, String(answer));
+      Assert.areEqual(expected, await started.readAsync("notes"));
+      Assert.areEqual(expected, await new KeptTextsFixture(new DeviceFileStore(folder, "kept-texts.json")).readAsync("notes"));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 
   @TestMethod

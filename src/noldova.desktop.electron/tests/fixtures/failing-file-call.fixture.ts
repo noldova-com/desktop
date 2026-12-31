@@ -14,7 +14,8 @@ import "@noldova/context.core";
 import { CodedError } from "./coded-error.fixture.js";
 
 export class FailingFileCallFixture implements Disposable {
-  private readonly name: "link" | "open" | "readdir" | "readFile" | "rename" | "rm" | "stat";
+  private readonly name: "access" | "link" | "open" | "readdir" | "readFile" | "rename" | "rm" | "stat";
+  private readonly access: typeof fs.access = fs.access;
   private readonly link: typeof fs.link = fs.link;
   private readonly open: typeof fs.open = fs.open;
   private readonly readdir: typeof fs.readdir = fs.readdir;
@@ -23,13 +24,15 @@ export class FailingFileCallFixture implements Disposable {
   private readonly rm: typeof fs.rm = fs.rm;
   private readonly stat: typeof fs.stat = fs.stat;
 
-  public constructor(name: "link" | "open" | "readdir" | "readFile" | "rename" | "rm" | "stat", file: string, code: string | null, onlyCall: number | null = null) {
+  public constructor(name: "access" | "link" | "open" | "readdir" | "readFile" | "rename" | "rm" | "stat", file: string, code: string | null, onlyCall: number | null = null) {
     this.name = name;
-    const { link, open, readdir, readFile, rename, rm, stat } = this;
+    const { access, link, open, readdir, readFile, rename, rm, stat } = this;
     let calls = 0;
     const isFailing = (...paths: readonly unknown[]): boolean => paths.some(t => String(t) === file) && [null, calls++].includes(onlyCall);
     const fail = (): Promise<never> => Promise.reject(Object.isNull(code) ? new Error(`${name} failed without a code`) : new CodedError(code, `${code}: operation failed, ${name} '${file}'`));
-    if (name === "link")
+    if (name === "access")
+      fs.access = (target, mode) => isFailing(target) ? fail() : access(target, mode);
+    else if (name === "link")
       fs.link = (from, to) => isFailing(from, to) ? fail() : link(from, to);
     else if (name === "open")
       fs.open = (target, flags, mode) => isFailing(target) ? fail() : open(target, flags, mode);
@@ -47,7 +50,9 @@ export class FailingFileCallFixture implements Disposable {
   }
 
   public [Symbol.dispose](): void {
-    if (this.name === "link")
+    if (this.name === "access")
+      fs.access = this.access;
+    else if (this.name === "link")
       fs.link = this.link;
     else if (this.name === "open")
       fs.open = this.open;

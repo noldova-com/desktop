@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
 
 import type { IDeviceFileStore } from "../interfaces/i-device-file-store.js";
 import { Resources } from "../resources.js";
@@ -20,6 +21,7 @@ export class WindowList {
   private keys: string[] = [Resources.mainWindow];
   private saved: readonly string[] = [];
   private writing: Promise<void> = Promise.resolve();
+  private isUnreadValue: boolean = false;
 
   public constructor(store: IDeviceFileStore, log: (text: string) => void, isKept: boolean) {
     this.store = store;
@@ -29,6 +31,10 @@ export class WindowList {
 
   public get all(): readonly string[] {
     return this.keys.length === 0 ? [Resources.mainWindow] : [...this.keys];
+  }
+
+  public get isUnread(): boolean {
+    return this.isUnreadValue;
   }
 
   public get lastKey(): string {
@@ -43,12 +49,11 @@ export class WindowList {
     if (!this.isKept)
       return this.all;
     try {
-      const saved = (await this.store.readAsync())?.[Resources.windowsField];
-      const keys = Array.isArray(saved) ? saved.filter(t => Object.isString(t) && Resources.windowKeyPattern.test(t)) : [];
-      this.keys = [...new Set(keys)];
+      this.keys = await this.loadAsync();
       this.saved = this.keys;
     }
     catch (error) {
+      this.isUnreadValue = true;
       this.log(Resources.formatWindowListUnreadable(String(error)));
     }
     return this.all;
@@ -80,9 +85,31 @@ export class WindowList {
     this.keys = keys;
     if (!this.isKept)
       return;
-    const listed = [...keys];
-    this.writing = this.writing.then(() => this.store.writeAsync({ [Resources.windowsField]: listed }, true)).then(() => {
-      this.saved = listed;
-    }).catch((error: unknown) => this.log(Resources.formatWindowListUnkept(String(error))));
+    this.writing = this.writing.then(() => this.writeAsync()).catch((error: unknown) => this.log(Resources.formatWindowListUnkept(String(error))));
+  }
+
+  private async writeAsync(): Promise<void> {
+    if (this.isUnreadValue) {
+      const kept = await this.loadAsync();
+      this.keys = [...kept.filter(t => !this.keys.includes(t)), ...this.keys];
+      this.isUnreadValue = false;
+    }
+    const listed = [...this.keys];
+    await this.store.writeAsync({ [Resources.windowsField]: listed }, true);
+    this.saved = listed;
+  }
+
+  private async loadAsync(): Promise<string[]> {
+    try {
+      const saved = (await this.store.readAsync())?.[Resources.windowsField];
+      const keys = Array.isArray(saved) ? saved.filter(t => Object.isString(t) && Resources.windowKeyPattern.test(t)) : [];
+      return [...new Set(keys)];
+    }
+    catch (error) {
+      if (!(error instanceof JsonException))
+        throw error;
+      this.log(Resources.formatWindowListUnreadable(String(error)));
+      return [];
+    }
   }
 }

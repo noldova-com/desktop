@@ -11,7 +11,7 @@ import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import type { JsonObject } from "@noldova/context.json";
+import { JsonException, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   AppImageHandoff, AppImageReplacement, DatabasesNotBackedUpException, InstallerNotHeldException, UpdateCheckerUnknownException, UpdateController, UpdateDownloadInterruptedException, UpdateDownloadMismatchException,
@@ -898,16 +898,30 @@ export class UpdateControllerTests {
   @TestMethod
   public logsARecordItCannotRemove(): Promise<void> {
     return UpdateControllerFixture.runAsync(async fixture => {
-      fixture.record.readFailure = new SyntaxError("Unexpected end of JSON input");
+      fixture.record.readFailure = new JsonException("Damaged", "$");
       fixture.record.deleteFailure = new Error("EPERM");
 
       await fixture.controller.startAsync();
 
       Assert.areEqual(JSON.stringify([
-        "The ready update's record was removed, since SyntaxError: Unexpected end of JSON input.",
+        "The ready update's record was removed, since JsonException: $: Damaged.",
         "The ready update's record was removed, since Error: EPERM."
       ]), JSON.stringify(fixture.lines));
       Assert.areEqual(1, fixture.pending.length);
+    });
+  }
+
+  @TestMethod
+  public leavesARecordItCannotReadNowInPlace(): Promise<void> {
+    return UpdateControllerFixture.runAsync(async fixture => {
+      fixture.record.kept = fixture.ready;
+      fixture.record.readFailure = new Error("EIO: i/o error");
+
+      await fixture.controller.startAsync();
+
+      Assert.areEqual(JSON.stringify(["The ready update's record could not be read, so it stays and counts as missing until the next start: Error: EIO: i/o error"]), JSON.stringify(fixture.lines));
+      Assert.areEqual(0, fixture.record.deletes);
+      Assert.areEqual(JSON.stringify(fixture.ready), JSON.stringify(fixture.record.kept));
     });
   }
 

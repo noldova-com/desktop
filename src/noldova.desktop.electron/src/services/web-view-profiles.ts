@@ -56,7 +56,7 @@ export class WebViewProfiles {
   private async isLockedOutAsync(folder: string, module: string): Promise<boolean> {
     const marks: string[] = [];
     for (const file of [join(folder, Resources.cookiesFile), join(folder, Resources.networkFolder, Resources.cookiesFile)])
-      if (await FilePresence.existsAsync(file))
+      if (!await FilePresence.isMissingAsync(file))
         marks.push(...this.readMarks(file, module));
     if (marks.length === 0)
       return false;

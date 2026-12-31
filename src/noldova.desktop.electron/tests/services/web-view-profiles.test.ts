@@ -17,6 +17,7 @@ import type { WebViewProfile } from "../../src/models/web-view-profile.js";
 import { ProtectedStorage } from "../../src/services/protected-storage.js";
 import { WebViewProfiles } from "../../src/services/web-view-profiles.js";
 import { CookiesFileFixture } from "../fixtures/cookies-file.fixture.js";
+import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
 import { FakeSecretStorageHost } from "../fixtures/fake-secret-storage-host.fixture.js";
 
 class ProfilesHarness {
@@ -132,6 +133,18 @@ export class WebViewProfilesTests {
       harness.storage.hasFixedKey = false;
       Assert.isFalse((await harness.readAsync()).isTemporary);
       Assert.isTrue(harness.logs[0]?.startsWith(`The cookies of module "browser" can't be read, so they count as protected: `) === true, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async readsTheCookiesOfAFileItCouldNotFindOutAbout(): Promise<void> {
+    await WebViewProfilesTests.runAsync("linux", async harness => {
+      harness.storage.hasFixedKey = true;
+      await CookiesFileFixture.writeAsync(harness.cookies, ["v11abc"]);
+      using _failing = new FailingFileCallFixture("access", harness.cookies, "EIO");
+
+      Assert.isTrue((await harness.readAsync()).isTemporary);
+      Assert.areEqual(WebViewProfilesTests.TEMPORARY, harness.logs.join("|"));
     });
   }
 

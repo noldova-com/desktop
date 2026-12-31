@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { UpdateStateKind } from "../enums/update-state-kind.js";
 import { StaleUpdateException } from "../exceptions/stale-update.exception.js";
@@ -503,7 +503,7 @@ export class UpdateController {
 
   private async inspectRecordAsync(): Promise<UpdateReadyRecord | string | null> {
     try {
-      const json = await this.record.readAsync();
+      const json = await this.openRecordAsync();
       if (Object.isNull(json))
         return null;
       const record = UpdateReadyRecord.fromJson(json);
@@ -518,6 +518,15 @@ export class UpdateController {
     catch (error) {
       return String(error);
     }
+  }
+
+  private openRecordAsync(): Promise<JsonObject | null> {
+    return this.record.readAsync().catch((error: unknown) => {
+      if (error instanceof JsonException)
+        throw error;
+      this.log(Resources.formatUpdateRecordUnread(String(error)));
+      return null;
+    });
   }
 
   private async locateAsync(record: UpdateReadyRecord): Promise<UpdateReadyRecord | null> {

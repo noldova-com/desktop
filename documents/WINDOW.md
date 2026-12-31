@@ -697,7 +697,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Each window has a key that stays across restarts: the first window's is `main`, so the bounds and layout kept before there were several windows stay with it, and each new window gets `window-` and a random UUID.
   The main process keeps each window's bounds and layout under its key, in the runtime and, for its bounds, on the device, in `window-state.json` for `main` and `window-state-<key>.json` for the others.
 - The device's `window-list.json` lists the keys of the open windows, in the order they were last focused.
-  Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a list that can't be read is logged and one window opens.
+  Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a damaged list is logged and one window opens.
+  A list that can't be read now opens one window too, but the app never writes over it: it reads it again before the next write, keeps its windows in it, and until then doesn't report the open windows to the runtime, so nothing of the others is removed.
   Since the app restores its own windows, it turns macOS's window restoration off for every app, the development binary and packaged apps alike: before macOS finishes launching it, the main process registers the default `ApplePersistenceIgnoreState` on, which a person's own settings don't set, so a start after a crash or a force quit never stops on macOS's alert asking to reopen the windows, which would hold the app before it is ready.
   A window closed while others stay open leaves the list, and the main process forgets its bounds and layout, after any layout write it sent, so the next start doesn't bring it back.
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
@@ -1027,6 +1028,7 @@ A web view needs no layer: it is a part of the page.
   From then on it goes on once a second for as long as a text is left, also after the person cancelled, and once more right before "Quit now" in the window's own dialog, so what is kept is what the person last typed.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
+  A read of a file in the device folder that fails is tried again twice, 50 ms apart; only a missing file counts as empty, and kept texts that still can't be read are never written over.
   It keeps at most 100 texts of up to a million characters each; one more, one that can't be read or written any more, or a second one under the same key in one window, isn't kept and counts as lost.
   It keeps the texts of two windows under the same key apart: a window reads its own and those of windows that aren't open any more, and forgets another window's text only once that window is closed and it has read the text itself.
   A part reads its module's kept texts with `readKeptTextsAsync()`, for example when it activates, and calls `forgetKeptTextAsync()` with the key once its module saved the text; a registration released as saved forgets its text by itself.

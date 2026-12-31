@@ -12,7 +12,7 @@ import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Event, Failure, FailureCode, Response, ShellEvents, WindowStateValue } from "@noldova/desktop.protocol";
 import { FolderCreation } from "@noldova/desktop.runtime";
@@ -113,17 +113,36 @@ export class WindowListTests {
   }
 
   @TestMethod
-  public async opensOneWindowAndLogsWhenTheListCannotBeRead(): Promise<void> {
+  public async opensOneWindowAndLogsWhenTheListIsDamaged(): Promise<void> {
     const files = new FakeDeviceFiles();
-    files.windowList.readFailure = new Error("The file is not JSON.");
+    files.windowList.readFailure = new JsonException("Damaged", "$");
     const process = new FakeMainProcessEnvironment("linux");
     const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(), new FakeElectron(), new FakeDeviceIdentity(), process, files);
     await Condition.waitAsync(() => WindowListTests.keys(files).length === 1);
 
     Assert.areEqual(1, electron.windows.length);
     Assert.areEqual(JSON.stringify(["main"]), JSON.stringify(WindowListTests.keys(files)));
-    Assert.areEqual(JSON.stringify(["The list of the windows open at the last quit could not be read, so one window opens: Error: The file is not JSON."]),
+    Assert.areEqual(JSON.stringify(["The list of the windows open at the last quit could not be read, so one window opens: JsonException: $: Damaged"]),
       JSON.stringify(MainProcessStartFixture.readErrors(process, "The list of the windows")));
+  }
+
+  @TestMethod
+  public async neverWritesOverAListItCannotReadNowAndReportsNoWindowsFromIt(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const files = new FakeDeviceFiles();
+    files.windowList.kept = { windows: [WindowListTests.KEY, "main"] };
+    files.windowList.readFailure = new Error("EIO: i/o error");
+    const process = new FakeMainProcessEnvironment("linux");
+    const electron = await WindowListTests.startAsync("linux", new FakeRuntimeLauncher(connection), new FakeElectron(), new FakeDeviceIdentity(), process, files);
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(process, "The list of the open windows could not be kept").length > 0 && connection.calls.includes("desktop.launcherEntries"));
+    const unread = [electron.windows.length, files.windowList.writes.length, connection.calls.includes("desktop.windowKeys")];
+
+    files.windowList.readFailure = undefined;
+    electron.ipcMain.invoke("desktop:windowAction", WindowListTests.event(1), "NewWindow");
+    await Condition.waitAsync(() => WindowListTests.keys(files).length === 3);
+
+    Assert.areEqual(JSON.stringify([1, 0, false]), JSON.stringify(unread));
+    Assert.areEqual(JSON.stringify([WindowListTests.KEY, "main"]), JSON.stringify(WindowListTests.keys(files).slice(0, 2)));
   }
 
   @TestMethod

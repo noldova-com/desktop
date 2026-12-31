@@ -13,9 +13,12 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DeviceFileStore } from "@noldova/desktop.electron";
 import { FolderCreation } from "@noldova/desktop.runtime";
+
+import { CodedError } from "../fixtures/coded-error.fixture.js";
+import { FailingFileCallFixture } from "../fixtures/failing-file-call.fixture.js";
 
 @TestClass
 export class DeviceFileStoreTests {
@@ -85,6 +88,30 @@ export class DeviceFileStoreTests {
       Assert.areEqual("$: The text is not valid JSON.", (await Assert.throwsAsync(() => store.readAsync(), JsonException)).message);
       await writeFile(join(folder, "appearance.json"), "[\"Dark\"]");
       await Assert.throwsAsync(() => store.readAsync(), JsonException);
+    });
+  }
+
+  @TestMethod
+  @TestData("access")
+  @TestData("readFile")
+  public async readsAgainAfterAReadThatFailedAndCountsOnlyAMissingFileAsNone(call: "access" | "readFile"): Promise<void> {
+    await DeviceFileStoreTests.withFolderAsync(async folder => {
+      const file = join(folder, "kept-texts.json");
+      await writeFile(file, "{\"text\":\"One\"}");
+      const store = new DeviceFileStore(folder, "kept-texts.json");
+
+      const read = await (async () => {
+        using _failing = new FailingFileCallFixture(call, file, "EIO", 0);
+        return await store.readAsync();
+      })();
+      const failure = await (async () => {
+        using _failing = new FailingFileCallFixture("readFile", file, "EIO");
+        return await Assert.throwsAsync(() => store.readAsync(), CodedError);
+      })();
+
+      Assert.areEqual("{\"text\":\"One\"}", JSON.stringify(read));
+      Assert.areEqual("EIO", failure.code);
+      Assert.areEqual("{\"text\":\"One\"}", JSON.stringify(await store.readAsync()));
     });
   }
 

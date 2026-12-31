@@ -1927,6 +1927,8 @@ export class Resources {
   public static readonly executablePathParameter: string = "executablePath";
   public static readonly temporarySuffix: string = ".tmp";
   public static readonly appearanceLimit: number = 4096;
+  public static readonly deviceFileReadLimit: number = 3;
+  public static readonly deviceFileReadDelay: number = 50;
   public static readonly appearanceTooLarge: string = "The appearance preferences are larger than 4096 characters.";
   public static readonly keepAppearanceChannel: string = "desktop:keepAppearance";
   public static readonly readSpellingChannel: string = "desktop:readSpelling";
@@ -5565,6 +5567,10 @@ export class Resources {
 
   public static formatUpdateInstalled(version: string): string {
     return `version ${version} is no newer than the installed one`;
+  }
+
+  public static formatUpdateRecordUnread(reason: string): string {
+    return `The ready update's record could not be read, so it stays and counts as missing until the next start: ${reason}`;
   }
 
   public static formatUpdateRecordDropped(reason: string): string {
