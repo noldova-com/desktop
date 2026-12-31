@@ -620,6 +620,26 @@ export class Resources {
   };
   public static readonly maximizeDockGlyph: IconName = "crop_square";
   public static readonly restoreDockGlyph: IconName = "filter_none";
+  public static readonly autoHideDockCommand: string = "desktop.autoHideDock";
+  public static readonly autoHideDockTitle: string = "Auto-hide the dock";
+  public static readonly autoHideDockLabel: string = "Auto-hide";
+  public static readonly autoHideDockGlyph: IconName = "keep_off";
+  public static readonly autoHideDockGroup: string = "desktop.autoHideDock";
+  public static readonly autoHideField: string = "autoHide";
+  public static readonly touchPointerType: string = "touch";
+  public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
+  public static readonly dockSlideDuration: number = 150;
+  public static readonly dockSlideEasing: string = "ease-out";
+  public static readonly keptFill: FillMode = "forwards";
+  public static readonly noFill: FillMode = "none";
+  public static readonly noTransform: string = "none";
+  public static readonly dockOverSelector: string = ".nol-dock-over";
+  public static readonly dockOverPartsSelector: string = ".nol-dock-over, .nol-dock-sash-slid";
+  public static readonly foldedTabListSelector: string = ".nol-dock-strip .nol-dock-strip-tabs";
+  public static readonly autoHideRestDelay: number = 200;
+  public static readonly autoHideLeaveDelay: number = 150;
+  public static readonly overGroupSelector: string = "nol-tab-group[data-over]";
+  public static readonly sideAttribute: string = "data-side";
   public static readonly maximizeDockCommand: string = "desktop.maximizeDock";
   public static readonly maximizeDockTitle: string = "Maximize or restore the dock";
   public static readonly maximizeDockLabels: Readonly<Record<DockSide, string>> = {
@@ -1637,7 +1657,7 @@ export class Resources {
   public static readonly toolsRightStyle: Readonly<Record<string, string>> = { inset: "0 0 0 auto", height: "auto", "flex-direction": "row" };
   public static readonly toolsPlaceStyle: Readonly<Record<string, string>> = { position: "relative", flex: "1", "min-width": "0", "min-height": "0", overflow: "hidden" };
   public static readonly toolsPictureStyle: Readonly<Record<string, string>> = { position: "absolute", "max-width": "none" };
-  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, .nol-drag-label, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
+  public static readonly pageCoverSelector: string = ".cdk-overlay-pane, .cdk-overlay-backdrop, .nol-toast, .nol-drag-label, .nol-dock-over, .nol-dock-sash-slid, [popover]:popover-open:not(:has(.cdk-overlay-pane))";
   public static readonly pageCoverAttributes: readonly string[] = ["class", "style", "popover", "hidden", "open"];
   public static readonly pageCoverEvents: readonly string[] = ["transitionend", "animationend", "toggle"];
   public static readonly webViewGuestStyle: Readonly<Record<string, string>> = { position: "absolute", inset: "0", display: "flex", opacity: "0" };
@@ -1916,6 +1936,22 @@ export class Resources {
 
   public static formatNotificationDismissSelector(id: string): string {
     return `[data-notification="${CSS.escape(id)}"] .nol-notifications-dismiss`;
+  }
+
+  public static formatDockParts(side: DockSide): string {
+    return `nol-dock[data-side="${side}"], [data-over="${side}"]`;
+  }
+
+  public static formatSlidParts(side: DockSide): string {
+    return `:is(${Resources.dockOverSelector}, ${Resources.overGroupSelector})[data-over="${side}"]`;
+  }
+
+  public static formatShift(x: number, y: number): string {
+    return `translate(${x}px, ${y}px)`;
+  }
+
+  public static formatListEnd(spare: number): string | null {
+    return spare === 0 ? null : `calc(var(--nol-view-padding-block) + ${spare}px)`;
   }
 
   public static formatAttributeSelector(attribute: string, value: string): string {

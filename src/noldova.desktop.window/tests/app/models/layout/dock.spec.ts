@@ -29,6 +29,17 @@ describe("Dock", () => {
     expect(Dock.createEmpty(DockSide.Bottom)).toEqual(new Dock(DockSide.Bottom, null, null, true));
   });
 
+  it("is over the documents while it has Auto-hide and is open, keeps Auto-hide through every change, and is saved closed", () => {
+    const over = dock.withAutoHide(true);
+    const changed = [over.withRoot(pair), over.withSize(20), over.withCollapsed(true), over.withMaximized(true), over.fold(), over.fold().unfold()];
+
+    expect(over.withAutoHide(true)).toBe(over);
+    expect([dock.isOver, over.isOver, over.withCollapsed(true).isOver, over.withMaximized(true).isOver, over.withAutoHide(false).isOver]).toEqual([false, true, false, false, false]);
+    expect(changed.map(t => t.isAutoHide)).toEqual([true, true, true, true, true, true]);
+    expect([over.fold().isCollapsed, over.fold().isFolded]).toEqual([true, false]);
+    expect([over.toJson(), "autoHide" in dock.toJson()]).toEqual([{ ...dock.toJson(), collapsed: true, autoHide: true }, false]);
+  });
+
   it("resizes along the axis its edge faces", () => {
     expect([DockSide.Left, DockSide.Right, DockSide.Bottom].map(t => Dock.createEmpty(t).axis))
       .toEqual([SplitAxis.Horizontal, SplitAxis.Horizontal, SplitAxis.Vertical]);

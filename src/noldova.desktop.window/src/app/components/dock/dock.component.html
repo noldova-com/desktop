@@ -12,10 +12,11 @@ LICENSE file in the root directory of this source tree.
       @let isBelowRow = isTopTaken(box);
       @if (isBelowRow) {
         @let corner = cornerOf(box);
-        <span class="nol-dock-corner" [class.nol-dock-corner-shell]="!isCollapsed()" [style.left.rem]="corner.x" [style.width.rem]="corner.width"></span>
+        <span class="nol-dock-corner" [class.nol-dock-corner-shell]="!isCollapsed() && !isOver()" [style.left.rem]="corner.x" [style.width.rem]="corner.width"></span>
       }
       <nol-panel-card class="nol-dock-strip" [class.nol-dock-strip-vertical]="isVertical()" [class.nol-dock-strip-rail]="isRail()" [class.nol-dock-strip-below-row]="isBelowRow" [surface]="surface()" [attr.data-edges]="edgesOf(box)" [attr.data-dock-edges]="innerEdgesOf(box)"
         [attr.data-drop-group]="root.cornerGroup.id" data-drop-tabs nolToolbar [nolToolbarOrientation]="stripOrientation()" [nolToolbarLabel]="resources.dockStripLabels[side()]"
+        (pointermove)="autoHide.rest(side(), $event)" (pointerdown)="autoHide.press()" (pointerleave)="autoHide.leaveStrip()"
         [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [class.nol-dock-at-row]="isAtWindowTop(box) && !isBelowRow" [style.height]="resources.formatGroupHeight(box.height, isAtWindowTop(box) && !isBelowRow)">
         @for (icons of iconsOf(root); track icons[0]?.group?.id; let first = $first, lastGroup = $last) {
           @if (!first) {
@@ -44,10 +45,15 @@ LICENSE file in the root directory of this source tree.
       </nol-panel-card>
     }
   }
+  @if (isOver()) {
+    @let over = bounds();
+    <span class="nol-dock-over" [attr.data-over]="side()" [attr.data-edges]="edgesOf(over)" (pointerenter)="autoHide.enter(side())" (pointerleave)="autoHide.leave(side())"
+      [style.left.rem]="over.x" [style.top.rem]="over.y" [style.width.rem]="over.width" [style.height.rem]="over.height"><span class="nol-dock-over-ground"></span></span>
+  }
   @if (hasSash()) {
     @let box = sash();
-    <nol-sash class="nol-dock-sash" [class.nol-dock-sash-over]="isOverEdge" [isQuiet]="isOverEdge" [orientation]="orientation()" [label]="resources.resizeDockLabels[side()]" [value]="pixels(size())"
+    <nol-sash class="nol-dock-sash" [class.nol-dock-sash-over]="isOverEdge" [class.nol-dock-sash-slid]="isOver()" [isQuiet]="isOverEdge" [attr.data-over]="isOver() ? side() : null" (pointerenter)="autoHide.enter(side())" (pointerleave)="autoHide.leave(side())" [orientation]="orientation()" [label]="resources.resizeDockLabels[side()]" [value]="pixels(size())"
       [minimum]="pixels(minimumSize())" [maximum]="pixels(layout.geometry().maximumSize(side()))" (resize)="resize($event)"
-      [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [class.nol-dock-at-row]="isAtWindowTop(box)" [style.height]="resources.formatGroupHeight(box.height, isAtWindowTop(box))" />
+      [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [class.nol-dock-at-row]="isAtWindowTop(box, side())" [style.height]="resources.formatGroupHeight(box.height, isAtWindowTop(box, side()))" />
   }
 }

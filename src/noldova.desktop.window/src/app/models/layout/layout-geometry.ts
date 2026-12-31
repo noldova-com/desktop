@@ -12,6 +12,7 @@ import { Resources } from "../../../resources.js";
 import { BottomDockSpan } from "../../enums/bottom-dock-span.js";
 import { DockSide } from "../../enums/dock-side.js";
 import { SplitAxis } from "../../enums/split-axis.js";
+import { ShellViews } from "../shell-views.js";
 import { Bounds } from "./bounds.js";
 import type { Dock } from "./dock.js";
 import { DockYield } from "./dock-yield.js";
@@ -32,6 +33,8 @@ export class LayoutGeometry {
   private readonly iconSides: ReadonlySet<DockSide>;
   private readonly yielded: DockYield;
   private readonly railBounds: ReadonlyMap<DockSide, Bounds>;
+  private readonly rooms: ReadonlyMap<DockSide, number>;
+  private readonly overHandles: ReadonlySet<SplitHandle>;
   public readonly width: number;
   public readonly metrics: LayoutMetrics;
   public readonly area: Bounds;
@@ -48,15 +51,17 @@ export class LayoutGeometry {
     const fitYield = Object.isNull(maximized) ? yielded : new DockYield(0, new Set(), null);
     const margin = metrics.margin;
     const gap = metrics.dockGap;
-    const sides = [visible.dock(DockSide.Left), visible.dock(DockSide.Right)];
-    const railed = new Set(sides.filter(t => iconSides.has(t.side) && !Object.isNull(t.root)).map(t => t.side));
+    const over = visible.docks.filter(t => t.isOver);
+    const fitting = (dock: Dock): Dock => dock.isOver ? dock.withCollapsed(true) : dock;
+    const sides = [fitting(visible.dock(DockSide.Left)), fitting(visible.dock(DockSide.Right))];
+    const railed = new Set(sides.filter(t => (iconSides.has(t.side) || visible.dock(t.side).isOver) && !Object.isNull(t.root)).map(t => t.side));
     const rail = (side: DockSide): number => railed.has(side) ? metrics.strip + gap : 0;
     const isFull = visible.bottomSpan === BottomDockSpan.Full;
     const middleMinimum = (axis: SplitAxis): number => Object.isNull(maximized) ? visible.middle.minimumLength(axis, metrics) : 0;
     const across = LayoutFit.of(width, 2 * margin + rail(DockSide.Left) + rail(DockSide.Right), sides, middleMinimum(SplitAxis.Horizontal), metrics, railed, fitYield);
     const upright = Math.max(middleMinimum(SplitAxis.Vertical), ...(isFull ? this.uprightMinimums(sides, across, metrics) : []));
     const below = new DockYield(0, new Set(), fitYield.kept === DockSide.Bottom ? DockSide.Bottom : null);
-    const down = LayoutFit.of(height, margin, [visible.dock(DockSide.Bottom)], upright, metrics, new Set(), below);
+    const down = LayoutFit.of(height, margin, [fitting(visible.dock(DockSide.Bottom))], upright, metrics, new Set(), below);
     const inner = Math.max(0, height - margin);
     const sideHeight = isFull ? down.middle : inner;
     const left = Math.max(0, across.track(DockSide.Left) - gap);
@@ -83,12 +88,38 @@ export class LayoutGeometry {
       [DockSide.Right]: new Bounds(width - margin - rail(DockSide.Right) - right, 0, right, sideHeight),
       [DockSide.Bottom]: new Bounds(bottomSpan.x, fitted.bottom + gap, bottomSpan.width, Math.max(0, down.track(DockSide.Bottom) - gap))
     };
+    const rooms = new Map<DockSide, number>();
+    if (over.length > 0) {
+      const rails = new Map(this.railBounds);
+      const bounds = { ...this.dockBounds };
+      const stripTrack = (side: DockSide): number => railed.has(side) ? rail(side) : visible.dock(side).isExpanded && !across.isCollapsed(side) ? 0 : across.track(side);
+      const start = area.x + stripTrack(DockSide.Left);
+      const end = area.right - stripTrack(DockSide.Right);
+      for (const dock of over) {
+        const strip = rails.get(dock.side) ?? bounds[dock.side];
+        rails.set(dock.side, strip);
+        const covers = LayoutGeometry.covers(dock);
+        const from = covers && dock.side === DockSide.Left ? strip.x : start;
+        const to = covers && dock.side === DockSide.Right ? strip.right : end;
+        const room = Math.max(0, dock.side === DockSide.Bottom ? strip.y - gap : to - from);
+        const size = Math.min(room, Math.max(dock.minimumSize(metrics), dock.preferredSize(metrics, dock.side === DockSide.Bottom ? height : width)));
+        rooms.set(dock.side, room);
+        bounds[dock.side] = dock.side === DockSide.Bottom ? new Bounds(strip.x, strip.y - gap - size, strip.width, size)
+          : new Bounds(dock.side === DockSide.Left ? from : to - size, 0, size, sideHeight);
+      }
+      this.railBounds = rails;
+      this.dockBounds = bounds;
+    }
+    this.rooms = rooms;
     const isMaximized = !Object.isNull(maximized) && !this.isCollapsed(maximized);
     const middle = isMaximized ? new Bounds(fitted.x, 0, 0, 0) : fitted;
     if (isMaximized)
       this.dockBounds = { ...this.dockBounds, [maximized]: this.dockBounds[maximized].union(fitted) };
+    const overHandles: SplitHandle[] = [];
     for (const dock of visible.docks.filter(t => !this.isCollapsed(t.side)))
-      dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, handles, metrics);
+      dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, dock.isOver ? overHandles : handles, metrics);
+    handles.push(...overHandles);
+    this.overHandles = new Set(overHandles);
     visible.middle.arrange(isMaximized ? area : middle, null, pages, isMaximized ? [] : handles, metrics);
     if (!isMaximized)
       frames.push(...pages);
@@ -127,8 +158,20 @@ export class LayoutGeometry {
     return this.layout.dock(side).isCollapsed || this.fitOf(side).isCollapsed(side);
   }
 
+  public isOver(side: DockSide): boolean {
+    return this.layout.dock(side).isOver;
+  }
+
+  public isOverHandle(handle: SplitHandle): boolean {
+    return this.overHandles.has(handle);
+  }
+
+  public coversStrip(side: DockSide): boolean {
+    return this.isOver(side) && LayoutGeometry.covers(this.layout.dock(side));
+  }
+
   public maximumSize(side: DockSide): number {
-    return this.fitOf(side).maximumSize(side);
+    return this.rooms.get(side) ?? this.fitOf(side).maximumSize(side);
   }
 
   public frameOf(groupId: number): GroupFrame | null {
@@ -142,6 +185,10 @@ export class LayoutGeometry {
       return this.dock(side).edgeHalf(edge, this.metrics.gap);
     const span = this.spanOf(side);
     return span.edgeStrip(edge, Math.min(span.length(dock.axis), Math.max(this.metrics.dockMinimum, dock.preferredSize(this.metrics, side === DockSide.Bottom ? this.height : this.width))));
+  }
+
+  private static covers(dock: Dock): boolean {
+    return dock.side !== DockSide.Bottom && dock.root?.groups.some(t => ShellViews.tabsTab.equals(t.active)) === true;
   }
 
   private uprightMinimums(sides: readonly Dock[], across: LayoutFit, metrics: LayoutMetrics): readonly number[] {

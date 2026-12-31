@@ -274,6 +274,21 @@ export class WebViewDeveloperToolsTests {
   }
 
   @TestMethod
+  public async showsAPartOfAnOpenWindowAndLogsOneThatCantBeShown(): Promise<void> {
+    const harness = new DeveloperToolsHarness();
+    const part = { x: 110, y: 20, width: 200, height: 200 };
+
+    await harness.tools.showPartAsync(part);
+    await harness.tools.openAsync();
+    await harness.tools.showPartAsync(part);
+    harness.window().partFailure = new Error("no debugger");
+    await harness.tools.showPartAsync(null);
+
+    Assert.areEqual("show,part 110 20 200 200,part ", harness.window().calls.join(","));
+    Assert.areEqual("The developer tools beside an open panel couldn't be shown: Error: no debugger", harness.logs.join("|"));
+  }
+
+  @TestMethod
   public async closesAWindowAskedToCloseWhileItOpened(): Promise<void> {
     const harness = new DeveloperToolsHarness();
     const opening = Promise.withResolvers<boolean>();

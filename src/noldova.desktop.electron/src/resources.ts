@@ -144,6 +144,9 @@ export class Resources {
   public static readonly developerToolsPlaceChannel: string = "desktop:developerToolsPlace";
   public static readonly developerToolsPictureTurns: number = 10;
   public static readonly developerToolsPictureWait: number = 30;
+  public static readonly developerToolsPartChannel: string = "desktop:developerToolsPart";
+  public static readonly developerToolsPartWait: number = 300;
+  public static readonly developerToolsMetrics: "Emulation.setDeviceMetricsOverride" = "Emulation.setDeviceMetricsOverride";
   public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
   public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
@@ -2167,6 +2170,7 @@ export class Resources {
     webViewPaste: Resources.webViewPasteChannel,
     developerToolsLook: Resources.developerToolsLookChannel,
     developerToolsPlace: Resources.developerToolsPlaceChannel,
+    developerToolsPart: Resources.developerToolsPartChannel,
     developerToolsPicture: Resources.developerToolsPictureChannel,
     developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
@@ -4010,6 +4014,10 @@ export class Resources {
     return `The window's bounds from the runtime could not be kept on this device, so its next start waits for the runtime's: ${reason}`;
   }
 
+  public static formatDeveloperToolsShift(x: number, y: number): string {
+    return `html { transform: translate(${-x}px, ${-y}px) !important; }`;
+  }
+
   public static formatDeveloperToolsTitle(page: string): string {
     return String.isNullOrWhitespace(page) ? Resources.developerToolsLabel : `${Resources.developerToolsLabel} - ${page}`;
   }
@@ -4024,6 +4032,10 @@ export class Resources {
 
   public static formatDeveloperToolsNotOpened(failure: string): string {
     return `The developer tools of a web view couldn't be opened: ${failure}`;
+  }
+
+  public static formatDeveloperToolsPartNotShown(error: string): string {
+    return `The developer tools beside an open panel couldn't be shown: ${error}`;
   }
 
   public static formatLayerPlaceInvalid(windowId: number, failure: string): string {

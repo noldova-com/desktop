@@ -584,7 +584,7 @@ export class WebViewService {
     }
     if (input.kind === WebViewInputKind.Press) {
       handle.movedFocus = null;
-      this.panes.noteOutsidePress();
+      this.panes.noteOutsidePress(handle.guest);
     }
     if (handle.agentInputs === 0)
       return;

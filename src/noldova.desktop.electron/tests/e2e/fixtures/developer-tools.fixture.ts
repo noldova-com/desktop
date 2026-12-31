@@ -151,6 +151,12 @@ export class DeveloperToolsFixture {
     }, DeveloperToolsFixture.SCHEME);
   }
 
+  public async readTabPlacesAsync(): Promise<readonly (readonly [string, number])[]> {
+    const left = (await this.readBoxAsync())?.x ?? 0;
+    const tabs = await this.findAsync(`all(document).filter(t => t.getAttribute("role") === "tab").map(t => [t.id, t.getBoundingClientRect().left])`) as readonly (readonly [string, number])[];
+    return tabs.map(([id, at]) => [id, Math.round(at + left)]);
+  }
+
   public dockAsync(view: string, dock: string): Promise<boolean> {
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, side]) => t.openDeveloperTools("pages", id, side), [view, dock] as const);
   }

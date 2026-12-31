@@ -1019,6 +1019,7 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   Menus, lists, dialogs, tooltips, notifications and a dragged tab with its guides show [in a layer above them](WINDOW.md#menus-above-a-native-view).
   A dialog that shows a module's view stays in the page, since the engine would load a web page in it again if it moved: the window then puts a still picture of the tools in their place and moves the tools away until the dialog closes, and they take no keyboard.
   The same holds for anything else the page itself draws over them, such as while the layer can't be opened.
+  A dock that [Auto-hide](WINDOW.md#workspace) opened over them stays in the page too, but takes only its own part: the tools keep their size and stay live beside it, and only what the dock covers is cut off.
   A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.

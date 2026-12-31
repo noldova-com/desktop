@@ -106,6 +106,10 @@ describe("DockedTools", () => {
     return bridge.webViewCalls.filter(t => t.startsWith("place-developer-tools")).at(-1);
   }
 
+  function parts(): readonly (Readonly<Record<"x" | "y" | "width" | "height", number>> | null)[] {
+    return bridge.webViewCalls.filter(t => t.startsWith("part-developer-tools")).map(t => JSON.parse(t.replace(/^\S+ \S+ \S+ /u, String.empty)) as Readonly<Record<"x" | "y" | "width" | "height", number>> | null);
+  }
+
   function sash(): HTMLElement {
     return DomFixture.one(area(), "[role=separator]");
   }
@@ -180,6 +184,59 @@ describe("DockedTools", () => {
 
     expect(covered).toEqual([["capture-developer-tools", "place-developer-tools"], false, boxOf(place), ""]);
     expect(placed()).toMatch(/ false$/u);
+  });
+
+  it("keeps the tools live beside a dock over a part of them, follows its edge, and shows them whole again before the picture goes", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    bridge.webViewCalls.length = 0;
+    const dock = add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+    const order = bridge.webViewCalls.map(t => t.split(" ")[0]);
+    const first = parts().at(-1);
+    dock.style.width = "160px";
+    window.dispatchEvent(new Event("resize"));
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(160));
+    const captures = bridge.webViewCalls.filter(t => t.startsWith("capture-developer-tools")).length;
+    dock.remove();
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    const { right, bottom } = DomFixture.one(area(), ":scope > :last-child").getBoundingClientRect();
+
+    expect(order).toEqual(["capture-developer-tools", "place-developer-tools", "part-developer-tools"]);
+    expect([(first?.x ?? 0) + (first?.width ?? 0), (first?.y ?? 0) + (first?.height ?? 0)]).toEqual([Math.floor(right), Math.floor(bottom)]);
+    expect([captures, parts().at(-1)]).toEqual([1, null]);
+    expect(bridge.webViewCalls.at(-1)).toBe(placed());
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(true));
+  });
+
+  it("puts a new picture in place of the live part while a menu lies over it too, and shows the part again after it", async () => {
+    open(WebViewToolsDock.Bottom);
+    add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+    bridge.webViewCalls.length = 0;
+    const menu = add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(bridge.webViewCalls.map(t => t.split(" ")[0])).toEqual(["part-developer-tools", "capture-developer-tools"]));
+    const under = parts();
+    menu.remove();
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+
+    expect(under).toEqual([null]);
+    expect(DomFixture.one(area(), "img").hidden).toBe(false);
+  });
+
+  it("shows the live part again once the tools have a new size or are told anything else", async () => {
+    open(WebViewToolsDock.Bottom);
+    add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+    bridge.webViewCalls.length = 0;
+    host.style.width = "360px";
+    await vi.waitFor(() => expect(parts().at(-1)?.width).toBe(260));
+    const resized = [parts()[0], bridge.webViewCalls.filter(t => t.startsWith("capture-developer-tools")).length];
+    bridge.webViewCalls.length = 0;
+    add({ left: "0", top: "0", width: "10px", height: "10px" }, "cdk-dialog-container");
+    await vi.waitFor(() => expect(bridge.webViewCalls.map(t => t.split(" ")[0])).toEqual(["place-developer-tools", "part-developer-tools"]));
+
+    expect(resized).toEqual([null, 1]);
   });
 
   it("takes a new picture when the tools' size changes while they are away, and only then", async () => {

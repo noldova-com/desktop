@@ -3513,6 +3513,15 @@ export interface IDeveloperToolsWindow {
   place(bounds: Rectangle | null, isAway: boolean, hasKeyboard: boolean): void;
 
   /**
+   * Shows only a part of the tools that are away, beside a panel that covers the rest of their place. They keep their layout,
+   * and each thing in the part stands where it stands in their whole place.
+   *
+   * @param part The part in the window, inside the place given last, or null to have them away whole again.
+   * @returns A promise that resolves once they have painted that way.
+   */
+  showPartAsync(part: Rectangle | null): Promise<void>;
+
+  /**
    * Takes a picture of the tools, which stands in for them while they are away.
    *
    * @returns The picture as a data address, or an empty text once they are closed.

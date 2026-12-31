@@ -1,0 +1,133 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { Locator } from "@playwright/test";
+
+import { ElementNotVisibleException } from "./exceptions/element-not-visible.exception.ts";
+import { DeveloperToolsFixture } from "./fixtures/developer-tools.fixture.ts";
+import { expect } from "./fixtures/main-process-test.fixture.ts";
+import type { IPoint } from "./fixtures/off-cursor-placement.ts";
+import { test } from "./fixtures/system-mouse-test.fixture.ts";
+import { WebViewMenuFixture } from "./fixtures/web-view-menu.fixture.ts";
+
+const HEARD: string = `(() => {
+  globalThis.heardPointer = [];
+  for (const type of ["pointermove", "pointerdown", "pointerup"])
+    document.addEventListener(type, t => heardPointer.push(t.type), true);
+  return true;
+})()`;
+
+const boxAsync = async (part: Locator): Promise<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }> => {
+  const box = await part.boundingBox();
+  if (Object.isNull(box))
+    throw new ElementNotVisibleException();
+  return box;
+};
+
+const middleAsync = async (part: Locator): Promise<IPoint> => {
+  const { x, y, width, height } = await boxAsync(part);
+  return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+};
+
+test.describe("a dock with Auto-hide", () => {
+  test.use({ mainProcessWindowPlacement: true });
+
+  test("lies over a web page that hears nothing under it and keeps its size, closes on a press in the page, and is kept after a restart", async ({ mainProcess, systemMouse }) => {
+    test.setTimeout(120000);
+    const window = mainProcess.window;
+    const dock = window.locator("nol-tab-group[data-side=Left]");
+    const over = window.locator("nol-tab-group[data-side=Left][data-over]");
+    const page = window.locator("webview").first();
+    const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first();
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    const size = (await boxAsync(dock)).width;
+    const inside = await middleAsync(page);
+
+    await dock.getByRole("button", { name: "Panel actions" }).click();
+    await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
+    await expect(over).toHaveCount(1);
+    await systemMouse.pressAsync(inside);
+    await expect(over).toHaveCount(0);
+    const wide = await boxAsync(page);
+
+    await systemMouse.pressAsync(await middleAsync(strip));
+    await expect(over).toHaveCount(1);
+    await expect.poll(() => over.evaluate(t => t.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(await boxAsync(page)).toEqual(wide);
+    expect((await boxAsync(over)).width).toBeCloseTo(size, 0);
+    const covered = await boxAsync(over);
+    expect(covered.x + covered.width).toBeGreaterThan(wide.x + 50);
+    expect(await menus.readAsync(HEARD)).toBe(true);
+    const shared = { x: Math.round(covered.x + covered.width - 20), y: Math.round(wide.y + wide.height / 2) };
+    await systemMouse.pressAsync(shared);
+    await systemMouse.moveAsync({ x: shared.x - 10, y: shared.y - 10 });
+    expect(await menus.readAsync("globalThis.heardPointer.length")).toBe(0);
+    await expect(over).toHaveCount(1);
+    await mainProcess.checkpointAsync("auto-hide-over-page");
+
+    await systemMouse.pressAsync({ x: Math.round(wide.x + wide.width - 20), y: shared.y });
+    await expect(over).toHaveCount(0);
+    await expect.poll(() => menus.readAsync("globalThis.heardPointer.includes('pointerdown')")).toBe(true);
+    expect(await boxAsync(page)).toEqual(wide);
+    expect(await menus.readAsync(HEARD)).toBe(true);
+    await systemMouse.pressAsync(shared);
+    await expect.poll(() => menus.readAsync("globalThis.heardPointer.includes('pointerdown')")).toBe(true);
+
+    await mainProcess.restartAsync();
+    const again = mainProcess.window;
+    await expect(again.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first()).toBeVisible();
+    await expect(again.locator("nol-tab-group[data-side=Left]")).toHaveCount(0);
+    await again.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first().click();
+    await expect(again.locator("nol-tab-group[data-side=Left][data-over]")).toHaveCount(1);
+  });
+
+  test("shows in front of docked developer tools, which stay live and stand still beside it, and closes on a press in them", async ({ mainProcess, systemMouse }) => {
+    test.setTimeout(120000);
+    const window = mainProcess.window;
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const dock = window.locator("nol-tab-group[data-side=Left]");
+    const over = window.locator("nol-tab-group[data-side=Left][data-over]");
+    const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first();
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, "Open the inspecting page");
+    expect(await menus.readAsync("document.title")).toBe("Menus");
+    await dock.getByRole("button", { name: "Panel actions" }).click();
+    await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
+    await expect(over).toHaveCount(1);
+    const page = await boxAsync(window.locator("webview").first());
+    await systemMouse.pressAsync({ x: Math.round(page.x + page.width - 40), y: Math.round(page.y + page.height / 2) });
+    await expect(over).toHaveCount(0);
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    expect(await tools.dockAsync(id, "Bottom")).toBe(true);
+    await tools.waitUntilOpenAsync();
+    const area = await boxAsync(window.locator(".nol-web-view-tools > :last-child"));
+    const readShownAsync = async (): Promise<readonly number[]> => {
+      const box = await tools.readBoxAsync();
+      return box === null ? [] : [box.x, box.x + box.width, box.y, box.y + box.height];
+    };
+    const whole = await readShownAsync();
+    const places = await tools.readTabPlacesAsync();
+    expect(places.length).toBeGreaterThan(3);
+
+    await systemMouse.pressAsync(await middleAsync(strip));
+    await expect(over).toHaveCount(1);
+    await expect.poll(async () => {
+      const grip = await boxAsync(window.locator(".nol-dock-sash-slid"));
+      const [left, ...rest] = await readShownAsync();
+      return [left === Math.ceil(grip.x + grip.width), (left ?? 0) > area.x + 50, ...rest];
+    }).toEqual([true, true, ...whole.slice(1)]);
+    expect(await tools.readTabPlacesAsync()).toEqual(places);
+    expect(await boxAsync(window.locator(".nol-web-view-tools > :last-child"))).toEqual(area);
+    await mainProcess.checkpointAsync("auto-hide-over-tools");
+
+    await systemMouse.pressAsync({ x: Math.round(area.x + area.width - 40), y: Math.round(area.y + area.height - 20) });
+    await expect(over).toHaveCount(0);
+    await expect.poll(readShownAsync).toEqual(whole);
+    await expect.poll(() => tools.readTabPlacesAsync()).toEqual(places);
+  });
+});

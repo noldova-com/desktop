@@ -22,19 +22,19 @@
   flex-direction: column;
 }
 
-.nol-dock-strip[data-edges~="Left"] {
+:is(.nol-dock-strip, .nol-dock-over)[data-edges~="Left"] {
   border-left-width: 0;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
 
-.nol-dock-strip[data-edges~="Right"] {
+:is(.nol-dock-strip, .nol-dock-over)[data-edges~="Right"] {
   border-right-width: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-.nol-dock-strip[data-edges~="Bottom"] {
+:is(.nol-dock-strip, .nol-dock-over)[data-edges~="Bottom"] {
   border-bottom-width: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
@@ -125,4 +125,37 @@
 .nol-dock-at-row :is(button, nol-sash),
 .nol-dock-sash {
   app-region: no-drag;
+}
+
+.nol-dock-over {
+  position: absolute;
+  z-index: 1;
+  border-radius: var(--nol-radius-large);
+  pointer-events: none;
+}
+
+.nol-dock-over[data-over="Left"] {
+  clip-path: inset(-100vmax -100vmax -100vmax 0);
+}
+
+.nol-dock-over[data-over="Right"] {
+  clip-path: inset(-100vmax 0 -100vmax -100vmax);
+}
+
+.nol-dock-over[data-over="Bottom"] {
+  clip-path: inset(-100vmax -100vmax 0 -100vmax);
+}
+
+.nol-dock-over-ground {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--nol-window);
+  box-shadow: var(--nol-shadow-large);
+  pointer-events: auto;
+  will-change: transform;
+}
+
+.nol-dock-sash-slid {
+  z-index: 3;
 }

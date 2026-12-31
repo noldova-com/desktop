@@ -17,6 +17,7 @@ import type { Bounds } from "../../models/layout/bounds.js";
 import { ShellViews } from "../../models/shell-views.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import { LayoutMetrics } from "../../models/layout/layout-metrics.js";
+import { AutoHideService } from "../../services/auto-hide.service.js";
 import { LayoutService } from "../../services/layout.service.js";
 import { StartupService } from "../../services/startup.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
@@ -51,6 +52,7 @@ export class WorkspaceComponent {
   private readonly focusTraps: FocusTrapFactory = inject(FocusTrapFactory);
   private readonly host: WindowPartHostService = inject(WindowPartHostService);
   private readonly translucency: WindowTranslucencyService = inject(WindowTranslucencyService);
+  private readonly autoHide: AutoHideService = inject(AutoHideService);
   private readonly generation: Signal<number> = this.host.generation;
   private readonly placeholderContent: Signal<PlaceholderContentComponent | undefined> = viewChild(PlaceholderContentComponent);
   private focused: WeakRef<HTMLElement> | null = null;
@@ -63,7 +65,7 @@ export class WorkspaceComponent {
   protected readonly sides: readonly DockSide[] = Object.values(DockSide);
   protected readonly placeholder: Signal<ContributionMatch | null> = this.host.placeholder;
   protected readonly isTranslucent: Signal<boolean> = this.translucency.isTranslucent;
-  protected readonly holes: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames.filter(t => this.translucency.isFaded() || this.translucency.isSeeThrough(t.group.active)));
+  protected readonly holes: Signal<readonly GroupFrame[]> = computed(() => this.layout.geometry().frames.filter(t => (Object.isNull(t.side) || !this.layout.geometry().isOver(t.side)) && (this.translucency.isFaded() || this.translucency.isSeeThrough(t.group.active))));
 
   public constructor() {
     const appearance = inject(AppearanceService);
@@ -90,6 +92,7 @@ export class WorkspaceComponent {
     });
     afterRenderEffect(() => {
       this.layout.geometry();
+      this.autoHide.leaving();
       untracked(() => this.returnDockFocus());
     });
     afterRenderEffect(() => {
@@ -170,7 +173,11 @@ export class WorkspaceComponent {
   private returnDockFocus(): void {
     const document = this.element.ownerDocument;
     const side = this.sideOf(this.focusedGroup);
-    if (document.activeElement !== document.body || Object.isUndefined(side) || !this.layout.geometry().isCollapsed(side))
+    if (Object.isUndefined(side))
+      return;
+    const isLeaving = this.autoHide.leaving() === side;
+    const isLost = document.activeElement === document.body || isLeaving && document.activeElement?.closest(Resources.overGroupSelector)?.getAttribute(Resources.sideAttribute) === side;
+    if (!isLost || !(isLeaving || this.layout.geometry().isCollapsed(side)))
       return;
     const before = this.dockEntries.get(side)?.deref();
     this.dockEntries.delete(side);

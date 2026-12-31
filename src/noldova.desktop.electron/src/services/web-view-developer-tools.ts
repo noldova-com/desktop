@@ -97,6 +97,10 @@ export class WebViewDeveloperTools {
     this.window?.place(bounds, isAway, hasKeyboard);
   }
 
+  public async showPartAsync(part: Rectangle | null): Promise<void> {
+    await this.window?.showPartAsync(part).catch((error: unknown) => this.log(Resources.formatDeveloperToolsPartNotShown(String(error))));
+  }
+
   public async captureAsync(): Promise<string | null> {
     return await this.window?.captureAsync().catch(() => null) ?? null;
   }

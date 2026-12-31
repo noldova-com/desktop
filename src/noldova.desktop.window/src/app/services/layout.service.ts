@@ -465,6 +465,13 @@ export class LayoutService {
     this.update(this.layoutState().toggleMaximized(side));
   }
 
+  public toggleAutoHide(side: DockSide): void {
+    const layout = this.layoutState();
+    this.update((this.geometry().closedSides.has(side) && layout.dock(side).isExpanded ? layout.toggleDock(side) : layout).toggleAutoHide(side));
+    if (this.layoutState().dock(side).isExpanded)
+      this.keepOpen(side);
+  }
+
   public hideDock(side: DockSide): void {
     if (this.kept() === side)
       this.kept.set(null);
@@ -538,7 +545,7 @@ export class LayoutService {
 
   private placeDock(side: DockSide, size: number): number | null {
     const layout = this.layoutState().resizeDock(side, Math.max(this.geometry().metrics.dockMinimum, size));
-    if (side === DockSide.Bottom) {
+    if (side === DockSide.Bottom || layout.dock(side).isAutoHide && !layout.dock(side).isMaximized) {
       this.update(layout);
       return null;
     }

@@ -51,6 +51,26 @@ describe("LayoutGeometry", () => {
     expect(new LayoutGeometry(120, 60, initial, registry, LayoutMetricsFixture.standard).rail(DockSide.Left)).toBeNull();
   });
 
+  it("lays an open dock with Auto-hide over the documents, beside its strip, and leaves every other part where it is while the dock is closed", () => {
+    const all = initial.openView(LayoutFixture.terminal, registry);
+    for (const side of sides) {
+      const shut = new LayoutGeometry(120, 60, all.toggleDock(side), registry, LayoutMetricsFixture.standard);
+      const open = new LayoutGeometry(120, 60, all.toggleAutoHide(side), registry, LayoutMetricsFixture.standard);
+      const strip = shut.dock(side);
+      const over = open.dock(side);
+
+      expect([open.middle, open.rail(side), ...sides.filter(t => t !== side).map(t => open.dock(t))]).toEqual([shut.middle, strip, ...sides.filter(t => t !== side).map(t => shut.dock(t))]);
+      expect([shut.isOver(side), open.isOver(side), open.isCollapsed(side), open.coversStrip(side)]).toEqual([false, true, false, false]);
+      expect([side, over.x, over.y, over.right, over.bottom]).toEqual([side, ...{
+        [DockSide.Left]: [strip.right + 0.25, 0, strip.right + 26.25, 43.25],
+        [DockSide.Right]: [strip.x - 25.25, 0, strip.x - 0.25, 43.25],
+        [DockSide.Bottom]: [strip.x, strip.y - 16.5, strip.right, strip.y - 0.25]
+      }[side]]);
+      expect(open.frames.find(t => t.side === side)?.bounds).toEqual(over);
+      expect(open.maximumSize(side)).toBeGreaterThan(shut.maximumSize(side));
+    }
+  });
+
   it("collapses a side shown as icons to its strip alone when the window is too narrow, and keeps its strip across a change of the bottom span", () => {
     const narrow = new LayoutGeometry(30, 60, initial, registry, LayoutMetricsFixture.standard, new Set([DockSide.Left]));
     const spanned = new LayoutGeometry(120, 60, initial.openView(LayoutFixture.terminal, registry), registry, LayoutMetricsFixture.standard, new Set([DockSide.Left])).withBottomSpan(BottomDockSpan.Between);

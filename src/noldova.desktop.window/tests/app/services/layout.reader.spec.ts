@@ -116,6 +116,13 @@ describe("LayoutReader", () => {
     expect(LayoutReader.read(read.toJson())).toEqual(read);
   });
 
+  it("reads which docks have Auto-hide, and none for a layout saved without it", () => {
+    const read = LayoutReader.read(saved({ Left: { root: { tabs: [{ view: "files.tree" }], active: 0 }, size: 20, collapsed: true, autoHide: true } }));
+
+    expect([read.dock(DockSide.Left).isAutoHide, read.dock(DockSide.Left).size, LayoutReader.read(saved()).dock(DockSide.Left).isAutoHide]).toEqual([true, 20, false]);
+    expect(LayoutReader.read(read.toJson())).toEqual(read);
+  });
+
   it("writes back what it read, including views whose modules are absent", () => {
     expect(LayoutReader.read(full).toJson()).toEqual(full);
     expect(LayoutReader.read(JsonReader.parse(JSON.stringify(LayoutReader.read(full).toJson())).toJson())).toEqual(LayoutReader.read(full));
