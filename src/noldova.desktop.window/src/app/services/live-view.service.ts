@@ -58,7 +58,10 @@ export class LiveViewService {
     });
     effect(() => this.applyFrozen());
     const destroyRef = inject(DestroyRef);
-    destroyRef.onDestroy(this.layout.onChange((from, to) => this.keepMoving(from, to)));
+    destroyRef.onDestroy(this.layout.onChange((from, to) => {
+      this.endClosed(from, to);
+      this.keepMoving(from, to);
+    }));
     destroyRef.onDestroy(() => this.removeWhere(() => true));
   }
 
@@ -131,6 +134,10 @@ export class LiveViewService {
       this.requestedValue.update(t => t.some(u => u.equals(tab)) ? t : [...t, tab]);
   }
 
+  public withdraw(tab: Tab): void {
+    this.dropRequests(t => t.equals(tab));
+  }
+
   public prepare(tab: Tab, slot: HTMLElement, isDocked: boolean): void {
     const known = this.views.get(tab.key);
     if (!Object.isUndefined(known))
@@ -176,6 +183,14 @@ export class LiveViewService {
   public destroy(owns: (tab: Tab) => boolean): void {
     this.dropRequests(owns);
     this.removeWhere(t => owns(t.tab));
+  }
+
+  private endClosed(from: Layout, to: Layout): void {
+    const isEnding = (tab: Tab): boolean => from.isOpen(tab) && !to.isOpen(tab);
+    for (const view of this.views.values())
+      if (view.isConcealed && isEnding(view.tab))
+        this.closed.add(view);
+    this.dropRequests(isEnding);
   }
 
   private keepMoving(from: Layout, to: Layout): void {
@@ -230,7 +245,7 @@ export class LiveViewService {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
     view.freeze(untracked(this.layout.frozen).has(tab.key));
     this.views.set(tab.key, view);
-    this.dropRequests(t => t.equals(tab));
+    this.withdraw(tab);
     let isPrepared = untracked(() => view.ref.instance.preparePage(tab, canWait));
     this.application.attachView(view.ref.hostView);
     const load = afterRenderEffect({

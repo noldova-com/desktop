@@ -957,7 +957,10 @@ export interface IDocumentContributionOptions {
 
   /**
    * Called when the window first shows each document tab, including a restored
-   * tab, with its instance or undefined for a document without one. Return
+   * tab, with its instance or undefined for a document without one, or as the
+   * page is made when the part asked for it with
+   * {@link IWindowPartContext.prepareDocument}; that page shows without a wait
+   * when the person goes there, and this isn't called again. Return
    * immediately for a ready page or return a promise for its initial data.
    * The new tab is selected at once. The window keeps the previous page for
    * up to one second while loading the component and waiting for the data.
@@ -3661,7 +3664,9 @@ export interface IWindowPartContext {
    * is false there until the tab shows for the first time, and the page
    * keeps rendering its changes until then. Without this call a
    * document's page is made when its tab first shows. Nothing happens when the document
-   * isn't open or its page is already made. Each page takes memory and
+   * isn't open or its page is already made. While a dock is maximized, the
+   * page is made once the documents show again. Closing the document ends the
+   * call. Each page takes memory and
    * time, so a module that opens many asks for a few at a time.
    *
    * @param name The document's name.

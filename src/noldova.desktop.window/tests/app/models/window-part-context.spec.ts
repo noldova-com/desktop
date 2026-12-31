@@ -589,7 +589,7 @@ describe("WindowPartContext", () => {
     context.forgetDocument("notes.note", "4");
 
     expect(host.calls).toEqual(["open notes notes.note 1 Note 1", "open notes notes.note 2 Note 2 as a preview", "open notes notes.note 3 Notes / Drafts / Note 3",
-      "open notes notes.note 4 Notes / Note 4 folder", "keep notes notes.note 2", "prepare notes.note 2", "close notes notes.note 1", "forget notes notes.note 3", "refresh"]);
+      "open notes notes.note 4 Notes / Note 4 folder", "keep notes notes.note 2", "prepare notes notes.note 2", "close notes notes.note 1", "forget notes notes.note 3", "refresh"]);
   });
 
   it("changes its own documents' titles and breadcrumbs through the host, passing on only what changes", () => {

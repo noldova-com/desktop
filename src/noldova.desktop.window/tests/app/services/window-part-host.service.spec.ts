@@ -2573,10 +2573,57 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(layout.layout().documents.active).toEqual(note("1")));
     host.openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false, null, false);
 
-    host.prepareDocument("notes.note", "2");
-    host.prepareDocument("notes.note", "3");
+    host.prepareDocument("notes", "notes.note", "2");
+    host.prepareDocument("notes", "notes.note", "3");
 
     expect([layout.layout().documents.active, TestBed.inject(LiveViewService).requestedTabs()]).toEqual([note("1"), [note("2")]]);
+  });
+
+  it("asks for the page of a document a part opens behind another while it activates or the window reconnects once it opens, and not after its close", async () => {
+    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      for (const instance of ["2", "3"]) {
+        t.openDocument("notes.note", instance, `Note ${instance}`, { activate: false });
+        t.prepareDocument("notes.note", instance);
+      }
+      t.closeDocument("notes.note", "3");
+      t.openDocument("notes.note", "3", "Note 3", { activate: false });
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    const views = TestBed.inject(LiveViewService);
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toHaveLength(3));
+    const started = [layout.layout().documents.active, views.requestedTabs()];
+    part.onReconnect = () => {
+      host.openDocument("notes", "notes.note", "4", new DocumentHeading("Note 4"), false, null, false);
+      host.prepareDocument("notes", "notes.note", "4");
+      return true;
+    };
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(layout.layout().isOpen(note("4"))).toBe(true));
+
+    expect(started).toEqual([note("1"), [note("2")]]);
+    expect([layout.layout().documents.active, views.requestedTabs()]).toEqual([note("1"), [note("2"), note("4")]]);
+  });
+
+  it("asks for no page once a part closes a document whose open still waits for its tab to arrive", async () => {
+    const note = new DocumentTab("notes.note", "2");
+    const part = new WindowPartFixture("notes", log, t => t.registerDocument(new DocumentContribution("notes.note", load)));
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    const views = TestBed.inject(LiveViewService);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const release = layout.holdOpens([note]);
+    host.openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false, null, false);
+    host.prepareDocument("notes", "notes.note", "2");
+    const asked = views.requestedTabs();
+
+    host.closeDocument("notes", "notes.note", "2");
+    const closed = views.requestedTabs();
+    release();
+
+    expect([asked, closed, layout.layout().isOpen(note)]).toEqual([[note], [], false]);
   });
 
   it("forgets a part's document, closing it and taking it out of Back and Forward so they go to the document before it", async () => {

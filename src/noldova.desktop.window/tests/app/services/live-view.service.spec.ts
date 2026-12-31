@@ -823,6 +823,46 @@ describe("LiveViewService", () => {
     expect([requested, afterShown, afterClosed, views.requestedTabs()]).toEqual([[plan, firstNote, secondNote], [firstNote, secondNote], [secondNote], []]);
   });
 
+  it("makes no view for a tab that closed and opened again at once without a new request, and gives it a new view when it shows", async () => {
+    const layout = TestBed.inject(LayoutService);
+    await showAsync(todo, 0);
+    views.prepare(plan, slot(0), false);
+    await application.whenStable();
+    const old = DomFixture.oneOf(slot(0), `[data-tab-content="${plan.key}"]`, HTMLElement);
+    views.request(firstNote);
+
+    for (const tab of [plan, firstNote]) {
+      layout.close(tab);
+      layout.openDocument(tab, false, null, false);
+    }
+    const requested = views.requestedTabs();
+    await application.whenStable();
+    const left = [old.isConnected, TestPageComponent.destroyed];
+    const shown = await showAsync(plan, 1);
+
+    expect([requested, left, shown.element === old, textOf(shown)]).toEqual([[], [false, 1], false, "first"]);
+  });
+
+  it("asks a page made behind another for its data once, as it is made, and shows it at once when the person goes there while the data still comes", async () => {
+    const asked: (string | undefined)[] = [];
+    host.contributions.set(firstNote.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.Default, instance => {
+      asked.push(instance);
+      return new Promise(() => undefined);
+    }));
+    const todos = await showAsync(todo, 0);
+    views.prepare(firstNote, slot(0), false);
+    await application.whenStable();
+    const before = [...asked];
+    views.hide(todo, slot(0));
+
+    const shown = views.show(firstNote, slot(0), false);
+    const text = textOf(shown);
+    await application.whenStable();
+
+    expect([before, asked, text]).toEqual([["1"], ["1"], "first"]);
+    expect([stateOf(todos, todo), stateOf(shown, firstNote)]).toEqual([[false, false], [false, true]]);
+  });
+
   it("keeps a request for a tab that waits to open", () => {
     const waiting = new DocumentTab("notes.note", "waiting");
     vi.spyOn(TestBed.inject(LayoutService), "waitsToOpen").mockImplementation(t => t.equals(waiting));

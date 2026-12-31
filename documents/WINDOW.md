@@ -187,10 +187,13 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   `prepareDocument` makes the page of one of the part's open documents while its tab stays behind, such as a web page the person opened in a tab behind.
   The page lies in its place at its full size, as hidden and inert as one the person has left, so a web view in it loads, and the tab in front keeps the focus; showing the tab shows the same page.
   Until then the page goes on rendering its changes, unlike one the person has left, since it may still be making its content.
+  While a dock is maximized the documents have no place, so the page is made once they show again.
+  Closing the tab ends the call, so a tab opened again needs a new one.
   Without the call nothing is made before the tab shows, and tabs restored from last time are no exception.
   A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
   A module can give `DocumentContribution` a `whenReady` function in its options to read a document's initial data.
   The window calls it on the first showing of each tab, including a restored tab, with the document's instance or `undefined` for a document without one.
+  For a page made with `prepareDocument` it calls it as the page is made instead, and going to the tab later neither calls it again nor waits for its data.
   Return immediately if the data is ready, or return a promise that settles when the data arrives.
   The new tab and its title show at once while the previous page stays in view for up to one second in total for the component and the data.
   A throw or rejection ends the data wait and the window reports the error with the module's name and the original cause.

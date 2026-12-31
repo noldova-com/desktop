@@ -412,7 +412,9 @@ export class WindowPartHostService implements IWindowPartHost {
       this.opener.keep(moduleId, name, instance);
   }
 
-  public prepareDocument(name: string, instance: string): void {
+  public prepareDocument(moduleId: string, name: string, instance: string): void {
+    this.startOpens = this.startOpens.map(t => t.prepared(moduleId, name, instance));
+    this.pendingOpens = this.pendingOpens.map(t => t.prepared(moduleId, name, instance));
     this.liveViews.request(new DocumentTab(name, instance));
   }
 
@@ -1061,6 +1063,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private closeNow(moduleId: string, name: string, instance: string, isForgotten: boolean): void {
+    this.liveViews.withdraw(new DocumentTab(name, instance));
     try {
       this.opener.close(moduleId, name, instance);
       this.documentInstances.hush(name, instance);
@@ -1118,6 +1121,8 @@ export class WindowPartHostService implements IWindowPartHost {
   private replay(pending: PendingDocument, open: (pending: PendingDocument) => void): void {
     try {
       open(pending);
+      if (pending.isPrepared)
+        this.liveViews.request(new DocumentTab(pending.name, pending.instance));
     }
     catch (error) {
       this.errors.handleError(error);

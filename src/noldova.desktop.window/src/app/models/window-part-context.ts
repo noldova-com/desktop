@@ -569,7 +569,7 @@ export class WindowPartContext implements IWindowPartContext {
     return untracked(() => {
       this.requireOwn(name);
       if (!this.isWithdrawn)
-        this.host.prepareDocument(name, instance);
+        this.host.prepareDocument(this.moduleId, name, instance);
     });
   }
 

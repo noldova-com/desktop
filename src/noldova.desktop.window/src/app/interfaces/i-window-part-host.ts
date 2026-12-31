@@ -62,7 +62,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   keepDocument(moduleId: string, name: string, instance: string): void;
 
-  prepareDocument(name: string, instance: string): void;
+  prepareDocument(moduleId: string, name: string, instance: string): void;
 
   closeDocument(moduleId: string, name: string, instance: string): void;
 
