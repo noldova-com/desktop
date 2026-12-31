@@ -26,7 +26,7 @@ export class WebViewPageReplacement {
     this.waitAsync = waitAsync;
   }
 
-  public async replaceAsync(guest: IWebViewContents, isNewest: () => boolean, start: () => void): Promise<boolean> {
+  public async replaceAsync(guest: IWebViewContents, isNewest: () => boolean, start: (() => void) | null): Promise<boolean> {
     const limit = new AbortController();
     this.guest = guest;
     this.isNewest = isNewest;
@@ -76,7 +76,7 @@ export class WebViewPageReplacement {
     return isEmpty;
   }
 
-  private async startAsync(guest: IWebViewContents, start: () => void): Promise<boolean> {
+  private async startAsync(guest: IWebViewContents, start: (() => void) | null): Promise<boolean> {
     try {
       await guest.debugger.sendCommand(Resources.fetchEnableMethod, Resources.documentRequests);
     }
@@ -84,7 +84,7 @@ export class WebViewPageReplacement {
       return false;
     }
     if (this.leaves(guest))
-      start();
+      start?.();
     await this.replaced.promise;
     return true;
   }

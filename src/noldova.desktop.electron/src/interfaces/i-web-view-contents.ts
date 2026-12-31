@@ -58,7 +58,7 @@ export interface IWebViewContents {
   reload(): void;
   stop(): void;
   takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
-  sharesProcess(): boolean;
+  sharesProcess(other?: number): boolean;
   endProcess(): void;
   setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void;
   setWebRTCIPHandlingPolicy(policy: "disable_non_proxied_udp"): void;

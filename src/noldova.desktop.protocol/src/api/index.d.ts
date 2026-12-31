@@ -1007,7 +1007,7 @@ export declare enum WebViewEventKind {
   PermissionRequested = "PermissionRequested",
 
   /**
-   * A question ended without the module's answer, since the page left, stopped or closed, or an agent took the view, so the module takes it away; its sole detail is the question's `id`.
+   * A question ended without the module's answer, since the page left, stopped or closed, an agent took the view, or the person set or forgot a permission the page asks for elsewhere, so the module takes it away; its sole detail is the question's `id`.
    * Only the window part of the view's module gets it.
    */
   PermissionSettled = "PermissionSettled",

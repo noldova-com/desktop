@@ -6180,9 +6180,10 @@ export interface IWebViewContents {
   takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
 
   /**
-   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too.
+   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too; for one page, whether that page itself runs in this page's process.
    *
-   * @returns True when another page has.
+   * @param other The web contents' id of the one page to ask about; any other page when left out.
+   * @returns True when another page has, or when the one page runs there.
    * @example
    * ```ts
    * import type { IWebViewContents } from "@noldova/desktop.electron";
@@ -6192,7 +6193,7 @@ export interface IWebViewContents {
    * }
    * ```
    */
-  sharesProcess(): boolean;
+  sharesProcess(other?: number): boolean;
 
   /**
    * Ends the page's process at once, which lets a page that no longer responds load again.

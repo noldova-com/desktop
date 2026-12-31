@@ -13064,21 +13064,135 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  public async saysNothingHasEndedWhileTheProcessStaysAndReportsItsLaterEnd(): Promise<void> {
+  @TestData("ended", "1 0", "stop,end process,reload")
+  @TestData("left", "1 0", "stop,end process")
+  @TestData("destroyed", "0 0", "stop,end process")
+  @TestData("closed", "0 0", "stop,end process,stop")
+  public async answersOnlyOnceTheDevicesHaveEndedHoweverLongTheProcessStays(way: string, events: string, calls: string): Promise<void> {
     const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents, open } = harness;
+    contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+    let isAnswered = false;
 
-    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
-    for (let round = 0; round < 2; round++) {
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness).then(() => {
+      isAnswered = true;
+    });
+    for (let round = 0; round < 5; round++) {
       await OpenWebViewTests.drainAsync();
       harness.waits.elapse(1000);
     }
+    await OpenWebViewTests.drainAsync();
+    const during = `${isAnswered} ${open.permissions.holdsDevices} ${OpenWebViewTests.countEvents(harness, "DevicesEnded")}`;
+    switch (way) {
+      case "ended":
+        contents.emit("render-process-gone", {}, { reason: "killed" });
+        break;
+      case "left":
+        contents.show("https://example.com/next");
+        break;
+      case "destroyed":
+        contents.destroyed = true;
+        contents.emit("destroyed");
+        break;
+      default:
+        open.close();
+    }
     await taken;
-    const during = OpenWebViewTests.countEvents(harness, "DevicesEnded");
-    const isHeld = harness.open.permissions.holdsDevices;
-    harness.contents.emit("render-process-gone", {}, { reason: "killed" });
+    const seen = `${OpenWebViewTests.countEvents(harness, "DevicesEnded")} ${OpenWebViewTests.countEvents(harness, "Crashed")}`;
 
-    Assert.areEqual("0 true", `${during} ${isHeld}`);
+    Assert.areEqual("false true 0", during);
+    Assert.areEqual(events, seen);
+    Assert.areEqual(calls, contents.calls.join(","));
+  }
+
+  @TestMethod
+  public async reportsACrashAfterThePageThatHeldTheCameraHasLeft(): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents } = harness;
+    contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    contents.show("https://example.com/next");
+    await taken;
+    contents.emit("render-process-gone", {}, { reason: "crashed" });
+
     Assert.areEqual(1, OpenWebViewTests.countEvents(harness, "Crashed"));
+  }
+
+  @TestMethod
+  @TestData(false, true)
+  @TestData(false, false)
+  @TestData(true, false)
+  public async keepsThePersonsLoadThatStartsWhileTheHostWaits(isForm: boolean, commits: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync(isForm);
+    const { contents, open } = harness;
+    const answer = Promise.withResolvers<unknown>();
+    contents.isProcessShared = true;
+    contents.onAsk = () => answer.promise;
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    await open.navigateAsync("https://example.com/next", false, undefined, false);
+    answer.resolve(0);
+    await OpenWebViewTests.drainAsync();
+    const callsMeanwhile = contents.calls.join(",");
+    if (commits)
+      contents.show("https://example.com/next");
+    else {
+      harness.waits.elapse(1000);
+      await OpenWebViewTests.drainAsync();
+      contents.emit("render-process-gone", {}, { reason: "killed" });
+    }
+    await taken;
+
+    const load = "load https://example.com/next";
+    Assert.areEqual(load, callsMeanwhile);
+    Assert.areEqual(commits ? load : `${load},stop,end process,${load}`, contents.calls.join(","));
+    Assert.areEqual(0, OpenWebViewTests.countReloads(harness));
+    Assert.areEqual("1 0", `${OpenWebViewTests.countEvents(harness, "DevicesEnded")} ${OpenWebViewTests.countEvents(harness, "Crashed")}`);
+  }
+
+  @TestMethod
+  public async keepsThePersonsLoadThatStartsWhileTheProcessEnds(): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents, open } = harness;
+    contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    await open.navigateAsync("https://example.com/next", false, undefined, true);
+    contents.emit("render-process-gone", {}, { reason: "killed" });
+    await taken;
+
+    Assert.isTrue(contents.calls.join(",").endsWith("load https://example.com/next"), contents.calls.join(","));
+    Assert.areEqual(0, contents.calls.filter(t => t === "reload").length);
+  }
+
+  @TestMethod
+  @TestData(true, false, "", 1)
+  @TestData(true, true, "load https://example.com/next,load https://example.com/next", 0)
+  @TestData(false, true, "load https://example.com/next,load https://example.com/next", 0)
+  public async leavesAnotherTabsSentFormAloneAndKeepsItsNewerLoad(isForm: boolean, isLoading: boolean, calls: string, crashes: number): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const other = await OpenWebViewTests.showWithCameraAsync(isForm);
+    harness.contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+    harness.sharing = [other.open];
+    if (isLoading) {
+      await other.open.navigateAsync("https://example.com/next", false, undefined, true);
+      other.contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://example.com/next" });
+    }
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    for (const { contents } of [harness, other])
+      contents.emit("render-process-gone", {}, { reason: "killed" });
+    await taken;
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(calls, other.contents.calls.join(","));
+    Assert.areEqual(0, OpenWebViewTests.countReloads(other));
+    Assert.areEqual(crashes, OpenWebViewTests.countEvents(other, "Crashed"));
   }
 
   @TestMethod

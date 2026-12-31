@@ -277,6 +277,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private isCrashed: boolean = false;
   private readonly replacement: WebViewPageReplacement;
   private replacingLoad: (() => void) | null = null;
+  private endingPage: PromiseWithResolvers<void> | null = null;
   private endingDevices: Promise<void> | null = null;
   private replacing: PromiseWithResolvers<void> | null = null;
   private newestLoad: (() => void) | null = null;
@@ -1081,14 +1082,16 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private async endPageDevicesAsync(guest: IWebViewContents, readSharing: () => readonly OpenWebView[]): Promise<void> {
     const ended: JsonObject = { [Resources.originField]: guest.readOrigin(), [Resources.permissionsField]: [...this.permissions.heldDevices] };
     const documents = this.documentCount;
-    const hasLeft = (): boolean => this.isCrashed || this.documentCount !== documents;
+    const hasLeft = (): boolean => !this.permissions.holdsDevices || this.documentCount !== documents;
     const isStuck = (): boolean => !hasLeft() && this.isBound(guest) && !guest.isDestroyed();
+    const navigations = this.navigationCount;
     this.replacingLoad = this.newestLoad;
     if (guest.sharesProcess())
       await this.stuckPage.freeAsync(guest, Resources.pageReplacementTimeout);
-    const isReplaced = isStuck() && await this.replacePageAsync(guest);
-    const isEnded = !isReplaced && isStuck() && await this.endDevicesProcessAsync(guest, readSharing());
-    if (isReplaced || isEnded || hasLeft())
+    const isReplaced = isStuck() && await (this.navigationCount === navigations ? this.replacePageAsync(guest) : this.replacement.replaceAsync(guest, () => false, null));
+    if (!isReplaced && isStuck())
+      await this.endDevicesProcessAsync(guest, readSharing());
+    if (isReplaced || hasLeft())
       this.emit(WebViewEventKind.DevicesEnded, ended);
   }
 
@@ -1111,38 +1114,43 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     });
   }
 
-  private async endDevicesProcessAsync(guest: IWebViewContents, sharing: readonly OpenWebView[]): Promise<boolean> {
+  private async endDevicesProcessAsync(guest: IWebViewContents, sharing: readonly OpenWebView[]): Promise<void> {
     this.log(Resources.formatWebViewDevicesPageEnded(this.info.id));
-    const load = this.newestLoad;
-    const limit = new AbortController();
-    const settled = Promise.race([this.endProcessAsync(guest), this.waitAsync(Resources.pageReplacementTimeout, limit.signal).catch(() => undefined)])
-      .then(() => new Promise<void>(resolve => setImmediate(resolve)));
+    const ending = Promise.withResolvers<void>();
+    this.endingPage = ending;
+    void this.endProcessAsync(guest);
+    const settled = ending.promise.then(() => new Promise<void>(resolve => setImmediate(resolve)));
     for (const other of sharing)
       void other.followProcessEndAsync(settled);
     await settled;
-    limit.abort();
-    if (!this.isCrashed) {
-      this.replacing = null;
-      return false;
-    }
-    if (this.isFormPage)
+    this.endingPage = null;
+    this.replacing = null;
+    if (this.isCrashed)
+      this.loadAfterProcess(guest, this.replacingLoad);
+  }
+
+  private loadAfterProcess(guest: IWebViewContents, shown: (() => void) | null): void {
+    const load = this.newestLoad;
+    if (!Object.isNull(load) && load !== shown)
+      this.loadAfterEnd(guest, load);
+    else if (this.isFormPage)
       this.emit(WebViewEventKind.Crashed);
     else
-      this.loadAfterEnd(guest, Object.isNull(load) || load === this.replacingLoad ? () => this.loadShownAgain(guest) : load);
-    return true;
+      this.loadAfterEnd(guest, () => this.loadShownAgain(guest));
   }
 
   private async followProcessEndAsync(settled: Promise<void>): Promise<void> {
     const guest = this.guest;
     if (Object.isNull(guest) || this.isCrashed || !Object.isNull(this.replacing))
       return;
+    const shown = this.isNavigating ? null : this.newestLoad;
     const replacing = Promise.withResolvers<void>();
     this.replacing = replacing;
     const hasEnded = await Promise.race([replacing.promise.then(() => true), settled.then(() => false)]);
     if (this.replacing === replacing)
       this.replacing = null;
     if (hasEnded)
-      this.loadAfterEnd(guest, () => this.loadShownAgain(guest));
+      this.loadAfterProcess(guest, shown);
   }
 
   private isLoadHeld(guest: IWebViewContents): boolean {
@@ -1814,6 +1822,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     guest?.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.link.end();
     this.guest = null;
+    this.endingPage?.resolve();
     this.forgetDeclined();
     this.endCommits();
     this.loadStop.end(null);
@@ -2086,6 +2095,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.popUpAddresses.clear();
       this.documentCount += 1;
       this.replacement.noteDocument(guest);
+      this.endingPage?.resolve();
       this.isFormPage = this.pageLoad?.method === Resources.postMethod;
       this.isFormSentAgain = false;
       this.refusals.forgetHeld();
@@ -2210,6 +2220,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (!this.isBound(guest))
       return;
     this.replacing = null;
+    this.endingPage?.resolve();
     this.closePopUp();
     this.boxes.end();
     this.link.end();
@@ -3789,6 +3800,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.emit(WebViewEventKind.Crashed);
     this.replacing?.resolve();
     this.replacing = null;
+    this.endingPage?.resolve();
   }
 
   private detach(guest: IWebViewContents): void {

@@ -1480,7 +1480,7 @@ Location stays refused, without a question.
 
 - Only the view's page itself can ask, never a frame in it, a worker, a pop-up, or a page without a site of its own, such as a sandboxed one.
 - A second request for the same thing waits for the question that is open, and the question names only what the person hasn't decided on yet.
-- A question ends without an answer when the page goes, the view closes or an agent takes control; a `PermissionSettled` event then tells the window part to take it away.
+- A question ends without an answer when the page goes, the view closes, an agent takes control, or the person sets or forgets what the page asks for in the site's settings, also a part it was allowed before; a `PermissionSettled` event then tells the window part to take it away.
 - A page reads the clipboard only after the person's own new press in it, and never while an agent controls the view or right after an agent sent it input.
   Once the person answered, the host checks again that it's the same page and that no agent took part, and gives the page the focus back, which the engine needs before it reads.
 - While an agent controls the view, every such request is refused, also for what the person allowed, and only the page's console says so.
@@ -1508,16 +1508,17 @@ In a view an agent has controlled, loading it again isn't enough: the page reads
 
 When the person sets the camera or the microphone of a site to `Ask` or `Block`, or forgets the choice, the host loads every page of the site in that profile again that it let use the device, since the engine has no other way to end it for one site.
 
-- `setPermissionAsync` and `clearPermissionsAsync` answer once the devices have ended, and each such view raises `DevicesEnded`, so the module can say so.
+- `setPermissionAsync` and `clearPermissionsAsync` answer once the devices have ended in every such view, however long that takes, or once the view has closed, and each such view raises `DevicesEnded`, so the module can say so.
 - Only a page the host let use the device since it was loaded is loaded again, whether it still uses it or not, which the engine doesn't tell.
   Other sites, other profiles and the site's other tabs stay as they are, and so does a page that only read the clipboard.
 - The page leaves at once, without being asked whether it may: an empty page with its title takes its place first, so the device ends even while the site doesn't answer, and the site's page then loads as with a reload.
   The address, the history and the page's own `history.state` stay; what the person typed in the page is lost, and it can start at its top.
 - The page of a sent form asks the person before it [sends the form again](#reloading-the-page-of-a-sent-form), as with any reload.
-- When the person starts another load at that moment, that load goes on instead.
+- When the person starts another load at that moment or while the host waits, that load goes on instead.
 - A page that hasn't left after a second has stopped responding.
-  The host then ends its process and loads the page again, and with it every other tab whose page ran there.
-  A sent form's page then raises `Crashed` and isn't sent again.
+  The host then ends its process and loads the page again, and with it every other tab whose page ran in that process.
+  A tab the person was taking to another page goes there instead.
+  Every other page of a sent form raises `Crashed` and isn't sent again, whichever tab it is in.
 - To keep that from a tab in which the person was typing, the host first asks a page that shares its process whether it answers, and ends the script that runs in it when it hasn't after a second.
 
 ### What the person is told of a refusal

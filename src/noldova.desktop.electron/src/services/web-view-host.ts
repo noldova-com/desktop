@@ -1228,7 +1228,7 @@ export class WebViewHost {
 
   private async endDevicesAsync(module: string, profileKey: string, origin: string | null, permissions: readonly WebViewPermission[]): Promise<void> {
     await Promise.all(this.viewsOf(module, profileKey).map(open => open.endDevicesAsync(origin, permissions,
-      () => [...this.views.values()].filter(t => t !== open && t.contents?.isDestroyed() === false && t.contents.sharesProcess()))));
+      () => [...this.views.values()].filter(t => t !== open && t.contents?.isDestroyed() === false && open.contents?.sharesProcess(t.contents.id) === true))));
   }
 
   private async findBookAsync(module: unknown, profileKey: unknown): Promise<WebViewPermissionBook | null> {

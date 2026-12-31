@@ -69,6 +69,14 @@ class GateHarness {
     this.gate.noteDocument(address, () => new WebViewHistory(Array.from({ length: last + 1 }, () => ({ url: address, title: String.empty })), index));
   }
 
+  public change(way: string, permission: WebViewPermission): void {
+    if (way === "clear")
+      void this.book.clearAsync(GateHarness.SITE);
+    else
+      this.choose(permission, way === "Ask" ? WebViewPermissionSetting.Ask : WebViewPermissionSetting.Block);
+    this.gate.takeBack(GateHarness.SITE, way === "clear" ? Object.values(WebViewPermission) : [permission]);
+  }
+
   public choose(permission: WebViewPermission, setting: WebViewPermissionSetting): void {
     void this.book.setAsync([new WebViewSitePermission(GateHarness.SITE, permission, setting)]);
   }
@@ -364,6 +372,87 @@ export class WebViewPermissionGateTests {
     const given = await harness.askAsync(WebViewPermissionGateTests.CALL);
 
     Assert.areEqual(`${isGiven},${isGiven}`, `${given},${harness.gate.holdsDevices}`);
+  }
+
+  @TestMethod
+  @TestData(WebViewPermission.Camera, WebViewPermission.Microphone, "Ask")
+  @TestData(WebViewPermission.Camera, WebViewPermission.Microphone, "Block")
+  @TestData(WebViewPermission.Camera, WebViewPermission.Microphone, "clear")
+  @TestData(WebViewPermission.Microphone, WebViewPermission.Camera, "Ask")
+  @TestData(WebViewPermission.Microphone, WebViewPermission.Camera, "Block")
+  @TestData(WebViewPermission.Microphone, WebViewPermission.Camera, "clear")
+  public async givesNeitherDeviceOnceTheEarlierOneIsTakenBackDuringTheQuestionAboutTheOther(allowed: WebViewPermission, asked: WebViewPermission, way: string): Promise<void> {
+    const harness = new GateHarness();
+    harness.choose(allowed, WebViewPermissionSetting.Allow);
+    const given = harness.askAsync(WebViewPermissionGateTests.CALL);
+    await harness.waitForQuestionAsync();
+
+    harness.change(way, allowed);
+    const isAnswered = harness.gate.answer("1", WebViewPermissionAnswer.Allow);
+
+    Assert.areEqual("false,false,false", `${isAnswered},${await given},${harness.gate.holdsDevices}`);
+    Assert.areEqual("PermissionSettled {\"id\":\"1\"}", harness.told.slice(1).join("|"));
+    Assert.areEqual(WebViewPermissionSetting.Ask, harness.book.find(GateHarness.SITE, asked));
+    Assert.areEqual(0, harness.systemAsks.length);
+  }
+
+  @TestMethod
+  @TestData("Ask", WebViewPermissionSetting.Ask)
+  @TestData("Block", WebViewPermissionSetting.Block)
+  @TestData("clear", WebViewPermissionSetting.Ask)
+  public async endsAQuestionAboutADeviceThePersonDecidedOnElsewhereSoItsAnswerChangesNothing(way: string, kept: WebViewPermissionSetting): Promise<void> {
+    const harness = new GateHarness();
+    const given = harness.askAsync();
+    await harness.waitForQuestionAsync();
+
+    harness.change(way, WebViewPermission.Camera);
+    const isAnswered = harness.gate.answer("1", WebViewPermissionAnswer.Allow);
+
+    Assert.areEqual("false,false", `${isAnswered},${await given}`);
+    Assert.areEqual(kept, harness.book.find(GateHarness.SITE, WebViewPermission.Camera));
+  }
+
+  @TestMethod
+  @TestData("https://example.net", WebViewPermission.Camera)
+  @TestData("https://example.com", WebViewPermission.ClipboardRead)
+  public async keepsAQuestionThatAnotherChangeDoesNotTouch(origin: string, permission: WebViewPermission): Promise<void> {
+    const harness = new GateHarness();
+    harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    const given = harness.askAsync(WebViewPermissionGateTests.CALL);
+    await harness.waitForQuestionAsync();
+
+    harness.gate.takeBack(origin, [permission]);
+
+    Assert.isTrue(harness.gate.answer("1", WebViewPermissionAnswer.AllowOnce));
+    Assert.isTrue(await given);
+  }
+
+  @TestMethod
+  public async keepsAQuestionForTheRequestThatStillNeedsItsAnswer(): Promise<void> {
+    const harness = new GateHarness();
+    harness.choose(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    const both = harness.askAsync(WebViewPermissionGateTests.CALL);
+    const microphone = harness.askAsync([WebViewPermission.Microphone]);
+    await harness.waitForQuestionAsync();
+
+    harness.change("Block", WebViewPermission.Camera);
+    const isAnswered = harness.gate.answer("1", WebViewPermissionAnswer.AllowOnce);
+
+    Assert.areEqual("true,false,true", `${isAnswered},${await both},${await microphone}`);
+    Assert.areEqual("Microphone", harness.gate.heldDevices.join(","));
+  }
+
+  @TestMethod
+  public async readsNoClipboardThePersonTookBackWhileThePressWasChecked(): Promise<void> {
+    const harness = new GateHarness();
+    harness.choose(WebViewPermission.ClipboardRead, WebViewPermissionSetting.Allow);
+    harness.wasPressedAsync = () => {
+      harness.change("Block", WebViewPermission.ClipboardRead);
+      return Promise.resolve(true);
+    };
+
+    Assert.isFalse(await harness.askAsync(WebViewPermissionGateTests.READ));
+    Assert.areEqual("", harness.told.join("|"));
   }
 
   @TestMethod
