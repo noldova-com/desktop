@@ -114,7 +114,7 @@ export class ButtonPlace {
     if (!this.isWhole || opacity < Resources.buttonOpacity || !this.button.checkVisibility({ visibilityProperty: true }))
       return false;
     const isOver = !Object.isUndefined(pointer) && pointer.clientX >= left && pointer.clientX < right && pointer.clientY >= top && pointer.clientY < bottom;
-    const [x, y] = isOver ? [pointer.clientX, pointer.clientY] : [(left + right) / 2, (top + bottom) / 2];
-    return this.button.contains(this.button.ownerDocument.elementFromPoint(x, y));
+    const points = [[(left + right) / 2, (top + bottom) / 2], ...isOver ? [[pointer.clientX, pointer.clientY]] : []] as const;
+    return points.every(([x, y]) => this.button.contains(this.button.ownerDocument.elementFromPoint(x, y)));
   }
 }

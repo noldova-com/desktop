@@ -216,6 +216,23 @@ describe("ButtonPlace", () => {
     expect([covered, beside, places.at(-1)]).toEqual(["none", "10 20 32 32", "none"]);
   });
 
+  it("tells no place for a pointer on the free edge of a button whose middle is covered, until the middle is free", async () => {
+    const button = add("left: 10px; top: 20px; width: 32px; height: 32px");
+    follow(button);
+    await waitAsync("10 20 32 32");
+
+    const cover = add("left: 20px; top: 0; width: 100px; height: 100px");
+    await waitAsync("none");
+    point("pointerover", button, 12, 30);
+    point("pointerdown", button, 12, 30);
+    const covered = [...places];
+    cover.remove();
+    await waitAsync("10 20 32 32");
+
+    expect(covered).toEqual(["10 20 32 32", "none"]);
+    expect(places).toEqual(["10 20 32 32", "none", "10 20 32 32"]);
+  });
+
   it("takes the place back at its end and follows no longer", async () => {
     const button = add("left: 10px; top: 20px; width: 32px; height: 32px");
     follow(button);
