@@ -16,6 +16,7 @@ import type { FileDialogs } from "../services/file-dialogs.js";
 import type { FileOriginStorage } from "../services/file-origin-storage.js";
 import type { KeptTexts } from "../services/kept-texts.js";
 import type { LayoutKeeper } from "../services/layout-keeper.js";
+import type { MicrophoneControl } from "../services/microphone-control.js";
 import type { OpenWindow } from "../services/open-window.js";
 import type { NotificationBlock } from "../services/notification-block.js";
 import type { RuntimeCaller } from "../services/runtime-caller.js";
@@ -52,6 +53,7 @@ export interface IIpcOwners {
   readonly surface: AppSurfaceFeed;
   readonly webViews: WebViewHost;
   readonly webViewDownloads: WebViewDownloadRegistry;
+  readonly microphone: MicrophoneControl | null;
   readonly tabMoves: TabMoves;
 
   readUpdate(): UpdateStatus;

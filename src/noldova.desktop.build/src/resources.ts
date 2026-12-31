@@ -1098,6 +1098,7 @@ export class Resources {
   public static readonly modulesField: string = "modules";
   public static readonly productField: string = "product";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly microphoneModuleField: string = "microphoneModule";
   public static readonly browserModuleField: string = "browserModule";
   public static readonly modulesListSection: string = `${Resources.desktopField}.${Resources.modulesField}`;
   public static readonly textType: string = "Text";

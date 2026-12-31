@@ -15,8 +15,8 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 ### Testing a module
 
 A module's tests use Noldova Desktop's fakes of the interfaces Noldova Desktop hands the module's window and runtime parts, never fakes of their own, so a member Noldova Desktop adds to such an interface breaks no module's tests:
-- `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views and secrets;
-- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, daily backup, settings, log, secrets, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
+- `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views, secrets and microphone;
+- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, daily backup, settings, log, secrets, microphone, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
 - `@noldova/desktop.protocol/testing` has their base, `Fake`, for a module that fakes an interface of its own the same way.
 
 Noldova Desktop ships no fake of what those fakes answer with, such as the `IWebViewHandle` that `openAsync` of `FakeWindowWebViews` returns or the `IWindowPalette` and `IWindowDialog` that `openBelowWindowRowAsync` and `openDialogAsync` of `FakeWindowPartContext` return: a module's test gives the fake that answer itself, built on `Fake` when it records calls; Noldova Desktop's own fakes of them stay in the Window package's `tests/fixtures`.
@@ -377,6 +377,21 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The list holds the window's keys as the person bound them, in an app that names a permissions module the stop key, marked global since it works while agents act in another app, and on macOS the app and window menus' keys, Quit, Hide, Hide Others, Minimize and Close Window, with no command, since they quit, hide or close the app while its window is focused.
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
+
+## The app's own microphone
+
+An app can take the microphone for its own window: it names one module in `desktop.product.microphoneModule` ([BUILD.md](BUILD.md)), and that module's runtime part gets the sound.
+An app that names none never uses the microphone for its own window.
+
+- The runtime part takes the sound with its context's `microphone.receive`, which calls `onStarted` with the window's id, `onSound` with each piece, signed 16-bit samples of one channel at 16,000 a second, and `onEnded` once when it ends.
+  A receiver that ends its own receiving, or throws in `onStarted` or `onSound`, gets no `onEnded` for that start and cleans up itself.
+  Any other module's call is refused, and so is a second receiver.
+- While no part receives, a microphone that starts is closed at once; a receiver that throws or ends its receiving ends that start, before the first sound too.
+- A window part never gets the sound and can't start the microphone.
+  It says which element is the button with its context's `microphone.placeButton`, and the main process starts at a real press there, as [WINDOW.md](WINDOW.md#the-apps-own-microphone) says.
+- The window part reads what the microphone does in `microphone.state`, a signal of `Unavailable`, `Off`, `Starting`, `Listening` or `Elsewhere`, for another window's, and how loud it is in `microphone.loudness`, from 0 to 1.
+- `microphone.stop()` ends it from any window of the app.
+- This is apart from a page in a web view, which asks for a microphone of its own, as [WEB-VIEWS.md](WEB-VIEWS.md) says.
 
 ## The default browser
 

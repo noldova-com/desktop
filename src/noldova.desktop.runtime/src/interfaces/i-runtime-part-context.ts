@@ -11,6 +11,7 @@ import type { LauncherEntry, NotificationPost, WaitingItem, WorkKind } from "@no
 import type { AttachedPseudoTerminal } from "../models/attached-pseudo-terminal.js";
 import type { ClientClosure } from "../models/client-closure.js";
 import type { EventChannel } from "../models/event-channel.js";
+import type { LastingPseudoTerminalHost } from "../models/lasting-pseudo-terminal-host.js";
 import type { LastingPseudoTerminalRecord } from "../models/lasting-pseudo-terminal-record.js";
 import type { NotificationHandle } from "../models/notification-handle.js";
 import type { OwnedProcess } from "../models/owned-process.js";
@@ -32,6 +33,7 @@ import type { IModuleSettings } from "./i-module-settings.js";
 import type { IModuleTrash } from "./i-module-trash.js";
 import type { IPermissionsContext } from "./i-permissions-context.js";
 import type { IRuntimeFiles } from "./i-runtime-files.js";
+import type { IRuntimeMicrophone } from "./i-runtime-microphone.js";
 import type { IRuntimeWebViews } from "./i-runtime-web-views.js";
 import type { IToolsContext } from "./i-tools-context.js";
 
@@ -64,6 +66,8 @@ export interface IRuntimePartContext {
 
   readonly updates: IAppUpdates;
 
+  readonly microphone: IRuntimeMicrophone;
+
   getWorkFolderAsync(): Promise<string>;
 
   beginWork(description: string, kind?: WorkKind | null): WorkItem;
@@ -81,6 +85,8 @@ export interface IRuntimePartContext {
   startPseudoTerminalAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal>;
 
   listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
 
   attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
 

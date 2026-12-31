@@ -16,6 +16,7 @@ import type { IDialogHost } from "./i-dialog-host.js";
 import type { IDisplayHost } from "./i-display-host.js";
 import type { IIpcHost } from "./i-ipc-host.js";
 import type { IMenuHost } from "./i-menu-host.js";
+import type { IMicrophoneHost } from "./i-microphone-host.js";
 import type { INativeUpdater } from "./i-native-updater.js";
 import type { INotificationHost } from "./i-notification-host.js";
 import type { IPowerMonitorHost } from "./i-power-monitor-host.js";
@@ -33,6 +34,8 @@ import type { IWindowLayer } from "./i-window-layer.js";
 
 export interface IElectron {
   readonly browser?: IBrowserHost;
+
+  readonly microphone?: IMicrophoneHost;
 
   readonly app: IApplicationHost;
   readonly ipcMain: IIpcHost;

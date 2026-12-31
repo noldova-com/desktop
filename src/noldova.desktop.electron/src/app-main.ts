@@ -43,6 +43,7 @@ import { DebianPackage } from "./services/debian-package.js";
 import { DailyCheckMark } from "./services/daily-check-mark.js";
 import { DeviceFileStore } from "./services/device-file-store.js";
 import { DeviceIdentity } from "./services/device-identity.js";
+import { ElectronMicrophone } from "./services/electron-microphone.js";
 import { ElectronWebViewEngine } from "./services/electron-web-view-engine.js";
 import { ElectronWindowCover } from "./services/electron-window-cover.js";
 import { ElectronWindowLayer } from "./services/electron-window-layer.js";
@@ -122,6 +123,7 @@ await MainProcess.startAsync(
         }
       }
     },
+    ...Object.isNull(ProductInfo.current.microphoneModule) ? {} : { microphone: new ElectronMicrophone(ProductInfo.current.microphoneModule) },
     ipcMain,
     session,
     protocol,

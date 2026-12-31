@@ -49,6 +49,7 @@ export class ShellMethods {
   public static readonly webViewAnswered: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewAnsweredMember);
   public static readonly webViewEvents: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewEventsMember);
   public static readonly readWebViewBlockedPorts: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.readWebViewBlockedPortsMember);
+  public static readonly microphone: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.microphoneMember);
   public static readonly webViewPortsBlocked: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewPortsBlockedMember);
   public static readonly webViewFilterRequests: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewFilterRequestsMember);
   public static readonly webViewFilterAnswer: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewFilterAnswerMember);

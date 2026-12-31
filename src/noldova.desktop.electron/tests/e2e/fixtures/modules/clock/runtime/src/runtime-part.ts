@@ -17,6 +17,7 @@ import {
   RuntimeCommand, type WorkItem
 } from "@noldova/desktop.runtime";
 
+import { HeardSound } from "./heard-sound.js";
 import { Resources } from "./resources.js";
 
 export class RuntimePart implements IRuntimePart {
@@ -24,6 +25,8 @@ export class RuntimePart implements IRuntimePart {
   public readonly settlesRestore: boolean = true;
   private ticks: number = 0;
   private isPaused: boolean = false;
+  private readonly heard: HeardSound = new HeardSound();
+  private stopHearing: (() => void) | null = null;
   private readonly work: WorkItem[] = [];
   private readonly awake: WorkItem[] = [];
   private readonly programs: (OwnedProcess | PseudoTerminal)[] = [];
@@ -48,6 +51,19 @@ export class RuntimePart implements IRuntimePart {
         const blocker = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
         while (!existsSync(thawed))
           Atomics.wait(blocker, 0, 0, Resources.thawInterval);
+        return null;
+      }
+    });
+    context.registerMethod(Resources.hearMethod, {
+      handleAsync: async () => {
+        this.stopHearing ??= context.microphone.receive(this.heard);
+        return this.heard.toJson();
+      }
+    });
+    context.registerMethod(Resources.stopHearingMethod, {
+      handleAsync: async () => {
+        this.stopHearing?.();
+        this.stopHearing = null;
         return null;
       }
     });

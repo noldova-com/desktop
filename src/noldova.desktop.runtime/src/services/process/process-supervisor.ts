@@ -42,6 +42,7 @@ import type { ForegroundProcess } from "../../models/foreground-process.js";
 import { HeldTerminalName } from "../../models/held-terminal-name.js";
 import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { KeptProgram } from "../../models/kept-program.js";
+import { LastingPseudoTerminalHost } from "../../models/lasting-pseudo-terminal-host.js";
 import type { LastingPseudoTerminalOptions } from "../../models/lasting-pseudo-terminal-options.js";
 import { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
 import { LeftProgram } from "../../models/left-program.js";
@@ -206,7 +207,12 @@ export class ProcessSupervisor {
   public async listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]> {
     const records = Object.isNull(this.lasting) ? [] : await this.lasting.listAsync(moduleId);
     return records.map(t => new LastingPseudoTerminalRecord(t.key, t.program, t.processId, t.started, t.columns, t.rows,
-      Object.isNull(t.exit) ? null : PseudoTerminalExit.from(t.exit)));
+      Object.isNull(t.exit) ? null : PseudoTerminalExit.from(t.exit), t.isEnding));
+  }
+
+  public async readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null> {
+    const host = await this.lasting?.readHostAsync() ?? null;
+    return Object.isNull(host) ? null : new LastingPseudoTerminalHost(host.id, host.runtimeRuns);
   }
 
   public async attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal> {

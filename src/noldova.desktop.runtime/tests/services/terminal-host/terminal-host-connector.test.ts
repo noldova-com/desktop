@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { type Server, createServer } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -19,12 +19,16 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 
 import { BuildIdentity } from "@noldova/desktop.protocol";
 
+import { TerminalHostUnreachableException } from "../../../src/exceptions/terminal-host-unreachable.exception.js";
 import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal-host-unreached.exception.js";
 import { ClientSettings } from "../../../src/models/client-settings.js";
 import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
 import { DiscoveryUnreadableException } from "../../../src/exceptions/discovery-unreadable.exception.js";
 import { EndpointRefusedException } from "../../../src/exceptions/endpoint-refused.exception.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
+import { PeerAccountException } from "../../../src/exceptions/peer-account.exception.js";
+import { RuntimeUnreachableException } from "../../../src/exceptions/runtime-unreachable.exception.js";
+import { PeerAccountCheck } from "../../../src/services/endpoint/peer-account-check.js";
 import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import type { IProcessStarter } from "../../../src/interfaces/i-process-starter.js";
@@ -42,6 +46,7 @@ import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.
 import { TerminalHostConnector } from "../../../src/services/terminal-host/terminal-host-connector.js";
 import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-host-entry.js";
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
+import { CapturingConnector } from "../../fixtures/capturing-connector.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
@@ -119,7 +124,52 @@ export class TerminalHostConnectorTests {
       Assert.areEqual(process.execPath, starter.starts[0]?.executable);
       Assert.areEqual(JSON.stringify([TerminalHostEntry.entryPath, "--data-dir", dataDirectory.root, "--idle-grace", "30000"]), JSON.stringify(starter.starts[0]?.launchArguments));
       Assert.areEqual(dataDirectory.terminalHostLog, starter.starts[0]?.errorFile);
-      Assert.areEqual("runtime", first.clientName);
+      Assert.isTrue(first.clientName.startsWith("runtime-"), first.clientName);
+      Assert.areEqual(first.clientName, second.clientName);
+    }
+    finally {
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
+  public async countsEachRunOfTheRuntimeOnceBeforeItCanAskAnythingAndGivesTheHostsId(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+    const createRun = (): CapturingConnector => new CapturingConnector(TerminalHostConnectorTests.create(dataDirectory, starter, 1_000));
+    const link = (run: CapturingConnector): HeldTerminalLink => new HeldTerminalLink(run, new PassThrough());
+    let id: string | undefined;
+    const read = async (from: HeldTerminalLink): Promise<string> => {
+      const host = await from.readHostAsync();
+      return Object.isNull(host) ? "none" : `${host.id === id} ${host.runtimeRuns}`;
+    };
+    try {
+      const run = createRun();
+      const first = link(run);
+      const before = await read(first);
+      (await run.connectAsync(new ClientListenerFixture())).close();
+      id = (await first.readHostAsync())?.id;
+      const atFirst = await read(first);
+      await first.closeAsync();
+      const again = await read(first);
+      const crashing = createRun();
+      const second = link(crashing);
+      await second.listAsync("notes");
+      crashing.latest?.close();
+      const third = link(createRun());
+      const afterCrash = await read(third);
+      const firstLate = await read(first);
+      for (const open of [first, second, third])
+        await open.closeAsync();
+      await starter.stopAsync();
+      const next = link(createRun());
+      (await createRun().connectAsync(new ClientListenerFixture())).close();
+      const atNextHost = await read(next);
+      await next.closeAsync();
+
+      Assert.areEqual("none", before);
+      Assert.areEqual("true 1|true 1|true 3|true 3|false 2", [atFirst, again, afterCrash, firstLate, atNextHost].join("|"));
     }
     finally {
       await starter.stopAsync();
@@ -181,6 +231,76 @@ export class TerminalHostConnectorTests {
     Assert.areEqual(1, lines.length);
     Assert.isTrue(lines[0]?.startsWith(`The terminal host, process ${process.pid}, can't be reached though a process with its ID runs, so terminals it may still hold `
       + "don't come back: RuntimeUnreachableException: ") === true, lines[0]);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async failsAFindWhileAPublishedHostHoldsItsFolderButCannotBeReached(isSeparate: boolean): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const id = isSeparate ? path.basename(Installation.locate(dataDirectory.root, process.execPath, "win32")) : undefined;
+    const options = new TerminalHostOptions(dataDirectory, 1_000, undefined, id);
+    const connector = TerminalHostConnectorTests.create(dataDirectory, new InProcessStarter(), 1_000);
+    using owner = OwnershipLock.acquire(new DataDirectory(path.dirname(options.libraryFolder)));
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, LocalEndpointFixture.unanswered(options.socket), process.pid);
+    if (isSeparate)
+      await rename(dataDirectory.terminalHostFile, options.discoveryFile);
+
+    const whenHeld = await Assert.throwsAsync(() => connector.findAsync(new ClientListenerFixture()), RuntimeUnreachableException);
+    owner.release();
+    const whenLeft = await connector.findAsync(new ClientListenerFixture());
+
+    Assert.isNotNull(whenHeld);
+    Assert.isNull(whenLeft);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async failsAListAnAttachAndAForgetWhenTheAccountCheckRefusesAHostThatHoldsItsFolder(isRefusedByHost: boolean): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const server = createServer(t => void t.destroy());
+    const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
+    await once(ended, "exit");
+    const starter = new InProcessStarter();
+    const link = new HeldTerminalLink(TerminalHostConnectorTests.create(dataDirectory, starter, 1_000), new PassThrough());
+    const name = new HeldTerminalName("notes", "shell");
+    using _owner = OwnershipLock.acquire(new DataDirectory(path.dirname(new TerminalHostOptions(dataDirectory).libraryFolder)));
+    const accounts = mock.method(PeerAccountCheck.prototype, "isSameAccount", () => isRefusedByHost);
+    try {
+      const endpoint = String(await LocalEndpointFixture.openAsync(server, dataDirectory.terminalHostSocket));
+      await TerminalHostConnectorTests.publishAsync(dataDirectory, endpoint, ended.pid ?? 0);
+
+      for (const callAsync of [() => link.listAsync("notes"), () => link.attachAsync(name), () => link.forgetAsync(name)]) {
+        const refused = await Assert.throwsAsync(callAsync, TerminalHostUnreachableException);
+        Assert.isTrue(isRefusedByHost ? refused.cause instanceof HandshakeClosedException : refused.cause instanceof PeerAccountException, String(refused.cause));
+      }
+      Assert.areEqual(0, starter.starts.length);
+    }
+    finally {
+      accounts.mock.restore();
+      await link.closeAsync();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  }
+
+  @TestMethod
+  public async failsAFindOfAnotherBuildsHostWithoutALockWhileItsProcessRuns(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const connector = TerminalHostConnectorTests.create(dataDirectory, new InProcessStarter(), 1_000);
+    const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
+    await once(ended, "exit");
+
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, LocalEndpointFixture.unanswered(dataDirectory.terminalHostSocket), process.pid, "earlier-build");
+    const whenRunning = await Assert.throwsAsync(() => connector.findAsync(new ClientListenerFixture()), RuntimeUnreachableException);
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, LocalEndpointFixture.unanswered(dataDirectory.terminalHostSocket), ended.pid ?? 0, "earlier-build");
+    const whenEnded = await connector.findAsync(new ClientListenerFixture());
+
+    Assert.isNotNull(whenRunning);
+    Assert.isNull(whenEnded);
   }
 
   @TestMethod
@@ -524,9 +644,9 @@ export class TerminalHostConnectorTests {
     return new ClosingListenerFixture(server, String(await LocalEndpointFixture.openAsync(server, socket)));
   }
 
-  private static async publishAsync(dataDirectory: DataDirectory, endpoint: string, processId: number): Promise<void> {
+  private static async publishAsync(dataDirectory: DataDirectory, endpoint: string, processId: number, build: string = RuntimeBuild.identity.fingerprint): Promise<void> {
     const discovery = new RuntimeDiscovery(endpoint, "host-token", processId, process.execPath, RuntimeBuild.identity.productVersion,
-      RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
+      RuntimeBuild.identity.protocolVersion, build);
     await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(discovery.toJson())}\n`);
   }
 

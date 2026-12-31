@@ -83,12 +83,13 @@ export class RuntimeOptionsTests {
   }
 
   @TestMethod
-  public takesTheAppsPermissionsModuleUnlessGivenAnother(): void {
+  public takesTheAppsPermissionsAndMicrophoneModulesUnlessGivenOthers(): void {
     const folder = new DataDirectory(RuntimeOptionsTests.ROOT);
 
-    const options = new RuntimeOptions(folder, 5, new ServerSettings(), undefined, null, undefined, null, 40, null, "permissions");
+    const options = new RuntimeOptions(folder, 5, new ServerSettings(), undefined, null, undefined, null, 40, null, "permissions", "recorder");
 
-    Assert.areEqual("permissions", options.permissionsModule);
+    Assert.areEqual("permissions,recorder", [options.permissionsModule, options.microphoneModule].join(","));
+    Assert.areEqual(ProductInfo.current.microphoneModule, new RuntimeOptions(folder).microphoneModule);
     Assert.areEqual(ProductInfo.current.permissionsModule, new RuntimeOptions(folder).permissionsModule);
   }
 

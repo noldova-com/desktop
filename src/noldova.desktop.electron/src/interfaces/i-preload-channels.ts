@@ -118,6 +118,11 @@ export interface IPreloadChannels {
   readonly developerToolsPicture: string;
   readonly developerToolsShare: string;
   readonly layerPlace: string;
+  readonly microphonePlace: string;
+  readonly microphoneStop: string;
+  readonly readMicrophone: string;
+  readonly microphoneState: string;
+  readonly microphoneLevel: string;
   readonly coveredAreas: string;
   readonly developerToolsOpen: string;
   readonly webViewKeep: string;

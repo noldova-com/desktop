@@ -48,6 +48,7 @@ import type { IUpdateSetup } from "../interfaces/i-update-setup.js";
 import { UpdateFeedAddress } from "../models/update-feed-address.js";
 import { UpdateStatus } from "../models/update-status.js";
 import { MainProcessFailureKind } from "../enums/main-process-failure-kind.js";
+import { MicrophoneEnd } from "../enums/microphone-end.js";
 import { StartupStateKind } from "../enums/startup-state-kind.js";
 import { UpdateStateKind } from "../enums/update-state-kind.js";
 import { KnownDevice } from "../models/known-device.js";
@@ -92,6 +93,8 @@ import { MainProcessServices } from "./main-process-services.js";
 import { MainProcessTray } from "./main-process-tray.js";
 import { MainProcessUpdateHost } from "./main-process-update-host.js";
 import { MainProcessUpdates } from "./main-process-updates.js";
+import { MicrophoneConsent } from "./microphone-consent.js";
+import { MicrophoneControl } from "./microphone-control.js";
 import { NotificationBlock } from "./notification-block.js";
 import { OpenWindow } from "./open-window.js";
 import type { PathCommand } from "./path-command.js";
@@ -154,6 +157,8 @@ export class MainProcess {
   private readonly services: MainProcessServices;
   private readonly controls: WindowControls;
   private readonly router: IpcRouter;
+  private readonly microphone: MicrophoneControl | null;
+  private readonly microphoneConsent: MicrophoneConsent | null;
   private readonly events: RuntimeEvents;
   private readonly earlyEvents: Event[] = [];
   private readonly openPaths: string[] = [];
@@ -260,6 +265,13 @@ export class MainProcess {
     this.controls = new WindowControls(electron.menu, settings, this.windows, options.spelling, t => log.write(t), () => this.openAbout(),
       () => this.webViews.host.closeFocusedPopUp());
     this.layout = new LayoutKeeper(this.windows, this.runtime, this.device, t => log.write(t));
+    const { microphone } = electron;
+    this.microphoneConsent = Object.isUndefined(microphone) || settings.platform === Resources.linuxPlatform
+      ? null
+      : new MicrophoneConsent(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.microphoneConsentFile, settings.isElevated)), microphone.receiver, () => microphone.readOwnerAsync(options.deviceFolder), t => log.write(t));
+    this.microphone = Object.isUndefined(microphone) || Object.isNull(this.microphoneConsent)
+      ? null
+      : new MicrophoneControl(microphone, this.windows, this.runtime, () => this.microphoneConsent?.isGiven === true && !this.quits.isQuitting && !this.phase.isExiting, t => log.write(t));
     this.tabMoves = new TabMoves({
       windows: this.windows,
       layout: this.layout,
@@ -294,6 +306,7 @@ export class MainProcess {
       surface: this.surface,
       webViews: this.webViews.host,
       webViewDownloads: this.webViews.downloads,
+      microphone: this.microphone,
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
       answerQuit: (open, choice) => this.answerQuit(open, choice),
@@ -330,6 +343,7 @@ export class MainProcess {
       updateChecks: this.updates.checks,
       answerWebView: t => void this.webViews.answerAsync(t),
       blockWebViewPorts: t => void this.webViews.blockPortsAsync(t),
+      loseMicrophoneReceiver: t => this.microphone?.loseReceiver(t),
       quitForRuntime: () => this.quits.quitForRuntime()
     }, t => log.write(t));
   }
@@ -525,7 +539,8 @@ export class MainProcess {
       return false;
     app.enableSandbox();
     electron.protocol.registerSchemesAsPrivileged([SharedFileServer.scheme, WindowPageServer.scheme,
-      ...Object.isUndefined(electron.browser) ? [] : [{ scheme: Resources.savedPageScheme, privileges: { standard: true } }]]);
+      ...Object.isUndefined(electron.browser) ? [] : [{ scheme: Resources.savedPageScheme, privileges: { standard: true } }],
+      ...Object.isUndefined(electron.microphone) ? [] : [electron.microphone.scheme]]);
     return true;
   }
 
@@ -623,6 +638,9 @@ export class MainProcess {
     session.on(Resources.willDownloadEvent, (_event, item) => this.webViews.downloads.watch(item));
     this.services.engineFolder.remove(this.services.engineFolder.list());
     this.router.listen();
+    void this.microphoneConsent?.readAsync();
+    if (!Object.isNull(this.microphone))
+      this.endMicrophoneWithTheScreen(this.microphone);
     if (this.options.settings.platform === Resources.macPlatform)
       electron.powerMonitor.on(Resources.shutdownEvent, () => this.quits.flow.hurry());
     electron.app.on(Resources.activateEvent, () => {
@@ -837,6 +855,7 @@ export class MainProcess {
     new QuitQuestionBox(open, electron.dialog, log, t => void this.answerQuit(open, t), Resources.quitShownTimeout,
       Resources.quitNoticeShownTimeout);
     this.windows.add(contentsId, open);
+    this.microphone?.follow(open);
     this.followDock();
     this.surface.openWindow(contentsId, this.isWayland() ? null : window.getMediaSourceId());
     const describe = (title: string): void => this.surface.describeWindow(contentsId, title, window.isVisible(), open.isPagePainted);
@@ -893,6 +912,11 @@ export class MainProcess {
     return open;
   }
 
+  private endMicrophoneWithTheScreen(microphone: MicrophoneControl): void {
+    this.options.electron.powerMonitor.on(Resources.lockScreenEvent, () => microphone.end(MicrophoneEnd.ScreenLocked));
+    this.options.electron.powerMonitor.on(Resources.suspendEvent, () => microphone.end(MicrophoneEnd.ScreenLocked));
+  }
+
   private tellHistoryPress(open: OpenWindow, contentsId: number, action: WebViewAction | undefined): void {
     if (Object.isUndefined(action))
       return;
@@ -943,6 +967,7 @@ export class MainProcess {
       void this.sendWindowKeysAsync();
     }
     else if (!isReady) {
+      this.microphone?.end(MicrophoneEnd.ReceiverLost);
       this.webViews.disconnect();
       this.surface.disconnect();
       this.agents.disconnect();

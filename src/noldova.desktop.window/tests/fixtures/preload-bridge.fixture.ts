@@ -32,6 +32,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly coveredListeners: Set<(areas: unknown) => void> = new Set();
   private readonly maximizedListeners: Set<(isMaximized: unknown) => void> = new Set();
   private readonly inFrontListeners: Set<(isInFront: unknown) => void> = new Set();
+  private readonly microphoneStateListeners: Set<(state: unknown) => void> = new Set();
+  private readonly microphoneLevelListeners: Set<(level: unknown) => void> = new Set();
   private readonly otherWindowsListeners: Set<(value: unknown) => void> = new Set();
   private readonly tabsOverListeners: Set<(value: unknown) => void> = new Set();
   private readonly tabsArrivedListeners: Set<(value: unknown) => void> = new Set();
@@ -73,6 +75,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public fullScreen: Promise<unknown> = Promise.resolve(false);
   public maximized: Promise<unknown> = Promise.resolve(false);
   public inFront: Promise<unknown> = Promise.resolve(true);
+  public microphone: Promise<unknown> = Promise.resolve(null);
+  public readonly microphonePlaces: (JsonObject | null)[] = [];
+  public microphoneStops: number = 0;
   public windowAnswer: unknown = true;
   public openPath: unknown = null;
   public readonly waitingCommands: unknown[] = [];
@@ -587,6 +592,38 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public onInFront(listener: (isInFront: unknown) => void): () => void {
     this.inFrontListeners.add(listener);
     return () => this.inFrontListeners.delete(listener);
+  }
+
+  public placeMicrophone(place: JsonObject | null): void {
+    this.microphonePlaces.push(place);
+  }
+
+  public stopMicrophone(): void {
+    this.microphoneStops++;
+  }
+
+  public readMicrophone(): Promise<unknown> {
+    return this.microphone;
+  }
+
+  public onMicrophoneState(listener: (state: unknown) => void): () => void {
+    this.microphoneStateListeners.add(listener);
+    return () => this.microphoneStateListeners.delete(listener);
+  }
+
+  public onMicrophoneLevel(listener: (level: unknown) => void): () => void {
+    this.microphoneLevelListeners.add(listener);
+    return () => this.microphoneLevelListeners.delete(listener);
+  }
+
+  public changeMicrophone(state: unknown): void {
+    for (const listener of this.microphoneStateListeners)
+      listener(state);
+  }
+
+  public hearMicrophone(level: unknown): void {
+    for (const listener of this.microphoneLevelListeners)
+      listener(level);
   }
 
   public changeInFront(isInFront: unknown): void {

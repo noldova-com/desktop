@@ -9,7 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SettingChange, WebViewEvent } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { ClientClosure, FolderCreation, IAppShortcuts, IAppUpdates, IAppWindows, IModuleDailyBackup, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IModuleTrash, IPermissionsContext, IRuntimeFiles,
+import type { ClientClosure, FolderCreation, IAppShortcuts, IAppUpdates, IAppWindows, IModuleDailyBackup, IModuleDatabase, IModuleLog, IModuleSecrets, IModuleSettings, IModuleTrash, IPermissionsContext, IRuntimeFiles, IRuntimeMicrophone,
   IRuntimePartContext, IRuntimeWebViews, IToolsContext, IWebViewRelay, PermissionRevocation, Registration, RegistrationException,
   WebViewFailureException, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
@@ -122,6 +122,12 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * calls and answers of its own.
    */
   public readonly appWindows: FakeAppWindows;
+
+  /**
+   * The fake that stands in for {@link IRuntimePartContext.microphone}, with
+   * calls of its own.
+   */
+  public readonly microphone: FakeRuntimeMicrophone;
 
   /**
    * The fake that stands in for {@link IRuntimePartContext.shortcuts}, with
@@ -320,6 +326,28 @@ export declare class FakeRuntimePartContext extends Fake<IRuntimePartContext> im
    * ```
    */
   public readonly listLastingPseudoTerminalsAsync: IRuntimePartContext["listLastingPseudoTerminalsAsync"];
+
+  /**
+   * Stands in for {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}. Records
+   * each call, which {@link Fake.callsOf} reads, and returns what the answer
+   * that {@link Fake.answer} gives returns; while unanswered, the promise it
+   * returns rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   * import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerReadLastingPseudoTerminalHostAsync(fake: FakeRuntimePartContext, value: Awaited<ReturnType<IRuntimePartContext["readLastingPseudoTerminalHostAsync"]>>): void {
+   *   fake.answer("readLastingPseudoTerminalHostAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly readLastingPseudoTerminalHostAsync: IRuntimePartContext["readLastingPseudoTerminalHostAsync"];
 
   /**
    * Stands in for {@link IRuntimePartContext.attachPseudoTerminalAsync}. Records
@@ -3049,6 +3077,86 @@ export declare class FakeAppShortcuts extends Fake<IAppShortcuts> implements IAp
    * ```
    */
   public raiseChanged(): void;
+}
+
+/**
+ * A fake of the {@link IRuntimeMicrophone} a runtime part's context gives, for
+ * a module's tests: it records each receiver, and its raisers call it as the
+ * runtime would. {@link Fake.errors} keeps what a receiver threw.
+ *
+ * @example
+ * ```ts
+ * import { FakeRuntimeMicrophone } from "@noldova/desktop.runtime/testing";
+ *
+ * export function speak(microphone: FakeRuntimeMicrophone): void {
+ *   microphone.raiseStarted(1);
+ *   microphone.raiseSound(new Int16Array([1, 2, 3]));
+ *   microphone.raiseEnded();
+ * }
+ * ```
+ */
+export declare class FakeRuntimeMicrophone extends Fake<IRuntimeMicrophone> implements IRuntimeMicrophone {
+  /**
+   * Stands in for {@link IRuntimeMicrophone.receive}. Records each receiver,
+   * which the raisers call and {@link Fake.activeCallsOf} lists until the
+   * function it returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimeMicrophone } from "@noldova/desktop.runtime/testing";
+   *
+   * export function activeReceivers(microphone: FakeRuntimeMicrophone): number {
+   *   return microphone.activeCallsOf("receive").length;
+   * }
+   * ```
+   */
+  public readonly receive: IRuntimeMicrophone["receive"];
+
+  /**
+   * Tells the receiver that the microphone started.
+   *
+   * @param window The window's id.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimeMicrophone } from "@noldova/desktop.runtime/testing";
+   *
+   * export function raise(microphone: FakeRuntimeMicrophone): void {
+   *   microphone.raiseStarted(1);
+   * }
+   * ```
+   */
+  public raiseStarted(window: number): void;
+
+  /**
+   * Gives the receiver the next piece of sound.
+   *
+   * @param samples The samples.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimeMicrophone } from "@noldova/desktop.runtime/testing";
+   *
+   * export function raise(microphone: FakeRuntimeMicrophone): void {
+   *   microphone.raiseSound(new Int16Array([1, 2, 3]));
+   * }
+   * ```
+   */
+  public raiseSound(samples: Int16Array): void;
+
+  /**
+   * Tells the receiver that the microphone ended.
+   *
+   * @example
+   * ```ts
+   * import type { FakeRuntimeMicrophone } from "@noldova/desktop.runtime/testing";
+   *
+   * export function raise(microphone: FakeRuntimeMicrophone): void {
+   *   microphone.raiseEnded();
+   * }
+   * ```
+   */
+  public raiseEnded(): void;
 }
 
 /**
