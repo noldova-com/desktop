@@ -84,9 +84,11 @@ describe("A dock with Auto-hide", () => {
 
   beforeEach(() => {
     errors = [];
+    holdSlides();
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     await MediaFixture.emulateAsync([]);
     AppearanceFixture.reset();
@@ -153,6 +155,16 @@ describe("A dock with Auto-hide", () => {
     fixture.detectChanges();
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  }
+
+  function holdSlides(): void {
+    const animate = Element.prototype.animate;
+    vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (typeof options === "object" && options.duration === Resources.dockSlideDuration)
+        animation.pause();
+      return animation;
+    });
   }
 
   function slides(): Animation[] {
@@ -547,7 +559,7 @@ describe("A dock with Auto-hide", () => {
     const after = [isOpen(DockSide.Left), isOpen(DockSide.Right), slide?.playState];
     await settleAsync();
 
-    expect([isKept, both, after]).toEqual([true, [true, true], [false, true, "running"]]);
+    expect([isKept, both, after]).toEqual([true, [true, true], [false, true, "paused"]]);
     expect(isOpen(DockSide.Right)).toBe(true);
   });
 
