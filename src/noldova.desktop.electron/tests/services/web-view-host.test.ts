@@ -2585,6 +2585,42 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("the first one first", 0, 1)
+  @TestData("the second one first", 1, 0)
+  public async opensEachNewWindowsAddressWithItsOwnLoginOnce(_name: string, first: number, second: number): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ newWindows: true })]]);
+    process.agents = false;
+    const fake = new FakeElectron();
+    fake.webViews.takesLogins = true;
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, fake, new FakeDeviceIdentity(), process);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const url = "https://example.com/next";
+    const logins = ["first", "second"].map(t => `https://${t}:word@example.com/next`);
+    const navigateAsync = (view: string, form: unknown): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", MainProcessStartFixture.trustedEvent("linux"), "browser",
+      view, url, false, false, false, false, "https://example.com", form));
+    for (const view of ["1", "2", "3"]) {
+      await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: view });
+      await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, view, []);
+    }
+    for (const login of logins)
+      WebViewHostTests.view(electron, 0).contents.openWindow(url, "https://example.com/", "foreground-tab", undefined, null, login);
+    const events = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NewWindowRequested").map(t => WebViewHostTests.details(t)["form"]);
+    await Condition.waitAsync(() => events().length === 2);
+    const forms = events();
+
+    await Promise.all([first, second].map(t => navigateAsync(String(t + 2), forms[t])));
+    const loads = [1, 2].map(t => WebViewHostTests.view(electron, t).contents.calls.filter(u => u.startsWith("load https:")).join());
+    await navigateAsync("2", forms[1]);
+
+    Assert.areEqual(logins.map(t => `load ${t}`).join("|"), loads.join("|"));
+    Assert.areEqual(`load ${url}`, WebViewHostTests.view(electron, 1).contents.calls.at(-1));
+    Assert.isFalse(JSON.stringify(WebViewHostTests.windowEvents(window)).includes("word"));
+  }
+
+  @TestMethod
   public async navigatesOnlyToAnAllowedOriginWhoseNameResolvesToAddressesTheCheckAllowsOrToNone(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");
@@ -6557,6 +6593,24 @@ export class WebViewHostTests {
     Assert.areEqual("show,place 10 20 300 200 true true,place  false false,close", electron.webViews.toolsWindows[0]?.calls.join(","));
     Assert.areEqual(JSON.stringify([{ isOpen: true, dock: "Right", share: 0.4 }, { isOpen: false }, { isOpen: true, dock: "Right", share: 0.6 }]),
       JSON.stringify(WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "DeveloperTools").map(t => t["details"])));
+  }
+
+  @TestMethod
+  public async showsAPartOnlyOfTheToolsOfTheModulesOwnView(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const ask = (...values: readonly unknown[]): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:developerToolsPart", event, ...values));
+    const opened = await WebViewHostTests.openInspectableAsync(electron);
+    await WebViewHostTests.attachAsync(electron, opened, electron.webViews.createGuest(MainProcessStartFixture.firstWindow(electron).webContents.id, WebViewHostTests.PARTITION).contents.id);
+    const part = { x: 110, y: 20, width: 200, height: 200, hasKeyboard: true };
+
+    const early = await ask("browser", opened, part);
+    await electron.ipcMain.invoke("desktop:developerToolsOpen", event, "browser", opened, "Right");
+    const refused = [await ask("notes", opened, part), await ask("browser", "9", part), await ask("browser", opened, "part")];
+    const shown = [await ask("browser", opened, part), await ask("browser", opened, null)];
+
+    Assert.areEqual("false [false,false,false] [true,true]", `${early} ${JSON.stringify(refused)} ${JSON.stringify(shown)}`);
+    Assert.areEqual("show,part 110 20 200 200,part ", electron.webViews.toolsWindows[0]?.calls.join(","));
   }
 
   @TestMethod

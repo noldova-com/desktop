@@ -61,6 +61,7 @@ import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { TabDragService } from "./tab-drag.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 import { ToolbarDragService } from "./toolbar-drag.service.js";
+import { WebViewGuestLogins } from "./web-view-guest-logins.js";
 import { Resources } from "../../resources.js";
 
 @Injectable({ providedIn: "root" })
@@ -208,6 +209,7 @@ export class WebViewService {
     handle.guest.style.setProperty(Resources.anchorNameProperty, handle.anchorName);
     handle.frame.append(handle.guest);
     handle.guest.addEventListener(Resources.webViewAttachEvent, () => this.attach(handle));
+    WebViewGuestLogins.hide(handle.guest);
     WebViewService.showFromFirstPage(handle.guest);
     this.focusForPerson(handle);
     handle.guest.addEventListener(Resources.focusInEvent, event => this.noteFocus(handle, event));
@@ -584,7 +586,7 @@ export class WebViewService {
     }
     if (input.kind === WebViewInputKind.Press) {
       handle.movedFocus = null;
-      this.panes.noteOutsidePress();
+      this.panes.noteOutsidePress(handle.guest);
     }
     if (handle.agentInputs === 0)
       return;

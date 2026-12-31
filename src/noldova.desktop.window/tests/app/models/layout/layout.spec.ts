@@ -98,6 +98,16 @@ describe("Layout", () => {
     expect(maximized.toggleMaximized(DockSide.Right).maximizedSide).toBeNull();
   });
 
+  it("turns Auto-hide on for one dock, and off again leaving the dock open", () => {
+    const on = initial.toggleAutoHide(DockSide.Left);
+    const off = on.toggleDock(DockSide.Left).toggleAutoHide(DockSide.Left);
+    const empty = initial.toggleAutoHide(DockSide.Bottom).toggleAutoHide(DockSide.Bottom);
+
+    expect([on.dock(DockSide.Left).isOver, on.dock(DockSide.Right).isAutoHide]).toEqual([true, false]);
+    expect([initial.withAutoHide(DockSide.Left, true), on.withAutoHide(DockSide.Left, false)]).toEqual([on, initial]);
+    expect([off.dock(DockSide.Left).isAutoHide, off.dock(DockSide.Left).isExpanded, empty.dock(DockSide.Bottom).isCollapsed]).toEqual([false, true, true]);
+  });
+
   it("ends a maximize when its dock hides or loses its last view, or another dock shows, and keeps it while its dock changes otherwise", () => {
     const maximized = initial.openView(search, registry).toggleMaximized(DockSide.Left);
     const unfolded = (layout: Layout): readonly unknown[] => [layout.maximizedSide, layout.dock(DockSide.Right).isCollapsed, layout.docks.some(t => t.isFolded)];

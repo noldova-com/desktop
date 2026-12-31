@@ -17,6 +17,16 @@
   isolation: isolate;
 }
 
+:host(.nol-tab-group-over) {
+  z-index: 2;
+  overflow: clip;
+}
+
+:host([data-over]),
+:host([data-over]) > * {
+  will-change: transform;
+}
+
 :host([data-side]) {
   --nol-tab-group-surface: var(--nol-window);
 }

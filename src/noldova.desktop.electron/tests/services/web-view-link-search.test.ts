@@ -86,6 +86,15 @@ export class WebViewLinkSearchTests {
   }
 
   @TestMethod
+  @TestData("https://person:word@example.com/next", true)
+  @TestData("https://person:word@example.com/other", false)
+  public async findsALinkWhoseAddressHoldsALoginByTheAddressWithoutIt(address: string, expected: boolean): Promise<void> {
+    this.answer({ links: [{ address, isPointed: true }], hosts: [] });
+
+    Assert.areEqual(expected, await WebViewLinkSearch.findAsync(this.debuggee, [], "https://example.com/next", false));
+  }
+
+  @TestMethod
   public async looksInNoShadowRootWithoutAnAddress(): Promise<void> {
     this.answer({ links: [], hosts: [{ kind: "closed", root: WebViewLinkSearchTests.POINTED }] });
 
