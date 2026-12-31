@@ -500,6 +500,38 @@ describe("A dock with Auto-hide", () => {
     expect([isShut, isOpened, isOpen(DockSide.Left)]).toEqual([true, true, false]);
   });
 
+  for (const when of ["before the pointer's leave counts", "while it slides in", "after a rename that held the leave"])
+    it(`stays open after a press on its button that began at Show and ends ${when}, until the next leave`, async () => {
+      const button = await openAndLeaveAsync();
+      advance(Resources.autoHideLeaveDelay);
+      await settleAsync();
+      const isShut = !isOpen(DockSide.Left);
+      press(button);
+      TestBed.inject(AutoHideService).toggle(DockSide.Left);
+      await settleAsync();
+      const group = DomFixture.one(root, groupSelector(DockSide.Left));
+      pointer("pointerenter", group);
+      const renames = TestBed.inject(TabRenameService);
+      renames.onRenamed("notes.note", () => undefined);
+      if (when.startsWith("after"))
+        renames.begin(note(0));
+      pointer("pointerleave", group);
+      if (!when.startsWith("before"))
+        advance(Resources.autoHideLeaveDelay);
+      await drawAsync();
+      release(button);
+      renames.cancel();
+      await drawAsync();
+      advance(Resources.autoHideLeaveDelay);
+      await settleAsync();
+      const isKept = isOpen(DockSide.Left);
+      pointer("pointerleave", group);
+      advance(Resources.autoHideLeaveDelay);
+      await settleAsync();
+
+      expect([isShut, isKept, isOpen(DockSide.Left)]).toEqual([true, true, false]);
+    });
+
   it.each([["released elsewhere", 0, "pointerup"], ["cancelled", 0, "pointercancel"], ["made with another button", 2, null]] as const)("forgets a press on its button that was %s", async (_, pressed, end) => {
     const button = await openAndLeaveAsync();
     press(button, 1, pressed);

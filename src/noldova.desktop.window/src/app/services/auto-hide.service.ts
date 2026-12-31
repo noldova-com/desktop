@@ -111,8 +111,7 @@ export class AutoHideService {
     effect(() => {
       if (Object.values(DockSide).some(t => this.listsTabs(t)))
         return;
-      clearTimeout(this.leaveTimer);
-      this.left.set(null);
+      this.forgetLeave();
     });
     effect(() => {
       if (Object.isNull(this.windowTabs.foldedSide()))
@@ -140,6 +139,8 @@ export class AutoHideService {
     const press = this.clicked?.side === side ? this.clicked : null;
     this.clicked = null;
     if (!Object.isNull(press) && press.isShown !== this.layout.isDockShown(side)) {
+      if (this.windowTabs.listSide() === side)
+        this.forgetLeave();
       this.stay(side);
       return;
     }
@@ -217,8 +218,7 @@ export class AutoHideService {
 
   public enter(side: DockSide | null): void {
     if (!Object.isNull(side) && this.listsTabs(side)) {
-      clearTimeout(this.leaveTimer);
-      this.left.set(null);
+      this.forgetLeave();
       this.pointedState.set(side);
     }
   }
@@ -237,10 +237,14 @@ export class AutoHideService {
     this.close(side);
   }
 
-  private forgetWork(): void {
-    clearTimeout(this.restTimer);
+  private forgetLeave(): void {
     clearTimeout(this.leaveTimer);
     this.left.set(null);
+  }
+
+  private forgetWork(): void {
+    clearTimeout(this.restTimer);
+    this.forgetLeave();
     this.formerState.set(null);
   }
 
