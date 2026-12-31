@@ -216,6 +216,19 @@ export class WebViewEngineGateTests {
   }
 
   @TestMethod
+  public keepsAFieldTheEngineHidesFromLists(): void {
+    const { SHOWN, WHOLE } = WebViewEngineGateTests;
+    const engine = new EventEmitter();
+    const told: { readonly frame: EngineFrame; readonly linkURL: string }[] = [];
+    new WebViewEngineGate(true).guard(engine).on("context-menu", (params: { readonly frame: EngineFrame; readonly linkURL: string }) => told.push(params));
+
+    engine.emit("context-menu", Object.defineProperty({ linkURL: WHOLE }, "frame", { get: () => new EngineFrame(WHOLE), enumerable: false }));
+
+    Assert.areEqual(SHOWN, told[0]?.frame.url);
+    Assert.areEqual(JSON.stringify([{ linkURL: SHOWN }]), JSON.stringify(told));
+  }
+
+  @TestMethod
   public leavesNoLoginInTheHistoryItReads(): void {
     const { SHOWN, WHOLE } = WebViewEngineGateTests;
     const pageState = Buffer.from(WHOLE, "utf16le").toString("base64");

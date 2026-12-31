@@ -86,13 +86,15 @@ export class WebViewEngineGate {
   }
 
   private copy(value: object): object {
-    const shown = new Map<string, unknown>();
-    for (const [name, item] of Object.entries(value).filter(([name, item]) => !this.isProtocol || !WebViewLogins.isHeader(name, item))) {
+    const shown = {};
+    for (const name of Object.getOwnPropertyNames(value)) {
+      const item: unknown = Reflect.get(value, name);
       const field = WebViewLogins.hideIn(name);
-      if (field === name || (!Object.hasOwn(value, field) && !shown.has(field)))
-        shown.set(field, this.giveField(name, item));
+      const isTaken = field !== name && (Object.hasOwn(value, field) || Object.hasOwn(shown, field));
+      if (!isTaken && !(this.isProtocol && WebViewLogins.isHeader(name, item)))
+        Object.defineProperty(shown, field, { value: this.giveField(name, item), enumerable: Object.getOwnPropertyDescriptor(value, name)?.enumerable === true, configurable: true, writable: true });
     }
-    return Object.fromEntries(shown);
+    return shown;
   }
 
   private giveField(name: string, value: unknown): unknown {

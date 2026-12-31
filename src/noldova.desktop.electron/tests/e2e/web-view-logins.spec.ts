@@ -7,6 +7,7 @@
  */
 
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
+import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { DeveloperToolsFixture } from "./fixtures/developer-tools.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
@@ -95,7 +96,14 @@ test("what the engine's protocol tells a module and what an icon is asked for wi
 
 test("a link of the developer tools holds no name and password", async ({ local, logins, mainProcess }) => {
   const tools = new DeveloperToolsFixture(mainProcess);
-  expect(await tools.openAsync(await local.view.getAttribute("data-view") ?? String.empty)).toBe(true);
+  const window = mainProcess.window;
+  const before = await local.view.getAttribute("data-view");
+  await CommandSearchFixture.searchAsync(window, "Open the inspecting page");
+  await window.keyboard.press("Enter");
+  const view = window.locator("[data-fixture-content=pages-view-0]").filter({ visible: true });
+  await expect(view).toHaveAttribute("data-view", /./);
+  await expect(view).not.toHaveAttribute("data-view", before ?? String.empty);
+  await expect.poll(async () => await tools.openAsync(await view.getAttribute("data-view") ?? String.empty)).toBe(true);
   await tools.waitUntilOpenAsync();
 
   expect(await tools.pressLinksAsync([logins.whole("/tools-link"), logins.shown("/plain-link")])).toBe(true);
