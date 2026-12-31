@@ -1024,6 +1024,7 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   The engine gives a view that is wholly outside the window no new size, so for that picture the tools stand with one point in the window's top-left corner, from which the window doesn't grow.
   The same holds for anything else the page itself draws over them, such as while the layer can't be opened.
   A dock that [Auto-hide](WINDOW.md#workspace) opened over them stays in the page too, but takes only its own part: the tools keep their size and stay live beside it, and only what the dock covers is cut off.
+  While neither a picture nor that live part can be shown, the window tries both again twice a second.
   A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
