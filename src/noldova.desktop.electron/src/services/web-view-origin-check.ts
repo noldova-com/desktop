@@ -190,8 +190,7 @@ export class WebViewOriginCheck {
   }
 
   private isKnownEndpoint(url: URL, kind: WebAddressKind): boolean {
-    const isDeferred = Object.isNull(this.readNeverAllowedPorts()) && kind === WebAddressKind.Public;
-    return !isDeferred && WebViewOriginCheck.mayBeThisComputer(url, kind) && this.isNeverAllowed(url);
+    return !Object.isNull(this.readNeverAllowedPorts()) && WebViewOriginCheck.mayBeThisComputer(url, kind) && this.isNeverAllowed(url);
   }
 
   private isNeverAllowed(url: URL): boolean {

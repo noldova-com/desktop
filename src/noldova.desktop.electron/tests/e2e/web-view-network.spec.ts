@@ -105,7 +105,7 @@ test.describe("an app without agents", () => {
     const { port } = new URL(String(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.openEndpoint", null)));
     await local.openForPersonAsync(`${local.publicSiteOrigin}/`);
     await expect(local.view).toHaveText("Site");
-    await local.watchPortAsync(port);
+    await local.watchSentAsync();
     for (const host of ["127.0.0.1", "localhost", "a.localhost", "[::1]", "0.0.0.0", "nas", "device.example"]) {
       const origin = `http://${host}:${port}`;
       expect(await local.openForPersonAsync(`${origin}/`), host).toEqual({ kind: "Refused", origin, isAppPort: true });
@@ -115,8 +115,10 @@ test.describe("an app without agents", () => {
       await expect.poll(() => local.readAddressAsync(), host).toBe(`${local.publicSiteOrigin}/`);
     }
 
-    expect(await local.readSentToPortAsync()).toEqual([]);
-    expect(await local.runAsync(`fetch("${local.routerOrigin}/other-port", { mode: "no-cors" }).then(() => "answered", () => "refused")`)).toBe("answered");
+    expect(await local.runAsync(formatRequests(local.routerOrigin))).toEqual(["answered", "shown", "closed", "ended", "answered"]);
+    const sent = await local.readSentAsync();
+    expect(sent).toEqual(expect.arrayContaining([`${local.routerOrigin}/fetch`, `${local.routerOrigin}/picture.svg`, `${local.routerOrigin.replace("http:", "ws:")}/socket`]));
+    expect(sent.filter(t => new URL(t).port === port)).toEqual([]);
   });
 
   test("says only that a name isn't found when there is no such name", async ({ local, mainProcess }) => {

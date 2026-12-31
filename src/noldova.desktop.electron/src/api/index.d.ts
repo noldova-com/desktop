@@ -3212,7 +3212,7 @@ export interface IMainProcessEnvironment {
 
   /**
    * Tells whether agents can act in the app, as `ProductInfo.permissionsModule` says. In an app without agents, web views open every address
-   * but the app's own endpoints.
+   * but the app's own endpoints. An app whose environment has no such method keeps the rules of an app with agents.
    *
    * @returns `true` when the app names a module that answers permission requests.
    * @example
@@ -3220,11 +3220,11 @@ export interface IMainProcessEnvironment {
    * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
    *
    * export function limitsAddresses(process: IMainProcessEnvironment): boolean {
-   *   return process.hasAgents();
+   *   return process.hasAgents?.() !== false;
    * }
    * ```
    */
-  hasAgents(): boolean;
+  hasAgents?(): boolean;
 
   /**
    * Reads which module may open addresses on this computer or its network for the person, as `ProductInfo.localAddressModule` says.

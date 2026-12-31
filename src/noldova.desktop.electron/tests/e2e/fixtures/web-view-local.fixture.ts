@@ -162,20 +162,26 @@ export class WebViewLocalFixture implements AsyncDisposable {
     }, script);
   }
 
-  public watchPortAsync(port: string): Promise<void> {
-    return this.mainProcess.application.evaluate(({ webContents }, watched) => {
+  public watchSentAsync(): Promise<void> {
+    return this.mainProcess.application.evaluate(({ webContents }) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (first === undefined)
+        throw new Error("No page is open to watch.");
       const sent: string[] = [];
-      Reflect.set(globalThis, "sent to the port", sent);
-      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview");
-      first?.session.webRequest.onSendHeaders(t => {
-        if (new URL(t.url).port === watched)
-          sent.push(t.url);
+      Reflect.set(globalThis, "sent requests", sent);
+      first.session.webRequest.onSendHeaders(t => {
+        sent.push(t.url);
       });
-    }, port);
+    });
   }
 
-  public readSentToPortAsync(): Promise<unknown> {
-    return this.mainProcess.application.evaluate(() => Reflect.get(globalThis, "sent to the port"));
+  public readSentAsync(): Promise<readonly string[]> {
+    return this.mainProcess.application.evaluate(() => {
+      const sent: unknown = Reflect.get(globalThis, "sent requests");
+      if (!Array.isArray(sent))
+        throw new Error("Nothing watches the requests.");
+      return sent.map(String);
+    });
   }
 
   public takeAsked(): readonly string[] {

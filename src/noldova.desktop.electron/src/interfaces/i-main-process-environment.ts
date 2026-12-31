@@ -46,7 +46,7 @@ export interface IMainProcessEnvironment {
   readAccountHomeFolder(): string;
   isElevated(): boolean;
   areWebConnectionsPartitioned(): boolean;
-  hasAgents(): boolean;
+  hasAgents?(): boolean;
   readLocalAddressModule(): string | null;
   readWebViewsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>>;
 }

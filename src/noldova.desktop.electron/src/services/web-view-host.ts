@@ -1036,6 +1036,12 @@ export class WebViewHost {
     return { cancel: false, requestHeaders: lead.headersOf(request, answer.requestHeaders ?? request.requestHeaders ?? {}, cookies) };
   }
 
+  private async handOverAsync<T extends { readonly cancel: boolean }>(request: IWebViewRequest, answer: T, callback: (answer: T | { readonly cancel: true }) => void): Promise<void> {
+    if (!answer.cancel && this.check.isOwnEndpoint(request.url))
+      await this.check.isPastEndpointsAsync(request.url);
+    callback(this.check.isOwnEndpoint(request.url) ? { cancel: true } : answer);
+  }
+
   private judgeHeaders(partition: string, session: IWebViewSession, request: IWebViewRequest): IWebViewHeadersAnswer {
     if (this.serviceWorkerScripts.note(request))
       return { cancel: true };
@@ -1073,7 +1079,7 @@ export class WebViewHost {
       return known;
     const session = this.engine.readSession(partition);
     const folder = session.locateFolder();
-    const cache = new WebViewCacheGuard(session, this.check.limited(), this.log, Object.isNull(folder) ? null : new WebViewCacheSign(folder));
+    const cache = new WebViewCacheGuard(session, this.check, this.log, Object.isNull(folder) ? null : new WebViewCacheSign(folder));
     this.followSpelling(session);
     if (!Object.isNull(this.localModule))
       session.serveSavedPages?.(async request => {
@@ -1140,7 +1146,7 @@ export class WebViewHost {
       }
       const popUp = this.findPopUp(request.webContentsId);
       if (!Object.isNull(popUp)) {
-        void popUp.judgeRequestAsync(request).then(callback);
+        void popUp.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback));
         return;
       }
       const open = this.findByContents(request.webContentsId);
@@ -1149,9 +1155,9 @@ export class WebViewHost {
       if (Object.isNull(open) && this.allowsIconRequest(partition, request))
         callback({ cancel: false });
       else if (Object.isNull(open))
-        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(callback);
+        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(t => this.handOverAsync(request, t, callback));
       else
-        void open.judgeRequestAsync(request).then(callback);
+        void open.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback));
     });
     session.onBeforeSendHeaders((request, callback) => {
       const open = this.findByContents(request.webContentsId);
@@ -1161,7 +1167,7 @@ export class WebViewHost {
         return;
       }
       void this.judgeHeadersAsync(partition, session, request)
-        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(callback);
+        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(request, t, callback));
     });
     session.onHeadersReceived((request, answer) => {
       if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
@@ -1169,7 +1175,8 @@ export class WebViewHost {
         answer({ cancel: !page?.access.active && !page?.isFailure(request.id, request.url) });
         return;
       }
-      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(this.serviceWorkerScripts.guard(request, response)));
+      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel)
+        .then(() => this.handOverAsync(request, this.serviceWorkerScripts.guard(request, response), answer));
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
       if (!Object.isNull(popUp))

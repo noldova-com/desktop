@@ -101,6 +101,36 @@ export class WebViewCacheGuardTests {
   }
 
   @TestMethod
+  public async letsARequestWhoseNameIsNotFoundOrHasNoAddressGoPastTheCacheInAnAppWithoutAgents(): Promise<void> {
+    const guard = this.guardWithoutAgents();
+    this.session.lookups.set("gone.example", Promise.reject(new Error("net::ERR_NAME_NOT_RESOLVED")));
+    this.session.addresses.set("empty.example", []);
+    const marks: boolean[] = [];
+
+    for (const [id, host] of ["example.com", "gone.example", "empty.example"].entries())
+      marks.push(WebViewCacheGuardTests.isMarked(await guard.sendAsync(WebViewCacheGuardTests.request(id, `https://${host}/`), { cancel: false })));
+
+    Assert.areEqual("false,true,true", marks.join(","));
+  }
+
+  @TestMethod
+  @TestData("a new answer without an address", {}, true)
+  @TestData("a new answer with an empty address", { ip: "" }, true)
+  @TestData("a new answer that isn't a stored one", { ip: "", fromCache: false }, true)
+  @TestData("a stored answer without an address", { fromCache: true }, false)
+  @TestData("a new answer from the site", { ip: "203.0.113.7" }, false)
+  @TestData("a new answer from the local network", { ip: "192.168.1.20" }, true)
+  public async clearsInAnAppWithoutAgentsTheOriginOfAnAnswerThatDoesNotShowItCameFromTheInternet(_name: string, answer: { readonly ip?: string; readonly fromCache?: boolean },
+    isCleared: boolean): Promise<void> {
+    const guard = this.guardWithoutAgents();
+    await guard.sendAsync(WebViewCacheGuardTests.request(1), { cancel: false });
+
+    await guard.judgeAsync({ ...WebViewCacheGuardTests.request(1), ...answer }, true);
+
+    Assert.areEqual(isCleared ? "https://example.com" : "", this.session.clearedAnswers.join(","));
+  }
+
+  @TestMethod
   public async judgesAnAddressOfNumbersWithoutALookup(): Promise<void> {
     const marks = [await this.marksAsync(1, "http://127.0.0.1:4000/"), await this.marksAsync(2, "http://[::1]:4000/"), await this.marksAsync(3, "http://203.0.113.7/")];
 
@@ -455,6 +485,11 @@ export class WebViewCacheGuardTests {
     await (isFilesAlone ? this.guard.clearFilesAsync() : this.guard.clearDataAsync());
 
     Assert.areEqual(`${expected},false`, [this.session.clears, this.session.clearedAnswers.join(","), await this.marksAsync(2)].join(","));
+  }
+
+  private guardWithoutAgents(): WebViewCacheGuard {
+    this.session.addresses.set("example.com", ["203.0.113.7"]);
+    return new WebViewCacheGuard(this.session, new WebViewOriginCheck([], [], true, true), t => this.logs.push(t), null);
   }
 
   private guardOf(session: FakeWebViewSession, folder: string): WebViewCacheGuard {

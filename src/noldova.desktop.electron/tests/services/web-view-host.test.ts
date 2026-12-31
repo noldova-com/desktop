@@ -2215,7 +2215,8 @@ export class WebViewHostTests {
   @TestMethod
   @TestData("an app without agents", false, "Started")
   @TestData("an app with agents", true, "Refused")
-  public async opensALocalAddressWhoeverAsksOnlyInAnAppWithoutAgents(_name: string, hasAgents: boolean, kind: string): Promise<void> {
+  @TestData("an app whose environment doesn't say", null, "Refused")
+  public async opensALocalAddressWhoeverAsksOnlyInAnAppWithoutAgents(_name: string, hasAgents: boolean | null, kind: string): Promise<void> {
     const [electron, launcher, connection] = await this.startWithoutAgentsAsync(hasAgents);
     const navigate = (url: string, ...options: readonly unknown[]): Promise<unknown> =>
       Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", MainProcessStartFixture.trustedEvent("linux"), "browser", "1", url, ...options));
@@ -2228,7 +2229,7 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async holdsNamesInAnAppWithoutAgentsUntilTheRuntimeSaysItsPortsAndRefusesThemOnceItIsGone(): Promise<void> {
+  public async holdsNamesAndThisComputersAddressesInAnAppWithoutAgentsUntilTheRuntimeSaysItsPorts(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const read = Promise.withResolvers<Response>();
     connection.deferred.set("desktop.readWebViewBlockedPorts", () => read.promise);
@@ -2251,8 +2252,8 @@ export class WebViewHostTests {
     await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(connection).length === 2);
     await askAsync("third");
 
-    Assert.areEqual("0 false,1 false,4 true", held);
-    Assert.areEqual("0 false,1 false,2 false,3 true,4 true", listOf("first"));
+    Assert.areEqual("4 true", held);
+    Assert.areEqual("0 false,1 true,2 false,3 true,4 true", listOf("first"));
     Assert.areEqual("0 false,1 true,2 false,3 true,4 true", listOf("second"));
     Assert.areEqual("0 true,1 false,2 true,3 false,4 true", listOf("third"));
   }
@@ -2272,6 +2273,55 @@ export class WebViewHostTests {
       .map((url, id) => session.requestAsync({ id, url, webContentsId, resourceType: "image" })));
 
     Assert.areEqual("false,false,true", passes.join(","));
+  }
+
+  @TestMethod
+  @TestData("a request's headers", "page", "headers", "block", false)
+  @TestData("a request's headers on a port that stays free", "page", "headers", "keep", true)
+  @TestData("a request's headers while the runtime comes back", "page", "headers", "return", false)
+  @TestData("a request's headers while the runtime comes back with other ports", "page", "headers", "return free", true)
+  @TestData("a worker's headers", "worker", "headers", "block", false)
+  @TestData("an answer", "page", "answer", "block", false)
+  @TestData("an answer on a port that stays free", "page", "answer", "keep", true)
+  @TestData("a worker's answer", "worker", "answer", "block", false)
+  @TestData("a worker's answer on a port that stays free", "worker", "answer", "keep", true)
+  public async asksOnceMoreAboutTheAppsPortsBeforeItLetsARequestOrItsAnswerGoOn(_name: string, asker: string, step: string, change: string, isAllowed: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.answers.set("desktop.readWebViewBlockedPorts", Response.success("r", { serial: 1, ports: [4600] }));
+    const [electron, launcher] = await this.startWithoutAgentsAsync(false, connection);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.show("https://example.org/");
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const request = { id: 1, url: "http://example.com:4700/a.js", resourceType: "script", ip: "93.184.216.34", initiatorOrigin: "https://example.org",
+      ...asker === "page" ? { webContentsId: contents.id } : {} };
+    const isAsked = await session.requestAsync(request);
+    const route = Promise.withResolvers<string>();
+    if (step === "answer")
+      await session.answerHeadersAsync(request);
+    session.proxies.set("example.com", route.promise);
+    const answered = WebViewHostTests.settled(step === "answer" ? session.receiveAsync(request) : session.answerHeadersAsync(request).then(t => t?.cancel === false));
+    await setImmediate();
+    const isHeld = !answered.isSettled;
+
+    if (change.startsWith("return")) {
+      const next = new FakeRuntimeConnection();
+      const read = Promise.withResolvers<Response>();
+      next.deferred.set("desktop.readWebViewBlockedPorts", () => read.promise);
+      launcher.answerNext(next);
+      launcher.listener?.onDisconnected(null);
+      route.resolve("DIRECT");
+      await Condition.waitAsync(() => next.calls.includes("desktop.readWebViewBlockedPorts"));
+      Assert.isFalse(answered.isSettled);
+      read.resolve(Response.success("r", { serial: 1, ports: [change === "return" ? 4700 : 4600] }));
+    }
+    else {
+      launcher.listener?.onEvent(new Event(ShellEvents.webViewBlockedPorts, { serial: 2, ports: [4600, ...change === "block" ? [4700] : []] }));
+      await Condition.waitAsync(() => WebViewHostTests.portAcknowledgements(connection).length === 2);
+      route.resolve("DIRECT");
+    }
+
+    Assert.areEqual(`true,true,${isAllowed}`, [isAsked, isHeld, await answered.answer].join(","));
   }
 
   @TestMethod
@@ -6470,11 +6520,14 @@ export class WebViewHostTests {
     return [electron, launcher, connection, process];
   }
 
-  private async startWithoutAgentsAsync(hasAgents: boolean, connection: FakeRuntimeConnection = new FakeRuntimeConnection()): Promise<[FakeElectron, FakeRuntimeLauncher, FakeRuntimeConnection]> {
+  private async startWithoutAgentsAsync(hasAgents: boolean | null, connection: FakeRuntimeConnection = new FakeRuntimeConnection()): Promise<[FakeElectron, FakeRuntimeLauncher, FakeRuntimeConnection]> {
     const launcher = new FakeRuntimeLauncher(connection);
     const process = new FakeMainProcessEnvironment("linux");
     process.webViews = new Map([["browser", WebViewHostTests.DECLARATION]]);
-    process.agents = hasAgents;
+    if (Object.isNull(hasAgents))
+      Reflect.set(process, "hasAgents", undefined);
+    else
+      process.agents = hasAgents;
     const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, new FakeElectron(), new FakeDeviceIdentity(), process);
     await WebViewHostTests.openAsync(electron);
     await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", []);

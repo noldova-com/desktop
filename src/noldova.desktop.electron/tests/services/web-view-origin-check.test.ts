@@ -350,7 +350,7 @@ export class WebViewOriginCheckTests {
   }
 
   @TestMethod
-  public async holdsANameUntilTheAppsPortsAreKnownAndRefusesItWhenTheyAreNotRead(): Promise<void> {
+  public async holdsANameAndThisComputersAddressesUntilTheAppsPortsAreKnownAndRefusesThemWhenTheyAreNotRead(): Promise<void> {
     const urls = ["https://example.com/", "https://example.com:4600/", "http://nas/", "http://127.0.0.1:4700/", "http://192.168.1.1:4600/"];
     let ports: ReadonlySet<number> | null = null;
     const read = Promise.withResolvers<void>();
@@ -368,7 +368,7 @@ export class WebViewOriginCheckTests {
     await judged;
     const unread = await Promise.all(urls.map(t => WebViewOriginCheckTests.unlimited(null).isPastEndpointsAsync(t)));
 
-    Assert.areEqual("true,true,true,false,true|false,false,false,false,true|false,false,false,false,false|http://192.168.1.1:4600/ true", [early, strict, reasons, before].join("|"));
+    Assert.areEqual("true,true,true,true,true|false,false,false,false,true|false,false,false,false,false|http://192.168.1.1:4600/ true", [early, strict, reasons, before].join("|"));
     Assert.areEqual(urls.slice(0, 4).map((t, index) => `${t} ${index !== 1}`).join(","), answers.join(","));
     Assert.areEqual("false,false,false,false,true", unread.join(","));
   }
