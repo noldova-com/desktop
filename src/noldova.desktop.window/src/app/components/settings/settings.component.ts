@@ -75,7 +75,7 @@ export class SettingsComponent {
   private readonly pageHost: Signal<SettingsPageHostComponent | undefined> = viewChild(SettingsPageHostComponent);
   private readonly isOpening: WritableSignal<boolean> = signal(false);
   private readonly isTrayAvailable: WritableSignal<boolean> = signal(true);
-  private readonly drafts: WritableSignal<ReadonlyMap<string, readonly [string, string]>> = signal(new Map());
+  private readonly drafts: WritableSignal<ReadonlyMap<string, readonly [string, string, string]>> = signal(new Map());
   private readonly now: Date = new Date();
   private focusedControl: HTMLElement | null = null;
   private readonly injector = inject(Injector);
@@ -228,11 +228,8 @@ export class SettingsComponent {
     const name = definition.name.text;
     if (definition.type.kind === SettingKind.Languages)
       return this.spelling.noteFor(this.values().get(name));
-    if (this.isFormat(definition)) {
-      const stored = this.storedText(definition);
-      const [text, base] = this.drafts().get(name) ?? [stored, stored];
-      return Resources.formatPatternPreview(DatePattern.format(this.now, base === stored ? text : stored));
-    }
+    if (this.isFormat(definition))
+      return Resources.formatPatternPreview(DatePattern.format(this.now, this.draftFor(definition) ?? this.latestText(definition)));
     return name === Resources.trayIconSetting && !this.isTrayAvailable() ? Resources.noTrayHostNote : this.settingNotes.read(name);
   }
 
@@ -240,8 +237,21 @@ export class SettingsComponent {
     return definition.name.text === Resources.timeFormatSetting || definition.name.text === Resources.dateTimeFormatSetting;
   }
 
-  protected draft(definition: SettingDefinition, text: string): void {
-    this.drafts.update(t => new Map([...t, [definition.name.text, [text, this.storedText(definition)] as const]]));
+  protected draft(definition: SettingDefinition, text: string | undefined): void {
+    if (Object.isUndefined(text)) {
+      this.dropDraft(definition);
+      return;
+    }
+    this.drafts.update(t => new Map([...t, [definition.name.text, [text, this.storedText(definition), this.latestText(definition)] as const]]));
+  }
+
+  protected draftFor(definition: SettingDefinition): string | undefined {
+    const draft = this.drafts().get(definition.name.text);
+    if (Object.isUndefined(draft))
+      return undefined;
+    const [text, stored, queued] = draft;
+    const value = this.storedText(definition);
+    return value === stored || value === queued ? text : undefined;
   }
 
   protected change(definition: SettingDefinition, value: JsonValue): void {
@@ -337,8 +347,13 @@ export class SettingsComponent {
     return String(this.values().get(definition.name.text) ?? definition.defaultValue);
   }
 
+  private latestText(definition: SettingDefinition): string {
+    return String(this.switches.pending().get(definition.name.text) ?? this.storedText(definition));
+  }
+
   private dropDraft(definition: SettingDefinition): void {
-    this.drafts.update(t => new Map([...t].filter(([name]) => name !== definition.name.text)));
+    const names = definition === this.clock.definition ? [Resources.timeFormatSetting, Resources.dateTimeFormatSetting] : [definition.name.text];
+    this.drafts.update(t => new Map([...t].filter(([name]) => !names.includes(name))));
   }
 
   private keepFocus(): void {

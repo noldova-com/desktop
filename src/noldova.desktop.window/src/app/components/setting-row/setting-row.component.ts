@@ -105,6 +105,7 @@ export class SettingRowComponent {
 
   public readonly definition = input.required<SettingDefinition>();
   public readonly value = input<JsonValue | undefined>(undefined);
+  public readonly draft = input<string | undefined>(undefined);
   public readonly newest = input<Signal<JsonValue | undefined> | undefined>(undefined);
   public readonly isSet = input<boolean>(false);
   public readonly query = input<string>(String.empty);
@@ -119,7 +120,7 @@ export class SettingRowComponent {
   public readonly supplied = input<readonly SettingOption[] | null>(null);
   public readonly check = input<((value: string) => string | null) | null>(null);
   public readonly changed = output<JsonValue>();
-  public readonly drafted = output<string>();
+  public readonly drafted = output<string | undefined>();
   public readonly reset = output<void>();
   public readonly run = output<void>();
   public readonly noteRun = output<SettingNoteAction>();
@@ -156,6 +157,7 @@ export class SettingRowComponent {
       return;
     event.stopPropagation();
     event.target.value = String(this.current());
+    this.drafted.emit(undefined);
     this.error.set(null);
   }
 
@@ -174,7 +176,7 @@ export class SettingRowComponent {
     event.target.value = stored;
     this.entry.set(null);
     this.error.set(null);
-    this.drafted.emit(stored);
+    this.drafted.emit(undefined);
   }
 
   protected commitText(event: Event): void {

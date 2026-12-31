@@ -273,6 +273,120 @@ describe("SettingsComponent", () => {
     expect(texts(".nol-settings-group-title")).toEqual(["Date and time", "Clock"]);
   });
 
+  for (const [definition, committed, typed] of [[SettingsFixture.timeFormat, "HH:mm", "HH:mm:ss"], [SettingsFixture.panelSize, "14", "15"]] as const) {
+    for (const order of ["before", "after"]) {
+      it(`keeps typing in ${definition.title} until Escape ${order} the previous save fails`, async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(2026, 8, 10, 13, 5));
+        settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+        render();
+        if (definition === SettingsFixture.panelSize)
+          await page.getByRole("treeitem", { name: "Appearance", exact: true }).click();
+        const row = `[data-setting='${definition.name.text}']`;
+        const field = DomFixture.oneOf(element(), `${row} input`, HTMLInputElement);
+        let fail: (error: Error) => void = () => undefined;
+        settings.held = new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        });
+        field.value = committed;
+        field.dispatchEvent(new Event("change"));
+        fixture.detectChanges();
+        await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+        field.value = typed;
+        field.dispatchEvent(new Event("input"));
+        fixture.detectChanges();
+        const escape = (): void => {
+          field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+          fixture.detectChanges();
+        };
+        if (order === "before") {
+          escape();
+          expect(field.value).toBe(committed);
+        }
+        const failure = new Error("The disk is full.");
+        fail(failure);
+        await vi.waitFor(() => expect(errors).toEqual([failure]));
+        fixture.detectChanges();
+
+        if (order === "after") {
+          expect(field.value).toBe(typed);
+          if (definition === SettingsFixture.timeFormat)
+            expect(texts(`${row} .nol-setting-row-note`)).toEqual(["Shows as 13:05:00"]);
+          escape();
+        }
+        expect(field.value).toBe(String(definition.defaultValue));
+        if (definition === SettingsFixture.timeFormat)
+          expect(texts(`${row} .nol-setting-row-note`)).toEqual(["Shows as 1:05 PM"]);
+      });
+    }
+  }
+
+  it("keeps a newer draft when the queued format is saved and drops it on a different stored format", async () => {
+    settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+    render();
+    const field = DomFixture.oneOf(element(), "[data-setting='desktop.timeFormat'] input", HTMLInputElement);
+    let save = (): void => undefined;
+    settings.held = new Promise<void>(resolve => {
+      save = resolve;
+    });
+    field.value = "HH:mm";
+    field.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+    field.value = "HH:mm:ss";
+    field.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    save();
+    await vi.waitFor(() => expect(settings.values().get("desktop.timeFormat")).toBe("HH:mm"));
+    fixture.detectChanges();
+    const afterSave = field.value;
+    settings.values.set(new Map([["desktop.timeFormat", "H:mm"]]));
+    fixture.detectChanges();
+
+    expect([afterSave, field.value]).toEqual(["HH:mm:ss", "H:mm"]);
+  });
+
+  it("queues a second Clock choice behind the first one and shows it immediately", async () => {
+    settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+    render();
+    let save = (): void => undefined;
+    settings.held = new Promise<void>(resolve => {
+      save = resolve;
+    });
+    await page.getByRole("radio", { name: "24-hour" }).click();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+    const first = texts("[data-setting='desktop.clock'] [role=radio][aria-checked=true]")[0];
+    await page.getByRole("radio", { name: "12-hour" }).click();
+    const second = texts("[data-setting='desktop.clock'] [role=radio][aria-checked=true]")[0];
+    const sent = settings.calls.length;
+    save();
+    await fixture.whenStable();
+
+    expect([first, second, sent]).toEqual(["24-hour", "12-hour", 2]);
+    await vi.waitFor(() => expect(settings.values().get("desktop.dateTimeFormat")).toBe("MMM d, yyyy, h:mm a"));
+    expect(settings.calls).toHaveLength(4);
+    expect(settings.values().get("desktop.timeFormat")).toBe("h:mm a");
+  });
+
+  it("restores the Clock and its time format when saving fails", async () => {
+    settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+    render();
+    let fail: (error: Error) => void = () => undefined;
+    settings.held = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+    const time = DomFixture.oneOf(element(), "[data-setting='desktop.timeFormat'] input", HTMLInputElement);
+    await page.getByRole("radio", { name: "24-hour" }).click();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
+    const waiting = time.value;
+    const failure = new Error("The disk is full.");
+    fail(failure);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    fixture.detectChanges();
+
+    expect([waiting, time.value]).toEqual(["HH:mm", "h:mm a"]);
+    expect(texts("[data-setting='desktop.clock'] [role=radio][aria-checked=true]")[0]).toBe("12-hour");
+  });
+
   it("shows each format as the time now looks in it, from the text as it is typed until it is committed, and sets both formats from the Clock row", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 8, 10, 13, 5));
@@ -296,7 +410,7 @@ describe("SettingsComponent", () => {
 
     const dateTime = `Shows as ${new Date(2026, 8, 10).toLocaleString("en-GB", { month: "short" })} 10, 2026, 1:05 PM`;
 
-    expect(shown).toEqual([["Shows as 13:05:00", dateTime], ["Shows as Thu 1:05 PM", dateTime], ["Shows as 13:05:00", dateTime]]);
+    expect(shown).toEqual([["Shows as 13:05:00", dateTime], ["Shows as Thu 1:05 PM", dateTime], ["Shows as Thu 1:05 PM", dateTime]]);
     expect(settings.calls).toEqual([
       "set desktop.timeFormat \"EEE h:mm a\"", "set desktop.timeFormat \"h:mm a\"", "set desktop.dateTimeFormat \"MMM d, yyyy, h:mm a\"",
       "reset desktop.timeFormat", "reset desktop.dateTimeFormat"

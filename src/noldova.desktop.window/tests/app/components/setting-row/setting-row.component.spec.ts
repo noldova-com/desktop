@@ -27,7 +27,7 @@ import { UnlimitedPlacement } from "../../../fixtures/unlimited-placement";
 describe("SettingRowComponent", () => {
   let fixture: ComponentFixture<SettingRowComponent>;
   let changes: JsonValue[];
-  let drafts: string[];
+  let drafts: (string | undefined)[];
   let resets: number;
   let runs: number;
   const checkedSites: SettingDefinition = SettingsFixture.define("notes.sites", "Sites", "The sites notes link to.", SettingType.text(200, true), String.empty, "Notes", "Links");
@@ -540,7 +540,7 @@ describe("SettingRowComponent", () => {
     }
 
     expect(reverted).toEqual(["github.com", null, null]);
-    expect([field.value, passed, changes, drafts]).toEqual(["github.com", ["Escape"], [], ["github.com", "gitlab.com", "github.com"]]);
+    expect([field.value, passed, changes, drafts]).toEqual(["github.com", ["Escape"], [], [undefined, "gitlab.com", undefined]]);
   });
 
   it("shows its check's message for a stored text the check refuses, without changing it, until the text is fixed", () => {

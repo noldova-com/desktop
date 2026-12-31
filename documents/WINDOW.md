@@ -567,7 +567,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The Clock lists 12-hour, then 24-hour, and defaults to 12-hour.
   It isn't stored: it reads 12-hour while the time format has an `h`, `hh` or `a`, choosing a clock sets both formats to its usual shape, and its Reset resets both.
   A format the person stored keeps its shape, but a choice equal to the old 24-hour default isn't kept: a write equal to a default resets rather than stores, so a Clock set to 24-hour while that was the default, or the old patterns typed exactly, now reads 12-hour.
-  Beside each format's field, a note shows the time Settings opened at in the text as it is typed, and in the stored format once it is committed or the stored format changes; a blank format goes back to its default.
+  Clock changes and resets wait behind earlier changes to each format, and the selected clock follows the latest time format.
+  Beside each format's field, a note shows the time Settings opened at using the text in the field.
+  A blank format goes back to its default.
+  Text and numbers typed after a save started stay in the field when that save finishes, even if it fails.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
