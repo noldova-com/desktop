@@ -59,7 +59,6 @@ class BehindPage {
     });
     try {
       await sessions.showTwoPagesAsync();
-      await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", [sessions.origin]);
       const events = await mainProcess.window.evaluateHandle(() => {
         const kept: unknown[] = [];
         globalThis.desktop?.onWebViewEvent(t => kept.push(t));
@@ -83,7 +82,9 @@ class BehindPage {
     await window.evaluate(() => dispatchEvent(new Event("pages-open-behind")));
     await expect(this.title).toHaveAttribute("data-view", /./);
     const view = await this.title.getAttribute("data-view") ?? String.empty;
-    await PageBridgeFixture.evaluateAsync(window, (t, [id, url]) => t.navigateWebView("pages", id, url, false), [view, `${this.sessions.origin}/behind`] as const);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", [this.sessions.origin]);
+    expect(await PageBridgeFixture.evaluateAsync(window, (t, [id, url]) => t.navigateWebView("pages", id, url, false), [view, `${this.sessions.origin}/behind`] as const))
+      .toMatchObject({ kind: "Started" });
   }
 
   public async readRefusedAsync(): Promise<readonly string[]> {
