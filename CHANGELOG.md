@@ -4,6 +4,96 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.100
+
+This is the first version whose last number has three digits; compare versions as numbers, part by part, since `0.0.100` sorts before `0.0.99` as text.
+
+**What to change or check in an app**
+
+- The window package needs `@noldova/ui.components.angular` 0.0.146 or later, which uses `@angular/cdk` 22.3.6 (#1932).
+- An app that names no `permissionsModule` now opens web addresses by the engine's own rules, as other browsers do; [An app without agents](documents/WEB-VIEWS.md#an-app-without-agents) says what that covers (#1902).
+  An app that names one keeps its rules, and so does a view opened for its own list of sites alone.
+- `openDeveloperToolsAsync()` opens a page's developer tools where the person had them last, and beside the page the first time, where it always opened a window (#1874).
+  Pass `WebViewToolsDock.Window` for a window.
+- A document's tabs can move to another window only once their module listens with `onDocumentLeaving`; until then they stay where they are (#1796).
+- After a change to `Ask` or `Block`, a page that used the camera or the microphone loads again by itself, and it can't hold that back with `beforeunload` (#1904).
+  An app that loads the page itself afterwards can leave that out, and the event `DevicesEnded` tells it when the device has ended.
+- On macOS, a test that lists every page of the app, such as with Playwright's `windows()`, finds one more once a window's first web view has opened: the plain dark page that covers a page's way into and out of full screen (#1877).
+  It isn't a window of its own.
+- On macOS and Linux an app's data folder is private to the person at every start, with mode `0700` (#1869).
+  A tool of the app's own that runs as another user has to get what it needs from there in another way.
+- Code with a `switch` or a `Record` over every value of one of these gets new ones: `StartupStateKind` with `Closing` and `LeftoverRuntime` (#1899), `WebViewEventKind` with `DevicesEnded` (#1904), and `WebViewSleepAnswer` with `SavedPage`, which only a move between windows gives (#1796).
+- Only a class or a test double that implements one of these interfaces itself has to add the new members; an app that starts Noldova Desktop as usual, or uses `FakeWindowPartContext`, changes nothing:
+  - `IWindowPartContext`: `onDocumentLeaving` (#1796).
+  - `IMainProcessWindow`: `destroy` (#1796).
+  - `IElectron`: `createCover`, which gives an `IWindowCover` (#1877).
+  - `IRuntimeLauncher`: `endLeftoverAsync` (#1899).
+  - `IDeveloperToolsWindow`, `IDeveloperToolsOptions` and `IWindowLayer`: the members for docked tools (#1874); `IDeveloperToolsWindow` also has `showPartAsync` (#1920).
+- A host with its own `IWebViewSession` passes the asking frame's `origin` to the listener of `onKeyAccounts`; accounts without it are refused (#1863).
+  One with its own `IMainProcessEnvironment` says with the optional `hasAgents` whether the app has agents; without it, the rules for an app with agents hold (#1902).
+
+**Windows and tabs**
+
+- In an app with many windows, the person can move a tab or a whole group of tabs to another window, by dragging it there, by dropping it outside every window, or with Move to window in the tab's menu (#1796).
+  The title, the group and a web page's history, scroll position and form text come along; the page itself loads again.
+  Before something would be lost, such as a call or a file being sent, the window asks once and names it, with a row for each tab when there are several (#1905).
+- For a module, `onDocumentLeaving(document, listener)` of the window part's context saves what the other window needs before the tab moves (#1796).
+  The command `desktop.moveTabToWindow` has no default key.
+- In an app with browser-style tabs, a panel at a side stands right beside the page, with no line and no gap; with forced colors it keeps its line (#1881).
+  The panel's edge shows a blue bar while the pointer is on it, while it is dragged and while it has the keyboard (#1916).
+- A dock can hide by itself: with Auto-hide, in the menu of its panel, it stays closed to its strip and opens over the documents, so nothing else changes its size or place (#1920).
+  It opens on a press on a view in the strip, on the dock's button or on its shortcut, and closes on a press outside it or on Escape.
+  It is off until the person turns it on for a dock, in every app without a change of its own; the command is `desktop.autoHideDock`.
+  With the tabs in a panel, the pointer resting on their strip opens it too.
+- Showing a dock whose tabs are all closed brings back the panel that was closed there last (#1928).
+  A panel with instances, such as a terminal, isn't brought back.
+- A tab scrolled into view stops before the row's buttons, not under them (#1889).
+- While a tab is renamed, it grows with its name (#1916).
+- On a touch laptop with Windows, the restore button of a maximized window works again (#1897).
+
+**Web views**
+
+- A page's developer tools open beside the page, at the bottom, the left or the right, or in a window of their own (#1874).
+  The place and the size are kept.
+  `openDeveloperToolsAsync` takes a `WebViewToolsDock`, the handle has `developerToolsDock`, and the `DeveloperTools` event also has `dock` and `share`.
+- Menus, dialogs, popovers and tooltips show in front of docked tools, and a press on a tooltip over a web page or the tools goes on to what lies under it (#1874).
+- In an app without agents, web pages open as in other browsers, a router's page or a company's site inside a VPN included (#1902).
+  The app keeps the ports of its own endpoints to itself: `NavigationRefused` and the `Refused` answer then have the new optional `isAppPort`, so a module can say so.
+- In an app without agents, an address with a user name and a password opens and signs in (#1926).
+  A module, the history and the log get the address without them.
+- Taking a camera or a microphone back from a site takes effect at once in its open pages, which load again (#1904).
+  `setPermissionAsync` and `clearPermissionsAsync` answer once that is done, and the window part gets the new event `DevicesEnded`.
+- A security key that holds several accounts for a site offers the choice also when its accounts come before the page's request (#1863).
+- A page's way into and out of full screen on macOS is one calm move, without the page at its old size or what is behind the window showing (#1877).
+- The cache of web views checks a redirect as it checks any other answer before it keeps it (#1925).
+
+**Starting and quitting**
+
+- When an earlier run of the app still holds the data folder and doesn't answer, the start says so and, where the process can be confirmed, offers to end it and open; Cancel leaves it running (#1899).
+  On macOS and Linux the start ends it by itself when the app's own record of it matches.
+  An app with its own start screen reads the new `LaunchLimitReachedException.leftover` and calls `RuntimeLauncher.endLeftoverAsync`.
+- After 15 seconds the start says that the app is still closing and opens as soon as that is done (#1899).
+- Quitting ends a runtime that hangs only when it is the one this app was connected to (#1873).
+- An app can explain a long update of its data in its own words with `desktop.product.updateExplanation` in its root `package.json`, one line of up to 160 characters (#1854).
+  The startup card shows it after three seconds in place of "This can take several minutes."
+
+**Terminals**
+
+- On macOS, a program that ends right after its start keeps its whole output, in ordinary and in lasting terminals (#1923).
+  The runtime package brings a small program for it, `terminal-start`, for both processors; the app's macOS release signs it with the rest, and the package check looks for it.
+- After an app is moved to another folder, it opens new terminals while the old copy keeps its own, and says once per start how to reach those (#1856).
+- Quitting on Windows right after opening a terminal no longer leaves the terminal host holding the data folder (#1857).
+
+**Notifications**
+
+- On macOS a notification shows the app's icon once (#1880).
+
+**Building and packaging**
+
+- The macOS smoke check of an unsigned package no longer asks for the login keychain; a signed one still uses it (#1930).
+  In GitHub Actions and in `release-install` that check needs the package's report.
+- On Windows the smoke check follows an app that runs as administrator to its own data folder (#1930).
+
 ## 0.0.99
 
 **Settings**
