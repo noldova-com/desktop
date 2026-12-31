@@ -107,7 +107,10 @@ test.describe("a maximized window on Windows", () => {
     ["dragging the title bar down", size, async (mainProcess, mouse) => {
       await mouse.dragAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window), { x: 0, y: 120 });
     }],
-    ["Windows key + Down", sizeAndPlace, (_mainProcess, mouse) => mouse.pressWindowsKeyAndDownAsync()]
+    ["Windows key + Down after a press on the title bar", sizeAndPlace, async (mainProcess, mouse) => {
+      await mouse.pressAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window));
+      await mouse.pressWindowsKeyAndDownAsync();
+    }]
   ];
 
   for (const scale of [1, 1.5, 2])
