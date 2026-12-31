@@ -31,6 +31,7 @@ import { Layout } from "../../../../src/app/models/layout/layout";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
+import type { TabSet } from "../../../../src/app/models/layout/tab-set";
 import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
 import { MenuSection } from "../../../../src/app/models/menu-section";
 import { ShellViews } from "../../../../src/app/models/shell-views";
@@ -1009,17 +1010,93 @@ describe("The document tabs of a window with browser-style tabs", () => {
     it("asks for the name of a group made from a tab's menu, keeps what is typed, and closes on Enter", async () => {
       await renderAsync(inPanel(notes(2)));
       await TestBed.inject(TabSetService).commands[0]?.runAsync({ tab: note("note 0").key });
-      await settleAsync();
+      await vi.waitFor(() => expect(document.activeElement).toBe(openCard().querySelector("input")));
       const field = DomFixture.oneOf(openCard(), "input", HTMLInputElement);
-      const isFocused = document.activeElement === field;
       field.value = "Trip";
       field.dispatchEvent(new Event("input", { bubbles: true }));
       await settleAsync();
       const named = DomFixture.one(head(), ".nol-tab-set-name").textContent;
       const enter = await press(field, "Enter");
 
-      expect([isFocused, named, enter.defaultPrevented]).toEqual([true, "Trip", true]);
+      expect([named, enter.defaultPrevented]).toEqual(["Trip", true]);
       await vi.waitFor(() => expect(card()).toBeNull());
+    });
+
+    it("keeps a new group's card open when its name makes the row scroll by itself and while the name is typed, shows the current tab whole once it closes, and closes it when the person scrolls the row", async () => {
+      const count = 40;
+      await renderAsync(notes(count), "win32", "Top");
+      const row = DomFixture.one(root, `${strip} .nol-tab-group-scroller`);
+      root.style.width = `${root.offsetWidth + row.scrollWidth - row.clientWidth + 2}px`;
+      await settleAsync();
+      const before = row.scrollLeft;
+      const overhang = (): number => DomFixture.one(row, "nol-tab.nol-tab-selected").getBoundingClientRect().right - row.getBoundingClientRect().right;
+      await TestBed.inject(TabSetService).commands[0]?.runAsync({ tab: note(`note ${count - 1}`).key });
+      await vi.waitFor(() => expect(document.activeElement).toBe(openCard().querySelector("input")));
+      await settleAsync();
+      const scrolled = row.scrollLeft;
+      const typed: unknown[] = [];
+      for (const name of ["i", "Weekend trip", "i", "Weekend trip"]) {
+        const field = DomFixture.oneOf(openCard(), "input", HTMLInputElement);
+        field.value = name;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        await settleAsync();
+        typed.push([!Object.isNull(card()), row.scrollLeft, DomFixture.one(head(), ".nol-tab-set-name").textContent]);
+      }
+      const cut = overhang();
+      await press(DomFixture.oneOf(openCard(), "input", HTMLInputElement), "Enter");
+      await vi.waitFor(() => expect(card()).toBeNull());
+      await settleAsync();
+      const [shown, followed] = [overhang(), row.scrollLeft];
+      await press(button(), "F2");
+      const isOpenAgain = !Object.isNull(card());
+      row.scrollLeft = 0;
+
+      expect(before).toBe(0);
+      expect(scrolled).toBeGreaterThan(0);
+      expect(typed).toEqual(["i", "Weekend trip", "i", "Weekend trip"].map(t => [true, scrolled, t]));
+      expect(cut).toBeGreaterThan(1);
+      expect(shown).toBeLessThan(1);
+      expect(followed).toBeGreaterThan(scrolled);
+      expect(isOpenAgain).toBe(true);
+      await vi.waitFor(() => expect(card()).toBeNull());
+      await settleAsync();
+      expect(row.scrollLeft).toBe(0);
+    });
+
+    it("keeps the current tab whole in a full row when a group is made, named, folded and taken apart", async () => {
+      const count = 40;
+      await renderAsync(notes(count), "win32", "Top");
+      const row = DomFixture.one(root, `${strip} .nol-tab-group-scroller`);
+      const overhang = (): number => DomFixture.one(row, "nol-tab.nol-tab-selected").getBoundingClientRect().right - row.getBoundingClientRect().right;
+      const groups = TestBed.inject(TabSetService);
+      const only = (): TabSet => DomFixture.present(groups.sets().sets[0]);
+      const overhangs = [overhang()];
+      for (const change of [() => groups.create([note("note 30"), note("note 31")]), () => groups.rename(only(), "Weekend trip"), () => groups.toggle(only()), () => groups.toggle(only()), () => groups.ungroup(only())]) {
+        change();
+        await settleAsync();
+        overhangs.push(overhang());
+      }
+
+      expect(row.scrollLeft).toBeGreaterThan(0);
+      expect(overhangs.map(t => Math.abs(t) < 1)).toEqual([true, true, true, true, true, true]);
+    });
+
+    it("opens no card for a new group that is gone, or whose name another group's took over, before its row stands still", async () => {
+      await renderAsync(notes(3), "win32", "Top");
+      const groups = TestBed.inject(TabSetService);
+      const asked = groups.create([note("note 0")]);
+      groups.ask(asked);
+      fixture.detectChanges();
+      groups.ask(null);
+      await settleAsync();
+      const withdrawn = card();
+      const gone = groups.create([note("note 1")]);
+      groups.ask(gone);
+      fixture.detectChanges();
+      groups.ungroup(DomFixture.present(groups.sets().sets.find(t => t.id === gone) ?? null));
+      await settleAsync();
+
+      expect([withdrawn, card()]).toEqual([null, null]);
     });
 
     it("opens the group's card with a right click or F2 on its name, and closes it the same way", async () => {

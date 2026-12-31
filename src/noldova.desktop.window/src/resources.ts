@@ -949,6 +949,7 @@ export class Resources {
   public static readonly shortMoveLossUnanswered: string = "the page doesn’t answer";
   public static readonly addToTabSetLabel: string = "Add to group";
   public static readonly newTabSetLabel: string = "New group";
+  public static readonly stillTabSetHeadFrames: number = 3;
   public static readonly leaveTabSetLabel: string = "Remove from group";
   public static readonly tabSetGlyph: IconName = "library_add";
   public static readonly leaveTabSetGlyph: IconName = "remove";
