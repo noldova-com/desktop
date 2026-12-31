@@ -103,6 +103,14 @@ test.describe("a dock with Auto-hide", () => {
     await systemMouse.pressAsync(shared);
     await expect.poll(() => menus.readAsync("globalThis.heardPointer.includes('pointerdown')")).toBe(true);
 
+    await systemMouse.pressAsync(await middleAsync(strip));
+    await expect(over).toHaveCount(1);
+    for (const [name, count] of [["Hide the left dock", 0], ["Show the left dock", 1], ["Hide the left dock", 0]] as const) {
+      await systemMouse.pressAsync(await middleAsync(window.getByRole("button", { name, exact: true }).first()));
+      await expect(window.getByRole("button", { name: count === 0 ? "Show the left dock" : "Hide the left dock", exact: true }).first()).toBeVisible();
+      await expect(over).toHaveCount(count);
+    }
+
     await mainProcess.restartAsync();
     const again = mainProcess.window;
     await expect(again.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first()).toBeVisible();

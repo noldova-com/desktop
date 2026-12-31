@@ -42,6 +42,7 @@ export class AutoHideService {
   private readonly formerState: WritableSignal<IFormerPlace | null> = signal(null);
   private fresh: ReadonlySet<DockSide> = new Set();
   private spot: DOMPointReadOnly | null = null;
+  private slippedSide: DockSide | null = null;
   private isPressed: boolean = false;
   private restTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private leaveTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -122,6 +123,8 @@ export class AutoHideService {
   public toggle(side: DockSide): void {
     if (!this.layout.geometry().isHiding(side))
       this.layout.toggleDock(side);
+    else if (this.slippedSide === side)
+      this.slippedSide = null;
     else if (this.leavingState().has(side))
       this.stay(side);
     else
@@ -230,8 +233,10 @@ export class AutoHideService {
     this.leaveTimer = setTimeout(() => {
       if (this.isHeld())
         this.left.set(side);
-      else if (this.listsTabs(side))
+      else if (this.listsTabs(side) && !this.leavingState().has(side)) {
         this.close(side);
+        this.slippedSide = side;
+      }
     }, Resources.autoHideLeaveDelay);
   }
 
@@ -251,6 +256,8 @@ export class AutoHideService {
   }
 
   private setLeaving(side: DockSide, isLeaving: boolean): void {
+    if (this.slippedSide === side)
+      this.slippedSide = null;
     if (this.leavingState().has(side) !== isLeaving)
       this.leavingState.update(t => new Set(isLeaving ? [...t, side] : [...t].filter(u => u !== side)));
   }
@@ -290,7 +297,7 @@ export class AutoHideService {
     if (!(target instanceof Element) || !Object.isNull(target.closest(Resources.overlaySelector)))
       return;
     for (const side of Object.values(DockSide))
-      if (!kept.has(side) && !AutoHideService.isInside(side, target))
+      if (!kept.has(side) && !AutoHideService.isInside(side, target) && Object.isNull(target.closest(Resources.formatDockToggles(side))))
         this.close(side);
   }
 

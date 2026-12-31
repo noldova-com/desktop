@@ -20,6 +20,8 @@ import { ContentPadding } from "../../../../src/app/enums/content-padding";
 import { DockGoal } from "../../../../src/app/enums/dock-goal";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
+import { StatusBarSide } from "../../../../src/app/enums/status-bar-side";
+import { TopBarSide } from "../../../../src/app/enums/top-bar-side";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
 import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
@@ -29,7 +31,14 @@ import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
 import { ShellViews } from "../../../../src/app/models/shell-views";
+import { StatusBarItem } from "../../../../src/app/models/status-bar-item";
+import { StatusBarItemContribution } from "../../../../src/app/models/status-bar-item-contribution";
+import { StatusBarItemState } from "../../../../src/app/models/status-bar-item-state";
+import { TopBarAction } from "../../../../src/app/models/top-bar-action";
+import { TopBarActionContribution } from "../../../../src/app/models/top-bar-action-contribution";
+import { TopBarActionState } from "../../../../src/app/models/top-bar-action-state";
 import { AutoHideService } from "../../../../src/app/services/auto-hide.service";
+import { BarItemsService } from "../../../../src/app/services/bar-items.service";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { DockSlideService } from "../../../../src/app/services/dock-slide.service";
 import type { LayoutService } from "../../../../src/app/services/layout.service";
@@ -62,6 +71,11 @@ describe("A dock with Auto-hide", () => {
   const sides = [DockSide.Left, DockSide.Right, DockSide.Bottom];
   const registry = new ViewRegistry([new ViewType("desktop.tabs", DockSide.Left, false), new ViewType("files.tree", DockSide.Left, false), new ViewType("files.search", DockSide.Right, false),
     new ViewType("terminal.shell", DockSide.Bottom, false)], ["notes.note", "browser.page"], new Map(), new Set(["notes.note"]), new Map(), new Set(), new Set(), [], new Set(), new Set(["browser.page"]));
+  const toggles: readonly (readonly [string, DockSide, string])[] = [
+    ["its button in the window's row", DockSide.Left, ".nol-window-row-left-dock"],
+    ["an action in the window's row that runs its toggle", DockSide.Right, "button[data-nol-item='notes.right']"],
+    ["an item in the status bar that runs its toggle", DockSide.Bottom, "[data-nol-item='notes.bottom'] button"]
+  ];
   let bridge: PreloadBridgeFixture;
   let fixture: ComponentFixture<WindowComponent>;
   let layout: LayoutService;
@@ -98,7 +112,7 @@ describe("A dock with Auto-hide", () => {
     return notes(count).openView(ShellViews.tabsTab, registry, true, side).resizeDock(side, 20).toggleDock(side).toggleAutoHide(side);
   }
 
-  async function renderAsync(initial: Layout, tabStyle: string = "panel", mode: ThemeMode = ThemeMode.Light): Promise<void> {
+  async function renderAsync(initial: Layout, tabStyle: string = "panel", mode: ThemeMode = ThemeMode.Light, hasToggles: boolean = false): Promise<void> {
     bridge = PreloadBridgeFixture.install("win32");
     bridge.responses.set("desktop.settings", { payload: new SettingsSnapshot([tabsSide], [new SettingEntry(tabsSide.name, "Panel", true)]).toJson() });
     const parts = new WindowPartHostFixture();
@@ -107,8 +121,8 @@ describe("A dock with Auto-hide", () => {
       parts.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestPageComponent), null, ContentPadding.None));
     TestBed.configureTestingModule({
       providers: [
-        { provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle, panelActions: tabStyle === "panel", leftDock: false, navigation: false } },
-        { provide: BuildTokens.statusBar, useValue: false },
+        { provide: BuildTokens.titleBar, useValue: { ...BuildTokens.noTitleBar, documentTabs: true, tabStyle, panelActions: tabStyle === "panel", leftDock: hasToggles, navigation: false } },
+        { provide: BuildTokens.statusBar, useValue: hasToggles },
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         { provide: WindowPartHostService, useValue: parts }
       ]
@@ -125,6 +139,14 @@ describe("A dock with Auto-hide", () => {
     root.style.width = "1200px";
     root.style.height = "700px";
     await settleAsync();
+  }
+
+  function addToggles(): void {
+    TestBed.inject(BarItemsService).set([
+      new StatusBarItem(new StatusBarItemContribution("notes.bottom", StatusBarSide.Left, new StatusBarItemState("Bottom", { command: Resources.toggleDockCommands[DockSide.Bottom] })), () => undefined)
+    ], [
+      new TopBarAction(new TopBarActionContribution("notes.right", new TopBarActionState("keep", "Right", Resources.toggleDockCommands[DockSide.Right]), TopBarSide.Start), () => undefined)
+    ]);
   }
 
   async function drawAsync(): Promise<void> {
@@ -306,6 +328,91 @@ describe("A dock with Auto-hide", () => {
     overlay.remove();
 
     expect(read).toEqual([false, false, false, false, true, true, true, true]);
+  });
+
+  for (const [name, side, selector] of toggles)
+    for (const isHeld of [false, true])
+      it(`closes once on a ${isHeld ? "held" : "quick"} press on ${name}, which takes the focus, and opens on the next one`, async () => {
+        await renderAsync(closed(...sides), "panel", ThemeMode.Light, true);
+        addToggles();
+        await settleAsync();
+        await clickAsync(icon(side));
+        const button = DomFixture.one(root, selector);
+        const pressAsync = async (): Promise<readonly boolean[]> => {
+          press(button);
+          button.focus();
+          if (isHeld)
+            await settleAsync();
+          else
+            await drawAsync();
+          const during = [isOpen(side), TestBed.inject(AutoHideService).leaving().has(side)];
+          button.click();
+          await settleAsync();
+          return [...during, isOpen(side)];
+        };
+        const first = await pressAsync();
+        const label = DomFixture.one(root, ".nol-window-row-left-dock").getAttribute("aria-label");
+        const second = await pressAsync();
+
+        expect(first).toEqual([true, false, false]);
+        expect(label).toBe("Show the left dock");
+        expect(second).toEqual([false, false, true]);
+      });
+
+  it("closes on a press on another dock's button, which opens that dock", async () => {
+    await renderAsync(closed(...sides), "panel", ThemeMode.Light, true);
+    addToggles();
+    await settleAsync();
+    await clickAsync(icon(DockSide.Right));
+    await clickAsync(DomFixture.one(root, ".nol-window-row-left-dock"));
+
+    expect(sides.map(t => isOpen(t))).toEqual([true, false, false]);
+  });
+
+  it("closes on a press on its button while it slides in because the pointer left it, and opens again on a second one", async () => {
+    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
+    const button = DomFixture.one(root, ".nol-window-row-left-dock");
+    const leaveAsync = async (presses: number): Promise<boolean> => {
+      pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
+      advance(Resources.autoHideRestDelay);
+      await settleAsync();
+      pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
+      advance(Resources.autoHideLeaveDelay);
+      await drawAsync();
+      const label = [isOpen(DockSide.Left), button.getAttribute("aria-label")];
+      for (let count = 0; count < presses; count++) {
+        press(button);
+        button.focus();
+        button.click();
+        await drawAsync();
+      }
+      await settleAsync();
+      expect(label).toEqual([true, "Hide the left dock"]);
+      return isOpen(DockSide.Left);
+    };
+    useTimers();
+
+    expect([await leaveAsync(1), await leaveAsync(2)]).toEqual([false, true]);
+  });
+
+  it("opens again on a second press on its button, though the pointer left it just before the first", async () => {
+    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
+    const button = DomFixture.one(root, ".nol-window-row-left-dock");
+    useTimers();
+    pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
+    advance(Resources.autoHideRestDelay);
+    await settleAsync();
+    pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
+    press(button);
+    button.click();
+    await drawAsync();
+    const isLeaving = TestBed.inject(AutoHideService).leaving().has(DockSide.Left);
+    advance(Resources.autoHideLeaveDelay);
+    press(button);
+    button.click();
+    await settleAsync();
+
+    expect([isLeaving, isOpen(DockSide.Left)]).toEqual([true, true]);
   });
 
   it("stays when the app moves the focus before the person did anything, and closes once they did", async () => {

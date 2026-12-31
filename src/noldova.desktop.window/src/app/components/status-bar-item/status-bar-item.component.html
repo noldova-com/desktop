@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 @let current = state();
 @if (current.command; as command) {
-  <button type="button" class="nol-status-bar-item" [attr.data-press-owner]="owner()" [disabled]="!isAvailable(command, current.commandArguments)" [attr.aria-label]="current.text ? null : current.tooltip"
+  <button type="button" class="nol-status-bar-item" [attr.data-command]="command" [attr.data-press-owner]="owner()" [disabled]="!isAvailable(command, current.commandArguments)" [attr.aria-label]="current.text ? null : current.tooltip"
     [nolTooltip]="current.label" [nolTooltipTruncated]="!current.tooltip" (click)="run(command, current.commandArguments)">
     @if (current.icon) {
       <span class="material-symbols-rounded nol-status-bar-item-icon" aria-hidden="true">{{ current.icon }}</span>

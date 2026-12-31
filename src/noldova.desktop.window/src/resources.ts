@@ -1973,6 +1973,10 @@ export class Resources {
     return `nol-dock[data-side="${side}"], [data-over="${side}"]`;
   }
 
+  public static formatDockToggles(side: DockSide): string {
+    return Resources.formatAttributeSelector(Resources.commandAttribute, Resources.toggleDockCommands[side]);
+  }
+
   public static formatSlidParts(side: DockSide): string {
     return `:is(${Resources.dockOverSelector}, ${Resources.overGroupSelector})[data-over="${side}"]`;
   }
