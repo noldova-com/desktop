@@ -49,3 +49,7 @@
   flex-direction: row;
   overflow: auto hidden;
 }
+
+:host(.nol-tab-list-over) {
+  gap: var(--nol-space-2);
+}

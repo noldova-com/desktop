@@ -29,6 +29,17 @@ describe("Dock", () => {
     expect(Dock.createEmpty(DockSide.Bottom)).toEqual(new Dock(DockSide.Bottom, null, null, true));
   });
 
+  it("is over the documents while it has Auto-hide and is open, keeps Auto-hide through every change, and is saved closed", () => {
+    const over = dock.withAutoHide(true);
+    const changed = [over.withRoot(pair), over.withSize(20), over.withCollapsed(true), over.withMaximized(true), over.fold(), over.fold().unfold()];
+
+    expect(over.withAutoHide(true)).toBe(over);
+    expect([dock.isOver, over.isOver, over.withCollapsed(true).isOver, over.withMaximized(true).isOver, over.withAutoHide(false).isOver]).toEqual([false, true, false, false, false]);
+    expect(changed.map(t => t.isAutoHide)).toEqual([true, true, true, true, true, true]);
+    expect([over.fold().isCollapsed, over.fold().isFolded]).toEqual([true, false]);
+    expect([over.toJson(), "autoHide" in dock.toJson()]).toEqual([{ ...dock.toJson(), collapsed: true, autoHide: true }, false]);
+  });
+
   it("resizes along the axis its edge faces", () => {
     expect([DockSide.Left, DockSide.Right, DockSide.Bottom].map(t => Dock.createEmpty(t).axis))
       .toEqual([SplitAxis.Horizontal, SplitAxis.Horizontal, SplitAxis.Vertical]);
@@ -92,7 +103,8 @@ describe("Dock", () => {
 
   it("remembers the views closed in it, the latest first and each once, through every other change, and writes them only when it has some", () => {
     const closed = dock.withClosedView("files.tree").withClosedView("files.search").withClosedView("files.tree");
-    const changed = [closed.withRoot(null), closed.withSize(40), closed.withCollapsed(true), closed.withMaximized(true), closed.fold(), closed.fold().unfold()];
+    const changed = [closed.withRoot(null), closed.withSize(40), closed.withCollapsed(true), closed.withMaximized(true), closed.fold(), closed.fold().unfold(),
+      closed.withAutoHide(true), closed.withAutoHide(true).fold(), closed.fold().withAutoHide(true).unfold(), closed.withAutoHide(true).withClosedView("files.tree")];
 
     expect([dock.closedViews, closed.closedViews]).toEqual([[], ["files.tree", "files.search"]]);
     expect(changed.map(t => t.closedViews)).toEqual(changed.map(() => ["files.tree", "files.search"]));
