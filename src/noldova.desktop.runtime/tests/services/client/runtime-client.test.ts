@@ -216,6 +216,18 @@ export class RuntimeClientTests {
   }
 
   @TestMethod
+  public async rejectsALoopbackPortNobodyListensOn(): Promise<void> {
+    await using fixture = new RuntimeServerFixture();
+    const endpoint = await fixture.server.listenTcpAsync();
+    await fixture.server.closeAsync();
+
+    const exception = await Assert.throwsAsync(
+      () => RuntimeClient.connectAsync(endpoint, RuntimeServerFixture.TOKEN, RuntimeServerFixture.IDENTITY, "main", new ClientListenerFixture()), RuntimeUnreachableException);
+
+    Assert.areEqual(`The runtime at ${endpoint.toString()} cannot be reached.`, exception.message);
+  }
+
+  @TestMethod
   public requiresAClientName(): Promise<void> {
     return RuntimeClientFixture.runAsync(async (fixture, listener) => {
       const exception = await Assert.throwsAsync(
