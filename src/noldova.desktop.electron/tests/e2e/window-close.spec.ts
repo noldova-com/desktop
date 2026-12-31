@@ -25,7 +25,7 @@ async function closeNotesAsync(window: Page): Promise<void> {
   await window.keyboard.press("ControlOrMeta+KeyW");
   await expect(note(window, 2)).toHaveCount(0);
   await note(window, 1).focus();
-  await window.keyboard.press("ControlOrMeta+KeyW");
+  await window.keyboard.press("ControlOrMeta+KeyW").catch((error: unknown) => closed.catch(() => Promise.reject(error)));
   await closed;
 }
 
