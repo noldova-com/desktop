@@ -205,6 +205,7 @@ export class HeldTerminalsTests {
     const registry = new MethodRegistry();
     terminals.register(registry);
     const name = HeldTerminalsTests.NAME.toJson();
+    copies.handle.killsToEnd = 1;
 
     const first = terminals.startAsync(HeldTerminalsTests.start([]), 1);
     const attached = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, name, 2);

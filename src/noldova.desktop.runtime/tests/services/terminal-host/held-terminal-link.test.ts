@@ -380,6 +380,21 @@ export class HeldTerminalLinkTests {
   }
 
   @TestMethod
+  public async keepsTheErrorOfAStartWhenItsConnectionDrops(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const connector = new CapturingConnector(fixture.connector);
+    const link = new HeldTerminalLink(connector, new PassThrough());
+
+    await link.listAsync("notes");
+    const starting = link.startAsync(fixture.createStart(new HeldTerminalName("notes", "shell-1")));
+    connector.latest?.close();
+    const failed = await Assert.throwsAsync(() => starting, ConnectionClosedException);
+    await link.closeAsync();
+
+    Assert.isNotNull(failed);
+  }
+
+  @TestMethod
   public async answersAForgetStillWaitingAsGoneWhenTheConnectionDropsDuringAnEnd(): Promise<void> {
     const ender = new RecordingProcessEnderFixture(30_000);
     await using fixture = await HeldTerminalLinkFixture.createAsync(ender);
