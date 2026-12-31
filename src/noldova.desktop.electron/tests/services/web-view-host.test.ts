@@ -2302,7 +2302,7 @@ export class WebViewHostTests {
     session.addresses.set("example.com", ["93.184.216.34"]);
     const isPage = ["main", "redirected"].includes(asker);
     const request = { id: 1, url: "http://example.com:4700/a.js", resourceType: isPage ? "mainFrame" : asker === "frame" ? "subFrame" : "script", ip: "93.184.216.34",
-      initiatorOrigin: "https://example.org", ...asker === "worker" ? {} : { webContentsId: contents.id } };
+      initiatorOrigin: "https://example.org", ...asker === "worker" ? {} : { webContentsId: contents.id }, ...asker === "frame" ? { frame: new FakeWebViewFrame(5) } : {} };
     if (asker === "redirected") {
       await session.requestAsync({ ...request, url: "http://example.com/" });
       session.redirect({ id: 1, url: "http://example.com/", redirectURL: request.url, webContentsId: contents.id });
@@ -2334,9 +2334,10 @@ export class WebViewHostTests {
     }
 
     Assert.areEqual(`true,true,${isAllowed}`, [isAsked, isHeld, await answered.answer].join(","));
-    Assert.areEqual(JSON.stringify(isPage && !isAllowed
-      ? [{ address: request.url, origin: "http://example.com:4700", isRedirect: asker === "redirected", fromPress: false, isAppPort: true }] : []),
-      JSON.stringify(WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "NavigationRefused").map(t => t["details"])));
+    const refused = { address: request.url, origin: "http://example.com:4700", isRedirect: asker === "redirected" };
+    const told = isPage ? [["NavigationRefused", { ...refused, fromPress: false, isAppPort: true }]] : asker === "frame" ? [["FrameNavigationRefused", { ...refused, frameId: 5 }]] : [];
+    Assert.areEqual(JSON.stringify(isAllowed ? [] : told),
+      JSON.stringify(WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => String(t["kind"]).endsWith("NavigationRefused")).map(t => [t["kind"], t["details"]])));
   }
 
   @TestMethod

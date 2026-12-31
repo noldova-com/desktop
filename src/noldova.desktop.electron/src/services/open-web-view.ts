@@ -1380,6 +1380,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public async allowsResponseAsync(request: IWebViewRequest, ruled: Promise<boolean> = Promise.resolve(true)): Promise<boolean> {
     const guest = this.guest;
     const policy = this.pagePolicies.get(request.id);
+    const refuse = this.prepareRefusal(request);
     const isRedirect = this.redirects.delete(request.id);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const local = this.local.find(request);
@@ -1406,6 +1407,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.pagePolicies.delete(request.id);
     if (this.answering.delete(request.id) && allowed && !isForward)
       this.startCommit(request);
+    if (!allowed)
+      refuse();
     return allowed;
   }
 

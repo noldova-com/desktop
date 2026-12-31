@@ -4955,6 +4955,46 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("the page's port", "opened", 4600, true, 1)
+  @TestData("the port of a page a redirect led to", "redirected", 4600, true, 1)
+  @TestData("another port", "opened", 4700, false, 0)
+  @TestData("the port of a page another one replaced", "replaced", 4600, true, 0)
+  public async refusesAPageOnceWhoseAddressBecomesTheAppsOwnWhileItsInjectionIsRead(_name: string, course: string, port: number, isCancelled: boolean, refusals: number): Promise<void> {
+    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true, inject: true } }), "linux", null, true, false, new SiteGate(), true, () => Promise.resolve());
+    const { contents, filterCaller, open } = harness;
+    const injection = Promise.withResolvers<WebViewInjection | null>();
+    open.setAllowedOrigins([], true);
+    await harness.startAsync();
+    harness.session.addresses.set("example.com", ["93.184.216.34"]);
+    contents.show("https://example.com/");
+    filterCaller.injection = () => injection.promise;
+    const load: IWebViewRequest = { id: 1, url: "https://example.com:4600/", resourceType: "mainFrame", method: "GET" };
+    if (course === "redirected") {
+      await OpenWebViewTests.allowsAsync(open, { ...load, url: "https://example.com/first" });
+      open.noteRedirect({ id: load.id, webContentsId: 7, url: "https://example.com/first", redirectURL: load.url });
+    }
+    const isAsked = await OpenWebViewTests.allowsAsync(open, load);
+
+    let isAnswered = false;
+    const answered = open.judgeResponseAsync({ ...load, statusCode: 200 }).finally(() => {
+      isAnswered = true;
+    });
+    await OpenWebViewTests.drainAsync();
+    const isHeld = !isAnswered;
+    if (course === "replaced")
+      await OpenWebViewTests.allowsAsync(open, { ...load, id: 2, url: "https://example.com/next" });
+    harness.ports = [port];
+    injection.resolve(null);
+    const { cancel } = await answered;
+    await OpenWebViewTests.drainAsync();
+
+    const refusal = { address: load.url, origin: "https://example.com:4600", isRedirect: course === "redirected", fromPress: false, isAppPort: true };
+    Assert.areEqual(`true,true,${isCancelled}`, [isAsked, isHeld, cancel].join(","));
+    Assert.areEqual(JSON.stringify(Array.from({ length: refusals }, () => refusal)),
+      JSON.stringify(harness.events.filter(t => t.kind === WebViewEventKind.NavigationRefused).map(t => t.details)));
+  }
+
+  @TestMethod
   public async startsNoWaitForALoadThatEndedWhileItsAnswerWaitedForThePrintRule(): Promise<void> {
     const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }));
     const { contents, filterCaller, open } = harness;
