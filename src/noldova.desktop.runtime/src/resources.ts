@@ -791,6 +791,7 @@ export class Resources {
   public static readonly heldDamaged: string = "This older backup is damaged.";
   public static readonly heldNotRead: string = "This older backup couldn't be read this time.";
   public static readonly heldNotCompared: string = "This older backup couldn't be compared with the newest one.";
+  public static readonly backupsFolderUnreadable: string = "The folder with the backups couldn't be read.";
   public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
   public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
   public static readonly pageSizeStatement: string = "PRAGMA page_size";
@@ -928,6 +929,7 @@ export class Resources {
   public static readonly openBackupsFolderLabel: string = "Open backups folder";
   public static readonly openBackupsFolderMember: string = "openBackupsFolder";
   public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
+  public static readonly damagedDatabaseWithoutFolderText: string = `${Resources.damagedDatabaseText} ${Resources.backupsFolderUnreadable}`;
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly checkedBackupReady: string = "A backup that passed its check is ready.";
   public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
@@ -3297,6 +3299,14 @@ export class Resources {
 
   public static formatBackupGuardDamaged(file: string): string {
     return `The backups' guard file ${file} is damaged, so no backup can be made.`;
+  }
+
+  public static formatBackupRecordUnreadable(file: string, reason: string): string {
+    return `The runtime could not read the record of the backup ${file}, so it keeps that backup and uses the others: ${reason}\n`;
+  }
+
+  public static formatBackupsFolderUnreadable(folder: string, reason: string): string {
+    return `The backups folder ${folder} could not be read: ${reason}`;
   }
 
   public static formatBackupsNotListed(folder: string, reason: string): string {

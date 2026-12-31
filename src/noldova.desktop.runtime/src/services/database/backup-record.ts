@@ -32,7 +32,7 @@ export class BackupRecord {
   }
 
   public static async describesContentAsync(file: string, status: BigIntStats): Promise<boolean> {
-    const text = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding));
+    const text = await BackupRecord.findTextAsync(file);
     if (Object.isNull(text) || !Resources.recordPattern.test(text))
       return false;
     const [recorded, current] = [text, BackupRecord.describe(status)].map(t => t.slice(0, t.lastIndexOf(Resources.recordSeparator)));
@@ -40,7 +40,7 @@ export class BackupRecord {
   }
 
   public static async matchesAsync(file: string, status: BigIntStats): Promise<boolean> {
-    return await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding)) === BackupRecord.describe(status);
+    return await BackupRecord.findTextAsync(file) === BackupRecord.describe(status);
   }
 
   public static areSame(status: BigIntStats, other: BigIntStats): boolean {
@@ -51,9 +51,32 @@ export class BackupRecord {
     return status.dev === other.dev && status.ino === other.ino && status.size === other.size && status.mtimeNs === other.mtimeNs;
   }
 
-  public static async isUnreadableAsync(file: string): Promise<boolean> {
-    const text = await FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding));
+  public static async isMalformedAsync(file: string): Promise<boolean> {
+    const text = await BackupRecord.findTextAsync(file);
     return !Object.isNull(text) && !Resources.recordPattern.test(text);
+  }
+
+  public static async findProblemAsync(file: string): Promise<string | null> {
+    try {
+      await BackupRecord.readTextAsync(file);
+      return null;
+    }
+    catch (error) {
+      return String(error);
+    }
+  }
+
+  private static async findTextAsync(file: string): Promise<string | null> {
+    try {
+      return await BackupRecord.readTextAsync(file);
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private static readTextAsync(file: string): Promise<string | null> {
+    return FilePresence.unlessMissingAsync(readFile(`${file}${Resources.recordSuffix}`, Resources.utf8Encoding));
   }
 
   private static describe(status: BigIntStats): string {

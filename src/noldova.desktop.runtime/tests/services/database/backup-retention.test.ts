@@ -67,6 +67,29 @@ export class BackupRetentionTests {
   }
 
   @TestMethod
+  public async keepsABackupWhoseRecordCannotBeReadSaysSoAndUsesTheOthers(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const [unreadable, older] = ["desktop-before-update-20261001T080910Z.sqlite", "desktop-before-update-20261002T080910Z.sqlite"];
+    for (const name of [older, BackupRetentionTests.NEWEST])
+      await BackupRetentionTests.writeBackupAsync(folder.path, name);
+    await writeFile(path.join(folder.path, unreadable), "kept");
+    await mkdir(path.join(folder.path, `${unreadable}-record`));
+    const [told, output] = [new TextOutputFixture(), new TextOutputFixture()];
+
+    const newest = await BackupRetention.findNewestAsync(folder.path, "desktop");
+    await BackupRetention.tellUnreadableAsync(folder.path, "desktop", told);
+    await BackupRetention.trimAsync(folder.path, [], BackupRetentionTests.MOMENT, output, new Set<string>());
+
+    const said = `The runtime could not read the record of the backup ${path.join(folder.path, unreadable)}, so it keeps that backup and uses the others: `;
+    Assert.areEqual(path.join(folder.path, BackupRetentionTests.NEWEST), newest);
+    Assert.areEqual(BackupRetentionTests.list([".backup-guard"], [unreadable, BackupRetentionTests.NEWEST]), (await readdir(folder.path)).sort().join(","));
+    for (const text of [told.text, output.text]) {
+      Assert.isTrue(text.startsWith(said), text);
+      Assert.areEqual(2, text.split("\n").length, text);
+    }
+  }
+
+  @TestMethod
   public async comparesTheDailyBackupWithTheHighestNumberByItsOwnTimeAfterTheClockWasSetBack(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const [before, corrected] = ["notes-daily-1-20260610T080910Z.sqlite", "notes-daily-2-20260605T080910Z.sqlite"];

@@ -713,6 +713,8 @@ SQLite holds every durable record.
   The record is written to a temporary file, `<name>-record.<uuid>.tmp`, flushed and only then put in its place in one step, never over another record.
   A crash or a power loss therefore leaves no record or a whole one, and a temporary file left behind goes with the other leftovers of an interrupted backup.
   A backup whose record is there but can't be read, as on a damaged drive, is never removed, and neither is one with a `-restored` or `-unreported` file, whatever its record says.
+  It never counts as one that passed its check either, but it stops nothing: every other backup is listed, offered for a restore and followed by new ones as always, and the log names the backup and why its record can't be read.
+  When the `backups` folder itself can't be read, the notice about a damaged database and the state of the daily backup say so.
   When this start made none, a backup dated after the one to keep and without a matching record stays, and backups from before records existed go once a newer recorded one is kept.
   Only regular files count, so a folder or a link with a backup's name is never removed and never takes the place of a real backup.
   Backups dated ahead by a clock set wrong stay, except daily ones, which go once a later daily backup has passed its check.

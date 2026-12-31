@@ -14,6 +14,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 
+import { BackupsFolderException } from "../../exceptions/backups-folder.exception.js";
 import { SystemErrorCode } from "../../models/system-error-code.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
@@ -51,16 +52,19 @@ export class BackupRetention {
   }
 
   public static listOwnCheckedAsync(folder: string, owner: string): Promise<readonly BackupFileName[]> {
-    return BackupRetention.listCheckedAsync(
-      folder, [`${owner}${Resources.backupInfix}`, Resources.formatUpdateBackupSeries(owner), Resources.formatDailyBackupSeries(owner)]);
+    return BackupRetention.listCheckedAsync(folder, BackupRetention.listOwnSeries(owner));
+  }
+
+  public static async tellUnreadableAsync(folder: string, owner: string, diagnostics: Writable): Promise<void> {
+    for (const [name] of await BackupRetention.listNamedAsync(folder, BackupRetention.listOwnSeries(owner)))
+      await BackupRetention.isUnreadableAsync(path.join(folder, name), diagnostics);
   }
 
   public static async listCheckedAsync(folder: string, series: readonly string[]): Promise<readonly BackupFileName[]> {
     const found: BackupFileName[] = [];
-    for (const name of await FilePresence.unlessMissingAsync(readdir(folder)) ?? [])
-      for (const parsed of series.map(t => BackupFileName.parse(name, t)))
-        if (!Object.isNull(parsed) && await BackupRetention.isVerifiedAsync(path.join(folder, name)))
-          found.push(parsed);
+    for (const [name, parsed] of await BackupRetention.listNamedAsync(folder, series))
+      if (await BackupRetention.isVerifiedAsync(path.join(folder, name)))
+        found.push(parsed);
     const daily = found.filter(t => t.isDaily).sort((a, b) => b.compareNumber(a));
     const others = found.filter(t => !t.isDaily).sort((a, b) => b.compare(a));
     const listed: BackupFileName[] = [];
@@ -98,8 +102,9 @@ export class BackupRetention {
     }
   }
 
-  public static removeDailyAsync(file: string, diagnostics: Writable): Promise<void> {
-    return BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
+  public static async removeDailyAsync(file: string, diagnostics: Writable): Promise<void> {
+    if (!await BackupRetention.isUnreadableAsync(file, diagnostics))
+      await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
   }
 
   public static async removeOrphansAsync(folder: string, names: readonly string[], series: string, diagnostics: Writable): Promise<void> {
@@ -107,6 +112,36 @@ export class BackupRetention {
       t.endsWith(u) && !names.includes(t.slice(0, -u.length)) && !Object.isNull(BackupFileName.parse(t.slice(0, -u.length), series))));
     for (const orphan of orphans)
       await BackupRetention.removeAsync(path.join(folder, orphan), [String.empty], diagnostics);
+  }
+
+  private static listOwnSeries(owner: string): readonly string[] {
+    return [`${owner}${Resources.backupInfix}`, Resources.formatUpdateBackupSeries(owner), Resources.formatDailyBackupSeries(owner)];
+  }
+
+  private static async listNamedAsync(folder: string, series: readonly string[]): Promise<readonly (readonly [string, BackupFileName])[]> {
+    const named: (readonly [string, BackupFileName])[] = [];
+    for (const name of await BackupRetention.readNamesAsync(folder))
+      for (const parsed of series.map(t => BackupFileName.parse(name, t)))
+        if (!Object.isNull(parsed))
+          named.push([name, parsed]);
+    return named;
+  }
+
+  private static async readNamesAsync(folder: string): Promise<readonly string[]> {
+    try {
+      return await FilePresence.unlessMissingAsync(readdir(folder)) ?? [];
+    }
+    catch (error) {
+      throw new BackupsFolderException(folder, error);
+    }
+  }
+
+  private static async isUnreadableAsync(file: string, diagnostics: Writable): Promise<boolean> {
+    const problem = await BackupRecord.findProblemAsync(file);
+    if (Object.isNull(problem))
+      return false;
+    diagnostics.write(Resources.formatBackupRecordUnreadable(file, problem));
+    return true;
   }
 
   private static async removeOlderAsync(
@@ -197,7 +232,7 @@ export class BackupRetention {
         continue;
       const file = path.join(folder, name);
       const status = await lstat(file, { bigint: true });
-      if (!status.isFile() || await BackupRecord.isUnreadableAsync(file))
+      if (!status.isFile() || await BackupRetention.isUnreadableAsync(file, diagnostics) || await BackupRecord.isMalformedAsync(file))
         continue;
       files.push(parsed);
       if (await BackupRecord.matchesAsync(file, status))
