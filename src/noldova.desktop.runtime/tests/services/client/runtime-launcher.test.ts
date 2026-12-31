@@ -91,6 +91,7 @@ import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
 import { RuntimeUnreachableException } from "../../../src/exceptions/runtime-unreachable.exception.js";
 import { LeftoverRuntimeEnder } from "../../../src/services/client/leftover-runtime-ender.js";
+import { KeyFolder } from "../../../src/services/discovery/key-folder.js";
 import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
 import { PeerAccountCheck } from "../../../src/services/endpoint/peer-account-check.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
@@ -329,6 +330,26 @@ export class RuntimeLauncherTests {
 
       await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), KeyFolderNotPrivateException);
       await Assert.throwsAsync(() => launcher.attachAsync("cli", new ClientListenerFixture(), StopPolicy.IfIdle, new AttachOptions(false)), KeyFolderNotPrivateException);
+
+      Assert.areEqual(0, starter.processIds.length);
+      Assert.areEqual(0, fake.server.acceptedSockets.length);
+    });
+  }
+
+  @TestMethod
+  public async startsAndConnectsToNothingWhenTheCheckOfItsKeyFolderRefuses(): Promise<void> {
+    await RuntimeLauncherTests.runWithFakeAsync(async fake => {
+      const starter = new ScriptedStarterFixture(String.empty);
+      const refusal = new KeyFolderNotPrivateException(fake.dataDirectory.root, "its rights stayed 777", false);
+      const checking = mock.method(KeyFolder, "requirePrivateAsync", () => Promise.reject(refusal));
+      try {
+        const launcher = UpdateBarrierFixture.createLauncher(fake.createSettings(), RuntimeServerFixture.IDENTITY, starter);
+
+        Assert.areEqual(refusal, await Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), KeyFolderNotPrivateException));
+      }
+      finally {
+        checking.mock.restore();
+      }
 
       Assert.areEqual(0, starter.processIds.length);
       Assert.areEqual(0, fake.server.acceptedSockets.length);

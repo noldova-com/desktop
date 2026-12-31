@@ -45,6 +45,7 @@ import { RestoreRequest } from "../../../src/services/database/restore-request.j
 import { RestoreSource } from "../../../src/services/database/restore-source.js";
 import type { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
 import { LogFile } from "../../../src/services/diagnostics/log-file.js";
+import { KeyFolder } from "../../../src/services/discovery/key-folder.js";
 import { FilePlace } from "../../../src/services/files/file-place.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
@@ -1594,8 +1595,13 @@ export class RuntimeHostTests {
   public releasesOwnershipWhenItCannotPublish(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const otherPlatform = process.platform === "win32" ? "linux" : "win32";
-
-      await Assert.throwsAsync(() => RuntimeHost.startAsync(new RuntimeOptions(fixture.dataDirectory), otherPlatform, {}, ProcessPresence.create(otherPlatform)), Error);
+      const checking = mock.method(KeyFolder, "requirePrivateAsync", () => Promise.resolve());
+      try {
+        await Assert.throwsAsync(() => RuntimeHost.startAsync(new RuntimeOptions(fixture.dataDirectory), otherPlatform, {}, ProcessPresence.create(otherPlatform)), Error);
+      }
+      finally {
+        checking.mock.restore();
+      }
 
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
