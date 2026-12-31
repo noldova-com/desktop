@@ -13,6 +13,7 @@ import type { WindowRegistry } from "../models/window-registry.js";
 import type { DeviceState } from "../services/device-state.js";
 import type { RuntimeCaller } from "../services/runtime-caller.js";
 import type { SystemNotifier } from "../services/system-notifier.js";
+import type { INotificationHost } from "./i-notification-host.js";
 import type { ITrayActions } from "./i-tray-actions.js";
 
 export interface IMainProcessTrayParts extends Omit<ITrayActions, "setDoNotDisturb"> {
@@ -21,6 +22,7 @@ export interface IMainProcessTrayParts extends Omit<ITrayActions, "setDoNotDistu
   readonly runtime: RuntimeCaller;
   readonly device: KnownDevice;
   readonly notifier: SystemNotifier;
+  readonly notifications: INotificationHost;
 
   stopAgentsByKeyAsync(key: KeyChord): Promise<boolean>;
   followTrayIcon(isShown: boolean): void;

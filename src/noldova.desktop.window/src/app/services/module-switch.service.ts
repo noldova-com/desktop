@@ -34,8 +34,11 @@ export class ModuleSwitchService {
   }
 
   public resetAsync(definition: SettingDefinition): Promise<void> {
-    const name = definition.name.text;
-    return this.queueAsync(name, definition.defaultValue, new QueuedSettingChange(() => this.maySetAsync(name, definition.defaultValue), () => this.settings.resetAsync(name)));
+    return this.resetValueAsync(definition.name.text, definition.defaultValue);
+  }
+
+  public resetValueAsync(name: string, value: JsonValue): Promise<void> {
+    return this.queueAsync(name, value, new QueuedSettingChange(() => this.maySetAsync(name, value), () => this.settings.resetAsync(name)));
   }
 
   public sendQueued(): void {

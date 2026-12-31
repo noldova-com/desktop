@@ -353,6 +353,7 @@ Each target is packaged through electron-builder for its platform and processor,
   An unreadable report or one for a different target stops the check before installation.
   The test still reads the cookie encryption fuse from the packaged executable.
 - A macOS package's smoke fails when the installed app's log says that it doesn't hear when fingers leave the trackpad, so its `scroll-phase` addon loads on each processor the app is packaged for.
+- It fails in the same way when the log says that the app can't read whether the system blocks its notifications, for its `notification-status` addon.
 - Before it quits the app, a Windows package's smoke removes the app's Start menu shortcut and closes its window, so the app shows its first notification, "still running", and fails unless the shortcut is back within 60 seconds and starts the app.
   An app whose `desktop.settingDefaults` turn `desktop.trayIcon` off ends with its last window and shows no such notification.
   For it the smoke keeps the shortcut, closes the window and fails unless the main process ends by itself within 30 seconds with code 0.
@@ -501,6 +502,7 @@ The main process owns updates: it checks, downloads, validates and installs, and
   The ready version stays installable until the newer one has passed every check above; then the newer one takes its place, its record is written, and the older package is deleted.
   A ready version that is no newer than the running app, such as after the person installed a newer one by hand, is never offered, and its package is deleted.
   So the disk never holds more than the ready package and the one being downloaded, and an app that ends in between finds its ready package in either folder at the next start.
+  A record of the ready version that can't be read now is never replaced or deleted, nor is a package: a check ends there without asking the feed, and the next one tries again.
   Without room for the newer package and once more for the ready one, which installing may copy, nothing is downloaded.
   When the newer version can't be downloaded or fails a check, the ready one stays; an automatic check only logs why, and one the person asked for shows it in About.
   Restart to update ends such a download and installs the version that is ready; it holds the check's lock until it ends, so no other main process of the installation replaces the package meanwhile.

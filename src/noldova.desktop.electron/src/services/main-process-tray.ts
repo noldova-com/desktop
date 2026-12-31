@@ -41,7 +41,7 @@ export class MainProcessTray {
     this.deviceState = parts.deviceState;
     this.offersAgentControl = options.offersAgentControl;
     this.fixedIcon = options.fixedSettings[ShellSettings.trayIcon.text];
-    this.notices = new TrayNotices(electron.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
+    this.notices = new TrayNotices(parts.notifications, options.settings.platform, icons, () => parts.open(), t => log.write(t), () => performance.now());
     this.tray = new TrayController(electron.tray, electron.menu, icons, process.platform,
       { open: () => parts.open(), openNewWindow: () => parts.openNewWindow(), openNotification: t => parts.openNotification(t),
         openWaiting: t => parts.openWaiting(t), setDoNotDisturb: t => void this.refresher.setDoNotDisturbAsync(t), stopAgents: () => parts.stopAgents(),

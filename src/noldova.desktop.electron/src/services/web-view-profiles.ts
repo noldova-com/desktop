@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 
 import { WebViewProfile } from "../models/web-view-profile.js";
 import { Resources } from "../resources.js";
@@ -56,7 +57,7 @@ export class WebViewProfiles {
   private async isLockedOutAsync(folder: string, module: string): Promise<boolean> {
     const marks: string[] = [];
     for (const file of [join(folder, Resources.cookiesFile), join(folder, Resources.networkFolder, Resources.cookiesFile)])
-      if (await FilePresence.existsAsync(file))
+      if (!await FilePresence.isMissingAsync(file))
         marks.push(...this.readMarks(file, module));
     if (marks.length === 0)
       return false;
@@ -66,7 +67,9 @@ export class WebViewProfiles {
 
   private readMarks(file: string, module: string): readonly string[] {
     try {
-      const database = new DatabaseSync(file);
+      const location = pathToFileURL(file);
+      location.search = Resources.existingDatabaseSearch;
+      const database = new DatabaseSync(location);
       try {
         const marks = database.prepare(Resources.cookieMarksQuery).all().map(t => String(t[Resources.markField]));
         return this.platform === Resources.linuxPlatform ? marks.filter(t => t !== Resources.fixedKeyMark) : marks;

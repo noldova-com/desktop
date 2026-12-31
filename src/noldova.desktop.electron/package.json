@@ -59,6 +59,7 @@
   },
   "noldova": {
     "posixAddons": [
+      "notification-status",
       "scroll-phase"
     ],
     "coverageExclusions": [

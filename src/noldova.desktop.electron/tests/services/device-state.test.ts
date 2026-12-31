@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DeviceState } from "@noldova/desktop.electron";
 
@@ -61,9 +62,9 @@ export class DeviceStateTests {
   }
 
   @TestMethod
-  public async countsAFileThatCannotBeReadAsEmptyAndLogsWhatItCannotReadOrWrite(): Promise<void> {
+  public async countsADamagedFileAsEmptyAndLogsWhatItCannotReadOrWrite(): Promise<void> {
     const store = new FakeDeviceFileStore();
-    store.readFailure = new SyntaxError("Unexpected end of JSON input");
+    store.readFailure = new JsonException("Damaged", "$");
     store.writeFailure = new Error("The disk is full.");
     const lines: string[] = [];
     const state = new DeviceState(store, t => lines.push(t));
@@ -75,9 +76,31 @@ export class DeviceStateTests {
     Assert.areEqual(1, shown);
     Assert.areEqual(JSON.stringify([{ trayCloseHintShown: true }, { trayCloseHintShown: true, trayIcon: false }]), JSON.stringify(store.writes));
     Assert.areEqual(JSON.stringify([
-      "The device's state could not be read, so its hints count as not shown and the tray icon follows its default until the runtime answers: SyntaxError: Unexpected end of JSON input",
+      "The device's state could not be read, so its hints count as not shown and the tray icon follows its default until the runtime answers: JsonException: $: Damaged",
       "The device could not record trayCloseHintShown in its state: Error: The disk is full.",
       "The device could not record trayIcon in its state: Error: The disk is full."
+    ]), JSON.stringify(lines));
+  }
+
+  @TestMethod
+  public async neverWritesOverAFileItCannotReadNowAndReadsItAgain(): Promise<void> {
+    const store = new FakeDeviceFileStore();
+    store.kept = { trayCloseHintShown: true };
+    store.readFailure = new Error("EIO: i/o error");
+    const lines: string[] = [];
+    const state = new DeviceState(store, t => lines.push(t));
+
+    const unread = await state.readAsync();
+    await state.rememberAsync("trayIcon", false);
+    const writes = store.writes.length;
+    store.readFailure = undefined;
+    await state.rememberAsync("trayIcon", true);
+
+    Assert.areEqual("{} 0", `${JSON.stringify(unread)} ${writes}`);
+    Assert.areEqual(JSON.stringify([{ trayCloseHintShown: true, trayIcon: true }]), JSON.stringify(store.writes));
+    Assert.areEqual(JSON.stringify([
+      "The device's state could not be read, so its hints count as not shown and the tray icon follows its default until the runtime answers: Error: EIO: i/o error",
+      "The device could not record trayIcon in its state: Error: EIO: i/o error"
     ]), JSON.stringify(lines));
   }
 }

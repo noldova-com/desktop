@@ -155,6 +155,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Whenever the active tab changes, by a click, the keyboard, "Show all tabs" or a command, it scrolls into view whole, between the row's start and its buttons, as does any tab of the row that takes the focus; the row scrolls and nothing around it does.
   A tab that anything else scrolls into view, such as the kit while the person renames it, stops between the row's start and its buttons too.
   When the buttons change width, the active tab scrolls into view again; when a tab changes size, an active tab that lay whole stays whole, and a row the person scrolled it out of stays where it is.
+  While a group's card is open the row doesn't scroll by itself, so the card stays at its name, and the focus that comes back to the name as the card closes doesn't scroll it either; once the card is closed the active tab scrolls into view as above, unless the person scrolled the row meanwhile, which closes the card.
   This holds for the documents' groups as for the docks', and the arrow keys, Home and End move along every tab of the group, making the tab they reach the active one, which scrolls into view and takes the focus.
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
@@ -378,6 +379,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The group shows as one tinted piece that starts with its name and a dot in its color; a click on the name folds the group to that name and the number of its tabs, which a group without a name shows in the name's place alone, beside the selected tab when the group holds it, and another opens it.
   A tab's menu makes a group, adds the tab to one or takes it out again; a tab dropped on the middle of a tab without a group makes a group of the two, one dropped between two tabs of a group or on its name joins it, and a group dragged by its name moves whole.
   A tab that opens after a tab of a group joins that group, and a group goes with its last tab.
+  A new group made from a tab's menu opens its card by itself once the row stands still.
   A right click or F2 on the name opens the group's card with its name, its color, the rows modules add at the menu place `desktop.tabSet`, Ungroup and Close; the arrow keys of the row or the panel stop at the name too, and Show all tabs lists the tabs under their groups.
   A row whose command is disabled shows so and leaves the card open.
   A view that stands among the documents can be in a group as a document's tab can; one in a dock can't.
@@ -572,7 +574,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The Clock lists 12-hour, then 24-hour, and defaults to 12-hour.
   It isn't stored: it reads 12-hour while the time format has an `h`, `hh` or `a`, choosing a clock sets both formats to its usual shape, and its Reset resets both.
   A format the person stored keeps its shape, but a choice equal to the old 24-hour default isn't kept: a write equal to a default resets rather than stores, so a Clock set to 24-hour while that was the default, or the old patterns typed exactly, now reads 12-hour.
-  Beside each format's field, a note shows the time Settings opened at in the text as it is typed, and in the stored format once it is committed or the stored format changes; a blank format goes back to its default.
+  Clock changes and resets wait behind earlier changes to each format, and the selected clock follows the latest time format.
+  Beside each format's field, a note shows the time Settings opened at using the text in the field.
+  A blank format goes back to its default.
+  Settings keeps a typed number or text with its error across page changes and searches until that edit is saved or the person takes it back.
+  Escape returns to the latest setting.
+  An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
   A text setting's note stands the kit's `--nol-space-2` gap from its field, on the field text's baseline, and a long one wraps under itself.
@@ -702,7 +709,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - Each window has a key that stays across restarts: the first window's is `main`, so the bounds and layout kept before there were several windows stay with it, and each new window gets `window-` and a random UUID.
   The main process keeps each window's bounds and layout under its key, in the runtime and, for its bounds, on the device, in `window-state.json` for `main` and `window-state-<key>.json` for the others.
 - The device's `window-list.json` lists the keys of the open windows, in the order they were last focused.
-  Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a list that can't be read is logged and one window opens.
+  Quitting keeps the list, and the next start opens every window in it, each with its own bounds and layout; a damaged list is logged and one window opens.
+  A list that can't be read now opens one window too, but the app never writes over it: it reads it again before the next write, keeps its windows in it except those closed meanwhile, and until then doesn't report the open windows to the runtime, so nothing of the others is removed.
   Since the app restores its own windows, it turns macOS's window restoration off for every app, the development binary and packaged apps alike: before macOS finishes launching it, the main process registers the default `ApplePersistenceIgnoreState` on, which a person's own settings don't set, so a start after a crash or a force quit never stops on macOS's alert asking to reopen the windows, which would hold the app before it is ready.
   A window closed while others stay open leaves the list, and the main process forgets its bounds and layout, after any layout write it sent, so the next start doesn't bring it back.
   The last window closed while the app keeps running, on macOS or while the tray icon shows, stays in the list, so opening the app again brings it back as it was.
@@ -965,6 +973,9 @@ A web view needs no layer: it is a part of the page.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
 - Every notification but one shown only for the moment stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
+- While macOS blocks the app's notifications, Settings says so under Do not disturb, with a button that opens the app's page in System Settings; the main process looks when a window opens and each time one gets the focus, so the line goes once the person comes back from allowing them.
+  A new app says nothing until it was allowed once or an earlier start sent a notification, as [ARCHITECTURE.md](ARCHITECTURE.md#code) says why.
+  On Windows the app doesn't look yet, and Linux has no common way to find out, so Settings says nothing there.
 
 ## Tray
 
@@ -1029,7 +1040,8 @@ A web view needs no layer: it is a part of the page.
   It isn't posted as a notification, since the runtime that would show it may be what failed.
   A part whose save hasn't settled after 4 seconds doesn't block closing and is reported as `desktop.saveUnfinished`.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
-  A list, such as the muted modules or the spelling languages, shows each change at once and builds the next one on it, and shows what the runtime has again when a change isn't saved.
+  Each setting shows the latest change while earlier saves finish, so the next change builds on it.
+  If the last save fails and the field has no draft, the setting shows the value the runtime has again.
   Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
@@ -1050,6 +1062,7 @@ A web view needs no layer: it is a part of the page.
   From then on it goes on once a second for as long as a text is left, also after the person cancelled, and once more right before "Quit now" in the window's own dialog, so what is kept is what the person last typed.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
+  A read of a file in the device folder that fails is tried again twice, 50 ms apart; only a missing file counts as empty, and kept texts that still can't be read are never written over.
   It keeps at most 100 texts of up to a million characters each; one more, one that can't be read or written any more, or a second one under the same key in one window, isn't kept and counts as lost.
   It keeps the texts of two windows under the same key apart: a window reads its own and those of windows that aren't open any more, and forgets another window's text only once that window is closed and it has read the text itself.
   A part reads its module's kept texts with `readKeptTextsAsync()`, for example when it activates, and calls `forgetKeptTextAsync()` with the key once its module saved the text; a registration released as saved forgets its text by itself.

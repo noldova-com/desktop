@@ -358,6 +358,7 @@ export class Resources {
   public static readonly settingArgument: string = "setting";
   public static readonly openLogFolderCommand: string = "desktop.openLogFolder";
   public static readonly openBackupsFolderCommand: string = "desktop.openBackupsFolder";
+  public static readonly openNotificationSettingsCommand: string = "desktop.openNotificationSettings";
   public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
   public static readonly moduleArgument: string = "module";
   public static readonly backupMadeAtArgument: string = "backupMadeAt";
@@ -448,8 +449,10 @@ export class Resources {
   public static readonly emptyOptionValue: string = "None";
   public static readonly noLanguagesNote: string = "No spelling languages are offered on this device.";
   public static readonly macSpellingNote: string = "On macOS the system chooses the spelling languages.";
+  public static readonly notificationsBlockedNote: string = "macOS blocks notifications from this app.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
+  public static readonly settingSaveFailed: string = "Could not save this setting.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
   public static readonly settingDescriptionIdPrefix: string = "nol-setting-description-";
   public static readonly checkboxInputSelector: string = "input";
@@ -982,6 +985,7 @@ export class Resources {
   public static readonly shortMoveLossUnanswered: string = "the page doesn’t answer";
   public static readonly addToTabSetLabel: string = "Add to group";
   public static readonly newTabSetLabel: string = "New group";
+  public static readonly stillTabSetHeadFrames: number = 3;
   public static readonly leaveTabSetLabel: string = "Remove from group";
   public static readonly tabSetGlyph: IconName = "library_add";
   public static readonly leaveTabSetGlyph: IconName = "remove";
@@ -1443,6 +1447,7 @@ export class Resources {
   public static readonly copyPathLabel: string = "Copy path";
   public static readonly openLogFolderLabel: string = "Open log folder";
   public static readonly openBackupsFolderLabel: string = "Open backups folder";
+  public static readonly openNotificationSettingsTitle: string = "Open System Settings";
   public static readonly logFolderNotOpenedTitle: string = "The log folder didn't open";
   public static readonly backupsFolderNotOpenedTitle: string = "The backups folder didn't open";
   public static readonly selectionCopyRefused: string = "The selection was not copied: the main process refused it, and its log says why.";
@@ -1679,6 +1684,7 @@ export class Resources {
   ];
   public static readonly noLength: string = "0";
   public static readonly toolsLeastShare: number = 0.1;
+  public static readonly toolsPictureWait: number = 500;
   public static readonly dockField: string = "dock";
   public static readonly shareField: string = "share";
   public static readonly visibleVisibility: string = "visible";

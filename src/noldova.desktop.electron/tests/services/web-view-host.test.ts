@@ -6072,7 +6072,8 @@ export class WebViewHostTests {
 
     Assert.areEqual("Unavailable", answered.failure?.kind);
     Assert.areEqual(1, harness.engine.readSession(WebViewHostTests.PARTITION).clears);
-    Assert.areEqual(4, harness.logs.length);
+    Assert.areEqual(6, harness.logs.length);
+    Assert.areEqual(2, harness.logs.filter(t => t.startsWith("The cookies of module \"browser\" can't be read, so they count as protected: ")).length);
     Assert.areEqual(1, harness.logs.filter(t => t.startsWith("Whether a profile's cache ended cleanly could not be kept: ")).length);
     Assert.areEqual("read,saved", harness.logs.flatMap(u => /^The permissions of browser's sites could not be (read|saved), /.exec(u)?.[1] ?? []).join(","));
   }

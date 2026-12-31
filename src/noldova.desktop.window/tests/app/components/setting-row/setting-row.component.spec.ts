@@ -27,7 +27,7 @@ import { UnlimitedPlacement } from "../../../fixtures/unlimited-placement";
 describe("SettingRowComponent", () => {
   let fixture: ComponentFixture<SettingRowComponent>;
   let changes: JsonValue[];
-  let drafts: string[];
+  let drafts: (string | undefined)[];
   let resets: number;
   let runs: number;
   const checkedSites: SettingDefinition = SettingsFixture.define("notes.sites", "Sites", "The sites notes link to.", SettingType.text(200, true), String.empty, "Notes", "Links");
@@ -45,7 +45,10 @@ describe("SettingRowComponent", () => {
     fixture.componentRef.setInput("query", query);
     fixture.componentRef.setInput("modules", [new SelectOption("clock", "Clock"), new SelectOption("notes", "Notes")]);
     fixture.componentInstance.changed.subscribe(t => changes.push(t));
-    fixture.componentInstance.drafted.subscribe(t => drafts.push(t));
+    fixture.componentInstance.drafted.subscribe(t => {
+      drafts.push(t?.text);
+      fixture.componentRef.setInput("draft", t);
+    });
     fixture.componentInstance.reset.subscribe(() => resets++);
     fixture.componentInstance.run.subscribe(() => runs++);
     fixture.detectChanges();
@@ -334,22 +337,22 @@ describe("SettingRowComponent", () => {
     expect([field.value, passed, changes]).toEqual(["14", ["Escape"], []]);
   });
 
-  it("drops a rejected entry and its error when the stored number changes, by Reset or from elsewhere", () => {
+  it("keeps a rejected number and its error across stored changes until Escape takes the latest value", async () => {
     const row = render(SettingsFixture.panelSize, 14, true);
     const field = DomFixture.oneOf(row, "input", HTMLInputElement);
-    const shown: string[][] = [];
-
+    field.value = "20";
+    field.dispatchEvent(new Event("change"));
+    fixture.detectChanges();
     for (const value of [undefined, 16]) {
-      field.value = "20";
-      field.dispatchEvent(new Event("change"));
-      fixture.detectChanges();
       fixture.componentRef.setInput("value", value);
       fixture.detectChanges();
-      shown.push([field.value, String(row.querySelector("[role=alert]")), String(field.getAttribute("aria-invalid"))]);
+      expect([field.value, field.getAttribute("aria-invalid")]).toEqual(["20", "true"]);
     }
+    field.focus();
+    await userEvent.keyboard("{Escape}");
+    fixture.detectChanges();
 
-    expect(shown).toEqual([["13", "null", "null"], ["16", "null", "null"]]);
-    expect(changes).toEqual([]);
+    expect([field.value, row.querySelector("[role=alert]"), changes]).toEqual(["16", null, []]);
   });
 
   it("explains a range with another step in its words", () => {
@@ -540,7 +543,7 @@ describe("SettingRowComponent", () => {
     }
 
     expect(reverted).toEqual(["github.com", null, null]);
-    expect([field.value, passed, changes, drafts]).toEqual(["github.com", ["Escape"], [], ["github.com", "gitlab.com", "github.com"]]);
+    expect([field.value, passed, changes, drafts]).toEqual(["github.com", ["Escape"], [], ["git hub.com", undefined, "gitlab.com", undefined]]);
   });
 
   it("shows its check's message for a stored text the check refuses, without changing it, until the text is fixed", () => {
