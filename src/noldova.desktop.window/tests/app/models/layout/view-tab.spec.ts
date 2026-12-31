@@ -26,6 +26,10 @@ describe("ViewTab", () => {
     expect([new ViewTab("files.tree").staysInDock, ShellViews.tabsTab.staysInDock]).toEqual([false, true]);
   });
 
+  it("comes back in an empty dock, but for one with an instance and the one that lists the tabs", () => {
+    expect([new ViewTab("files.tree"), new ViewTab("terminal.shell", "1"), ShellViews.tabsTab].map(t => t.reopensInDock)).toEqual([true, false, false]);
+  });
+
   it("writes its name and any instance", () => {
     expect(new ViewTab("files.tree").toJson()).toEqual({ view: "files.tree" });
     expect(new ViewTab("terminal.shell", "1").toJson()).toEqual({ view: "terminal.shell", instance: "1" });

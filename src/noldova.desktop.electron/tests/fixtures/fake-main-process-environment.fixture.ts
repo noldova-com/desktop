@@ -65,6 +65,7 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
   public elevationReads: number = 0;
   public partitioned: boolean | Error = false;
   public localAddressModule: string | null = null;
+  public agents: boolean = true;
 
   public constructor(platform: string, argv: readonly string[] = [], env: NodeJS.ProcessEnv = {}, homeFolder: string = "/home/person") {
     this.platform = platform;
@@ -126,6 +127,10 @@ export class FakeMainProcessEnvironment implements IMainProcessEnvironment {
     if (this.partitioned instanceof Error)
       throw this.partitioned;
     return this.partitioned;
+  }
+
+  public hasAgents(): boolean {
+    return this.agents;
   }
 
   public readLocalAddressModule(): string | null {

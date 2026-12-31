@@ -7,7 +7,7 @@
  */
 
 import type { StopPolicy } from "@noldova/desktop.protocol";
-import type { AttachOptions, IRuntimeClientListener } from "@noldova/desktop.runtime";
+import type { AttachOptions, IRuntimeClientListener, LeftoverRuntime } from "@noldova/desktop.runtime";
 import type { IRuntimeConnection, IRuntimeLauncher } from "@noldova/desktop.electron";
 
 import { FakeRuntimeConnection } from "./fake-runtime-connection.fixture.js";
@@ -24,6 +24,7 @@ export class FakeRuntimeLauncher implements IRuntimeLauncher {
   public onAttach: () => void = () => undefined;
   public onListening: (listener: IRuntimeClientListener) => void = () => undefined;
   public onEndUnstopped: (signal: AbortSignal | undefined) => Promise<boolean> = () => Promise.resolve(false);
+  public onEndLeftover: () => Promise<boolean> = () => Promise.resolve(true);
   public onEndNow: () => Promise<boolean> = () => Promise.resolve(true);
 
   public constructor(...outcomes: (Error | FakeRuntimeConnection | Promise<FakeRuntimeConnection>)[]) {
@@ -52,6 +53,11 @@ export class FakeRuntimeLauncher implements IRuntimeLauncher {
   public endNowAsync(): Promise<boolean> {
     this.calls.push("endNow");
     return this.onEndNow();
+  }
+
+  public endLeftoverAsync(leftover: LeftoverRuntime): Promise<boolean> {
+    this.calls.push(`endLeftover ${leftover.process.processId}`);
+    return this.onEndLeftover();
   }
 
   private answerAsync(call: string, listener: IRuntimeClientListener): Promise<IRuntimeConnection> {

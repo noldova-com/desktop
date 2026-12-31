@@ -45,6 +45,7 @@ import { WebViewBoxOutcome } from "../enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IBrowserLink } from "../interfaces/i-browser-link.js";
+import type { ICarriedPane } from "../interfaces/i-carried-pane.js";
 import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { ISpellCheckHost } from "../interfaces/i-spell-check-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
@@ -55,6 +56,7 @@ import type { IPopUpWindow } from "../interfaces/i-pop-up-window.js";
 import type { IWebViewInput } from "../interfaces/i-web-view-input.js";
 import type { IWebViewMouseEvent } from "../interfaces/i-web-view-mouse-event.js";
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
+import type { IWebViewRedirect } from "../interfaces/i-web-view-redirect.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
 import type { IWebViewRequestJudge } from "../interfaces/i-web-view-request-judge.js";
 import type { IWebViewResponseAnswer } from "../interfaces/i-web-view-response-answer.js";
@@ -80,12 +82,14 @@ import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { LaunchFile } from "./launch-file.js";
 import type { DeveloperToolsPlaceStore } from "./developer-tools-place-store.js";
+import { MovingViews } from "./moving-views.js";
 import { OpenWebView } from "./open-web-view.js";
 import { SavedPageBatch } from "./saved-page-batch.js";
 import type { SiteGate } from "./site-gate.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import { WebViewCacheSign } from "./web-view-cache-sign.js";
 import { WebViewClosedSessions } from "./web-view-closed-sessions.js";
+import { WebViewHistoryClears } from "./web-view-history-clears.js";
 import { WebViewDeveloperTools } from "./web-view-developer-tools.js";
 import type { WebViewDownloadRegistry } from "./web-view-download-registry.js";
 import { WebViewEventBacklog } from "./web-view-event-backlog.js";
@@ -121,7 +125,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
     WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
@@ -168,6 +172,7 @@ export class WebViewHost {
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
   private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
   private readonly windowCloses: Map<number, number> = new Map();
+  private readonly lastFullScreens: Map<number, OpenWebView> = new Map();
   private readonly profileClears: Map<string, number> = new Map();
   private readonly openings: Set<WebViewOpening> = new Set();
   private readonly closed: WebViewClosedSessions = new WebViewClosedSessions();
@@ -183,6 +188,8 @@ export class WebViewHost {
   private readonly workerRequests: WebViewWorkerRequests = new WebViewWorkerRequests();
   private readonly serviceWorkerScripts: WebViewServiceWorkerScripts = new WebViewServiceWorkerScripts();
   private readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => this.engine.now());
+
+  public readonly clears: WebViewHistoryClears = new WebViewHistoryClears();
 
   public constructor(
     engine: IWebViewEngine,
@@ -558,6 +565,14 @@ export class WebViewHost {
     return answer;
   }
 
+  public async findMoveLossesAsync(windowId: number, module: unknown, view: unknown): Promise<readonly string[] | null> {
+    return await this.find(windowId, module, view)?.findMoveLossesAsync() ?? null;
+  }
+
+  public holdForMove(windowId: number, panes: readonly ICarriedPane[]): MovingViews {
+    return new MovingViews(panes, () => [...this.views.values()].filter(t => t.windowId === windowId && panes.some(u => t.info.pane.equals(u.pane))));
+  }
+
   public checkPage(windowId: number, module: unknown, view: unknown, isLast: unknown): boolean | number {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open))
@@ -726,6 +741,10 @@ export class WebViewHost {
         open.leaveFullScreen();
   }
 
+  public async whenPaintedAsync(windowId: number): Promise<void> {
+    await this.lastFullScreens.get(windowId)?.whenPaintedAsync();
+  }
+
   public dropClosed(): void {
     this.closed.clear();
   }
@@ -750,6 +769,7 @@ export class WebViewHost {
       this.end(open);
     this.shortcuts.delete(windowId);
     this.looks.delete(windowId);
+    this.lastFullScreens.delete(windowId);
     this.pressOrders.get(windowId)?.clear();
     this.pressOrders.delete(windowId);
     this.windowCloses.set(windowId, this.closesOf(windowId) + 1);
@@ -759,9 +779,9 @@ export class WebViewHost {
     if (command.action === WebViewAction.List)
       return this.list(command);
     if (command.action === WebViewAction.ClearProfile)
-      return this.clearProfileAsync(command);
+      return this.clears.clearAsync(() => this.clearProfileAsync(command));
     if (command.action === WebViewAction.RemoveKeptEntries)
-      return this.removeKeptAsync(command);
+      return this.clears.clearAsync(() => this.removeKeptAsync(command));
     if (command.action === WebViewAction.FindStoredSites)
       return this.findStoredSitesAsync(command);
     if (command.action === WebViewAction.SetPrivacy || command.action === WebViewAction.ClearSiteData)
@@ -1036,6 +1056,16 @@ export class WebViewHost {
     return { cancel: false, requestHeaders: lead.headersOf(request, answer.requestHeaders ?? request.requestHeaders ?? {}, cookies) };
   }
 
+  private async handOverAsync<T extends { readonly cancel: boolean }>(request: IWebViewRequest, answer: T, callback: (answer: T | { readonly cancel: true }) => void,
+    refuse?: () => void): Promise<void> {
+    if (!answer.cancel && this.check.isOwnEndpoint(request.url))
+      await this.check.isPastEndpointsAsync(request.url);
+    const isRefused = this.check.isOwnEndpoint(request.url);
+    if (isRefused && !answer.cancel)
+      refuse?.();
+    callback(isRefused ? { cancel: true } : answer);
+  }
+
   private judgeHeaders(partition: string, session: IWebViewSession, request: IWebViewRequest): IWebViewHeadersAnswer {
     if (this.serviceWorkerScripts.note(request))
       return { cancel: true };
@@ -1093,6 +1123,10 @@ export class WebViewHost {
         callback(false);
         return;
       }
+      if (this.reachesNetwork(permission)) {
+        callback(true);
+        return;
+      }
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
         open.askFullScreen(request);
         callback(true);
@@ -1112,6 +1146,8 @@ export class WebViewHost {
     });
     session.setPermissionCheckHandler((contents, permission, request) => {
       const open = this.findByContents(contents?.id);
+      if (this.reachesNetwork(permission))
+        return open?.showsFile !== true;
       return !Object.isNull(open) && !open.showsFile && (permission === Resources.copyPermission || open.permissions.allows(WebViewPermissionNames.read(permission, request.mediaTypes ?? []), request));
     });
     session.setDevicePermissionHandler(() => false);
@@ -1134,7 +1170,7 @@ export class WebViewHost {
       }
       const popUp = this.findPopUp(request.webContentsId);
       if (!Object.isNull(popUp)) {
-        void popUp.judgeRequestAsync(request).then(callback);
+        void popUp.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback));
         return;
       }
       const open = this.findByContents(request.webContentsId);
@@ -1143,9 +1179,11 @@ export class WebViewHost {
       if (Object.isNull(open) && this.allowsIconRequest(partition, request))
         callback({ cancel: false });
       else if (Object.isNull(open))
-        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(callback);
-      else
-        void open.judgeRequestAsync(request).then(callback);
+        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(t => this.handOverAsync(request, t, callback));
+      else {
+        const refuse = open.prepareRefusal(request);
+        void open.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback, refuse));
+      }
     });
     session.onBeforeSendHeaders((request, callback) => {
       const open = this.findByContents(request.webContentsId);
@@ -1154,8 +1192,9 @@ export class WebViewHost {
         callback(Object.isNullOrUndefined(ticket) ? { cancel: true } : { cancel: false, requestHeaders: { [Resources.savedPageTicket]: ticket } });
         return;
       }
+      const refuse = open?.prepareRefusal(request);
       void this.judgeHeadersAsync(partition, session, request)
-        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(callback);
+        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(request, t, callback, refuse));
     });
     session.onHeadersReceived((request, answer) => {
       if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
@@ -1163,9 +1202,11 @@ export class WebViewHost {
         answer({ cancel: !page?.access.active && !page?.isFailure(request.id, request.url) });
         return;
       }
-      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(this.serviceWorkerScripts.guard(request, response)));
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
+      const refuse = open?.prepareRefusal(request);
+      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel)
+        .then(() => this.handOverAsync(request, this.serviceWorkerScripts.guard(request, response), answer, refuse));
       if (!Object.isNull(popUp))
         void popUp.judgeResponseAsync(request).then(callback);
       else if (Object.isNull(open) && (this.allowsIconRequest(partition, request) || this.isStoragePage(request)))
@@ -1175,12 +1216,17 @@ export class WebViewHost {
       else
         void open.judgeResponseAsync(request).then(callback);
     });
-    session.onResponseStarted(response => {
+    const stopStored = (response: IWebViewRequest | IWebViewRedirect): void => {
       if (cache.refusesStored(response))
         (this.findPopUp(response.webContentsId) ?? this.findByContents(response.webContentsId))?.contents?.stop();
+    };
+    session.onResponseStarted(response => {
+      cache.noteStarted(response);
+      stopStored(response);
     });
     session.onBeforeRedirect(redirect => {
-      cache.noteRedirect(redirect.id);
+      cache.noteRedirect(redirect);
+      stopStored(redirect);
       (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect);
     });
     session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false, error = null) => {
@@ -1220,9 +1266,15 @@ export class WebViewHost {
 
   private bookOf(module: string, profileKey: string): WebViewPermissionBook {
     const id = Resources.formatWebViewPartition(module, profileKey);
-    const book = this.permissionBooks.get(id) ?? new WebViewPermissionBook(this.profiles.locate(module, profileKey), module, this.log);
+    const book = this.permissionBooks.get(id) ?? new WebViewPermissionBook(this.profiles.locate(module, profileKey), module, this.log,
+      (origin, permissions) => this.endDevicesAsync(module, profileKey, origin, permissions));
     this.permissionBooks.set(id, book);
     return book;
+  }
+
+  private async endDevicesAsync(module: string, profileKey: string, origin: string | null, permissions: readonly WebViewPermission[]): Promise<void> {
+    await Promise.all(this.viewsOf(module, profileKey).map(open => open.endDevicesAsync(origin, permissions,
+      () => [...this.views.values()].filter(t => t !== open && t.contents?.isDestroyed() === false && open.contents?.sharesProcess(t.contents.id) === true))));
   }
 
   private async findBookAsync(module: unknown, profileKey: unknown): Promise<WebViewPermissionBook | null> {
@@ -1272,6 +1324,10 @@ export class WebViewHost {
 
   private allowsIconRequest(partition: string, request: IWebViewRequest): boolean {
     return Object.isUndefined(request.webContentsId) && [...this.views.values()].some(t => t.partition === partition && t.allowsIconRequest(request));
+  }
+
+  private reachesNetwork(permission: string): boolean {
+    return this.check.isUnlimited && Resources.localNetworkPermissions.includes(permission);
   }
 
   private findPopUp(contentsId: number | null | undefined): WebViewPopUp | null {
@@ -1441,8 +1497,11 @@ export class WebViewHost {
       this.sendToWindow(open.windowId, event);
     if (event.kind === WebViewEventKind.State)
       this.tools.get(open)?.setTitle(String(event.details[Resources.titleField]));
-    if (event.kind === WebViewEventKind.FullScreen)
+    if (event.kind === WebViewEventKind.FullScreen) {
+      if (open.isFullScreen)
+        this.lastFullScreens.set(open.windowId, open);
       this.fillScreen(open.windowId, [...this.views.values()].some(t => t.windowId === open.windowId && t.isFullScreen));
+    }
     if (!WebViewHost.WINDOW_EVENTS.includes(event.kind))
       this.tellRuntime(event);
     if (event.kind === WebViewEventKind.State && Resources.webViewSchemes.includes(URL.parse(String(event.details[Resources.addressField]))?.protocol ?? String.empty))
@@ -1478,6 +1537,8 @@ export class WebViewHost {
     this.views.delete(open.info.id);
     this.downloads.cancelWaiting(open.info.id);
     this.unbound.delete(open);
+    if (this.lastFullScreens.get(open.windowId) === open)
+      this.lastFullScreens.delete(open.windowId);
     for (const press of [...this.shortcutPresses.keys()])
       if (this.shortcutPresses.get(press)?.view === open)
         this.shortcutPresses.delete(press);

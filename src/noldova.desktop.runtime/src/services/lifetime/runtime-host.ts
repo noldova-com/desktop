@@ -53,7 +53,7 @@ import { MainWindowChangedMethod } from "../app-surface/main-window-changed-meth
 import { MainWindowMethod } from "../app-surface/main-window-method.js";
 import { SystemCommand } from "../commands/system-command.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
-import { DataFolder } from "../data-directory/data-folder.js";
+import { OpenedDataDirectory } from "../data-directory/opened-data-directory.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
@@ -80,7 +80,7 @@ import { FilePresence } from "../files/file-presence.js";
 import { GrantFileMethod } from "../files/grant-file-method.js";
 import { ResolveFileShareMethod } from "../files/resolve-file-share-method.js";
 import { Installation } from "../installation/installation.js";
-import type { ProcessPresence } from "../installation/process-presence.js";
+import { ProcessPresence } from "../installation/process-presence.js";
 import { MainProcessCheck } from "../endpoint/main-process-check.js";
 import { RuntimeServer } from "../endpoint/runtime-server.js";
 import { WindowClosedMethod } from "../endpoint/window-closed-method.js";
@@ -103,6 +103,7 @@ import { NotificationsMethod } from "../notifications/notifications-method.js";
 import { PostNotificationMethod } from "../notifications/post-notification-method.js";
 import { PackageRuntimePartLoader } from "../modules/package-runtime-part-loader.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { OwnershipRecorder } from "../ownership/ownership-recorder.js";
 import { ChildProcessStarter } from "../process/child-process-starter.js";
 import { ProcessClock } from "../process/process-clock.js";
 import { ProcessSupervisor } from "../process/process-supervisor.js";
@@ -146,6 +147,7 @@ import { WindowStateForgetMethod } from "../window-state/window-state-forget-met
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
 import { WindowStateStore } from "../window-state/window-state-store.js";
 import { WindowStateWriteMethod } from "../window-state/window-state-write-method.js";
+import { WindowStateWriteTogetherMethod } from "../window-state/window-state-write-together-method.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
@@ -167,6 +169,7 @@ import { UpdateSavedMethod } from "./update-saved-method.js";
 
 export class RuntimeHost implements IIdleParticipant {
   private readonly lock: OwnershipLock;
+  private readonly recorder: OwnershipRecorder;
   private readonly timeline: StartupTimeline;
   private readonly progress: StartProgress;
   private readonly token: CapabilityToken = CapabilityToken.generate();
@@ -236,6 +239,7 @@ export class RuntimeHost implements IIdleParticipant {
     environment: NodeJS.ProcessEnv,
     presence: ProcessPresence,
     lock: OwnershipLock,
+    recorder: OwnershipRecorder,
     log: RuntimeLog,
     database: ShellDatabase | null,
     days: BackupDays,
@@ -246,6 +250,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.timeline = timeline;
     this.progress = progress;
     this.lock = lock;
+    this.recorder = recorder;
     this.declarations = declarations;
     this.platform = platform;
     this.presence = presence;
@@ -365,20 +370,22 @@ export class RuntimeHost implements IIdleParticipant {
     const declarations = await ModuleDeclarationReader.readAsync(options.declarationsFile);
     const noldovaDesktop = await ModuleDeclarationReader.readNoldovaDesktopAsync(options.declarationsFile);
     timeline.mark(Resources.startupDeclarationsRead);
-    const unclosed = await DataFolder.closeAsync(options.dataDirectory.root, platform, environment);
+    const { place, unclosed } = await OpenedDataDirectory.openAsync(options.dataDirectory, platform);
     const lock = await RuntimeHost.acquireAsync(options);
+    const recorder = new OwnershipRecorder(lock, place, platform);
     timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
     let database: ShellDatabase | null = null;
     let days: BackupDays;
     let progress = StartProgress.none;
     try {
+      const unrecorded = await recorder.recordAsync(ProcessPresence.create(platform), Object.isNull(unclosed));
       if (!Object.isNull(options.startLogName) && !await FilePresence.existsAsync(path.join(lock.dataDirectory.logsFolder, options.startLogName)))
         throw new DataDirectoryOwnedException(lock.dataDirectory.root);
       const opened = await RuntimeLog.openAsync(lock, options.startLogName);
       log = opened;
-      if (!Object.isNull(unclosed))
-        opened.writeLine(unclosed);
+      for (const line of [unclosed, unrecorded].filter(t => !Object.isNull(t)))
+        opened.writeLine(line);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));
@@ -402,11 +409,11 @@ export class RuntimeHost implements IIdleParticipant {
       await steps.runAsync(() => progress.endAsync());
       await steps.runAsync(() => database?.close());
       await steps.runAsync(() => RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock)));
-      await steps.runAsync(() => lock.release());
+      await steps.runAsync(() => recorder.releaseAsync());
       throw error;
     }
 
-    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, days, declarations, noldovaDesktop, timeline, progress);
+    const host = new RuntimeHost(options, platform, environment, presence, lock, recorder, log, database, days, declarations, noldovaDesktop, timeline, progress);
     try {
       await host.openAsync(platform);
     }
@@ -834,6 +841,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.writeWindowBounds, new WindowStateWriteMethod(store, WindowStateKind.Bounds));
     this.methods.register(ShellMethods.readWindowLayout, new WindowStateReadMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.writeWindowLayout, new WindowStateWriteMethod(store, WindowStateKind.Layout));
+    this.methods.register(ShellMethods.writeWindowLayouts, new WindowStateWriteTogetherMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.forgetWindowState, new WindowStateForgetMethod(store));
     this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings, () => this.tellUnsaved()));
     this.methods.register(ShellMethods.postNotification, new PostNotificationMethod(this.notifications, this.modules.notificationPolicy));
@@ -905,7 +913,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.database?.close());
     await steps.runAsync(() => this.unsaved?.saveAsync());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
-    await steps.runAsync(() => this.lock.release());
+    await steps.runAsync(() => this.recorder.releaseAsync());
     steps.complete();
   }
 }

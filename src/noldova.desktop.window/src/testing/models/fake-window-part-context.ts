@@ -76,6 +76,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly forgetDocument: IWindowPartContext["forgetDocument"] = (...args) => this.tell("forgetDocument", args, this.answers.forgetDocument);
   public readonly updateDocument: IWindowPartContext["updateDocument"] = (...args) => this.tell("updateDocument", args, this.answers.updateDocument);
   public readonly onDocumentClosed: IWindowPartContext["onDocumentClosed"] = (name, listener) => this.listen("onDocumentClosed", [name, listener], this.documentClosed, new FakeNamedListener(name, listener));
+  public readonly onDocumentLeaving: IWindowPartContext["onDocumentLeaving"] = (...args) => this.track("onDocumentLeaving", args);
   public readonly onTabGroupClosing: IWindowPartContext["onTabGroupClosing"] = (document, listener) => this.listen("onTabGroupClosing", [document, listener], this.tabGroupClosing, new FakeNamedListener(document, listener));
   public readonly openTabGroup: IWindowPartContext["openTabGroup"] = (...args) => this.tell("openTabGroup", args, this.answers.openTabGroup);
   public readonly onTabRenamed: IWindowPartContext["onTabRenamed"] = (name, listener) => this.listen("onTabRenamed", [name, listener], this.tabRenamed, new FakeNamedListener(name, listener));

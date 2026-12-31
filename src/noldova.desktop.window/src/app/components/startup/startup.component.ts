@@ -8,7 +8,7 @@
 
 import { Component, type Signal, inject } from "@angular/core";
 
-import { ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { StartupStateKind } from "../../enums/startup-state-kind.js";
 import type { StartupState } from "../../models/startup-state.js";
@@ -18,7 +18,7 @@ import { Resources } from "../../../resources.js";
 
 @Component({
   selector: "nol-startup",
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, TooltipDirective],
   templateUrl: "./startup.component.html",
   styleUrl: "./startup.component.css"
 })

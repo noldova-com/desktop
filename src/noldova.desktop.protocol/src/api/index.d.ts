@@ -682,6 +682,11 @@ export declare enum WebViewSleepAnswer {
   TypedText = "TypedText",
 
   /**
+   * The view shows a file of this computer, which has to be chosen again in another window. Only a move to another window has this reason.
+   */
+  SavedPage = "SavedPage",
+
+  /**
    * The page asks before it closes. The person saw no question.
    */
   RefusesToClose = "RefusesToClose",
@@ -944,7 +949,8 @@ export declare enum WebViewEventKind {
   /**
    * The origin check refused a navigation of the view's main frame; its details are the `address`, its `origin`, `isRedirect`, `fromPress` and, only for an address the
    * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`; `isProxied`, `true`, comes with it
-   * only for a name of the local network the person opened that would be asked for through a proxy.
+   * only for a name of the local network the person opened that would be asked for through a proxy. `isAppPort`, `true`, comes only in an
+   * app without agents, for a name or this computer's own address on a port the app uses itself.
    * `fromPress` is `true` only for the navigation that is a link's own activation by the person's press: their click on an `a[href]` or `area[href]`
    * in the main frame, whose default the page didn't prevent, to that link's address, within 5 seconds of their own press, read from the same
    * record as `NewWindowRequested.fromLink`; a script's navigation, even right after the person's click on something else, a form, a second
@@ -1007,7 +1013,7 @@ export declare enum WebViewEventKind {
   PermissionRequested = "PermissionRequested",
 
   /**
-   * A question ended without the module's answer, since the page left, stopped or closed, or an agent took the view, so the module takes it away; its sole detail is the question's `id`.
+   * A question ended without the module's answer, since the page left, stopped or closed, an agent took the view, or the person set a permission the page asks for to `Ask` or `Block` elsewhere or forgot it, so the module takes it away; its sole detail is the question's `id`.
    * Only the window part of the view's module gets it.
    */
   PermissionSettled = "PermissionSettled",
@@ -1016,6 +1022,12 @@ export declare enum WebViewEventKind {
    * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
    */
   PermissionUsed = "PermissionUsed",
+
+  /**
+   * The camera or the microphone a page was let use has ended, since the person took one of them back; its details are the site's `origin` and the `permissions` the page had.
+   * The host then loads the page again. Only the window part of the view's module gets it.
+   */
+  DevicesEnded = "DevicesEnded",
 
   /**
    * A page got the files or the folder the person chose or dropped on it; its only detail is the page's `origin`, never which files or how many.
@@ -3214,6 +3226,65 @@ export declare class WindowStateWrite {
    * import { WindowStateKey, WindowStateWrite } from "@noldova/desktop.protocol";
    *
    * export const json: JsonObject = new WindowStateWrite(new WindowStateKey("1b4e28ba-2fa1-41d2-883f-0016d3cca427", "main"), { width: 1280 }).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The payload of `desktop.writeWindowLayouts`: the states to keep together,
+ * all of them or none.
+ */
+export declare class WindowStateWrites {
+  /**
+   * The windows' states, at least one.
+   */
+  public readonly writes: readonly WindowStateWrite[];
+
+  /**
+   * Creates the writes.
+   *
+   * @param writes The windows' states, at least one.
+   * @throws ArgumentException synchronously when `writes` is empty.
+   *
+   * @example
+   * ```ts
+   * import { WindowStateKey, WindowStateWrite, WindowStateWrites } from "@noldova/desktop.protocol";
+   *
+   * export const writes: WindowStateWrites = new WindowStateWrites([new WindowStateWrite(new WindowStateKey("1b4e28ba-2fa1-41d2-883f-0016d3cca427", "main"), { version: 3 })]);
+   * ```
+   */
+  public constructor(writes: readonly WindowStateWrite[]);
+
+  /**
+   * Reads the writes from their wire form.
+   *
+   * @param value The untrusted value.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The writes.
+   * @throws JsonException synchronously when a write is invalid, there is
+   * none, or another field is present; its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { WindowStateWrites } from "@noldova/desktop.protocol";
+   *
+   * export const writes: WindowStateWrites = WindowStateWrites.fromJson({ writes: [{ device: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", window: "main", value: { version: 3 } }] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WindowStateWrites;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `writes` field, with each write's own wire form.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WindowStateKey, WindowStateWrite, WindowStateWrites } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WindowStateWrites([new WindowStateWrite(new WindowStateKey("1b4e28ba-2fa1-41d2-883f-0016d3cca427", "main"), { version: 3 })]).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -5508,6 +5579,12 @@ export declare class WebViewNavigation {
   public readonly load: number | null;
 
   /**
+   * Whether the app itself uses the address's port, so a name or this computer's own address doesn't open there, in an app without agents.
+   * An answer without it reads as `false`.
+   */
+  public readonly isAppPort: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param kind The kind.
@@ -5515,8 +5592,9 @@ export declare class WebViewNavigation {
    * @param isUnreachable Whether the view may open the site and only its name was the reason, for a refusal only; `false` by default.
    * @param isProxied Whether a proxy was the reason, for an unreachable site only; `false` by default.
    * @param load The number of the load the call started, for a started one only; `null` by default.
-   * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one or is unreachable, a site that isn't
-   * unreachable is proxied, or a load isn't a whole number from 1 or comes with another kind than `Started`.
+   * @param isAppPort Whether the app uses the address's port itself, for a refused site that isn't unreachable only; `false` by default.
+   * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one, is unreachable or names the app's port, a
+   * site that isn't unreachable is proxied, an unreachable one names the app's port, or a load isn't a whole number from 1 or comes with another kind than `Started`.
    *
    * @example
    * ```ts
@@ -5525,7 +5603,8 @@ export declare class WebViewNavigation {
    * export const answer: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.net");
    * ```
    */
-  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean, isProxied?: boolean, load?: number | null);
+  public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean, isProxied?: boolean, load?: number | null,
+    isAppPort?: boolean);
 
   /**
    * Reads an answer from its wire form.
@@ -8328,6 +8407,13 @@ export declare class ShellMethods {
    * `WindowStateWrite`.
    */
   public static readonly writeWindowLayout: QualifiedName;
+
+  /**
+   * `desktop.writeWindowLayouts`: keeps the layouts of several windows
+   * together, all of them or none; its payload is a `WindowStateWrites`. It is
+   * answered only once they are saved, and fails when they could not be.
+   */
+  public static readonly writeWindowLayouts: QualifiedName;
 
   /**
    * `desktop.forgetWindowState`: forgets the bounds and layout kept for a

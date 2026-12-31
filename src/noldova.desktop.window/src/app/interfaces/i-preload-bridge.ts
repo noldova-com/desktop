@@ -34,7 +34,7 @@ export interface IPreloadBridge {
   onStartup(listener: (state: unknown) => void): () => void;
   actOnStartup(action: string): Promise<boolean>;
   readLayout(): Promise<unknown>;
-  writeLayout(layout: JsonObject): Promise<unknown>;
+  writeLayout(layout: JsonObject, otherwise?: JsonObject, move?: string): Promise<unknown>;
   request(method: string, payload: JsonValue, id: number): Promise<unknown>;
   cancelRequest(id: number): void;
   onEvent(listener: (name: string, payload: unknown) => void): () => void;
@@ -88,6 +88,15 @@ export interface IPreloadBridge {
   readInFront(): Promise<unknown>;
   onInFront(listener: (isInFront: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
+  readOtherWindows(): Promise<unknown>;
+  onOtherWindows(listener: (windows: unknown) => void): () => void;
+  moveWindow(x: number, y: number): Promise<boolean>;
+  dragTabs(point: unknown): Promise<boolean>;
+  moveTabs(move: unknown): Promise<boolean>;
+  onTabsOver(listener: (point: unknown) => void): () => void;
+  onTabsArrived(listener: (arrival: unknown) => void): () => void;
+  claimTabsArrived(id: string): Promise<boolean>;
+  answerTabsArrived(id: string, layout: JsonObject | null): Promise<boolean>;
   takeCommand(): Promise<unknown>;
   takeOpenPath(hasOpener: boolean): Promise<unknown>;
   openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, history: JsonObject,
@@ -120,6 +129,8 @@ export interface IPreloadBridge {
   closeWebView(moduleId: string, view: string, keepsSession: boolean): void;
   checkWebViewPage(moduleId: string, view: string, isLast: boolean): Promise<unknown>;
   sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown>;
+  readWebViewMoveLosses(moduleId: string, view: string): Promise<unknown>;
+  hasActiveDownloads(): Promise<boolean>;
   keepWebViewPanes(panes: readonly JsonObject[]): void;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;
   expectWebView(moduleId: string, view: string): unknown;

@@ -32,7 +32,7 @@ export class WebViewRefusedPage {
     return `${Resources.refusedPagePrefix}${Buffer.from(html, "utf8").toString("base64")}`;
   }
 
-  private static escape(text: string): string {
+  public static escape(text: string): string {
     return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\"", "&quot;").replaceAll("'", "&#39;");
   }
 }

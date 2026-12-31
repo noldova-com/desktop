@@ -111,6 +111,7 @@ export class RuntimeApiTests {
       "StopRefusedException",
       "StopTimedOutException",
       "LaunchSettings",
+      "LeftoverRuntime",
       "LauncherCommandNotAllowedException",
       "LauncherEntries",
       "LogFile",

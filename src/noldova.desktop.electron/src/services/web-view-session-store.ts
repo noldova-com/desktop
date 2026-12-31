@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Dirent } from "node:fs";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -28,7 +29,10 @@ export class WebViewSessionStore {
   private readonly log: (text: string) => void;
   private readonly unread: Set<string> = new Set();
   private readonly asleep: Map<string, WebViewSavedSession> = new Map();
+  private readonly unsaved: Set<string> = new Set();
   private readonly open: Map<string, ReadonlySet<string> | null> = new Map();
+  private readonly arriving: Set<string> = new Set();
+  private readonly savedSinceDrop: Map<string, Set<string>> = new Map();
   private hasWindows: boolean = false;
   private work: Promise<void> = Promise.resolve();
   private isRefusalLogged: boolean = false;
@@ -48,16 +52,21 @@ export class WebViewSessionStore {
       this.asleep.delete(file);
       return asleep;
     }
-    const canProtect = await this.canProtectAsync();
-    if (!await FilePresence.existsAsync(file))
-      return null;
-    if (!canProtect) {
-      this.unread.add(file);
+    if (this.isLeftover(file)) {
+      const pane = WebViewSessionKey.paneOf(basename(file));
+      await this.run(key.module, () => this.dropLeftoversAsync(t => t === pane));
       return null;
     }
+    const canProtect = await this.canProtectAsync();
+    if (await FilePresence.isMissingAsync(file))
+      return null;
+    this.unread.add(file);
+    const sealed = canProtect ? await this.readSealedAsync(file, key.module) : null;
+    if (Object.isNull(sealed))
+      return null;
     this.unread.delete(file);
     try {
-      const session = WebViewSavedSession.parse(await this.storage.decryptAsync(await readFile(file)));
+      const session = WebViewSavedSession.parse(await this.storage.decryptAsync(sealed));
       return Object.isNull(session.history.currentUrl) ? null : session;
     }
     catch (error) {
@@ -68,8 +77,14 @@ export class WebViewSessionStore {
   }
 
   public async writeAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<void> {
+    const file = WebViewSessionStore.locate(profileFolder, key);
     await this.run(key.module, async () => {
-      await this.saveAsync(profileFolder, key, session);
+      this.unsaved.add(file);
+      const isSaved = await this.saveAsync(profileFolder, key, session);
+      if (isSaved)
+        this.asleep.delete(file);
+      if (isSaved || await this.keepsNothingAsync(file))
+        this.unsaved.delete(file);
     });
   }
 
@@ -77,6 +92,7 @@ export class WebViewSessionStore {
     const file = WebViewSessionStore.locate(profileFolder, key);
     await this.run(key.module, async () => {
       this.asleep.set(file, session.limit());
+      this.unsaved.delete(file);
       if (await this.saveAsync(profileFolder, key, session))
         this.asleep.delete(file);
     });
@@ -85,7 +101,7 @@ export class WebViewSessionStore {
   public drop(profileFolder: string, key: WebViewSessionKey): void {
     const file = WebViewSessionStore.locate(profileFolder, key);
     void this.run(key.module, () => {
-      this.asleep.delete(file);
+      this.forgetAsleep(t => t === file);
       return rm(file, { force: true });
     });
   }
@@ -120,20 +136,65 @@ export class WebViewSessionStore {
     for (const window of kept)
       this.open.set(window, this.open.get(window) ?? null);
     this.hasWindows = true;
-    this.dropWhere(t => !kept.has(WebViewSessionKey.windowOf(t)));
+    void this.dropWhere(t => !kept.has(WebViewSessionKey.windowOf(t)));
   }
 
   public dropWindow(window: string): void {
     const prefix = WebViewSessionKey.formatWindow(window);
     this.open.delete(prefix);
-    this.dropWhere(t => t.startsWith(prefix));
+    for (const pane of [...this.arriving].filter(t => t.startsWith(prefix)))
+      this.arriving.delete(pane);
+    void this.dropWhere(t => t.startsWith(prefix));
   }
 
   public keepPanes(window: string, panes: readonly WebViewPane[]): void {
     const prefix = WebViewSessionKey.formatWindow(window);
     const kept = new Set(panes.map(t => WebViewSessionKey.formatPane(window, t)));
     this.open.set(prefix, kept);
-    this.dropWhere(t => t.startsWith(prefix) && !kept.has(WebViewSessionKey.paneOf(t)));
+    for (const pane of kept)
+      this.arriving.delete(pane);
+    const arriving = new Set(this.arriving);
+    void this.dropWhere(t => t.startsWith(prefix) && !kept.has(WebViewSessionKey.paneOf(t)) && !arriving.has(WebViewSessionKey.paneOf(t)));
+  }
+
+  public async copyPanesAsync(from: string, to: string, panes: readonly WebViewPane[], filesWithPage: readonly string[] = []): Promise<boolean> {
+    const places = new Map(panes.map(t => [WebViewSessionKey.formatPane(from, t), WebViewSessionKey.formatPane(to, t)]));
+    const taken = new Set(places.values());
+    const open = this.open.get(WebViewSessionKey.formatWindow(to));
+    if ([...taken].some(t => this.arriving.has(t) || open?.has(t) === true))
+      return false;
+    for (const pane of taken)
+      this.arriving.add(pane);
+    let isFree = false;
+    let isWhole = false;
+    const isDone = await this.run(Resources.webViewSessionsFolder, async () => {
+      await this.dropLeftoversAsync(t => places.has(t) || taken.has(t));
+      isFree = !await this.hasSessionsAsync(t => taken.has(WebViewSessionKey.paneOf(t))) && [...taken].every(t => this.arriving.has(t));
+      isWhole = isFree && await this.copyAsync(places, filesWithPage);
+    });
+    if (isDone && isWhole)
+      return true;
+    if (isFree)
+      await this.dropCopiesAsync(to, panes);
+    for (const pane of taken)
+      this.arriving.delete(pane);
+    return false;
+  }
+
+  public dropCopiesAsync(window: string, panes: readonly WebViewPane[]): Promise<boolean> {
+    return this.dropPanesAsync(window, panes.filter(t => this.arriving.has(WebViewSessionKey.formatPane(window, t))));
+  }
+
+  public dropPanesAsync(window: string, panes: readonly WebViewPane[]): Promise<boolean> {
+    const taken = new Set(panes.map(t => WebViewSessionKey.formatPane(window, t)));
+    for (const pane of taken)
+      this.arriving.delete(pane);
+    return this.run(Resources.webViewSessionsFolder, () => {
+      this.forgetAsleep(t => taken.has(WebViewSessionKey.paneOf(basename(t))));
+      for (const pane of taken)
+        this.savedSinceDrop.set(pane, new Set());
+      return this.dropLeftoversAsync(t => taken.has(t));
+    });
   }
 
   public settle(then: () => void): void {
@@ -143,24 +204,37 @@ export class WebViewSessionStore {
       void this.work.then(then);
   }
 
+  public static locate(profileFolder: string, key: WebViewSessionKey): string {
+    return join(profileFolder, Resources.webViewSessionsFolder, key.fileName);
+  }
+
   private async saveAsync(profileFolder: string, key: WebViewSessionKey, session: WebViewSavedSession): Promise<boolean> {
     const file = WebViewSessionStore.locate(profileFolder, key);
-    if (!await this.canProtectAsync() || await this.isUnreadAsync(file))
-      return false;
     const limited = session.limit();
     const kept = limited.cut();
+    if (!await this.keepAsync(file, kept))
+      return false;
     if (kept !== limited)
       this.log(Resources.formatWebViewSessionCut(key.module, Resources.webViewSessionByteLimit));
-    await FolderCreation.createAsync(dirname(file));
-    await this.replaceAsync(file, kept.format());
     if (!this.isOpen(key.fileName))
-      await this.trimAsync(key.module);
+      await this.trimAsync(key.module).catch((error: unknown) => this.log(Resources.formatWebViewSessionFailed(key.module, String(error))));
+    return true;
+  }
+
+  private async keepAsync(file: string, session: WebViewSavedSession): Promise<boolean> {
+    if (!await this.canProtectAsync() || await this.isUnreadAsync(file))
+      return false;
+    await FolderCreation.createAsync(dirname(file));
+    await this.replaceAsync(file, session.format());
+    this.savedSinceDrop.get(WebViewSessionKey.paneOf(basename(file)))?.add(file);
     return true;
   }
 
   private forgetAsleep(test: (file: string) => boolean): void {
-    for (const file of [...this.asleep.keys()].filter(t => test(t)))
+    for (const file of [...this.asleep.keys(), ...this.unsaved].filter(t => test(t))) {
       this.asleep.delete(file);
+      this.unsaved.delete(file);
+    }
   }
 
   private removeFromAsleep(folder: string, removal: WebViewSessionRemoval): void {
@@ -188,15 +262,73 @@ export class WebViewSessionStore {
     await rename(temporary, file);
   }
 
-  private dropWhere(test: (name: string) => boolean): void {
-    void this.run(Resources.webViewSessionsFolder, async () => {
+  private async hasSessionsAsync(test: (name: string) => boolean): Promise<boolean> {
+    return [...this.asleep.keys()].some(t => test(basename(t))) || (await this.listAsync(test)).length > 0;
+  }
+
+  private async copyAsync(places: ReadonlyMap<string, string>, filesWithPage: readonly string[]): Promise<boolean> {
+    const isLeft = (name: string): boolean => places.has(WebViewSessionKey.paneOf(name)) && !name.endsWith(Resources.temporarySuffix);
+    const placeOf = (file: string): string => {
+      const pane = WebViewSessionKey.paneOf(basename(file));
+      return join(dirname(file), `${String(places.get(pane))}${basename(file).slice(pane.length)}`);
+    };
+    if ([...this.unsaved].some(t => isLeft(basename(t)))) {
+      this.log(Resources.webViewCopyNotSaved);
+      return false;
+    }
+    for (const [file, session] of [...this.asleep].filter(([t]) => isLeft(basename(t))))
+      if (await this.keepAsync(file, session.cut()))
+        this.asleep.delete(file);
+      else if (await this.keepsNothingAsync(file))
+        this.asleep.set(placeOf(file), session);
+      else {
+        this.log(Resources.webViewCopyNotSaved);
+        return false;
+      }
+    for (const file of await this.listAsync(isLeft))
+      await writeFile(placeOf(file), await readFile(file), { mode: Resources.stagedFileMode, flush: true });
+    const held = await Promise.all(filesWithPage.map(t => this.holdsPageAsync(placeOf(t))));
+    if (held.includes(false))
+      this.log(Resources.webViewCopyWithoutPage);
+    return !held.includes(false);
+  }
+
+  private async holdsPageAsync(file: string): Promise<boolean> {
+    try {
+      const session = this.asleep.get(file) ?? WebViewSavedSession.parse(await this.storage.decryptAsync(await readFile(file)));
+      return session.holdsPage;
+    }
+    catch {
+      return false;
+    }
+  }
+
+  private dropWhere(test: (name: string) => boolean): Promise<boolean> {
+    return this.run(Resources.webViewSessionsFolder, async () => {
       this.forgetAsleep(t => test(basename(t)));
       for (const file of await this.listAsync(test))
         await rm(file, { force: true });
     });
   }
 
+  private isLeftover(file: string): boolean {
+    return this.savedSinceDrop.get(WebViewSessionKey.paneOf(basename(file)))?.has(file) === false;
+  }
+
+  private async dropLeftoversAsync(test: (pane: string) => boolean): Promise<void> {
+    const panes = new Set([...this.savedSinceDrop.keys()].filter(t => test(t)));
+    if (panes.size === 0)
+      return;
+    for (const file of await this.listAsync(t => panes.has(WebViewSessionKey.paneOf(t))))
+      if (this.isLeftover(file))
+        await rm(file, { force: true });
+    for (const pane of panes)
+      this.savedSinceDrop.delete(pane);
+  }
+
   private isOpen(name: string): boolean {
+    if (this.arriving.has(WebViewSessionKey.paneOf(name)))
+      return true;
     const panes = this.open.get(WebViewSessionKey.windowOf(name));
     if (Object.isUndefined(panes))
       return !this.hasWindows;
@@ -216,20 +348,34 @@ export class WebViewSessionStore {
   private async listAsync(test: (name: string) => boolean): Promise<readonly string[]> {
     const files: string[] = [];
     const profiles = this.locateProfiles();
-    for (const profile of await WebViewSessionStore.namesIn(profiles)) {
+    for (const profile of (await WebViewSessionStore.entriesIn(profiles)).filter(t => !t.isFile()).map(t => t.name)) {
       const folder = join(profiles, profile, Resources.webViewSessionsFolder);
       files.push(...(await WebViewSessionStore.namesIn(folder)).filter(t => test(t)).map(t => join(folder, t)));
     }
     return files;
   }
 
+  private async readSealedAsync(file: string, module: string): Promise<Buffer | null> {
+    try {
+      return await readFile(file);
+    }
+    catch (error) {
+      this.log(Resources.formatWebViewSessionLeft(module, String(error)));
+      return null;
+    }
+  }
+
   private async isUnreadAsync(file: string): Promise<boolean> {
     if (!this.unread.has(file))
       return false;
-    if (await FilePresence.existsAsync(file))
+    if (!await FilePresence.isMissingAsync(file))
       return true;
     this.unread.delete(file);
     return false;
+  }
+
+  private async keepsNothingAsync(file: string): Promise<boolean> {
+    return await this.storage.isUnprotectedInTimeAsync() && await FilePresence.isMissingAsync(file);
   }
 
   private async canProtectAsync(): Promise<boolean> {
@@ -263,10 +409,17 @@ export class WebViewSessionStore {
   }
 
   private static async namesIn(folder: string): Promise<readonly string[]> {
-    return await FilePresence.existsAsync(folder) ? readdir(folder) : [];
+    return (await WebViewSessionStore.entriesIn(folder)).map(t => t.name);
   }
 
-  private static locate(profileFolder: string, key: WebViewSessionKey): string {
-    return join(profileFolder, Resources.webViewSessionsFolder, key.fileName);
+  private static async entriesIn(folder: string): Promise<readonly Dirent[]> {
+    try {
+      return await readdir(folder, { withFileTypes: true });
+    }
+    catch (error) {
+      if (FilePresence.isMissing(error))
+        return [];
+      throw error;
+    }
   }
 }

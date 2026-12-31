@@ -160,6 +160,7 @@ export { WindowKeyList } from "../models/window-key-list.js";
 export { WindowStateKey } from "../models/window-state-key.js";
 export { WindowStateValue } from "../models/window-state-value.js";
 export { WindowStateWrite } from "../models/window-state-write.js";
+export { WindowStateWrites } from "../models/window-state-writes.js";
 export { WireMessage } from "../models/wire-message.js";
 export { WorkCount } from "../models/work-count.js";
 export { WorkKind } from "../models/work-kind.js";

@@ -64,6 +64,7 @@ export class WebViewBridge {
   private declarations: Promise<ReadonlyMap<string, WebViewDeclaration>> | undefined;
   private blockedPorts: ReadonlySet<number> | null = null;
   private blockedSerial: number = -1;
+  private portsRead: PromiseWithResolvers<void> = Promise.withResolvers();
   private connection: object | null = null;
 
   public constructor(options: IMainProcessOptions, windows: WindowRegistry, runtime: RuntimeCaller, opener: ShellOpener, engineFolder: WebViewEngineFolder, storage: ProtectedStorage,
@@ -89,7 +90,7 @@ export class WebViewBridge {
     const locateProfiles = (): string => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder);
     this.sessions = new WebViewSessionStore(locateProfiles, storage, log);
     const { sites } = options;
-    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen), () => this.readDeclarationsAsync(), options.settings.platform,
+    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen, options.process.hasAgents?.() === false, () => this.portsRead.promise), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press, isInPopUp) => this.sendShortcut(windowId, stroke, press, isInPopUp),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
@@ -124,6 +125,7 @@ export class WebViewBridge {
     const payload = response.payload ?? null;
     if (response.hasFailed || Object.isNull(payload)) {
       this.log.write(Resources.formatWebViewPortsUnread(response.failure?.message ?? String(null)));
+      this.portsRead.resolve();
       return;
     }
     await this.blockPortsAsync(payload);
@@ -135,6 +137,8 @@ export class WebViewBridge {
     this.host.dropClosed();
     this.blockedPorts = null;
     this.blockedSerial = -1;
+    this.portsRead.resolve();
+    this.portsRead = Promise.withResolvers();
   }
 
   public async blockPortsAsync(payload: JsonValue): Promise<void> {
@@ -146,12 +150,14 @@ export class WebViewBridge {
     }
     catch (error) {
       this.log.write(Resources.formatWebViewPortsInvalid(CaughtFailure.expect(error, JsonException).message));
+      this.portsRead.resolve();
       return;
     }
     if (blocked.serial <= this.blockedSerial)
       return;
     this.blockedPorts = new Set(blocked.ports);
     this.blockedSerial = blocked.serial;
+    this.portsRead.resolve();
     await this.runtime.callAsync(ShellMethods.webViewPortsBlocked, blocked.toJson());
   }
 
@@ -173,7 +179,7 @@ export class WebViewBridge {
   private fillScreen(windowId: number, isFullScreen: boolean): void {
     const full = this.windows.find(windowId)?.pageFullScreen;
     if (isFullScreen)
-      full?.enter(() => this.host.leaveFullScreen(windowId));
+      full?.enter(() => this.host.leaveFullScreen(windowId), () => this.host.whenPaintedAsync(windowId));
     else
       full?.leave();
   }

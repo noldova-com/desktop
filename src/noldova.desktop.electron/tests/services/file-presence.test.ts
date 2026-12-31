@@ -26,6 +26,8 @@ export class FilePresenceTests {
       const found = await Promise.all(["notes.txt", "nested", "missing.txt", join("notes.txt", "below")].map(t => FilePresence.existsAsync(join(folder, t))));
 
       Assert.areEqual("true,true,false,false", found.join(","));
+      const missing = await Promise.all(["notes.txt", "nested", "missing.txt", join("missing", "below"), "can't be asked for\0"].map(t => FilePresence.isMissingAsync(join(folder, t))));
+      Assert.areEqual("false,false,true,true,false", missing.join(","));
     }
     finally {
       await rm(folder, { recursive: true, force: true });

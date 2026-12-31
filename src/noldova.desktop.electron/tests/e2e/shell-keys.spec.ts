@@ -11,7 +11,7 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
 
 test.describe("the shell's keys", () => {
-  test("move between a group's tabs both ways and wrap, each tab back on the field its note last focused or on itself, close the tab, and show or hide each dock", async ({ mainProcess }) => {
+  test("move between a group's tabs both ways and wrap, each tab back on the field its note last focused or on itself, close the tab, and show or hide each side dock but not a bottom one the app has no panel for", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await ShellKeysFixture.note(window, 2).click();
     await expect(ShellKeysFixture.tag(window, 2)).toBeFocused();
@@ -33,13 +33,15 @@ test.describe("the shell's keys", () => {
     await expect(ShellKeysFixture.note(window, 2)).toHaveCount(0);
     await expect(ShellKeysFixture.tag(window, 1)).toBeFocused();
 
-    for (const dock of [ShellKeysFixture.left, ShellKeysFixture.bottom, ShellKeysFixture.right]) {
+    await window.keyboard.press(ShellKeysFixture.bottom.key);
+    for (const dock of [ShellKeysFixture.left, ShellKeysFixture.right]) {
       const collapsed = await ShellKeysFixture.isCollapsedAsync(window, dock.side);
       await window.keyboard.press(dock.key);
       await expect.poll(() => ShellKeysFixture.isCollapsedAsync(window, dock.side)).toBe(!collapsed);
       await window.keyboard.press(dock.key);
       await expect.poll(() => ShellKeysFixture.isCollapsedAsync(window, dock.side)).toBe(collapsed);
     }
+    expect(await ShellKeysFixture.isCollapsedAsync(window, ShellKeysFixture.bottom.side)).toBe(true);
     await mainProcess.checkpointAsync("shell-keys");
   });
 

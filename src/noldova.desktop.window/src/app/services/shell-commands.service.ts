@@ -54,6 +54,7 @@ import { NotificationListService } from "./notification-list.service.js";
 import { RegionFocusService } from "./region-focus.service.js";
 import { SettingsPageService } from "./settings-page.service.js";
 import { SupportService } from "./support.service.js";
+import { TabMoveService } from "./tab-move.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { ToolbarService } from "./toolbar.service.js";
@@ -81,6 +82,7 @@ export class ShellCommandsService {
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly renames: TabRenameService = inject(TabRenameService);
   private readonly tabSets: TabSetService = inject(TabSetService);
+  private readonly tabMoves: TabMoveService = inject(TabMoveService);
   private readonly regions: RegionFocusService = inject(RegionFocusService);
   private readonly settingsPages: SettingsPageService = inject(SettingsPageService);
   private readonly updates: UpdateService = inject(UpdateService);
@@ -126,6 +128,7 @@ export class ShellCommandsService {
     this.tabCommand(Resources.moveTabToPreviousGroupCommand, Resources.moveTabToPreviousGroupTitle, Resources.moveToGlyph, t => this.moveToGroup(t, -1), t => this.neighborOf(t, -1).length > 0,
       t => this.neighborOf(t, -1).length > 0),
     ...this.tabSets.commands,
+    ...this.tabMoves.commands,
     new CommandContribution(Resources.focusNextGroupCommand, Resources.focusNextGroupTitle, Resources.focusNextGroupGlyph, null, () => this.done(() => this.focusGroup(1)), () => this.focusable().length > 1),
     new CommandContribution(Resources.focusPreviousGroupCommand, Resources.focusPreviousGroupTitle, Resources.focusPreviousGroupGlyph, null, () => this.done(() => this.focusGroup(-1)),
       () => this.focusable().length > 1),
@@ -134,7 +137,7 @@ export class ShellCommandsService {
     new CommandContribution(Resources.focusPreviousRegionCommand, Resources.focusPreviousRegionTitle, Resources.focusPreviousRegionGlyph, null, () => this.done(() => this.regions.move(-1)),
       () => this.regions.hasStops()),
     ...Object.values(DockSide).map(side => new CommandContribution(Resources.toggleDockCommands[side], Resources.toggleDockTitles[side], Resources.hideDockGlyphs[side], null,
-      () => this.done(() => this.layout.toggleDock(side)), () => true, () => this.layout.layout().dock(side).isExpanded && !this.layout.geometry().closedSides.has(side))),
+      () => this.done(() => this.layout.toggleDock(side)), () => this.layout.canToggleDock(side), () => this.layout.isDockShown(side))),
     new CommandContribution(Resources.maximizeDockCommand, Resources.maximizeDockTitle, Resources.maximizeDockGlyph, null,
       commandArguments => this.done(() => {
         const side = this.maximizableDockOf(commandArguments);

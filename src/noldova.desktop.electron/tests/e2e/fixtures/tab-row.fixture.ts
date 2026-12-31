@@ -18,10 +18,11 @@ export class TabRowFixture {
       const box = scroller?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
       const actions = scroller?.querySelector(".nol-tab-group-actions")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
       const rect = t.getBoundingClientRect();
+      const start = scroller === null ? Number.NaN : Number.parseFloat(getComputedStyle(scroller).paddingInlineStart);
       const isClear = scroller !== null && getComputedStyle(scroller).direction === "rtl"
-        ? rect.right <= box.right + 1 && rect.left >= actions.right - 1
-        : rect.left >= box.left - 1 && rect.right <= actions.left + 1;
-      return isClear ? clear : JSON.stringify({ tab: [rect.left, rect.right], scroller: [box.left, box.right], actions: [actions.left, actions.right] });
+        ? rect.right <= box.right - start + 1 && rect.left >= actions.right - 1
+        : rect.left >= box.left + start - 1 && rect.right <= actions.left + 1;
+      return isClear ? clear : JSON.stringify({ tab: [rect.left, rect.right], scroller: [box.left, box.right], start, actions: [actions.left, actions.right] });
     }, TabRowFixture.CLEAR);
   }
 

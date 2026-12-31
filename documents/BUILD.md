@@ -112,7 +112,7 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
   Windows and Linux put the addresses after `--open-web-link --` so the app never reads an address as a launch option.
   Packaging and installing the app leave the choice of default browser to the person.
   The build also writes `productIsBrowserApp`, true when the app names a `browserModule`.
-  Its macOS package then also holds the reason macOS shows when it asks whether the app may find devices on local networks: the person opens an address there themselves.
+  The macOS package of an app that shows web pages and names no `permissionsModule` also holds the reason macOS shows when it asks whether the app may find devices on local networks: [its pages open addresses there](WEB-VIEWS.md#an-app-without-agents).
   An entry that passes `productIsBrowserApp` as `isBrowserApp` tells the window and its parts so, and one that passes none is taken for an app that is no browser, so a browser app's entry must pass it.
   The entry may also pass `providers`, which the window adds to its root injector after its own, so one replaces a window provider of the same token.
   It is for what only the app's own compiled code can make, such as a web worker, which Angular's application build bundles only from the app's code, never from a package in `node_modules`; the window names no such service itself.
@@ -138,6 +138,10 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
 - Each addon's build goes to `native/<platform>-<arch>/<addon>.node` in its package, named by Node.js's `process.platform` and the target's processor, `NOLDOVA_DESKTOP_ARCHITECTURE` when it is set and `process.arch` otherwise, such as `native/win32-arm64/windows-process.node`.
 - When `RELEASE_ADDONS` names a folder, as the organization's shared npm release sets it, the build compiles no addon and copies each declared addon's builds from `RELEASE_ADDONS/<package path>/<platform>-<arch>/<addon>.node`, such as `src/noldova.desktop.runtime/linux-arm64/posix-process.node`, for each Windows addon `win32-x64` and `win32-arm64` and for each POSIX addon `linux-x64`, `linux-arm64`, `darwin-x64` and `darwin-arm64`.
   It fails when any of them is missing, naming the package, the addon and the target, and it ignores the folder's other files.
+- A package lists standalone macOS programs in `noldova.macosPrograms`.
+  On a Mac the local build compiles each `src/native/<name>.c` with Apple clang for the current processor.
+  With `RELEASE_ADDONS` set, the build copies both `darwin-x64` and `darwin-arm64` programs from the same target folders as the addons, keeping their execute permissions.
+  The packaged app check on macOS looks for the runtime's `terminal-start` under `native/<target>/` outside the archive and checks its execute permission and Mach-O header.
 - The runtime loads the build for the platform and processor it runs on, and refuses with a message naming them when its package has no such build.
 
 ## Development builds
@@ -338,7 +342,15 @@ Each target is packaged through electron-builder for its platform and processor,
   Any other PE file in a Windows package, such as a bundled tool's under `resources`, as MinGit ships them, may also be a machine Windows 11 runs on the target's architecture, x86 on x64, and x64 and x86 on arm64; Windows 10 on Arm, which emulates x86 alone, isn't supported.
   The verified line of a Windows package names those machines and how many files of each the folder holds.
 - The smoke reads each source map in the installed `app.asar` and fails when two files of a package hold the same source file, naming both, since two copies of a module share no state.
+- When Windows runs the app as administrator, the smoke check follows its runtime discovery file in `data-elevated` for status, shutdown and cleanup.
+  It expects the window title to start with `Administrator: ` before the product or page name.
+  The app still receives `data` at launch and adds the suffix itself.
 - A Windows package's smoke first removes what an earlier run left installed, its install folder and its command on the user's Path, and `package-app.yml` removes it again after a smoke that failed or was cancelled, with `package-smoke --remove-leftover`, so a later run on that runner starts clean.
+- On macOS, the smoke test uses the login keychain when the package report says the app was signed for the target under test.
+  Unsigned packages and local smoke runs without a report use `--use-mock-keychain` so Chromium leaves the login keychain alone.
+  GitHub Actions and `release-install` require a report.
+  An unreadable report or one for a different target stops the check before installation.
+  The test still reads the cookie encryption fuse from the packaged executable.
 - A macOS package's smoke fails when the installed app's log says that it doesn't hear when fingers leave the trackpad, so its `scroll-phase` addon loads on each processor the app is packaged for.
 - It fails in the same way when the log says that the app can't read whether the system blocks its notifications, for its `notification-status` addon.
 - Before it quits the app, a Windows package's smoke removes the app's Start menu shortcut and closes its window, so the app shows its first notification, "still running", and fails unless the shortcut is back within 60 seconds and starts the app.

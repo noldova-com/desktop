@@ -978,6 +978,21 @@ export class WebViewDownloadRegistryTests {
     }, WebViewDownloadRegistryTests.UNMARKED, true);
   }
 
+  @TestMethod
+  public async saysWhetherADownloadOfTheWindowIsStillRunning(): Promise<void> {
+    await WebViewDownloadRegistryTests.runAsync("ToDownloads", async electron => {
+      const askAsync = (): Promise<unknown> => WebViewDownloadRegistryTests.invokeAsync(electron, "desktop:activeDownloads");
+      const answers = [await askAsync()];
+      const item = new FakeWebViewDownloadItem();
+      WebViewDownloadRegistryTests.download(electron, item);
+      answers.push(await askAsync(), await electron.ipcMain.invoke("desktop:activeDownloads", { sender: { id: 1 }, senderFrame: null }));
+      await WebViewDownloadRegistryTests.completeAsync(electron, item, "1");
+      answers.push(await askAsync());
+
+      Assert.areEqual("false,true,false,false", answers.join(","));
+    });
+  }
+
   private static withDriveAsync(run: (downloads: WebViewDownloadsFixture, folder: string) => Promise<void>): Promise<void> {
     let own: string | null = null;
     return WebViewDownloadRegistryTests.withFilesAsync({

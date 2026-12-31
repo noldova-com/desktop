@@ -65,6 +65,10 @@ export class WebViewSavedSession {
     return new WebViewSavedSession(new WebViewHistory(entries, this.history.index), this.scroll);
   }
 
+  public get holdsPage(): boolean {
+    return !String.isNullOrWhitespace(this.history.entries[this.history.index]?.pageState);
+  }
+
   public limit(): WebViewSavedSession {
     const { entries, index } = this.history;
     const start = Math.max(0, Math.min(index - Resources.webViewSessionEntryLimit / 2, entries.length - Resources.webViewSessionEntryLimit));

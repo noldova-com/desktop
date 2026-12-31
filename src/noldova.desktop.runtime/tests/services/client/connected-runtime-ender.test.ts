@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import path from "node:path";
 import { mock } from "node:test";
@@ -20,7 +20,7 @@ import { ProcessIdentity, ProcessTree } from "@noldova/context.processes";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StopPolicy, UpdateProcess } from "@noldova/desktop.protocol";
 import {
-  AttachOptions, ClientSettings, DataDirectory, DiscoveryReader, LaunchSettings, ModuleDatabase, OwnershipLock, type RuntimeClient, RuntimeEntry,
+  AttachOptions, ClientSettings, DataDirectory, DataDirectoryOwnedException, DiscoveryReader, LaunchSettings, ModuleDatabase, type RuntimeClient, RuntimeEntry,
   type RuntimeLauncher
 } from "@noldova/desktop.runtime";
 
@@ -28,9 +28,14 @@ import { ConnectedRuntime } from "../../../src/models/connected-runtime.js";
 import { ConnectedRuntimeReader } from "../../../src/services/client/connected-runtime.reader.js";
 import { ConnectedRuntimeEnder } from "../../../src/services/client/connected-runtime-ender.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
+import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
+import { OwnershipPlace } from "../../../src/services/ownership/ownership-place.js";
+import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
+import { OwnershipRecorder } from "../../../src/services/ownership/ownership-recorder.js";
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { HungRuntimeFixture } from "../../fixtures/hung-runtime.fixture.js";
+import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
@@ -83,11 +88,11 @@ export class ConnectedRuntimeEnderTests {
     const earlier = new UpdateProcess(stamp.processId, stamp.earliest - 3_600_000, stamp.latest - 3_600_000, stamp.role);
     const outcomes: boolean[] = [];
 
-    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(stamp, "another-token", ownership)));
-    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(stamp, token, "0:0")));
-    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(earlier, token, ownership)));
+    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(stamp, "another-token", ownership, null)));
+    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(stamp, token, "0:0", null)));
+    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(earlier, token, ownership, null)));
     await writeFile(directory.discoveryFile, "{");
-    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(stamp, token, ownership)));
+    outcomes.push(await ender.endFoundAsync(new ConnectedRuntime(stamp, token, ownership, null)));
 
     Assert.areEqual("false,false,false,false", outcomes.join(","));
     Assert.isTrue(hung.isRunning);
@@ -129,7 +134,7 @@ export class ConnectedRuntimeEnderTests {
     const earlier = new UpdateProcess(stamp.processId, stamp.earliest - milliseconds, stamp.latest - milliseconds, stamp.role);
     const ending = mock.method(ProcessTree, "endAsync", () => Promise.resolve(new List<ProcessIdentity>()));
     try {
-      Assert.isFalse(await ender.endFoundAsync(new ConnectedRuntime(earlier, token, ownership)));
+      Assert.isFalse(await ender.endFoundAsync(new ConnectedRuntime(earlier, token, ownership, null)));
 
       Assert.areEqual(calls, ending.mock.callCount());
       Assert.areEqual(ConnectedRuntimeEnderTests.left("the runtime this app was connected to is gone"), logs.join("\n"));
@@ -146,7 +151,7 @@ export class ConnectedRuntimeEnderTests {
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
     const { ender, stamp, token, ownership } = await ConnectedRuntimeEnderTests.stampAsync(directory, hung, logs);
-    const connected = new ConnectedRuntime(stamp, token, ownership);
+    const connected = new ConnectedRuntime(stamp, token, ownership, null);
     const ending = mock.method(ProcessTree, "endAsync", () => Promise.resolve(new List<ProcessIdentity>()));
     const reading = mock.method(ProcessIdentity, "readAsync");
     try {
@@ -223,7 +228,7 @@ export class ConnectedRuntimeEnderTests {
     Assert.isDefined(stamp);
 
     const isEnded = await new ConnectedRuntimeEnder(directory, process.platform, reader, t => logs.push(t))
-      .endFoundAsync(new ConnectedRuntime(stamp, "token", await reader.readOwnershipAsync() ?? String.empty));
+      .endFoundAsync(new ConnectedRuntime(stamp, "token", await reader.readOwnershipAsync() ?? String.empty, null));
 
     Assert.isFalse(isEnded);
     Assert.areEqual(0, logs.length);
@@ -291,13 +296,17 @@ export class ConnectedRuntimeEnderTests {
   }
 
   @TestMethod
-  public async endsARuntimeWhoseCloseWaitsForAFlushTheDiskNeverFinishesAndKeepsItsSave(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async endsARuntimeWhoseCloseWaitsForAFlushTheDiskNeverFinishesAndKeepsItsSave(isWithdrawn: boolean): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const launcher = ConnectedRuntimeEnderTests.launcher(directory, 3_000);
     const client = await ConnectedRuntimeEnderTests.connectAsync(launcher);
     await hung.closeOnAHeldFlushAsync();
+    if (isWithdrawn)
+      await rename(directory.discoveryFile, path.join(folder.path, "withdrawn.json"));
 
     const isEnded = await launcher.endUnstoppedAsync();
     const isGone = await WaitFixture.untilAsync(() => hung.isGone, 10_000);
@@ -329,6 +338,77 @@ export class ConnectedRuntimeEnderTests {
     Assert.areEqual(next.processId, (await DiscoveryReader.readAsync(directory))?.processId);
   }
 
+  @TestMethod
+  public async leavesTheConnectedRuntimeRunningOnceItLetGoAndAnotherHoldsTheDirectoryBeforeItPublishes(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using released = await HungRuntimeFixture.startAsync(directory.root);
+    const logs: string[] = [];
+    const launcher = ConnectedRuntimeEnderTests.launcher(directory, ConnectedRuntimeEnderTests.STOP_TIMEOUT, logs);
+    const client = await ConnectedRuntimeEnderTests.connectAsync(launcher);
+    await rename(directory.discoveryFile, path.join(folder.path, "withdrawn.json"));
+
+    await released.letGoAsync();
+    using next = OwnershipLock.acquire(directory);
+    const outcomes = [await launcher.endNowAsync()];
+    const recorder = new OwnershipRecorder(next, await OwnershipPlace.readAsync(directory), process.platform);
+    await recorder.recordAsync(UpdateBarrierFixture.PRESENCE, true);
+    outcomes.push(await launcher.endNowAsync());
+    await recorder.releaseAsync();
+
+    Assert.areEqual("false,false", outcomes.join());
+    Assert.isTrue(released.isRunning);
+    const left = ConnectedRuntimeEnderTests.left("another runtime took the data directory over");
+    Assert.areEqual([left, left].join("\n"), logs.join("\n"));
+    client.close();
+  }
+
+  @TestMethod
+  public async keepsTheDirectoryWithARuntimeThatCouldNotEmptyItsRecordUntilItsProcessEnds(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using kept = await HungRuntimeFixture.startAsync(directory.root);
+    const logs: string[] = [];
+    const launcher = ConnectedRuntimeEnderTests.launcher(directory, ConnectedRuntimeEnderTests.STOP_TIMEOUT, logs);
+    const client = await ConnectedRuntimeEnderTests.connectAsync(launcher);
+    await rename(directory.discoveryFile, path.join(folder.path, "withdrawn.json"));
+    const records = new OwnershipRecordFile(directory.root);
+    const before = await records.readAsync();
+
+    await kept.failToLetGoAsync();
+    Assert.throws(() => OwnershipLock.acquire(directory), DataDirectoryOwnedException);
+    await kept.giveUpAsync();
+    using next = OwnershipLock.acquire(directory);
+    const isEnded = await launcher.endNowAsync();
+
+    Assert.isTrue(next.isHeld);
+    Assert.areEqual(kept.processId, before?.process.processId);
+    Assert.areEqual(before?.generation, (await records.readAsync())?.generation);
+    Assert.isFalse(isEnded);
+    Assert.areEqual(ConnectedRuntimeEnderTests.left("the runtime this app was connected to is gone"), logs.join("\n"));
+    client.close();
+  }
+
+  @TestMethod
+  public async leavesARuntimeWithoutARecordRunningOnceItsDiscoveryIsGone(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using hung = await HungRuntimeFixture.startAsync(directory.root);
+    await OwnershipRecordFixture.emptyAsync(directory.root);
+    const launcher = ConnectedRuntimeEnderTests.launcher(directory, ConnectedRuntimeEnderTests.STOP_TIMEOUT);
+    const client = await ConnectedRuntimeEnderTests.connectAsync(launcher);
+    const withdrawn = path.join(folder.path, "withdrawn.json");
+
+    await rename(directory.discoveryFile, withdrawn);
+    Assert.isFalse(await launcher.endNowAsync());
+    Assert.isTrue(hung.isRunning);
+    await rename(withdrawn, directory.discoveryFile);
+
+    Assert.isTrue(await launcher.endNowAsync());
+    Assert.isTrue(await WaitFixture.untilAsync(() => hung.isGone, 10_000));
+    client.close();
+  }
+
   private static async stampAsync(directory: DataDirectory, hung: HungRuntimeFixture, logs: string[]): Promise<{
     readonly ender: ConnectedRuntimeEnder;
     readonly stamp: UpdateProcess;
@@ -350,8 +430,16 @@ export class ConnectedRuntimeEnderTests {
     return UpdateBarrierFixture.createLauncher(ConnectedRuntimeEnderTests.settings(directory, 5_000, 5_000, stopTimeout), RuntimeServerFixture.IDENTITY, undefined, t => logs.push(t));
   }
 
-  private static connectAsync(launcher: RuntimeLauncher): Promise<RuntimeClient> {
-    return launcher.attachAsync("main", new ClientListenerFixture(), StopPolicy.IfIdle, new AttachOptions(false));
+  private static async connectAsync(launcher: RuntimeLauncher): Promise<RuntimeClient> {
+    const reading = mock.method(ConnectedRuntimeReader.prototype, "readAsync");
+    try {
+      const client = await launcher.attachAsync("main", new ClientListenerFixture(), StopPolicy.IfIdle, new AttachOptions(false));
+      await Promise.allSettled(reading.mock.calls.map(t => t.result));
+      return client;
+    }
+    finally {
+      reading.mock.restore();
+    }
   }
 
   private static left(reason: string): string {

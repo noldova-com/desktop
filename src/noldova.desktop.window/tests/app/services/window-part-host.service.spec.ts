@@ -193,6 +193,7 @@ class EffectCase {
       EffectCase.of("listOpenDocumentsAsync", t => t.listOpenDocumentsAsync("notes.note"), t => t.openDocument("notes.note", "5", "Note 5")),
       EffectCase.of("readSetting", t => t.readSetting("notes.size"), (_, u) => u.publishEvent("desktop.settingsChanged", { name: "notes.size", value: 14, isSet: true })),
       EffectCase.of("onDocumentClosed", t => t.onDocumentClosed("notes.note", () => undefined)),
+      EffectCase.of("onDocumentLeaving", t => t.onDocumentLeaving("notes.note", () => Promise.resolve())),
       EffectCase.of("onTabGroupClosing", t => t.onTabGroupClosing("notes.note", () => undefined)),
       EffectCase.of("openTabGroup", t => t.openTabGroup("notes.note", { name: "Trip", color: "Blue", instances: ["1"] })),
       EffectCase.of("onPlaceShown", t => t.onPlaceShown("notes.list", () => undefined)),
@@ -960,6 +961,7 @@ describe("WindowPartHostService", () => {
     ]);
     expect(layout.layout().sideOf(layout.layout().groupOf(face)?.id ?? -1)).toBe(DockSide.Right);
     expect(layout.registry().view("clock.face")).toEqual(new ViewType("clock.face", DockSide.Left, false));
+    expect(layout.registry().canShowView("clock.face")).toBe(false);
     expect([labels.of(face).title, labels.of(face).icon]).toEqual(["Clock", "error"]);
     expect(host.findFailure(face)?.moduleId).toBe("clock");
     expect(host.findFailure(new DocumentTab("clock.page", "1"))).toBeNull();

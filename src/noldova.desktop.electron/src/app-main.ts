@@ -44,6 +44,7 @@ import { DailyCheckMark } from "./services/daily-check-mark.js";
 import { DeviceFileStore } from "./services/device-file-store.js";
 import { DeviceIdentity } from "./services/device-identity.js";
 import { ElectronWebViewEngine } from "./services/electron-web-view-engine.js";
+import { ElectronWindowCover } from "./services/electron-window-cover.js";
 import { ElectronWindowLayer } from "./services/electron-window-layer.js";
 import { FeedRequestGuard } from "./services/feed-request-guard.js";
 import { FeedSession } from "./services/feed-session.js";
@@ -173,7 +174,8 @@ await MainProcess.startAsync(
     powerSaveBlocker,
     powerMonitor,
     createWindow: t => new BrowserWindow(t),
-    createLayer: t => new ElectronWindowLayer(t.id)
+    createLayer: t => new ElectronWindowLayer(t.id),
+    createCover: t => ElectronWindowCover.create(t.id)
   },
   {
     argv: process.argv,
@@ -206,6 +208,7 @@ await MainProcess.startAsync(
     readAccountHomeFolder: () => userInfo().homedir,
     isElevated: () => WindowsElevation.create()?.isElevated() ?? false,
     areWebConnectionsPartitioned: () => ModuleDeclarationReader.read(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)).some(t => t.webViews?.privacy?.partitionConnections === true),
+    hasAgents: () => !Object.isNull(ProductInfo.current.permissionsModule),
     readLocalAddressModule: () => ProductInfo.current.localAddressModule,
     readWebViewsAsync: async () => new Map((await ModuleDeclarationReader.readAsync(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)))
       .flatMap(t => Object.isNull(t.webViews) ? [] : [[t.id, t.webViews] as const]))

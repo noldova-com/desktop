@@ -13,7 +13,8 @@ import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { UpdateProcess } from "@noldova/desktop.protocol";
 import {
   DataDirectory,
   DataDirectoryInspector,
@@ -22,8 +23,10 @@ import {
   OwnershipReleasedException
 } from "@noldova/desktop.runtime";
 
+import { OwnershipRecord } from "../../../src/models/ownership-record.js";
 import { DataFolder } from "../../../src/services/data-directory/data-folder.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 
 @TestClass
@@ -98,6 +101,68 @@ export class DataDirectoryInspectorTests {
 
     Assert.areEqual(DataDirectoryState.PreShell, inspection.state);
     Assert.areEqual(["attachments", "runtime.lock", "runtime.lock.sqlite", "noldova-desktop.db"].sort().join(","), inspection.entries.join(","));
+  }
+
+  @TestMethod
+  @TestData("ownership", "ownership")
+  @TestData("ownership/deeds.txt", "ownership/deeds.txt")
+  @TestData("ownership/holder.json", "ownership/holder.json")
+  @TestData("ownership/holder.json/deeds.txt", "ownership/holder.json")
+  @TestData("ownership/holder.json.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp", "ownership/holder.json.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp")
+  @TestData("ownership/holder.json.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp/deeds.txt", "ownership/holder.json.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp")
+  @TestData("Ownership", "Ownership")
+  public async movesOnlyWhatIsNotTheRuntimesOutOfThePlaceOfItsRecord(name: string, moved: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "noldova-desktop"));
+    using lock = OwnershipLock.acquire(directory);
+    const file = path.join(directory.root, name);
+    if (path.dirname(file) !== directory.root)
+      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    await writeFile(file, "mine", { mode: 0o600 });
+
+    const inspection = await DataDirectoryInspector.inspectAsync(directory);
+    const destination = await DataDirectoryInspector.moveAsideAsync(lock, DataDirectoryInspectorTests.MOMENT);
+
+    Assert.areEqual(moved, inspection.entries.join());
+    Assert.areEqual("mine", await readFile(path.join(destination ?? directory.root, name), "utf8"));
+    Assert.isNotNull(destination);
+  }
+
+  @TestMethod
+  public async keepsARecordAnEmptyOneAndAnEmptyProbeInTheirPlace(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "noldova-desktop"));
+    using lock = OwnershipLock.acquire(directory);
+    const record = new OwnershipRecord(new UpdateProcess(4_100, 1_000, 1_010, "runtime"), 501, "/opt/app", "0:0", "0:0", "first");
+    const states: DataDirectoryState[] = [];
+
+    await OwnershipRecordFixture.emptyAsync(directory.root);
+    states.push((await DataDirectoryInspector.inspectAsync(directory)).state);
+    await OwnershipRecordFixture.writeAsync(directory.root, record);
+    await mkdir(path.join(directory.root, "ownership", "holder.json.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp"));
+    states.push((await DataDirectoryInspector.inspectAsync(directory)).state);
+
+    Assert.areEqual([DataDirectoryState.Empty, DataDirectoryState.Empty].join(), states.join());
+    Assert.isNull(await DataDirectoryInspector.moveAsideAsync(lock, DataDirectoryInspectorTests.MOMENT));
+  }
+
+  @TestMethod
+  public async movesAFolderOfAnotherSpellingOnceAndLeavesTheRecordInIt(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "noldova-desktop"));
+    using lock = OwnershipLock.acquire(directory);
+    const other = path.join(directory.root, "Ownership");
+    await mkdir(other, { mode: 0o700 });
+    await writeFile(path.join(other, "deeds.txt"), "mine");
+    const isOnePlace = existsSync(path.join(directory.root, "ownership"));
+    await OwnershipRecordFixture.emptyAsync(directory.root);
+
+    const inspection = await DataDirectoryInspector.inspectAsync(directory);
+    const destination = await DataDirectoryInspector.moveAsideAsync(lock, DataDirectoryInspectorTests.MOMENT);
+
+    Assert.areEqual(isOnePlace ? "Ownership/deeds.txt" : "Ownership", inspection.entries.join());
+    Assert.areEqual("mine", await readFile(path.join(destination ?? directory.root, "Ownership", "deeds.txt"), "utf8"));
+    Assert.isTrue(existsSync(path.join(directory.root, "ownership", "holder.json")));
   }
 
   @TestMethod

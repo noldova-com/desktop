@@ -30,6 +30,10 @@ export class ViewTab extends Tab {
     return this.name === Resources.tabsView;
   }
 
+  public override get reopensInDock(): boolean {
+    return Object.isUndefined(this.instance) && !this.staysInDock;
+  }
+
   public override isAvailable(registry: ViewRegistry): boolean {
     return registry.hasView(this.name);
   }

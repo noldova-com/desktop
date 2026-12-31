@@ -13,8 +13,8 @@ export class ProtectedStorage {
   private readonly storage: ISecretStorageHost;
   private readonly platform: string;
   private readonly answerLimit: number;
-  private asked: Promise<boolean> | null = null;
-  private limited: Promise<boolean> | null = null;
+  private asked: Promise<boolean | null> | null = null;
+  private limited: Promise<boolean | null> | null = null;
 
   public constructor(storage: ISecretStorageHost, platform: string, answerLimit: number = Resources.keyringAnswerLimit) {
     this.storage = storage;
@@ -26,26 +26,25 @@ export class ProtectedStorage {
     return this.storage.getSelectedStorageBackend();
   }
 
-  public isProtectedAsync(): Promise<boolean> {
-    this.asked ??= this.readKeyMarkAsync().then(t => !Object.isNull(t)).finally(() => {
-      this.asked = null;
-      this.limited = null;
-    });
-    return this.asked;
+  public async isProtectedAsync(): Promise<boolean> {
+    return await this.askAsync() === true;
   }
 
   public async readKeyMarkAsync(): Promise<string | null> {
     try {
-      return await this.storage.isAsyncEncryptionAvailable() ? await this.probeAsync() : null;
+      return await this.readAsync();
     }
     catch {
       return null;
     }
   }
 
-  public isProtectedInTimeAsync(): Promise<boolean> {
-    this.limited ??= this.limitAsync(this.isProtectedAsync());
-    return this.limited;
+  public async isProtectedInTimeAsync(): Promise<boolean> {
+    return await this.answerInTimeAsync() === true;
+  }
+
+  public async isUnprotectedInTimeAsync(): Promise<boolean> {
+    return await this.answerInTimeAsync() === false;
   }
 
   public encryptAsync(text: string): Promise<Buffer> {
@@ -56,9 +55,26 @@ export class ProtectedStorage {
     return (await this.storage.decryptStringAsync(sealed)).result;
   }
 
-  private async limitAsync(answer: Promise<boolean>): Promise<boolean> {
-    const limit = Promise.withResolvers<boolean>();
-    const timer = setTimeout(() => limit.resolve(false), this.answerLimit);
+  private askAsync(): Promise<boolean | null> {
+    this.asked ??= this.readAsync().then(t => !Object.isNull(t), () => null).finally(() => {
+      this.asked = null;
+      this.limited = null;
+    });
+    return this.asked;
+  }
+
+  private async readAsync(): Promise<string | null> {
+    return await this.storage.isAsyncEncryptionAvailable() ? await this.probeAsync() : null;
+  }
+
+  private answerInTimeAsync(): Promise<boolean | null> {
+    this.limited ??= this.limitAsync(this.askAsync());
+    return this.limited;
+  }
+
+  private async limitAsync(answer: Promise<boolean | null>): Promise<boolean | null> {
+    const limit = Promise.withResolvers<null>();
+    const timer = setTimeout(() => limit.resolve(null), this.answerLimit);
     try {
       return await Promise.race([answer, limit.promise]);
     }

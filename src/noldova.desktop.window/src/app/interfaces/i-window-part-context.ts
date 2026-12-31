@@ -108,6 +108,7 @@ export interface IWindowPartContext {
   forgetDocument(name: string, instance: string): void;
   updateDocument(name: string, instance: string, update: IDocumentUpdate): void;
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
+  onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void;
   onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void;
   openTabGroup(document: string, group: IKeptTabGroup): void;
   onTabRenamed(name: string, listener: (instance: string, title: string) => void): () => void;

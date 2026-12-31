@@ -8,7 +8,8 @@
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
-  Failure, FailureCode, NotificationState, type QualifiedName, Response, SettingEntry, SettingKey, ShellMethods, WindowStateKey, WindowStateWrite
+  Failure, FailureCode, NotificationState, type QualifiedName, Response, SettingEntry, SettingKey, ShellMethods, WindowStateKey, WindowStateWrite,
+  WindowStateWrites
 } from "@noldova/desktop.protocol";
 import type { IRuntimeConnection } from "@noldova/desktop.electron";
 
@@ -77,6 +78,11 @@ export class FakeRuntimeConnection implements IRuntimeConnection {
     if (method.text === ShellMethods.writeWindowBounds.text || method.text === ShellMethods.writeWindowLayout.text) {
       const write = WindowStateWrite.fromJson(payload);
       this.states.set(`${method.member}:${write.key.device}:${write.key.window}`, write.value);
+      return Promise.resolve(Response.success("r", null));
+    }
+    if (method.text === ShellMethods.writeWindowLayouts.text) {
+      for (const { key: { device, window }, value } of WindowStateWrites.fromJson(payload).writes)
+        this.states.set(`writeWindowLayout:${device}:${window}`, value);
       return Promise.resolve(Response.success("r", null));
     }
     const key = WindowStateKey.fromJson(payload);

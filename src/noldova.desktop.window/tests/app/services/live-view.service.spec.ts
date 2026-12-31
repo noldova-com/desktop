@@ -171,6 +171,24 @@ describe("LiveViewService", () => {
     PreloadBridgeFixture.remove();
   });
 
+  it("takes no input in a frozen tab, also when its view is made or shown again meanwhile, and gives the focus back after", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const first = await showAsync(firstNote, 0);
+    const field = first.element.appendChild(document.createElement("input"));
+    field.focus();
+    layout.freeze([firstNote, secondNote]);
+    views.applyFrozen();
+    const now = first.element.inert;
+    const second = await showAsync(secondNote, 1);
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.body));
+    const during = [now, first.element.inert, second.element.inert, (await showAsync(plan, 2)).element.inert];
+    layout.thaw([firstNote, secondNote], true);
+    TestBed.tick();
+
+    expect(during).toEqual([true, true, true, false]);
+    expect([first.element.inert, second.element.inert, document.activeElement === field]).toEqual([false, false, true]);
+  });
+
   function slot(index: number): HTMLElement {
     return DomFixture.present(slots[index]);
   }

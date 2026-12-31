@@ -10,7 +10,7 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
-import type { WindowStateKey } from "@noldova/desktop.protocol";
+import { type WindowStateKey, WindowStateWrite } from "@noldova/desktop.protocol";
 
 import { WindowStateKind } from "../../enums/window-state-kind.js";
 import { ShellSaveKind } from "../../enums/shell-save-kind.js";
@@ -45,27 +45,38 @@ export class WindowStateStore implements AsyncDisposable {
   }
 
   public write(kind: WindowStateKind, key: WindowStateKey, value: JsonObject): void {
-    const text = JSON.stringify(value);
-    this.save(key, [kind], text, new ShellChange(Resources.formatWriteWindowState(kind), key.device, key.window, text));
+    void this.writeAsync(kind, [new WindowStateWrite(key, value)], ShellSaveKind.State);
+  }
+
+  public writeTogetherAsync(kind: WindowStateKind, writes: readonly WindowStateWrite[]): Promise<string | null> {
+    return this.writeAsync(kind, writes, ShellSaveKind.Kept);
   }
 
   public forget(key: WindowStateKey): void {
-    this.save(key, Object.values(WindowStateKind), null, new ShellChange(Resources.forgetWindowStateStatement, key.device, key.window));
+    void this.saveAsync(Object.values(WindowStateKind).map(t => [WindowStateStore.nameOf(t, key.device, key.window), null]), [key.window],
+      [new ShellChange(Resources.forgetWindowStateStatement, key.device, key.window)], ShellSaveKind.State);
   }
 
   public [Symbol.asyncDispose](): Promise<void> {
     return this.saves.finishAsync();
   }
 
-  private save(key: WindowStateKey, kinds: readonly WindowStateKind[], text: string | null, change: ShellChange): void {
+  private writeAsync(kind: WindowStateKind, writes: readonly WindowStateWrite[], saveKind: ShellSaveKind): Promise<string | null> {
+    const rows = writes.map(({ key, value }) => ({ key, text: JSON.stringify(value) }));
+    return this.saveAsync(rows.map(({ key, text }) => [WindowStateStore.nameOf(kind, key.device, key.window), text]), rows.map(t => t.key.window),
+      rows.map(({ key, text }) => new ShellChange(Resources.formatWriteWindowState(kind), key.device, key.window, text)), saveKind);
+  }
+
+  private async saveAsync(rows: readonly (readonly [string, string | null])[], windows: readonly string[], changes: readonly ShellChange[], kind: ShellSaveKind): Promise<string | null> {
     const states = this.states.value;
-    const pending = kinds.map(t => WindowStateStore.nameOf(t, key.device, key.window)).map(t => [t, states.set(t, text)] as const);
-    void this.saves.saveAsync([change], ShellSaveKind.State).then(failure => {
-      for (const [name, state] of pending)
-        states.settle(name, state, Object.isNull(failure));
-      if (!Object.isNull(failure))
-        this.diagnostics.write(Resources.formatWindowStateNotSaved(key.window, failure));
-    });
+    const pending = rows.map(([name, text]) => [name, states.set(name, text)] as const);
+    const failure = await this.saves.saveAsync(changes, kind);
+    for (const [name, state] of pending)
+      states.settle(name, state, Object.isNull(failure));
+    if (!Object.isNull(failure))
+      for (const window of windows)
+        this.diagnostics.write(Resources.formatWindowStateNotSaved(window, failure));
+    return failure;
   }
 
   private static nameOf(kind: WindowStateKind, device: string, window: string): string {

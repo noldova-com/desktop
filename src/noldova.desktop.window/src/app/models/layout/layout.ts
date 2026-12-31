@@ -174,15 +174,31 @@ export class Layout {
 
   public close(tab: Tab): Layout {
     const group = this.groupOf(tab);
-    if (Object.isNull(group))
-      return this;
-    const rest = group.without(tab);
-    return Object.isNull(rest) || (rest.isDocuments && rest.tabs.length === 0 && this.documentGroups.length > 1) ? this.withoutGroup(group.id) : this.withGroup(rest);
+    const side = Object.isNull(group) ? null : this.sideOf(group.id);
+    const layout = this.without(tab);
+    return Object.isNull(side) || !tab.reopensInDock ? layout : layout.withDock(layout.dock(side).withClosedView(tab.name));
+  }
+
+  public viewToShow(side: DockSide, registry: ViewRegistry): ViewTab | null {
+    const ordered = Layout.inDefaultOrder(registry.views.filter(t => t.defaultSide === side));
+    const first = [...ordered].sort((a, b) => a.defaultGroup - b.defaultGroup).map(t => t.name);
+    const tabs = [...this.dock(side).closedViews, ...first].filter(t => registry.canShowView(t)).map(t => new ViewTab(t));
+    return tabs.find(t => t.reopensInDock && !this.isOpen(t)) ?? null;
   }
 
   public activate(tab: Tab): Layout {
     const group = this.groupOf(tab);
     return Object.isNull(group) ? this : this.withGroup(group.activate(tab)).reveal(group.id).focusDocuments(group.id);
+  }
+
+  public withSelectionOf(other: Layout): Layout {
+    const shown = other.documentGroups.reduce<Layout>((layout, t) => Object.isNull(t.active) ? layout : layout.showInGroup(t.active), this).focusDocuments(other.documents.id);
+    return new Layout(other.docks, shown.middle, shown.bottomSpan, shown.toolbars, shown.documents.id, shown.middleSize, shown.viewToolbars);
+  }
+
+  public hasSelectionOf(other: Layout): boolean {
+    const [active, others] = [this.documents.active, other.documents.active];
+    return this.documents.id === other.documents.id && this.maximizedSide === other.maximizedSide && (active?.equals(others) ?? Object.isNull(others));
   }
 
   public showInGroup(tab: Tab): Layout {
@@ -194,7 +210,7 @@ export class Layout {
     const target = this.group(groupId);
     if (Object.isNull(target) || !this.takes(tab, target))
       return this;
-    const layout = target.has(tab) ? this : this.close(tab);
+    const layout = target.has(tab) ? this : this.without(tab);
     const moved = layout.withGroup(target.insert(this.openOf(tab), index));
     return (isRevealing ? moved.reveal(groupId) : moved).focusDocuments(groupId);
   }
@@ -206,7 +222,7 @@ export class Layout {
   public splitGroup(tab: Tab, groupId: number, edge: PanelEdge): Layout {
     if (!this.canSplit(tab, groupId))
       return this;
-    const layout = this.close(tab);
+    const layout = this.without(tab);
     const open = this.openOf(tab);
     const added = open.isMovable ? new TabGroup(layout.nextId, [open], open) : new DocumentGroup([open], open, null, layout.nextId);
     return layout.withRegions(t => t.splitGroup(groupId, added, edge, added.id + 1)).reveal(added.id).focusDocuments(added.id);
@@ -218,7 +234,7 @@ export class Layout {
     const source = this.groupOf(tab);
     if (!Object.isNull(source) && this.dock(side).root === source && source.tabs.length === 1)
       return this.withDock(this.dock(side).withCollapsed(false));
-    const layout = this.close(tab);
+    const layout = this.without(tab);
     const dock = layout.dock(side);
     const open = this.openOf(tab);
     const added = new TabGroup(layout.nextId, [open], open);
@@ -331,6 +347,15 @@ export class Layout {
 
   private keepsEmptyDocuments(tab: Tab, group: TabGroup): boolean {
     return group.isDocuments && tab.isMovable && this.documentGroups.length === 1;
+  }
+
+  private without(tab: Tab): Layout {
+    const group = this.groupOf(tab);
+    if (Object.isNull(group))
+      return this;
+    const rest = group.without(tab);
+    return Object.isNull(rest) || (rest.isDocuments && rest.tabs.length === 0 && this.documentGroups.length > 1)
+      ? this.withoutGroup(group.id) : this.withGroup(rest);
   }
 
   private withoutGroup(id: number): Layout {

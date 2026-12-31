@@ -114,6 +114,7 @@ import { SettingOptionsService } from "./setting-options.service.js";
 import { SettingsService } from "./settings.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 import { TabLabelService } from "./tab-label.service.js";
+import { TabMoveService } from "./tab-move.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { TabSetService } from "./tab-set.service.js";
 import { TimeFormatService } from "./time-format.service.js";
@@ -136,6 +137,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly liveViews: LiveViewService = inject(LiveViewService);
   private readonly opener: DocumentOpenerService = inject(DocumentOpenerService);
   private readonly tabSets: TabSetService = inject(TabSetService);
+  private readonly tabMoves: TabMoveService = inject(TabMoveService);
   private readonly documentInstances: DocumentInstancesService = inject(DocumentInstancesService);
   private readonly history: DocumentHistoryService = inject(DocumentHistoryService);
   private readonly edits: EditTargetService = inject(EditTargetService);
@@ -422,6 +424,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.documentInstances.onClosed(name, listener);
   }
 
+  public onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void {
+    return this.tabMoves.onLeaving(document, listener);
+  }
+
   public onTabGroupClosing(document: string, listener: (group: IKeptTabGroup) => void): () => void {
     return this.tabSets.onClosing(document, listener);
   }
@@ -464,14 +470,13 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public openDocumentLook(moduleId: string, name: string, instance: string, change: IDocumentUpdate): void {
     const tab = new DocumentTab(name, instance);
-    const isOpen = this.documentInstances.instancesOf(name).includes(instance) || [...this.startOpens, ...this.pendingOpens].some(t => t.isFor(moduleId, name, instance));
-    const look = isOpen ? this.labels.lookOf(tab) : DocumentLook.none;
-    this.labels.setLook(tab, look.updated(change));
+    const isOpen = this.documentInstances.instancesOf(name).includes(instance) || this.layout.waitsToOpen(tab) || [...this.startOpens, ...this.pendingOpens].some(t => t.isFor(moduleId, name, instance));
+    this.labels.changeLook(tab, isOpen ? this.labels.lookOf(tab) : DocumentLook.none, change);
   }
 
   public updateDocumentLook(name: string, instance: string, change: IDocumentUpdate): void {
     const tab = new DocumentTab(name, instance);
-    this.labels.setLook(tab, this.labels.lookOf(tab).updated(change));
+    this.labels.changeLook(tab, this.labels.lookOf(tab), change);
   }
 
   public updateDocument(moduleId: string, name: string, instance: string, title: string | null, breadcrumb: readonly string[] | null, breadcrumbIcon: string | null = null): void {
@@ -747,7 +752,8 @@ export class WindowPartHostService implements IWindowPartHost {
       new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.showsWorkDot).map(u => u.name))),
       declared.flatMap(t => t.tabRowPlace ?? []),
       new Set(failures.flatMap(t => t.documentNames)),
-      new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.drawsWindowRow).map(u => u.name)))));
+      new Set(this.activations.flatMap(t => t.context.documents.filter(u => u.drawsWindowRow).map(u => u.name))),
+      new Set(failed.map(t => t.name))));
   }
 
   private createPartInjector(context: IWindowPartContext, isActiveDocument: Signal<boolean>): Injector {

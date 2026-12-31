@@ -14,8 +14,8 @@ import { TestBed } from "@angular/core/testing";
 import { AppearanceService, DefaultTheme, DialogService, ModePreference, ThemeMode, Typography } from "@noldova/ui.components.angular";
 import { SettingChange, SettingEntry, SettingKey, SettingsSnapshot } from "@noldova/desktop.protocol";
 
+import { BottomDockSpan } from "../../../../src/app/enums/bottom-dock-span";
 import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
-import { DockSide } from "../../../../src/app/enums/dock-side";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { AppearancePreferences } from "../../../../src/app/models/appearance-preferences";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
@@ -603,7 +603,7 @@ describe("WindowComponent", () => {
     const layout = TestBed.inject(LayoutService);
     await vi.waitFor(() => expect(bridge.layout).toBeNull());
     await layout.loadAsync();
-    layout.toggleDock(DockSide.Left);
+    layout.setBottomSpan(BottomDockSpan.Between);
 
     bridge.requestClose("request");
 
@@ -619,7 +619,7 @@ describe("WindowComponent", () => {
     await fixture.whenStable();
     const layout = TestBed.inject(LayoutService);
     await layout.loadAsync();
-    layout.toggleDock(DockSide.Left);
+    layout.setBottomSpan(BottomDockSpan.Between);
     const failure = new Error("This device has no identity, so the window's layout is not kept.");
     vi.spyOn(TestBed.inject(LayoutStoreService), "writeAsync").mockRejectedValue(failure);
     vi.spyOn(console, "error").mockImplementation(() => undefined);

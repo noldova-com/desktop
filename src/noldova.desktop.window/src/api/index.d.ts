@@ -1326,10 +1326,10 @@ export interface IWebViewNavigateOptions {
   readonly keepsAsking?: boolean;
 
   /**
-   * Whether this address, typed, chosen from bookmarks or history, or received through openBrowserLink, may be on this
-   * computer or its network that the allowed origins don't name. It counts only in the module that makes the app a web browser, in an app
-   * without a permissions module, and in a view open to public pages. For openBrowserLink also set keepsAsking and leave countsAsPress off,
-   * which opens no name of the local network, such as nas or printer.local.
+   * Whether this address was typed, chosen from bookmarks or history, or received through openBrowserLink, so that a file
+   * handed to the browser may open. It counts only in the module that makes the app a web browser, in an app
+   * without a permissions module, and in a view open to public pages; web addresses open there without it. For openBrowserLink also set
+   * keepsAsking and leave countsAsPress off.
    * Never set it for a link in a page or a tab's restored address; for an address a page chose, set
    * {@link IWebViewNavigateOptions.pageOrigin} instead. Defaults to false.
    */
@@ -1337,10 +1337,9 @@ export interface IWebViewNavigateOptions {
 
   /**
    * The origin of the page that chose this address, as the event of its new-window request names it, or null when it names
-   * none. Set it for every address a page chose and the module opens in another view, such as a new tab. In the module that makes the app a
-   * web browser, under the same conditions as opensLocal, the address may then be an IP address on this computer or its
-   * network, or localhost, but no name of the local network, also with opensLocal. A server there gets the request as one
-   * that another site sent, without the cookies it keeps for its own pages. Leave it out when no page chose the address.
+   * none. Set it for every address a page chose and the module opens in another view, such as a new tab. A server on this
+   * computer or its network then gets the request as one that another site sent, without the cookies it keeps for its own
+   * pages. Leave it out when no page chose the address.
    */
   readonly pageOrigin?: string | null;
 
@@ -3751,6 +3750,39 @@ export interface IWindowPartContext {
   onDocumentClosed(name: string, listener: (instance: string) => void): () => void;
 
   /**
+   * Lets the person move tabs of one of the module's documents to another
+   * window of the app: by dragging a tab out of its window, onto another
+   * window's tabs, or with Move to window in the tab's menu. Without a
+   * listener the document's tabs stay in their window. The listener runs in
+   * the window the tab leaves, before the tab closes there; when its promise
+   * settles, the tab opens in the other window with the same instance, so
+   * the part saves there what its document needs to come back, and closes
+   * nothing: another tab of the group or the other window may still refuse,
+   * and then the same tab stays open with the same view. From the listener's
+   * call until the tab has moved or stays, the tab takes no input, and a close
+   * of it waits. The tab's close after a move tells no {@link onDocumentClosed}
+   * listener. When the promise rejects or doesn't settle within 4 seconds, the
+   * tab stays and the error is reported; it stays too when the listener is
+   * removed or replaced meanwhile. The part's deactivation removes the
+   * listener. A document has one listener; a later one takes its place.
+   *
+   * @param document The document's name.
+   * @param listener Called with the instance whose tab leaves the window.
+   * @returns A function that removes the listener.
+   * @throws Error synchronously when the document belongs to another module
+   * or the module does not declare it.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function letPagesMove(context: IWindowPartContext, saveAsync: (page: string) => Promise<void>): () => void {
+   *   return context.onDocumentLeaving("browser.page", saveAsync);
+   * }
+   * ```
+   */
+  onDocumentLeaving(document: string, listener: (instance: string) => Promise<void>): () => void;
+
+  /**
    * Listens for the person closing a group of tabs to keep it, just before its
    * tabs close, so the part can open it again later with {@link openTabGroup}.
    * A group whose close a tab's close check refuses is not told of, and an
@@ -5485,6 +5517,8 @@ export interface IWindowWebViews {
   /**
    * Keeps what the person chose for a site, whether a page asked or not;
    * `Ask` forgets an earlier choice. A page sees it once it is loaded again.
+   * For the camera and the microphone, `Ask` and `Block` also load the site's
+   * pages that were let use it again, and the promise settles once it ended there.
    *
    * @param profileKey The profile's key.
    * @param choice The site, the permission and what the person chose.
@@ -5503,7 +5537,8 @@ export interface IWindowWebViews {
 
   /**
    * Forgets what the person chose for one site of a profile, or for all of
-   * them, so they ask again.
+   * them, so they ask again. Pages that were let use the camera or the
+   * microphone are loaded again, and the promise settles once it ended there.
    *
    * @param profileKey The profile's key.
    * @param origin The site's exact origin; every site when omitted.

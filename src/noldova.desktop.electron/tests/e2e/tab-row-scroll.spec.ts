@@ -18,6 +18,31 @@ function keysOf(tabs: Locator, name: string = "data-tab-key"): Promise<(string |
   return tabs.evaluateAll((t, attribute) => t.map(u => u.getAttribute(attribute)), name);
 }
 
+test("a tab the browser engine scrolls into view stops at the row's buttons and at its start, in the documents and in a dock, in both directions", async ({ mainProcess }) => {
+  const window = mainProcess.window;
+  await mainProcess.useViewportAsync(1280, 800);
+  for (const direction of ["ltr", "rtl"] as const) {
+    await TabRowFixture.setDirectionAsync(window, direction);
+    for (const place of [":not([data-side])", "[data-side=Right]"]) {
+      const group = window.locator(`nol-tab-group${place}`).first();
+      const scroller = group.locator(".nol-tab-group-scroller");
+      const tabs = group.locator(".nol-tab-group-strip > nol-tab");
+      await expect.poll(() => scroller.evaluate(t => t.scrollWidth > t.clientWidth), { message: `the tabs overflow, ${place}, ${direction}` }).toBe(true);
+      const tab = tabs.nth(Math.floor(await tabs.count() / 2));
+      for (const from of ["start", "end"] as const) {
+        await scroller.evaluate((t, side) => {
+          t.scrollLeft = side === "start" ? 0 : t.scrollWidth * (getComputedStyle(t).direction === "rtl" ? -1 : 1);
+        }, from);
+        expect(await TabRowFixture.clearanceOf(tab), `the tab lies out of view, from the ${from}, ${place}, ${direction}`).not.toBe(TabRowFixture.CLEAR);
+        await tab.evaluate(t => {
+          t.scrollIntoView({ block: "nearest", inline: "nearest" });
+        });
+        expect(await TabRowFixture.clearanceOf(tab), `the tab shows whole, from the ${from}, ${place}, ${direction}`).toBe(TabRowFixture.CLEAR);
+      }
+    }
+  }
+});
+
 test.describe("a side group's tab row at the default window size", () => {
   test("scrolls sideways by wheel and by its thin thumb, keeps the active tab whole, and scrolls a tab chosen in Show all tabs into view, in light and dark", async ({ mainProcess }) => {
     const window = mainProcess.window;

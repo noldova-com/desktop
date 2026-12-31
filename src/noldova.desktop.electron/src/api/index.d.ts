@@ -26,7 +26,7 @@ import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, No
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
-  LaunchException, type LaunchSettings, type ProcessPresence, type ProductTrayItem, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
+  LaunchException, type LaunchSettings, type LeftoverRuntime, type ProcessPresence, type ProductTrayItem, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
 } from "@noldova/desktop.runtime";
 
 export { LinkPolicy } from "@noldova/desktop.protocol";
@@ -39,6 +39,11 @@ export declare enum StartupStateKind {
    * The main process is starting or attaching to the runtime.
    */
   Connecting = "Connecting",
+
+  /**
+   * The main process waits for a runtime that is still closing, or doesn't answer, to give up the data directory.
+   */
+  Closing = "Closing",
 
   /**
    * The data directory holds data from before the shell; the person may move it aside.
@@ -59,6 +64,11 @@ export declare enum StartupStateKind {
    * A newer build's runtime owns the data directory and this build cannot start it.
    */
   NewerBuild = "NewerBuild",
+
+  /**
+   * A runtime that doesn't answer holds the data directory; the person may end it when it could be confirmed.
+   */
+  LeftoverRuntime = "LeftoverRuntime",
 
   /**
    * The runtime could not be started or reached; the person may try again.
@@ -3211,6 +3221,22 @@ export interface IMainProcessEnvironment {
   areWebConnectionsPartitioned(): boolean;
 
   /**
+   * Tells whether agents can act in the app, as `ProductInfo.permissionsModule` says. In an app without agents, web views open every address
+   * but the app's own endpoints. An app whose environment has no such method keeps the rules of an app with agents.
+   *
+   * @returns `true` when the app names a module that answers permission requests.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function limitsAddresses(process: IMainProcessEnvironment): boolean {
+   *   return process.hasAgents?.() !== false;
+   * }
+   * ```
+   */
+  hasAgents?(): boolean;
+
+  /**
    * Reads which module may open addresses on this computer or its network for the person, as `ProductInfo.localAddressModule` says.
    *
    * @returns The module's id, or `null` when none may.
@@ -3747,6 +3773,24 @@ export interface IRuntimeLauncher {
    * ```
    */
   endNowAsync(): Promise<boolean>;
+
+  /**
+   * Ends a runtime that didn't answer, after the person agreed to it, as `RuntimeLauncher.endLeftoverAsync` does.
+   *
+   * @param leftover The runtime the person was shown.
+   * @returns A promise of whether the runtime was ended.
+   * @throws The rejections of `RuntimeLauncher.endLeftoverAsync`.
+   * @example
+   * ```ts
+   * import type { IRuntimeLauncher } from "@noldova/desktop.electron";
+   * import type { LeftoverRuntime } from "@noldova/desktop.runtime";
+   *
+   * export function endAsync(launcher: IRuntimeLauncher, leftover: LeftoverRuntime): Promise<boolean> {
+   *   return launcher.endLeftoverAsync(leftover);
+   * }
+   * ```
+   */
+  endLeftoverAsync(leftover: LeftoverRuntime): Promise<boolean>;
 }
 
 /**
@@ -6180,9 +6224,10 @@ export interface IWebViewContents {
   takeDialogs(run: (request: IWebViewBoxRequest, answer: (isAccepted: boolean, text: string) => void) => void, cancel: () => void): void;
 
   /**
-   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too.
+   * Whether another page of the app has a frame in this page's process, so ending the process would end that page too; for one page, whether that page itself runs in this page's process.
    *
-   * @returns True when another page has.
+   * @param other The web contents' id of the one page to ask about; any other page when left out.
+   * @returns True when another page has, or when the one page runs there.
    * @example
    * ```ts
    * import type { IWebViewContents } from "@noldova/desktop.electron";
@@ -6192,7 +6237,7 @@ export interface IWebViewContents {
    * }
    * ```
    */
-  sharesProcess(): boolean;
+  sharesProcess(other?: number): boolean;
 
   /**
    * Ends the page's process at once, which lets a page that no longer responds load again.
@@ -6468,7 +6513,7 @@ export interface IWebViewContents {
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
 
   /**
-   * Listens for a page that refuses to be left, with `beforeunload`; the page stays.
+   * Listens for a page that refuses to be left, with `beforeunload`; the page stays unless the listener prevents the event.
    *
    * @param event The event's name.
    * @param listener Runs on each refusal.
@@ -6482,7 +6527,7 @@ export interface IWebViewContents {
    * }
    * ```
    */
-  on(event: "will-prevent-unload", listener: () => void): unknown;
+  on(event: "will-prevent-unload", listener: (event: IPreventableEvent) => void): unknown;
 
   /**
    * Listens for a frame about to navigate, which the listener may cancel.
@@ -7511,6 +7556,11 @@ export interface IWebViewRedirect {
    * The IP address the response came from, when the engine connected to one.
    */
   readonly ip?: string;
+
+  /**
+   * Whether the response is one the profile's cache kept.
+   */
+  readonly fromCache?: boolean;
 }
 
 /**
@@ -7527,6 +7577,47 @@ export interface IWindowLayerRequest {
    * The name the page gives what it opens.
    */
   readonly frameName: string;
+}
+
+/**
+ * A plain dark page over everything a window shows, at any size the window takes, so nothing of its content is seen
+ * while the system changes the window's size.
+ */
+export interface IWindowCover {
+  /**
+   * Shows the cover above every other view in the window, when it is ready at once: it never waits for a cover that is
+   * still loading, so none shows late.
+   *
+   * @returns A promise that gives `true` once the cover has painted, so the content below it is no longer seen, or `false`
+   * when it isn't ready, is lost, or was hidden before it had painted.
+   * @example
+   * ```ts
+   * import type { IWindowCover } from "@noldova/desktop.electron";
+   *
+   * export async function changeCoveredAsync(cover: IWindowCover, change: () => void): Promise<void> {
+   *   const isCovered = await cover.showAsync();
+   *   change();
+   *   if (isCovered)
+   *     cover.hide();
+   * }
+   * ```
+   */
+  showAsync(): Promise<boolean>;
+
+  /**
+   * Takes the cover away, also while `showAsync` still waits for it to paint, which then gives `false`; does nothing when
+   * it isn't shown.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowCover } from "@noldova/desktop.electron";
+   *
+   * export function end(cover: IWindowCover): void {
+   *   cover.hide();
+   * }
+   * ```
+   */
+  hide(): void;
 }
 
 /**
@@ -9203,6 +9294,21 @@ export interface IMainProcessWindow {
   close(): void;
 
   /**
+   * Closes the window at once, without its `close` event and without asking
+   * its page; its `closed` event still comes.
+   *
+   * @example
+   * ```ts
+   * import type { IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function drop(window: IMainProcessWindow): void {
+   *   window.destroy();
+   * }
+   * ```
+   */
+  destroy(): void;
+
+  /**
    * Listens for the window being asked to close, which the listener may cancel; for the window being resized, moved,
    * maximized or restored from maximized; or for its page no longer responding or responding again.
    *
@@ -10119,6 +10225,29 @@ export interface IElectron {
    * ```
    */
   createLayer(window: IMainProcessWindow): IWindowLayer;
+
+  /**
+   * Prepares a plain dark cover for a window's whole content. Keep it for as long as the window is open: it loads once, on
+   * macOS when the window's first web view comes and otherwise at the first `showAsync`, which then gives `false`.
+   *
+   * @param window The window.
+   * @returns The cover, hidden until it is shown.
+   * @example
+   * ```ts
+   * import type { IElectron, IMainProcessWindow } from "@noldova/desktop.electron";
+   *
+   * export function coverChanges(electron: IElectron, window: IMainProcessWindow): (change: () => void) => Promise<void> {
+   *   const cover = electron.createCover(window);
+   *   return async change => {
+   *     const isCovered = await cover.showAsync();
+   *     change();
+   *     if (isCovered)
+   *       cover.hide();
+   *   };
+   * }
+   * ```
+   */
+  createCover(window: IMainProcessWindow): IWindowCover;
 }
 
 /**
@@ -10537,6 +10666,19 @@ export declare class StartupState {
   public static connecting(description?: string, elapsed?: string, explanation?: StartExplanation): StartupState;
 
   /**
+   * The state while another runtime that still holds the data directory is waited for.
+   *
+   * @returns The state.
+   * @example
+   * ```ts
+   * import { StartupState } from "@noldova/desktop.electron";
+   *
+   * export const state: StartupState = StartupState.closing();
+   * ```
+   */
+  public static closing(): StartupState;
+
+  /**
    * The state when data from before the shell must be moved aside first.
    *
    * @param location Where the data is.
@@ -10591,6 +10733,21 @@ export declare class StartupState {
    * ```
    */
   public static newerBuild(version: string): StartupState;
+
+  /**
+   * The state when a runtime that doesn't answer holds the data directory.
+   * Its details are the process, with its program's name when that differs from the app's, and the program's full path.
+   *
+   * @param leftover The runtime the person may end, or null when it could not be confirmed.
+   * @returns The state.
+   * @example
+   * ```ts
+   * import { StartupState } from "@noldova/desktop.electron";
+   *
+   * export const state: StartupState = StartupState.leftoverRuntime(null);
+   * ```
+   */
+  public static leftoverRuntime(leftover: LeftoverRuntime | null): StartupState;
 
   /**
    * The state when the runtime could not be started or reached.
@@ -11351,8 +11508,9 @@ export declare class UpdateSaveCoordinator {
 /**
  * Fills the display with a window while a web view's page is full screen in it, and puts the window back as it was. The
  * page itself already covers the window then. On macOS that is the system's own full screen, a space of its own on
- * the window's display, so every other display keeps its menu bar and its Dock. A window the person had already put in full
- * screen stays so.
+ * the window's display, so every other display keeps its menu bar and its Dock, and a plain dark cover hides the window's
+ * content until it has painted at its new size, for at most 2 seconds. A window the person had already put in full screen
+ * stays so.
  */
 export declare class PageFullScreen {
   /**
@@ -11361,6 +11519,8 @@ export declare class PageFullScreen {
    * @param window The window.
    * @param bounds Keeps the window's bounds; it keeps saving those from before the page went full screen until it leaves.
    * @param platform The operating system's name, as Node reports it.
+   * @param cover Hides the window's content on macOS while the system changes its size; nothing hides it when left out or
+   * `null`.
    * @example
    * ```ts
    * import { type IMainProcessWindow, PageFullScreen, type WindowBoundsKeeper } from "@noldova/desktop.electron";
@@ -11370,12 +11530,14 @@ export declare class PageFullScreen {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string);
+  public constructor(window: IMainProcessWindow, bounds: WindowBoundsKeeper, platform: string, cover?: IWindowCover | null);
 
   /**
    * Fills the display with the window, unless it is in full screen already; does nothing while a page is full screen.
    *
    * @param endPage Ends the page's full screen at once, without waiting for the page.
+   * @param whenPaintedAsync Resolves once the page has painted at the size it has when this is called; the cover goes then.
+   * Left out, the cover goes once the window's own page has painted.
    * @example
    * ```ts
    * import type { PageFullScreen } from "@noldova/desktop.electron";
@@ -11385,7 +11547,7 @@ export declare class PageFullScreen {
    * }
    * ```
    */
-  public enter(endPage: () => void): void;
+  public enter(endPage: () => void, whenPaintedAsync?: () => Promise<unknown>): void;
 
   /**
    * Puts the window back where {@link PageFullScreen.enter} found it, maximized again when it was; does nothing when it
@@ -11479,6 +11641,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * @param isWayland Whether the app runs on Wayland, whose compositor places each window it shows, so the window's bounds
    * keep the saved position rather than the system's, and `comeForward` shows a window again; false when left out.
    * @param key The key the window's bounds and layout are kept under; `main` when left out.
+   * @param cover Hides the window's content on macOS while a page goes in and out of full screen; nothing hides it when left
+   * out or `null`.
    * @example
    * ```ts
    * import { type ICloseGuard, type IMainProcessLog, type IMainProcessWindow, type IDisplayHost, OpenWindow } from "@noldova/desktop.electron";
@@ -11488,7 +11652,8 @@ export declare class OpenWindow implements IQuitPrompt {
    * }
    * ```
    */
-  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland?: boolean, key?: string);
+  public constructor(window: IMainProcessWindow, displays: IDisplayHost, log: IMainProcessLog, guard: ICloseGuard, platform: string, isWayland?: boolean, key?: string,
+    cover?: IWindowCover | null);
 
   /**
    * Shows the page the question about work in progress, or takes it away.
@@ -12908,7 +13073,8 @@ export declare class RuntimeStartup {
  * Judges a web view's addresses against its allowed origins. The address checks hold for every request of the view's profile: the URL
  * parses, is at most 32768 characters long, has a web scheme and no credentials, isn't link-local, unspecified or one of the app's own
  * loopback endpoints, and reaches a loopback or private host only when an exact allowed origin names it; a WebSocket connects only to an
- * allowed origin. The navigation checks add that a page or a frame loads only an allowed origin, or the empty page.
+ * allowed origin. An unlimited check, for an app without agents, refuses no kind of address but the app's own endpoints.
+ * The navigation checks add that a page or a frame loads only an allowed origin, or the empty page.
  */
 export declare class WebViewOriginCheck {
   /**
@@ -12919,6 +13085,8 @@ export declare class WebViewOriginCheck {
    * @param neverAllowedPorts The loopback ports of the app's own endpoints, refused even when an allowed origin names them, or a function
    * read at each check that answers them, or `null` while they are unknown, when every loopback port is refused; none by default.
    * @param areSitesOpen Whether sites may load at all: when `false`, every HTTP, HTTPS and WebSocket address is refused; `true` by default.
+   * @param isUnlimited Whether no kind of address is refused but the app's own endpoints, as in an app without agents; `false` by default.
+   * @param waitForPortsAsync Waits until the ports of the app's own endpoints are known, or can't be read; at once by default.
    * @example
    * ```ts
    * import { WebViewOriginCheck } from "@noldova/desktop.electron";
@@ -12927,7 +13095,12 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public constructor(localOrigins?: readonly string[], neverAllowedPorts?: readonly number[] | (() => ReadonlySet<number> | null),
-    areSitesOpen?: boolean);
+    areSitesOpen?: boolean, isUnlimited?: boolean, waitForPortsAsync?: () => Promise<void>);
+
+  /**
+   * Whether no kind of address is refused but the app's own endpoints.
+   */
+  public readonly isUnlimited: boolean;
 
   /**
    * Classifies an IP address, judging an IPv6 address that carries an IPv4 address, IPv4-mapped, IPv4-compatible or NAT64, as that IPv4
@@ -12976,9 +13149,9 @@ export declare class WebViewOriginCheck {
   public static isSiteOrigin(text: string): boolean;
 
   /**
-   * Finds the origin of an address on this computer or its network: one whose host is a loopback or private IP address, or a loopback name
+   * Finds the origin of an address on this computer or its network: one whose host is an IP address that isn't public, or a loopback name
    * such as `localhost`, or a name nobody owns on the internet: one without a dot, or one that ends in `.local`, `.home.arpa`, `.internal`,
-   * `.lan`, `.home` or `.localdomain`. A link-local or unspecified address has none, nor has any other name, whatever it resolves to.
+   * `.lan`, `.home` or `.localdomain`. No other name has one, whatever it resolves to.
    *
    * @param url The address; a WebSocket's counts as the `http:` or `https:` one of its host and port.
    * @returns The origin, or `null` when the address isn't such a one.
@@ -13043,6 +13216,64 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public allowsLookup(url: string, allowed: readonly string[]): boolean;
+
+  /**
+   * Whether an address may be one of the app's own endpoints, in a check that refuses no other address: its port is one of theirs, and its
+   * host is any name, or a loopback or unspecified IP address. While the ports are unknown, every such host counts, whatever its port.
+   *
+   * @param url The address.
+   * @returns True when it may be one; always `false` in a check that isn't unlimited, which judges the endpoints in its other rules.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isOwn: boolean = new WebViewOriginCheck([], [4600], true, true).isOwnEndpoint("https://example.com:4600/");
+   * ```
+   */
+  public isOwnEndpoint(url: string): boolean;
+
+  /**
+   * Whether an address is refused since the app itself uses its port, as {@link WebViewOriginCheck.isOwnEndpoint} judges it with known ports.
+   *
+   * @param url The address.
+   * @returns True when the app uses the port; `false` while the ports are unknown.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isUsed: boolean = new WebViewOriginCheck([], [4600], true, true).usesPort("http://localhost:4600/");
+   * ```
+   */
+  public usesPort(url: string): boolean;
+
+  /**
+   * Waits until the ports of the app's own endpoints are known, then judges whether an address is none of them.
+   *
+   * @param url The address.
+   * @returns True when it is none of them; `false` for a name when the ports can't be read.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export function judgeAsync(check: WebViewOriginCheck): Promise<boolean> {
+   *   return check.isPastEndpointsAsync("https://example.com/");
+   * }
+   * ```
+   */
+  public isPastEndpointsAsync(url: string): Promise<boolean>;
+
+  /**
+   * Gives the check with every rule on addresses, for the HTTP cache, which keeps no answer of a local address in any app.
+   *
+   * @returns This check when it isn't unlimited, otherwise one with the same endpoints that is not.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const check: WebViewOriginCheck = new WebViewOriginCheck([], [4600], true, true).limited();
+   * ```
+   */
+  public limited(): WebViewOriginCheck;
 
   /**
    * Judges the address a request connected to, or its name resolved to: a public address passes, a loopback or private one only for a

@@ -1390,6 +1390,58 @@ describe("WindowRowComponent", () => {
     expect(read()).toEqual(["Show the left dock", "left_panel_open", "Show the left dock (Ctrl+B)"]);
   });
 
+  it("brings back the panel closed last from the left dock's button and from each dock's row in the layout menu", async () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+    const layout = await useLayout();
+    layout.openView(LayoutFixture.terminal);
+    const closed = [LayoutFixture.files, LayoutFixture.changes];
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    const button = DomFixture.oneOf(DomFixture.host(fixture), ".nol-window-row-left-dock", HTMLButtonElement);
+    layout.close(LayoutFixture.files);
+    await refresh(fixture);
+    const empty = [isUnavailable(button), button.getAttribute("aria-label")];
+    button.click();
+    await refresh(fixture);
+    const pressed = [layout.layout().isOpen(LayoutFixture.files), button.getAttribute("aria-label")];
+
+    layout.closeTabs([...closed, LayoutFixture.terminal]);
+    for (const label of ["Left dock", "Right dock", "Bottom dock"]) {
+      DomFixture.oneOf(DomFixture.host(fixture), ".nol-window-row-layout", HTMLButtonElement).click();
+      await settle(fixture);
+      const menu = DomFixture.one(document, "nol-menu[data-place='desktop.layoutMenu']");
+      [...menu.querySelectorAll<HTMLButtonElement>("button")].find(t => t.textContent.includes(label))?.click();
+      await settle(fixture);
+    }
+
+    expect([empty, pressed]).toEqual([[false, "Show the left dock"], [true, "Hide the left dock"]]);
+    const shown = Object.values(DockSide).map(t => layout.layout().dock(t).root?.groups.flatMap(u => u.tabs.map(v => v.name)));
+    expect(shown).toEqual([["files.tree"], ["git.changes"], ["terminal.shell"]]);
+  });
+
+  it("disables the left dock's button and its row in the layout menu, still named in the tooltip, while the app has no panel for that side", async () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+    const layout = await useLayout();
+    layout.close(LayoutFixture.files);
+    layout.setRegistry(new ViewRegistry(registry.views.filter(t => t.defaultSide !== DockSide.Left), ["notes.note", "desktop.settings"]));
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    const button = DomFixture.oneOf(DomFixture.host(fixture), ".nol-window-row-left-dock", HTMLButtonElement);
+    const before = layout.layout();
+
+    button.click();
+    await refresh(fixture);
+    const isKept = layout.layout() === before;
+    DomFixture.oneOf(DomFixture.host(fixture), ".nol-window-row-layout", HTMLButtonElement).click();
+    await settle(fixture);
+    const rows = [...DomFixture.one(document, "nol-menu[data-place='desktop.layoutMenu']").querySelectorAll<HTMLButtonElement>("button")].slice(0, 3);
+
+    expect([isKept, isUnavailable(button), tooltipOf(fixture, ".nol-window-row-left-dock")]).toEqual([true, true, "Show the left dock (Ctrl+B)"]);
+    expect(rows.map(t => isUnavailable(t))).toEqual([true, false, false]);
+  });
+
   for (const [platform, backTip, forwardTip] of [["win32", "Back (Alt+Left)", "Forward (Alt+Right)"], ["darwin", "Back (⌘[)", "Forward (⌘])"]] as const)
     it(`goes back and forward over the documents shown, each button enabled only while there is a document that way, with its key in the tooltip on ${platform}`, async () => {
       PreloadBridgeFixture.install(platform);

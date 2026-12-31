@@ -198,6 +198,7 @@ describe("TabContentComponent", () => {
     readKeptTextsAsync: () => Promise.resolve([]),
     forgetKeptTextAsync: () => Promise.resolve(),
     registerCloseCheck: () => () => undefined,
+    onDocumentLeaving: () => () => undefined,
     onTabGroupClosing: () => () => undefined,
     openTabGroup: () => undefined,
     registerPathOpener: () => () => undefined,

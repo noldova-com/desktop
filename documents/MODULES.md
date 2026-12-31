@@ -393,7 +393,7 @@ Only the window part of the module named by `browserModule` receives these optio
   Only the first link that started the app has `isStartup` set to true, including a link macOS sends before the app is ready.
   Open each link in a new foreground tab, except that the first launch link can take the place of an unused startup tab.
   In both cases set `opensLocal: true` and `keepsAsking: true` and leave `countsAsPress` off.
-  This lets the tab open localhost and the addresses of the local network, but no [name of the local network](WEB-VIEWS.md#a-name-of-the-local-network), while requiring a fresh decision for permissions such as camera or microphone access, even with a saved Allow.
+  This lets the tab open a file handed to the browser, while requiring a fresh decision for permissions such as camera or microphone access, even with a saved Allow.
   Later links open separately, including links from a second launch.
   Keep this callback separate from the address field and links clicked inside the app.
 
@@ -425,6 +425,18 @@ Only the window part of the module named by `browserModule` receives these optio
 - A module can keep a group of tabs the person closes, as [WINDOW.md](WINDOW.md#keys-and-menus) describes groups: `onTabGroupClosing(document, listener)` tells it the group's name, its color and the instances of the module's documents in it just before they close, and `openTabGroup(document, group)` puts those of them that are open into a new group with that name and color, all in the side of a split page that holds most of them.
   A call while the module starts waits with the documents it opens, and groups nothing when the window's layout already holds one of them.
   A group's card offers "Close the group and keep it" beside "Delete the group" when a module listens for every tab in it, says how many of its tabs are kept when only some are, and offers a plain close when none is; deleting tells no module.
+
+## Moving a document to another window
+
+- In an app that allows many windows, the person can move the tabs of a document to another window once its module listens with the context's `onDocumentLeaving(document, listener)`; the tabs of any other document stay in their window.
+- The listener runs in the window the tab leaves, while the tab is still open there, and the tab opens in the other window once its promise settles.
+  Both windows load their own copy of the window part, so the listener saves what the other copy needs, such as in the runtime part's database, under the document's instance, which stays the same.
+  The tab may stay after its listener ran, such as when another tab of its group can't leave, so the listener only saves and closes nothing.
+  Its promise settles only once its last save is done, and what the module changes by itself after that stays behind.
+  From the listener's call until the tab has moved or stays, the tab takes no input, and a close of it, the person's or the module's, waits and is done only when the tab stays.
+- When the listener rejects or takes longer than 4 seconds, or the module stops listening or listens anew meanwhile, the tab stays as it is, with every other tab moved with it, and a rejection is logged; when the other window doesn't take the tabs, they stay the same way, their pages and views included.
+- The tab closes in the first window only once the other one has it; that close tells no `onDocumentClosed` listener and asks no close check.
+- A web view of the document closes in the first window and opens in the other one with its [kept session](WEB-VIEWS.md#moving-a-view-to-another-window), so its page loads again.
 
 ## Several windows
 

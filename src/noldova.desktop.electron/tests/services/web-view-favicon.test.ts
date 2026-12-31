@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { mock } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources } from "../../src/resources.js";
 import { WebViewFavicon } from "../../src/services/web-view-favicon.js";
@@ -26,9 +27,9 @@ class FaviconHarness {
   public readonly favicon: WebViewFavicon;
   public allowed: readonly string[] = ["https://example.com", "https://private.example.com"];
 
-  public constructor(session: FakeWebViewSession = new FakeWebViewSession()) {
+  public constructor(session: FakeWebViewSession = new FakeWebViewSession(), check: WebViewOriginCheck = new WebViewOriginCheck()) {
     this.session = session;
-    this.favicon = new WebViewFavicon(this.session, new WebViewOriginCheck(), () => this.allowed, (_milliseconds, signal) => new Promise((resolve, reject) => {
+    this.favicon = new WebViewFavicon(this.session, check, () => this.allowed, (_milliseconds, signal) => new Promise((resolve, reject) => {
       this.waits.push(resolve);
       signal.addEventListener("abort", () => reject(new Error("The wait was aborted.")), { once: true });
     }), t => this.images.push(t));
@@ -85,6 +86,50 @@ export class WebViewFaviconTests {
     }
 
     Assert.areEqual(0, harness.images.length);
+  }
+
+  @TestMethod
+  public async readsAnIconOfAnotherSiteWhereverItsNameLeadsInAnAppWithoutAgentsOnceTheAppsPortsAreKnown(): Promise<void> {
+    let ports: ReadonlySet<number> | null = null;
+    const known = Promise.withResolvers<void>();
+    const harness = new FaviconHarness(new FakeWebViewSession(), new WebViewOriginCheck([], () => ports, true, true, () => known.promise));
+    const icons = ["https://private.example.com:4600/site.png", "https://private.example.com/site.png"];
+    harness.session.addresses.set("private.example.com", ["192.168.1.21"]);
+    for (const icon of icons)
+      harness.session.icons.set(icon, new Uint8Array([1, 2, 3]));
+
+    const read = harness.updateAsync(...icons);
+    await setImmediate();
+    const early = harness.session.pinnedIconReads.length;
+    ports = new Set([4600]);
+    known.resolve();
+    await read;
+
+    Assert.areEqual(`0|${icons[1]} 192.168.1.21|png`, [early, harness.session.pinnedIconReads.join(","), harness.describe()].join("|"));
+  }
+
+  @TestMethod
+  @TestData("before the read starts", "proxy", 0)
+  @TestData("while it is read", "read", 1)
+  public async dropsAnIconWhoseAddressBecomesOneOfTheAppsOwnMeanwhile(_name: string, step: string, reads: number): Promise<void> {
+    const ports = new Set<number>();
+    const harness = new FaviconHarness(new FakeWebViewSession(), new WebViewOriginCheck([], () => ports, true, true));
+    const icon = "https://assets.example.net:4700/site.png";
+    const hold = Promise.withResolvers<void>();
+    harness.session.addresses.set("assets.example.net", ["93.184.215.15"]);
+    harness.session.icons.set(icon, new Uint8Array([1, 2, 3]));
+    if (step === "proxy")
+      harness.session.proxies.set("assets.example.net", hold.promise.then(() => "DIRECT"));
+    else
+      harness.session.iconHolds.push(hold.promise);
+
+    const read = harness.updateAsync(icon);
+    await setImmediate();
+    ports.add(4700);
+    hold.resolve();
+    await read;
+
+    Assert.areEqual(`${reads}|`, `${harness.session.pinnedIconReads.length}|${harness.describe()}`);
   }
 
   @TestMethod

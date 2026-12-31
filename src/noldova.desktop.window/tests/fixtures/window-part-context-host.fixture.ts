@@ -76,6 +76,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly settingListeners: Set<(change: SettingChange) => void> = new Set();
   public readonly dynamicGroups: Set<string> = new Set(["notes.recent"]);
   public readonly selectionSources: Map<HTMLElement, ISelectionSource> = new Map();
+  public readonly leavingListeners: Map<string, (instance: string) => Promise<void>> = new Map();
   public readonly closeChecks: Map<string, (instance: string) => Promise<boolean>> = new Map();
   public readonly undoProviders: IUndoProvider[] = [];
   public readonly pathOpeners: ((path: string) => void)[] = [];
@@ -156,6 +157,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     const entry = new FakeNamedListener(name, listener);
     this.documentListeners.add(entry);
     return () => this.documentListeners.delete(entry);
+  }
+
+  public onDocumentLeaving(name: string, listener: (instance: string) => Promise<void>): () => void {
+    this.leavingListeners.set(name, listener);
+    return () => this.leavingListeners.delete(name);
   }
 
   public onTabGroupClosing(name: string, listener: (group: IKeptTabGroup) => void): () => void {

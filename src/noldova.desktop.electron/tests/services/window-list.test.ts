@@ -18,7 +18,9 @@ import { Event, Failure, FailureCode, Response, ShellEvents, WindowStateValue } 
 import { FolderCreation } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
+import { WindowList } from "../../src/services/window-list.js";
 import { Condition } from "../fixtures/condition.fixture.js";
+import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
 import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeDeviceIdentity } from "../fixtures/fake-device-identity.fixture.js";
 import { FakeDockHost } from "../fixtures/fake-dock-host.fixture.js";
@@ -66,6 +68,29 @@ export class WindowListTests {
     Assert.areEqual(JSON.stringify({ payload: null }), JSON.stringify(layout));
     Assert.areEqual(JSON.stringify([{ version: 1 }, { version: 2 }]),
       JSON.stringify(["main", key].map(t => connection.states.get(`writeWindowLayout:${FakeDeviceIdentity.ID}:${String(t)}`))));
+  }
+
+  @TestMethod
+  @TestData("is saved", true, "main,window-2", 1)
+  @TestData("could not be saved at first", true, "main,window-2", 2)
+  @TestData("can't be saved", false, "", 2)
+  @TestData("has left the list", false, "main", 2)
+  @TestData("is of an app that keeps none", true, "", 0)
+  public async saysThatAWindowIsListedOnlyOnceTheFileHoldsIt(way: string, isSaved: boolean, expected: string, writes: number): Promise<void> {
+    const store = new FakeDeviceFileStore();
+    const list = new WindowList(store, () => undefined, way !== "is of an app that keeps none");
+    if (way.startsWith("could not") || way.startsWith("can't"))
+      store.writeFailure = new Error("The disk is full.");
+    list.add("window-2");
+    await setImmediate();
+    if (way.startsWith("could not"))
+      store.writeFailure = undefined;
+    if (way === "has left the list")
+      list.remove("window-2");
+
+    Assert.areEqual(isSaved, await list.isSavedAsync("window-2"));
+    Assert.areEqual(expected, WindowListTests.keysIn(store).join(","));
+    Assert.areEqual(writes, store.writes.length);
   }
 
   @TestMethod
@@ -615,7 +640,11 @@ export class WindowListTests {
   }
 
   private static keys(files: FakeDeviceFiles): string[] {
-    const kept = files.windowList.kept?.["windows"];
+    return WindowListTests.keysIn(files.windowList);
+  }
+
+  private static keysIn(store: FakeDeviceFileStore): string[] {
+    const kept = store.kept?.["windows"];
     return Array.isArray(kept) ? kept.map(t => String(t)) : [];
   }
 
