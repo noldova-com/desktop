@@ -36,6 +36,10 @@ describe("PageCoverService", () => {
     return element;
   }
 
+  function frameAsync(): Promise<void> {
+    return new Promise(resolve => requestAnimationFrame(() => resolve()));
+  }
+
   function isCovered(): boolean {
     return cover.isCovered(area, area.getBoundingClientRect());
   }
@@ -135,12 +139,14 @@ describe("PageCoverService", () => {
     add("div", {}, "one");
     add("div", {}, "two");
     window.dispatchEvent(new Event("resize"));
-    await vi.waitFor(() => expect(told).toEqual(["first", "second"]));
+    await frameAsync();
+    const both = [...told];
 
     leaveFirst();
     leaveFirst();
     document.body.dispatchEvent(new Event("transitionend", { bubbles: true }));
-    await vi.waitFor(() => expect(told).toEqual(["first", "second", "second"]));
+    await frameAsync();
+    const last = [...told];
     window.dispatchEvent(new Event("resize"));
     leaveSecond();
     add("div", {}, "three");
@@ -149,7 +155,7 @@ describe("PageCoverService", () => {
 
     expect(cancelled).not.toHaveBeenCalled();
     cancelled.mockRestore();
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    expect(told).toEqual(["first", "second", "second"]);
+    await frameAsync();
+    expect([both, last, told]).toEqual([["first", "second"], ["first", "second", "second"], ["first", "second", "second"]]);
   });
 });
