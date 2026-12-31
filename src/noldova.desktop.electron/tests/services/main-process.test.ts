@@ -20,6 +20,7 @@ import { BuildIdentity, Event, Failure, FailureCode, PreShellData, Response, Run
 import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, FolderCreation, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
+import { CodedError } from "../fixtures/coded-error.fixture.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { ExistingFiles } from "../fixtures/existing-files.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
@@ -544,9 +545,13 @@ export class MainProcessTests {
       signals.push(signal);
       return ending.promise;
     };
+    const endingNow = Promise.withResolvers<boolean>();
+    launcher.onEndNow = () => endingNow.promise;
     const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher);
     const window = MainProcessStartFixture.firstWindow(electron);
     MainProcessTests.paint(electron, "linux", window);
+    const countAttaches = (): number => launcher.calls.filter(t => t.startsWith("attach")).length;
+    const isQuitNow = choice === "QuitNow";
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
       electron.app.quit();
@@ -561,12 +566,17 @@ export class MainProcessTests {
       await setImmediate();
       launcher.listener?.onDisconnected(null);
       await setImmediate();
+      const hasExitedEarly = MainProcessTests.hasExited(electron);
+      endingNow.resolve(true);
+      await Condition.waitAsync(() => isQuitNow ? MainProcessTests.hasExited(electron) : countAttaches() === 2);
 
-      Assert.isTrue(isWaiting && isTold);
-      Assert.areEqual(choice === "QuitNow", MainProcessTests.hasExited(electron));
-      Assert.areEqual(choice === "QuitNow", launcher.connections[0]?.isClosed);
-      Assert.areEqual(choice === "QuitNow" ? 1 : 2, launcher.calls.filter(t => t.startsWith("attach")).length);
-      Assert.areEqual(choice === "QuitNow", launcher.calls.includes("endNow"));
+      Assert.isTrue(isWaiting, "The quit waits for the runtime until the person answers.");
+      Assert.isTrue(isTold, "The answer ends the wait for the runtime.");
+      Assert.isFalse(hasExitedEarly, "The app doesn't exit before the runtime's end is settled.");
+      Assert.areEqual(isQuitNow, MainProcessTests.hasExited(electron), "The app exits only for QuitNow.");
+      Assert.areEqual(isQuitNow, launcher.connections[0]?.isClosed, "The app closes its connection only for QuitNow.");
+      Assert.areEqual(isQuitNow ? 1 : 2, countAttaches(), "The app connects again only after Cancel.");
+      Assert.areEqual(isQuitNow, launcher.calls.includes("endNow"), "The runtime is ended only for QuitNow.");
     }
     finally {
       mock.timers.reset();
@@ -1762,11 +1772,14 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async quitsWhenItLosesTheRuntimeAfterAnotherMainProcessClosedTheInstallation(): Promise<void> {
+  @TestData(null)
+  @TestData("readAsync")
+  @TestData("hasEndedAsync")
+  public async quitsWhenItLosesTheRuntimeAfterAnotherMainProcessClosedTheInstallation(failing: "readAsync" | "hasEndedAsync" | null): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
       const electron = new FakeElectron();
-      const launcher = new FakeRuntimeLauncher();
+      const launcher = new FakeRuntimeLauncher(new FakeRuntimeConnection(), new Promise<FakeRuntimeConnection>(() => undefined));
       const installations: Installation[] = [];
       const environment = { SystemRoot: process.env["SystemRoot"] };
       const mainProcess = new FakeMainProcessEnvironment(process.platform, [`--device-dir=${folder}`], environment);
@@ -1779,11 +1792,14 @@ export class MainProcessTests {
       Assert.isDefined(other);
       await mkdir(installation.folder, { recursive: true });
       await writeFile(installation.barrierFile, JSON.stringify(new UpdateBarrier(other, "0.3.0", UpdateBarrierState.Closing, null).toJson()));
+      if (!Object.isNull(failing))
+        mock.method(installation, failing, () => Promise.reject(new CodedError("EPERM", "EPERM: operation not permitted")), { times: 1 });
 
       launcher.listener?.onDisconnected(null);
       await Condition.waitAsync(() => electron.app.calls.includes("exit 0"));
 
-      Assert.isTrue(existsSync(installation.barrierFile));
+      Assert.isTrue(existsSync(installation.barrierFile), "The other main process's barrier stays.");
+      Assert.areEqual(Object.isNull(failing) ? 0 : 1, MainProcessStartFixture.readErrors(mainProcess, "The launch barrier could not be checked after the runtime was lost, so it is checked again").length, "Only a failed check is run again.");
     }
     finally {
       await rm(folder, { recursive: true, force: true });
