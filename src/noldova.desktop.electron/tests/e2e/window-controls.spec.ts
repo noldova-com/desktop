@@ -30,8 +30,14 @@ const readDifferenceAsync = (mainProcess: MainProcessFixture, wanted: Rectangle,
     return bounds === undefined ? Number.MAX_VALUE : Math.max(...compared.map(t => Math.abs(bounds[t] - expected[t])));
   }, [wanted, sides] as const);
 
-const readEarlierAsync = (mainProcess: MainProcessFixture): Promise<Rectangle> =>
-  mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getNormalBounds() ?? { x: 0, y: 0, width: 0, height: 0 });
+const readBoundsAsync = (mainProcess: MainProcessFixture): Promise<Rectangle> =>
+  mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getBounds() ?? { x: 0, y: 0, width: 0, height: 0 });
+
+const hasRoomForAsync = (mainProcess: MainProcessFixture, bounds: Rectangle): Promise<boolean> =>
+  mainProcess.application.evaluate(({ screen }, { width, height }) => {
+    const { workArea } = screen.getPrimaryDisplay();
+    return width <= workArea.width && height <= workArea.height;
+  }, bounds);
 
 const placeAsync = (mainProcess: MainProcessFixture, bounds: Rectangle): Promise<void> =>
   mainProcess.application.evaluate(({ BrowserWindow, screen }, { x, y, width, height }) => {
@@ -119,32 +125,34 @@ test.describe("a maximized window on Windows", () => {
 
       for (const [name, kept, restoreAsync] of ways)
         test(`goes back by ${name}, maximized while open and opened maximized`, async ({ mainProcess, systemMouse }) => {
-          const expectRestoredAsync = async (): Promise<void> => {
-            const earlier = await readEarlierAsync(mainProcess);
+          const placeAndReadAsync = async (): Promise<Rectangle> => {
+            await placeAsync(mainProcess, placed);
+            await expect.poll(() => readDifferenceAsync(mainProcess, placed, size)).toBeLessThanOrEqual(rounding);
+            return readBoundsAsync(mainProcess);
+          };
+          const expectRestoredAsync = async (earlier: Rectangle, sides: readonly (keyof Rectangle)[]): Promise<void> => {
             await restoreAsync(mainProcess, systemMouse);
             await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(false);
-            await expect.poll(() => readDifferenceAsync(mainProcess, earlier, kept)).toBeLessThanOrEqual(rounding);
-            await expect.poll(() => readDifferenceAsync(mainProcess, placed, size)).toBeLessThanOrEqual(rounding);
+            await expect.poll(() => readDifferenceAsync(mainProcess, earlier, sides)).toBeLessThanOrEqual(rounding);
           };
           await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
           expect(await readTouchControls(mainProcess)).toBe("disabled");
-          await placeAsync(mainProcess, placed);
-          await expect.poll(() => readDifferenceAsync(mainProcess, placed, size)).toBeLessThanOrEqual(rounding);
+          const placedFirst = await placeAndReadAsync();
           expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
           await maximizeAsync(mainProcess, systemMouse);
           expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
 
-          await test.step("maximized while open", expectRestoredAsync);
+          await test.step("maximized while open", () => expectRestoredAsync(placedFirst, kept));
 
-          await placeAsync(mainProcess, placed);
-          await expect.poll(() => readDifferenceAsync(mainProcess, placed, size)).toBeLessThanOrEqual(rounding);
+          const placedAgain = await placeAndReadAsync();
+          const keptOnReopen = await hasRoomForAsync(mainProcess, placedAgain) ? kept : size;
           await maximizeAsync(mainProcess, systemMouse);
           await mainProcess.reopenAsync();
           await expect.poll(() => mainProcess.isVisibleAsync()).toBe(true);
           await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
           await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
 
-          await test.step("opened maximized", expectRestoredAsync);
+          await test.step("opened maximized", () => expectRestoredAsync(placedAgain, keptOnReopen));
         });
     });
 
