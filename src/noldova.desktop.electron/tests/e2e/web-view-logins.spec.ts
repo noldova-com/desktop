@@ -151,7 +151,7 @@ test("neither a page's title, a view's history nor the session kept for the next
     await logins.listenAsync();
     await logins.allowAsync();
     logins.takeEntered();
-    await sessions.openAsync("first", true);
+    await sessions.openAsync(logins.shown("/account"), true);
     await expect(sessions.title).toHaveText("Locked");
     expect((await logins.readEngineHistoryAsync(0)).map(t => new URL(t.url).pathname)).toEqual(["/first", "/second", "/noted", "/account"]);
     expect(WebViewLoginsFixture.findHeld(WebViewLoginsFixture.decode(JSON.stringify(await logins.readEngineHistoryAsync(0))))).toEqual([]);
