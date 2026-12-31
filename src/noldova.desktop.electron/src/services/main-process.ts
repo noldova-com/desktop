@@ -95,6 +95,7 @@ import { MainProcessUpdateHost } from "./main-process-update-host.js";
 import { MainProcessUpdates } from "./main-process-updates.js";
 import { MicrophoneConsent } from "./microphone-consent.js";
 import { MicrophoneControl } from "./microphone-control.js";
+import { NotificationBlock } from "./notification-block.js";
 import { OpenWindow } from "./open-window.js";
 import type { PathCommand } from "./path-command.js";
 import { PageLanguages } from "./page-languages.js";
@@ -107,6 +108,7 @@ import { RuntimeEvents } from "./runtime-events.js";
 import { RuntimeRequests } from "./runtime-requests.js";
 import { RuntimeStartup } from "./runtime-startup.js";
 import { SenderPolicy } from "./sender-policy.js";
+import { SentNotificationHost } from "./sent-notification-host.js";
 import { SharedFileServer } from "./shared-file-server.js";
 import { SiteGate } from "./site-gate.js";
 import { SpellChecker } from "./spell-checker.js";
@@ -144,6 +146,7 @@ export class MainProcess {
   private readonly layout: LayoutKeeper;
   private readonly quits: QuitControl;
   private readonly deviceState: DeviceState;
+  private readonly notificationBlock: NotificationBlock;
   private readonly trays: MainProcessTray;
   private readonly surface: AppSurfaceFeed;
   private readonly agents: AgentController;
@@ -182,7 +185,8 @@ export class MainProcess {
     this.factory = new WindowFactory(settings, policy, electron, options.taskbar, options.icons, new WindowPageServer(settings.windowFolder, t => log.writeKept(t)),
       () => this.webViews.host, t => log.writeKept(t), options.timeline.isOn, options.fixedSettings);
     this.appearance = new AppearanceKeeper(options.createDeviceFile(options.deviceFolder, Resources.appearanceFile), this.factory, options.theme, t => log.write(t));
-    this.notifier = new SystemNotifier(electron.notifications, log, () => options.icons.notification, () => this.windows.isAnyFocused, t => this.openNotification(t));
+    const notifications = new SentNotificationHost(electron.notifications, () => void this.notificationBlock.noteSentAsync());
+    this.notifier = new SystemNotifier(notifications, log, () => options.icons.notification, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
     this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
     this.runtime = new RuntimeCaller(() => this.startup.connection);
@@ -208,12 +212,15 @@ export class MainProcess {
       whenRestartedAsync: () => this.updates.restart.whenRestartedAsync()
     }, t => log.write(t));
     this.deviceState = new DeviceState(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.deviceStateFile, settings.isElevated)), t => log.write(t));
+    this.notificationBlock = new NotificationBlock(electron.notifications, this.deviceState, t => log.write(t),
+      t => this.windows.sendToAll(Resources.notificationsBlockedChannel, t));
     this.trays = new MainProcessTray(options, {
       deviceState: this.deviceState,
       windows: this.windows,
       runtime: this.runtime,
       device: this.device,
       notifier: this.notifier,
+      notifications,
       open: () => this.reopen(),
       openNewWindow: () => this.openPath(null),
       openNotification: t => this.openWaiting(t.post.open, this.findPoster(t)),
@@ -281,6 +288,7 @@ export class MainProcess {
       appearance: this.appearance,
       spelling: options.spelling,
       trayHosts: this.trays.hosts,
+      notificationBlock: this.notificationBlock,
       controls: this.controls,
       textLog: new WindowTextLog(t => log.write(t), options.timeline),
       startup: this.startup,
@@ -860,6 +868,7 @@ export class MainProcess {
     window.on(Resources.hideEvent, () => describe(window.getTitle()));
     window.on(Resources.focusEvent, () => {
       this.windows.noteFocus(contentsId, open);
+      void this.notificationBlock.checkAsync();
       if (!Object.isNull(this.options.links))
         open.window.webContents.send(Resources.browserLinksWaitingChannel);
       this.list.focus(key);
@@ -973,6 +982,8 @@ export class MainProcess {
   }
 
   private async sendWindowKeysAsync(): Promise<void> {
+    if (this.list.isUnread)
+      return;
     this.webViews.sessions.keepWindows(this.list.all);
     const failure = (await this.runtime.callAsync(ShellMethods.windowKeys, new WindowKeyList(this.list.all).toJson())).failure;
     if (!Object.isUndefined(failure) && failure.code !== FailureCode.Disconnected)

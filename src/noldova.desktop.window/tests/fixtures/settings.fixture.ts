@@ -27,7 +27,8 @@ export class SettingsFixture {
     SettingType.boolean(), true, "Appearance", "Theme");
   public static readonly doNotDisturb: SettingDefinition = SettingsFixture.define("desktop.doNotDisturb", "Do not disturb", "Holds back notifications on this device.",
     SettingType.boolean(), false, "Notifications", "Notifications");
-  public static readonly mutedModules: SettingDefinition = SettingsFixture.define("desktop.mutedModules", "Notifications from modules", "Modules whose notifications are not shown.",
+  public static readonly mutedModules: SettingDefinition = SettingsFixture.define("desktop.mutedModules", "Notifications from modules",
+    "A module turned off still adds its notifications to the list, without toasts or operating system notifications.",
     SettingType.modules(), [], "Notifications", "Notifications");
   public static readonly spellCheckLanguages: SettingDefinition = SettingsFixture.define("desktop.spellCheckLanguages", "Spelling languages", "The languages words are checked in.",
     SettingType.languages(), [], "Appearance", "Spelling");

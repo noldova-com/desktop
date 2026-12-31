@@ -19,6 +19,7 @@ import type { WebViewHandle } from "../../../src/app/models/web-view-handle";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { WebViewService } from "../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
+import { Resources } from "../../../src/resources";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutServiceFixture } from "../../fixtures/layout-service.fixture";
@@ -73,6 +74,7 @@ describe("DockedTools", () => {
 
   afterEach(() => {
     handle.close();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     for (const element of added)
       element.remove();
@@ -235,6 +237,24 @@ describe("DockedTools", () => {
     expect(DomFixture.one(area(), "img").hidden).toBe(false);
   });
 
+  it("takes the live part away before a later picture when the first one failed, and shows it again after it", async () => {
+    const good = bridge.developerToolsPicture;
+    bridge.developerToolsPicture = String.empty;
+    open(WebViewToolsDock.Bottom);
+    add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+    const picture = DomFixture.one(area(), "img");
+    const isHidden = picture.hidden;
+    bridge.developerToolsPicture = good;
+    window.dispatchEvent(new Event("resize"));
+    await vi.waitFor(() => expect(picture.hidden).toBe(false));
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+    const calls = bridge.webViewCalls.map(t => t.replace(` notes ${handle.id}`, String.empty));
+
+    expect(isHidden).toBe(true);
+    expect(calls[calls.lastIndexOf("capture-developer-tools") - 1]).toBe("part-developer-tools null");
+  });
+
   it("shows the live part again once the tools have a new size or are told anything else", async () => {
     open(WebViewToolsDock.Bottom);
     add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
@@ -282,13 +302,67 @@ describe("DockedTools", () => {
     expect(DomFixture.one(area(), "img").hidden).toBe(true);
   });
 
-  it("goes away behind a damaged picture too, and reports nothing", async () => {
+  it("takes the picture later, while something is still drawn over the tools, when there was none at first", async () => {
+    const picture = bridge.developerToolsPicture;
+    bridge.developerToolsPicture = String.empty;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    open(WebViewToolsDock.Bottom);
+    add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    await vi.advanceTimersByTimeAsync(Resources.toolsPictureWait * 6);
+    bridge.developerToolsPicture = picture;
+    await vi.advanceTimersByTimeAsync(Resources.toolsPictureWait);
+    vi.useRealTimers();
+
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(false));
+    expect(boxOf(DomFixture.one(area(), "img"))).toEqual(boxOf(DomFixture.one(area(), ":scope > :last-child")));
+  });
+
+  it.each([[WebViewToolsDock.Right, WebViewToolsDock.Left], [WebViewToolsDock.Left, WebViewToolsDock.Right]])(
+    "keeps the picture in the tools' place when they move from %s to %s at the same size while it is taken", async (before, after) => {
+      open(before);
+      await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+      let answer: (picture: string) => void = () => undefined;
+      const capture = vi.spyOn(bridge, "captureDeveloperTools").mockReturnValueOnce(new Promise<string>(resolve => answer = resolve));
+      add({ inset: "0" }, "cdk-overlay-pane");
+      await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+      open(after);
+      answer(bridge.developerToolsPicture);
+      const picture = DomFixture.one(area(), "img");
+      await vi.waitFor(() => expect(picture.hidden).toBe(false));
+      await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+
+      expect(boxOf(area())[0]).toBe(after === WebViewToolsDock.Left ? 0 : width / 2);
+      expect(boxOf(picture)).toEqual(boxOf(DomFixture.one(area(), ":scope > :last-child")));
+    });
+
+  it("hides the picture with the tools when their page hides while it is taken", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    let answer: (picture: string) => void = () => undefined;
+    const capture = vi.spyOn(bridge, "captureDeveloperTools").mockReturnValueOnce(new Promise<string>(resolve => answer = resolve));
+    add({ inset: "0" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+    handle.hide();
+    answer(bridge.developerToolsPicture);
+    await vi.waitFor(() => expect(placed()).toBe(`place-developer-tools notes ${handle.id} null false`));
+
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(true));
+    expect([area().style.visibility, errors]).toEqual(["hidden", []]);
+  });
+
+  it("goes away behind a damaged picture too, reports nothing, keeps the picture hidden and shows the next good one", async () => {
+    const picture = bridge.developerToolsPicture;
     bridge.developerToolsPicture = "data:image/png;base64,AAAA";
     open(WebViewToolsDock.Bottom);
     add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
 
     await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
-    expect(errors).toEqual([]);
+    const isHidden = DomFixture.one(area(), "img").hidden;
+    bridge.developerToolsPicture = picture;
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(false), { timeout: 5000 });
+
+    expect([isHidden, errors]).toEqual([true, []]);
   });
 
   it.each([

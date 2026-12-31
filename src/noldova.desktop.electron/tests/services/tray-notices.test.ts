@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { KeyChord, Response } from "@noldova/desktop.protocol";
 
@@ -26,7 +27,7 @@ export class TrayNoticesTests {
   @TestMethod
   public async closesIntoTheTrayWhileItsIconShowsAndSaysSoOnceWithoutQuitting(): Promise<void> {
     const fixture = new TrayFixture("win32");
-    fixture.files.state.readFailure = new SyntaxError("Unexpected end of JSON input");
+    fixture.files.state.readFailure = new JsonException("Damaged", "$");
     await fixture.startAsync();
     const window = MainProcessStartFixture.firstWindow(fixture.electron);
     await MainProcessStartFixture.showAsync(fixture.electron, "win32", window);
@@ -49,7 +50,7 @@ export class TrayNoticesTests {
       JSON.stringify([hint?.title, hint?.options.body, hint?.isShown]));
     Assert.areEqual(1, fixture.electron.notifications.created.length);
     Assert.areEqual(JSON.stringify([{ trayCloseHintShown: true }]), JSON.stringify(fixture.files.state.writes));
-    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, "The device's state could not be read, so its hints count as not shown and the tray icon follows its default until the runtime answers: SyntaxError: Unexpected end of JSON input").length);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(fixture.process, "The device's state could not be read, so its hints count as not shown and the tray icon follows its default until the runtime answers: JsonException: $: Damaged").length);
     Assert.isFalse(fixture.electron.app.calls.some(t => t.startsWith("quit")));
     Assert.isFalse(fixture.connection.calls.includes("desktop.stop"));
   }

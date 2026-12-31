@@ -57,6 +57,9 @@ export interface IPreloadChannels {
   readonly readSpelling: string;
   readonly readStartup: string;
   readonly readTrayAvailable: string;
+  readonly readNotificationsBlocked: string;
+  readonly notificationsBlocked: string;
+  readonly openNotificationSettings: string;
   readonly readUpdate: string;
   readonly ready: string;
   readonly replaceMisspelling: string;

@@ -221,6 +221,7 @@ export class TabGroupComponent {
     afterRenderEffect({
       read: () => {
         this.items();
+        this.tabSets.card();
         const heads = [...this.barElement()?.nativeElement.querySelectorAll(Resources.tabSetHeadSelector) ?? []];
         this.headsWidth.set(heads.reduce((sum: number, t: Element) => sum + t.getBoundingClientRect().width, 0));
       }

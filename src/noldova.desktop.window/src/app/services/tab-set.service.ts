@@ -33,10 +33,12 @@ export class TabSetService {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
   private readonly namedState: WritableSignal<string | null> = signal(null);
+  private readonly cardState: WritableSignal<string | null> = signal(null);
   private readonly closingListeners: WritableSignal<readonly (readonly [string, (group: IKeptTabGroup) => void])[]> = signal([]);
 
   public readonly sets: Signal<TabSets> = this.layout.shownTabSets;
   public readonly named: Signal<string | null> = this.namedState.asReadonly();
+  public readonly card: Signal<string | null> = this.cardState.asReadonly();
 
   public readonly commands: readonly CommandContribution[] = [
     new CommandContribution(Resources.addTabToSetCommand, Resources.addTabToSetTitle, Resources.tabSetGlyph, null, commandArguments => this.addAsync(commandArguments),
@@ -57,6 +59,10 @@ export class TabSetService {
 
   public ask(id: string | null): void {
     this.namedState.set(id);
+  }
+
+  public noteCard(id: string, isOpen: boolean): void {
+    this.cardState.update(t => isOpen ? id : t === id ? null : t);
   }
 
   public open(document: string, group: IKeptTabGroup): void {

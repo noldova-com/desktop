@@ -8,7 +8,9 @@
 
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { FolderCreation } from "@noldova/desktop.runtime";
@@ -53,9 +55,23 @@ export class DeviceFileStore implements IDeviceFileStore {
   }
 
   private async readNowAsync(): Promise<JsonObject | null> {
-    if (!await FilePresence.existsAsync(this.file))
-      return null;
-    return JsonReader.parse(await readFile(this.file, Resources.textEncoding)).toJson();
+    const text = await this.readTextAsync();
+    return Object.isNull(text) ? null : JsonReader.parse(text).toJson();
+  }
+
+  private async readTextAsync(): Promise<string | null> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await readFile(this.file, Resources.textEncoding);
+      }
+      catch (error) {
+        if (FilePresence.isMissing(error))
+          return null;
+        if (attempt >= Resources.deviceFileReadLimit)
+          throw error;
+      }
+      await delay(Resources.deviceFileReadDelay);
+    }
   }
 
   private async writeNowAsync(value: JsonObject, isLasting: boolean): Promise<void> {

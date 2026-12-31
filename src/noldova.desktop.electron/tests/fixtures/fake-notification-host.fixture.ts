@@ -64,6 +64,8 @@ export class FakeSystemNotification implements ISystemNotification {
 }
 
 export class FakeNotificationHost implements INotificationHost {
+  public readStatusAsync?: () => Promise<number>;
+  public openSettingsAsync?: () => Promise<void>;
   public readonly created: FakeSystemNotification[] = [];
   public isSupportedNow: boolean = true;
   public supportChecks: number = 0;
