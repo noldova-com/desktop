@@ -461,6 +461,7 @@ export class RuntimeHost implements IIdleParticipant {
   private stopWithoutLauncher(): void {
     this.isLeft = !this.isIdle;
     if (this.isLeft) {
+      this.log.writeLine(Resources.launcherGoneWhileUsed);
       this.unreached[Symbol.dispose]();
       return;
     }

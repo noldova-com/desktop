@@ -283,6 +283,7 @@ Windows keeps the record for this comparison only.
   Then, and when the file is gone, since the launcher connected or gave up, it looks no more and the launch timeout stands.
   The launcher removes the file only once it has taken the connection, and leaves it when the app is already closing by then, so a runtime also stops without its idle grace when that process ends while it is still connecting and nothing else is connected or working.
   When a client is still connected or work is in progress, also before any client has connected, it stops once that has ended, however long it takes, unless a new client has connected since; then its idle grace counts again.
+  It writes that to its log when it finds the process gone.
   An app that quits before its connection arrives asks the runtime to stop if it is idle and no other client uses it, and then closes the connection.
   A runtime that stops with no client connected first closes its endpoint, so a launcher that comes then connects to none of what is ending, waits until the directory is let go and starts its own.
   When the runtime that launcher had started itself exits without a reason and nothing owns the directory, the launcher starts one once more and logs that it does.

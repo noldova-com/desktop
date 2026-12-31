@@ -23,9 +23,9 @@ export class WaitFixture {
     return true;
   }
 
-  public static reachAsync(step: string, condition: () => boolean): Promise<void> {
+  public static reachAsync(step: string, condition: () => boolean | Promise<boolean>): Promise<void> {
     return new TestStepFixture().runAsync(step, async () => {
-      while (!condition())
+      while (!await condition())
         await delay(WaitFixture.INTERVAL);
     });
   }
