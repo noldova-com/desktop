@@ -2850,23 +2850,26 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
-  @TestData("the app opens an endpoint on its port", true, "https://example.com:4600/")
-  @TestData("the runtime is lost", false, "https://example.com/")
-  public async refusesARequestWhoseAddressBecomesTheAppsOwnWhileItIsJudged(_name: string, areKnown: boolean, url: string): Promise<void> {
-    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true } }), "linux", null, true, false, new SiteGate(), true, () => Promise.resolve());
+  @TestData("the app opens an endpoint on a picture's port", true, "https://example.com:4600/", "image", "")
+  @TestData("the app opens an endpoint on a page's port", true, "https://example.com:4600/", "mainFrame",
+    "{\"address\":\"https://example.com:4600/\",\"origin\":\"https://example.com:4600\",\"isRedirect\":false,\"fromPress\":false,\"isAppPort\":true}")
+  @TestData("the runtime is lost", false, "https://example.com/", "image", "")
+  public async refusesARequestWhoseAddressBecomesTheAppsOwnWhileItIsJudged(_name: string, areKnown: boolean, url: string, resourceType: string, refused: string): Promise<void> {
+    const harness = new OpenWebViewHarness(WebViewDeclaration.fromJson({ filter: { requests: true, pages: true } }), "linux", null, true, false, new SiteGate(), true, () => Promise.resolve());
     harness.open.setAllowedOrigins([], true);
     await harness.startAsync();
     harness.contents.show("https://example.com/");
     const judged = Promise.withResolvers<void>();
     harness.filterCaller.answered = judged.promise;
 
-    const asked = OpenWebViewTests.allowsAsync(harness.open, { id: 1, url, resourceType: "image", initiatorOrigin: "https://example.com" });
+    const asked = OpenWebViewTests.allowsAsync(harness.open, { id: 1, url, method: "GET", resourceType, initiatorOrigin: "https://example.com" });
     await OpenWebViewTests.drainAsync();
     harness.ports = [4600];
     harness.arePortsKnown = areKnown;
     judged.resolve();
 
     Assert.isFalse(await asked);
+    Assert.areEqual(refused, harness.events.filter(t => t.kind === WebViewEventKind.NavigationRefused).map(t => JSON.stringify(t.details)).join("|"));
   }
 
   @TestMethod

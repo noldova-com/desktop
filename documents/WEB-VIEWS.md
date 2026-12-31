@@ -1616,6 +1616,7 @@ It counts for every such app that shows web pages, also one that names no `brows
 - While the main process doesn't know those ports yet, or again after the runtime has gone, it can't tell them from others.
   A request to a name or an address of this computer then waits until it does, and one to another IP address goes on; when the ports can't be read, the ones that waited are refused.
 - The host asks about the ports once more as the last step before a request is sent and before its answer reaches the page, also for a worker's request and an icon, so a port that joins the list meanwhile is closed to them too.
+  A page refused then raises `NavigationRefused` with `isAppPort` as well.
 - What this leaves open, as in other browsers: a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
   The site can read the answer only where the device allows it.
 - One port of the app isn't on the list: on macOS, handing over an update opens one for a moment, which answers `404` to everything that doesn't bring its secret.

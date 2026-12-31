@@ -2280,6 +2280,13 @@ export class WebViewHostTests {
   @TestData("a request's headers on a port that stays free", "page", "headers", "keep", true)
   @TestData("a request's headers while the runtime comes back", "page", "headers", "return", false)
   @TestData("a request's headers while the runtime comes back with other ports", "page", "headers", "return free", true)
+  @TestData("a page's headers", "main", "headers", "block", false)
+  @TestData("a page's headers on a port that stays free", "main", "headers", "keep", true)
+  @TestData("the headers of a page a redirect led to", "redirected", "headers", "block", false)
+  @TestData("a page's answer", "main", "answer", "block", false)
+  @TestData("a page's answer on a port that stays free", "main", "answer", "keep", true)
+  @TestData("the answer of a page a redirect led to", "redirected", "answer", "block", false)
+  @TestData("a frame's answer", "frame", "answer", "block", false)
   @TestData("a worker's headers", "worker", "headers", "block", false)
   @TestData("an answer", "page", "answer", "block", false)
   @TestData("an answer on a port that stays free", "page", "answer", "keep", true)
@@ -2293,8 +2300,13 @@ export class WebViewHostTests {
     const { contents } = WebViewHostTests.view(electron, 0);
     contents.show("https://example.org/");
     session.addresses.set("example.com", ["93.184.216.34"]);
-    const request = { id: 1, url: "http://example.com:4700/a.js", resourceType: "script", ip: "93.184.216.34", initiatorOrigin: "https://example.org",
-      ...asker === "page" ? { webContentsId: contents.id } : {} };
+    const isPage = ["main", "redirected"].includes(asker);
+    const request = { id: 1, url: "http://example.com:4700/a.js", resourceType: isPage ? "mainFrame" : asker === "frame" ? "subFrame" : "script", ip: "93.184.216.34",
+      initiatorOrigin: "https://example.org", ...asker === "worker" ? {} : { webContentsId: contents.id } };
+    if (asker === "redirected") {
+      await session.requestAsync({ ...request, url: "http://example.com/" });
+      session.redirect({ id: 1, url: "http://example.com/", redirectURL: request.url, webContentsId: contents.id });
+    }
     const isAsked = await session.requestAsync(request);
     const route = Promise.withResolvers<string>();
     if (step === "answer")
@@ -2322,6 +2334,9 @@ export class WebViewHostTests {
     }
 
     Assert.areEqual(`true,true,${isAllowed}`, [isAsked, isHeld, await answered.answer].join(","));
+    Assert.areEqual(JSON.stringify(isPage && !isAllowed
+      ? [{ address: request.url, origin: "http://example.com:4700", isRedirect: asker === "redirected", fromPress: false, isAppPort: true }] : []),
+      JSON.stringify(WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "NavigationRefused").map(t => t["details"])));
   }
 
   @TestMethod

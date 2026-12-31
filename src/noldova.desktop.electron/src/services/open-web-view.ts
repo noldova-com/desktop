@@ -1284,6 +1284,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     }
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
+    const refuse = this.prepareRefusal(request);
     if (isPage && !isRedirect && request.url === Resources.processStartPage)
       return { cancel: true };
     if (isPage && (!isRedirect || this.askedLoad?.owns(request.id)) && this.askedLoad?.takesRequest(request) === false)
@@ -1321,7 +1322,20 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return answer;
     this.endRequest(request.id);
     this.endRefusedLoad(request.id);
+    if (!answer.cancel)
+      refuse();
     return { cancel: true };
+  }
+
+  public prepareRefusal(request: IWebViewRequest): () => void {
+    const guest = this.guest;
+    const isRedirect = this.redirects.has(request.id);
+    return () => {
+      if (this.guest !== guest || !this.check.usesPort(request.url) || (request.resourceType === Resources.mainFrameResource && this.pageLoad?.id !== request.id))
+        return;
+      this.endRequest(request.id);
+      this.refuseLoad(request, isRedirect, WebViewReach.Refused, () => false);
+    };
   }
 
   public findLead(request: IWebViewRequest): WebViewPageLead | null {
