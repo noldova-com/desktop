@@ -245,6 +245,7 @@ export class PackageSmokeTests {
     const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], environment);
 
     Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isFalse(runner.started.some(t => t.includes("--use-mock-keychain")));
     Assert.areEqual([
       Resources.formatOutputLine(Resources.smokeNothingLeft),
       Resources.formatSmokeCookieEncryption(false),
@@ -451,6 +452,38 @@ export class PackageSmokeTests {
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatSmokePowerShellFailed(SmokeRunnerFixture.SLUG, 1,
       "The term 'sample-app' is not recognized."))), result.output);
     Assert.areEqual("SIGKILL", runner.main?.signals.join("|"));
+  }
+
+  @TestMethod
+  public async followsTheElevatedRuntimeForBothWindowsPackageChecksAsync(): Promise<void> {
+    for (const options of [[], ["--running-app"]]) {
+      await using app = await PackageSmokeTests.createAppAsync();
+      await using parent = await PackageSmokeTests.createParentAsync();
+      const runner = new SmokeRunnerFixture();
+      runner.isElevated = true;
+      runner.window = { title: `Administrator: ${SmokeRunnerFixture.PRODUCT_NAME}`, isVisible: true, isPainted: true };
+      const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, options, PackageSmokeTests.windowsEnvironment(parent.path));
+
+      Assert.areEqual(0, result.exitCode, result.output);
+      Assert.areEqual(`${result.data}-elevated`, runner.data);
+      Assert.isTrue(runner.captured.some(t => t.includes(" status ") && t.includes(`${result.data}-elevated`)), runner.captured.join("\n"));
+      Assert.isFalse(runner.running.has(SmokeRunnerFixture.RUNTIME));
+    }
+  }
+
+  @TestMethod
+  public async endsTheElevatedRuntimeWhenStartupFailsBeforeItsIdIsReadAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.isElevated = true;
+    runner.runtimeEndsWithMain = false;
+    runner.version = "0.0.1";
+    const result = await PausedClockFixture.withoutPausesAsync(
+      () => PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, [], PackageSmokeTests.windowsEnvironment(parent.path)), Resources.smokePollInterval);
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(runner.killed.includes(SmokeRunnerFixture.RUNTIME), result.output);
   }
 
   @TestMethod
@@ -746,6 +779,48 @@ export class PackageSmokeTests {
   }
 
   @TestMethod
+  public async usesTheLoginKeychainOnlyForASignedMacPackageOfTheCurrentTargetAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const file = await app.writeAppFileAsync(`_build/package/${Resources.packageReportFile}`, String.empty);
+    for (const signed of [true, false]) {
+      await new PackageReport("macos-x64", signed, signed).writeAsync(file);
+      const runner = new SmokeRunnerFixture();
+      const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner, [], { GITHUB_ACTIONS: "true" });
+      Assert.areEqual(0, result.exitCode, result.output);
+      Assert.areEqual(1, runner.started.length);
+      Assert.areEqual(!signed, runner.started.join("|").includes(" --use-mock-keychain"), runner.started.join("|"));
+    }
+  }
+
+  @TestMethod
+  public async refusesAMissingMacReportOnActionsBeforeLaunchingAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner, [], { GITHUB_ACTIONS: "true" });
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.includes(Resources.formatReportMissing("macos-x64")), result.output);
+    Assert.areEqual(0, runner.started.length);
+  }
+
+  @TestMethod
+  public async refusesAMismatchedOrUnreadableMacReportBeforeLaunchingAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const file = await app.writeAppFileAsync(`_build/package/${Resources.packageReportFile}`, String.empty);
+    await new PackageReport("macos-arm64", true, true).writeAsync(file);
+    for (const contents of [await readFile(file, "utf8"), "{}", "{"]) {
+      await writeFile(file, contents);
+      const runner = new SmokeRunnerFixture();
+      const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner, [], { GITHUB_ACTIONS: "true" });
+      Assert.areEqual(1, result.exitCode);
+      Assert.isTrue(result.output.includes(Resources.formatSmokeReportInvalid(file, "macos-x64")), result.output);
+      Assert.areEqual(0, runner.started.length);
+    }
+  }
+
+  @TestMethod
   public async marksThePackageReportStartedOnlyAfterARunThatPassesAsync(): Promise<void> {
     await using app = await PackageSmokeTests.createAppAsync();
     await using parent = await PackageSmokeTests.createParentAsync();
@@ -811,6 +886,7 @@ export class PackageSmokeTests {
       const chunks: string[] = [];
       output.on("data", (t: Buffer) => chunks.push(t.toString()));
       exitCodes.push(await new PackageSmoke(app.path, "darwin", "x64", runner, new RecordingTemporaryFolderFixture(parent.path), "/proc", {}, output, contents).runAsync([]));
+      Assert.areEqual(hasWebViews, runner.started.some(t => t.endsWith(" --use-mock-keychain")), runner.started.join("\n"));
       outputs.push(chunks.join(String.empty));
     }
 
@@ -888,6 +964,7 @@ export class PackageSmokeTests {
     const command = path.join(bundle, "Contents", "Resources", "bin", SmokeRunnerFixture.SLUG);
     const screenshot = path.join(app.path, "_build", "package", "smoke", "window-macos-x64.png");
     Assert.areEqual(0, result.exitCode, result.output);
+    Assert.isTrue(runner.started.join("|").endsWith(" --use-mock-keychain"));
     Assert.areEqual([
       Resources.formatOutputLine(Resources.formatNativeArchitectureVerified(bundle, 1, "x64")),
       Resources.formatSmokeCookieEncryption(false),

@@ -174,6 +174,8 @@ export class PackageSmoke {
     const target = running.withInstallFolder(product.installFolder);
     if (this.isMacInstaller && (target.platform !== Resources.macosTarget || !target.isFoldered))
       throw new BuildException(Resources.smokeMacInstallerNotFoldered);
+    const report = await this.readReportAsync(target);
+    const useMockKeychain = target.platform === Resources.macosTarget && !report?.isSigned;
     this.slug = product.slug;
     const folder = await this.temporaryFolder.createAsync(this.platform, Resources.smokeFolderPrefix);
     this.folder = folder;
@@ -198,20 +200,22 @@ export class PackageSmoke {
     this.output.write(Resources.formatOutputLine(await PackagedBundles.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile))));
     if (!Object.isNull(installed.command))
       await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsIntro);
-    const data = path.join(folder, Resources.smokeDataFolder);
+    const requested = path.join(folder, Resources.smokeDataFolder);
+    let data = requested;
     await this.requireNoRuntimeAsync(installed, data, folder, Resources.smokeMomentBeforeStart);
     this.output.write(Resources.formatSmokeNoRuntimeBeforeStart(this.slug));
 
     const log = path.join(folder, Resources.smokeMainLogFile);
-    const logs = [log, path.join(data, ...Resources.smokeDataLogSegments)];
+    const logs = this.startLogs(log, data);
     const isSandboxed = target.platform === Resources.linuxTarget && await this.isSandboxExpectedAsync(folder);
-    const mainProcess = await this.startMainProcessAsync(installed, data, folder, log);
+    const mainProcess = await this.startMainProcessAsync(installed, data, folder, log, useMockKeychain);
     let runtime: number;
     let copy: ISmokeCopy | null = null;
     try {
       const answer = await this.waitForRuntimeAsync(installed, data, folder, mainProcess, logs);
+      data = this.runtimeData(data);
       this.checkStarted(answer, version, data, Resources.smokeMomentAfterStart);
-      const fixtures = (await PackageReport.readAsync(new PackageLayout(this.root).report))?.fixtures ?? [];
+      const fixtures = report?.fixtures ?? [];
       const declared: readonly PackedModule[] = this.contents?.modules ?? await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures);
       this.output.write(Resources.formatOutputLine(PackagedModules.verify(SmokeAnswer.read(answer, t => t.toJson()), declared, target.platform)));
       this.output.write(Resources.formatOutputLine(await PackagedWindow.waitAsync({
@@ -221,7 +225,7 @@ export class PackageSmoke {
         queryAsync: () => this.queryStatusAsync(installed, data, folder),
         readTailAsync: () => PackageSmoke.readTailAsync(logs),
         pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
-      }, product.name)));
+      }, product.name, data !== requested)));
       if (target.platform === Resources.linuxTarget)
         this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, timers.setTimeout).verifyAsync(mainProcess.id, isSandboxed)));
       if (target.platform === Resources.linuxTarget)
@@ -364,16 +368,18 @@ export class PackageSmoke {
     const installer = new PackageInstaller(this.root, this.runner, environment);
     this.output.write(Resources.formatOutputLine(await installer.removeWindowsLeftoverAsync(product, folder, new UserPath(this.runner, folder)) ?? Resources.smokeNothingLeft));
     const installed = await installer.installAsync(target, product, manifest.productVersion, folder);
-    const data = path.join(folder, Resources.smokeDataFolder);
+    let data = path.join(folder, Resources.smokeDataFolder);
     const log = path.join(folder, Resources.smokeMainLogFile);
-    const logs = [log, path.join(data, ...Resources.smokeDataLogSegments)];
+    const logs = this.startLogs(log, data);
     const held = path.join(path.dirname(installed.mainProcess), Resources.smokeHeldFolder, path.basename(process.execPath));
     await mkdir(path.dirname(held));
     await copyFile(process.execPath, held);
     const mainProcess = await this.startMainProcessAsync(installed, data, folder, log);
     const heldProcess = await this.runner.startAsync(held, Resources.smokeHeldArguments, folder, path.join(folder, Resources.smokeHeldLogFile));
     try {
-      this.checkStarted(await this.waitForRuntimeAsync(installed, data, folder, mainProcess, logs), manifest.productVersion, data, Resources.smokeMomentAfterStart);
+      const answer = await this.waitForRuntimeAsync(installed, data, folder, mainProcess, logs);
+      data = this.runtimeData(data);
+      this.checkStarted(answer, manifest.productVersion, data, Resources.smokeMomentAfterStart);
       const runtime = await PackageSmoke.readRuntimeIdAsync(data);
       if (Object.isNull(runtime))
         throw new BuildException(Resources.formatSmokeDiscoveryNamesNoProcess(path.join(data, ...Resources.runtimeDiscoverySegments)));
@@ -542,10 +548,27 @@ export class PackageSmoke {
     return canEnter;
   }
 
-  private startMainProcessAsync(installed: InstalledPackage, data: string, folder: string, log: string): Promise<StartedProcess> {
+  private async readReportAsync(target: PackageTarget): Promise<PackageReport | null> {
+    const file = new PackageLayout(this.root).report;
+    if (target.platform !== Resources.macosTarget)
+      return PackageReport.readAsync(file);
+    if (!existsSync(file)) {
+      if (!Object.isUndefined(this.environment[Resources.githubActionsVariable]) || (this.isMacInstaller && !Object.isNull(this.contents)))
+        throw new BuildException(Resources.formatReportMissing(target.id));
+      return null;
+    }
+    const report = await PackageReport.readAsync(file).catch(() => null);
+    if (Object.isNull(report) || report.target !== target.id)
+      throw new BuildException(Resources.formatSmokeReportInvalid(file, target.id));
+    return report;
+  }
+
+  private startMainProcessAsync(installed: InstalledPackage, data: string, folder: string, log: string, useMockKeychain: boolean = false): Promise<StartedProcess> {
     const options = [Resources.formatOptionValue(Resources.deviceDirectoryOption, path.join(folder, Resources.smokeDeviceFolder)), Resources.formatOptionValue(Resources.dataDirectoryOption, data)];
     if (this.sandboxOption === Resources.chromiumNoSandboxOption)
       options.push(Resources.chromiumNoSandboxOption);
+    if (useMockKeychain)
+      options.push(Resources.chromiumMockKeychainOption);
     return this.runner.startAsync(installed.mainProcess, options, folder, log);
   }
 
@@ -634,7 +657,7 @@ export class PackageSmoke {
     let runtime = this.runtime;
     try {
       if (Object.isNull(runtime) && !this.hasRuntimeStopped)
-        runtime = await PackageSmoke.readRuntimeIdAsync(path.join(folder, Resources.smokeDataFolder));
+        runtime = await PackageSmoke.readRuntimeIdAsync(this.runtimeData(path.join(folder, Resources.smokeDataFolder)));
       if (Object.isNull(runtime) || (!this.hasRuntimeOutlived && await this.waitForExitAsync(runtime, Resources.smokeStopPolls)))
         return null;
       this.runner.kill(runtime);
@@ -726,9 +749,21 @@ export class PackageSmoke {
       throw new BuildException(Resources.formatSmokeStatusNotNoRuntime(this.slug, moment, status.exitCode, status.text));
   }
 
+  private startLogs(log: string, data: string): string[] {
+    const logs = [log, path.join(data, ...Resources.smokeDataLogSegments)];
+    if (this.platform === Resources.windowsPlatform)
+      logs.push(path.join(data + Resources.smokeElevatedSuffix, ...Resources.smokeDataLogSegments));
+    return logs;
+  }
+
+  private runtimeData(requested: string): string {
+    const elevated = requested + Resources.smokeElevatedSuffix;
+    return this.platform === Resources.windowsPlatform && existsSync(path.join(elevated, ...Resources.runtimeDiscoverySegments)) ? elevated : requested;
+  }
+
   private async waitForRuntimeAsync(installed: InstalledPackage, data: string, folder: string, mainProcess: StartedProcess, logs: readonly string[]): Promise<string> {
     for (let poll = 1; ; poll++) {
-      const status = await this.queryStatusAsync(installed, data, folder);
+      const status = await this.queryStatusAsync(installed, this.runtimeData(data), folder);
       if (status.isSuccessful)
         return status.output;
       if (mainProcess.hasExited)

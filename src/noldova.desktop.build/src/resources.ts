@@ -754,6 +754,7 @@ export class Resources {
   public static readonly errorCodeField: "code" = "code";
   public static readonly errorCallField: "syscall" = "syscall";
   public static readonly errorOutputField: "stdout" = "stdout";
+  public static readonly chromiumMockKeychainOption: string = "--use-mock-keychain";
   public static readonly chromiumNoSandboxOption: string = "--no-sandbox";
   public static readonly chromiumTypePrefix: string = "--type=";
   public static readonly chromiumRendererType: string = "renderer";
@@ -1893,6 +1894,8 @@ export class Resources {
   public static readonly smokeKillPolls: number = Resources.smokeKillLimit / Resources.smokePollInterval;
   public static readonly smokeFolderPrefix: string = "nol-smoke-";
   public static readonly smokeDataFolder: string = "data";
+  public static readonly smokeAdministratorPrefix: string = "Administrator: ";
+  public static readonly smokeElevatedSuffix: string = "-elevated";
   public static readonly smokeDeviceFolder: string = "device";
   public static readonly logsFolder: string = "logs";
   public static readonly smokeMainLogFile: string = "main.log";
@@ -6168,6 +6171,10 @@ export class Resources {
 
   public static formatReportForeignTarget(target: string): string {
     return `A package report covers ${target}, which is not a target of this release.`;
+  }
+
+  public static formatSmokeReportInvalid(file: string, target: string): string {
+    return `The package check needs a valid report for ${target} at ${file} before it can choose the keychain.`;
   }
 
   public static formatReportMissing(target: string): string {
