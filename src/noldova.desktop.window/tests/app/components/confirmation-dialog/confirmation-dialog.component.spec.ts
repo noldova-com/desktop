@@ -16,6 +16,7 @@ import { Confirmation } from "../../../../src/app/models/confirmation";
 import { ListedConfirmation } from "../../../../src/app/models/listed-confirmation";
 import { ConfirmationService } from "../../../../src/app/services/confirmation.service";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { TooltipFixture } from "../../../fixtures/tooltip.fixture";
 
 describe("ConfirmationDialogComponent", () => {
   const question = new Confirmation("Delete this note?", "It is deleted for good.", "Delete the note");
@@ -122,6 +123,33 @@ describe("ConfirmationDialogComponent", () => {
     expect([dialog.top >= 0, dialog.bottom <= innerHeight, button("Confirm").getBoundingClientRect().bottom <= dialog.bottom]).toEqual([true, true, true]);
     expect(names.slice(0, 3).map(t => getComputedStyle(t).color)).toEqual(Array.from({ length: 3 }, () => style.color));
     expect(losses.slice(0, 3).map(t => getComputedStyle(t).color)).toEqual(Array.from({ length: 3 }, () => AppearanceFixture.readColor(DefaultTheme.theme, mode, "text-muted")));
+  });
+
+  it("ends a cut name with an ellipsis and shows it whole in its own tooltip, and gives a short name none", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const cut = ["spring", "autumn"].map(t => `A very long name of a page about the garden in ${t}`);
+    const rows = [...cut, "Plan"].map((name, index) => ({ name, text: `loss ${index}.` }));
+    void confirmations.confirmAsync(new ListedConfirmation("Move?", "These load again:", rows, null, "Move"), closing.signal);
+    await openedAsync();
+    const names = DomFixture.all(document, ".nol-confirmation-name");
+    const plan = DomFixture.present(names[2]);
+    const shown = new Set<string>();
+    const watcher = new MutationObserver(() => texts("nol-tooltip").forEach(t => shown.add(t)));
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
+
+    try {
+      plan.dispatchEvent(new PointerEvent("pointerenter"));
+      for (const [index, name] of cut.entries())
+        await TooltipFixture.expectTooltipAsync(DomFixture.present(names[index]), name);
+    }
+    finally {
+      plan.dispatchEvent(new PointerEvent("pointerleave"));
+      watcher.disconnect();
+    }
+
+    expect([...shown]).toEqual(cut);
+    expect(names.map(t => t.scrollWidth > t.clientWidth)).toEqual([true, true, false]);
+    expect(names.map(t => getComputedStyle(t)).map(t => [t.textOverflow, t.overflowX, t.whiteSpace])).toEqual(names.map(() => ["ellipsis", "hidden", "nowrap"]));
   });
 
   it("makes the names' column no wider than its longest name", async () => {
