@@ -8,11 +8,13 @@
 
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { mock } from "node:test";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { EndpointRefusedException } from "@noldova/desktop.runtime";
 
 import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
+import { FilePlace } from "../../../src/services/files/file-place.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 
@@ -42,6 +44,21 @@ export class OwnEndpointTests {
     Assert.areEqual(socket, (await OwnEndpoint.resolveAsync(`${folder.path}/other/../own/runtime.sock`, socket, "linux")).path);
     await Assert.throwsAsync(() => OwnEndpoint.resolveAsync(path.join(other, "runtime.sock"), socket, "linux"), EndpointRefusedException);
     await Assert.throwsAsync(() => OwnEndpoint.resolveAsync("/gone/runtime.sock", "/missing/runtime.sock", "linux"), EndpointRefusedException);
+  }
+
+  @TestMethod
+  public async takesASocketWhosePublishedFolderIsItsOwnInAnotherSpelling(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const socket = path.join(folder.path, "runtime.sock");
+    await writeFile(socket, "");
+    const reading = mock.method(FilePlace, "readAsync", () => Promise.resolve("1:2"));
+    try {
+      Assert.areEqual(socket, (await OwnEndpoint.resolveAsync("/spelling/runtime.sock", socket, "linux")).path);
+      Assert.areEqual(["/spelling", folder.path].join(), reading.mock.calls.map(t => t.arguments.join()).join());
+    }
+    finally {
+      reading.mock.restore();
+    }
   }
 
   @TestMethod
