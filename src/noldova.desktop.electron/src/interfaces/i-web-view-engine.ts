@@ -11,6 +11,7 @@ import type { WebViewPermission } from "@noldova/desktop.protocol";
 import type { ScrollPhase } from "../enums/scroll-phase.js";
 import type { IDeveloperToolsOptions } from "./i-developer-tools-options.js";
 import type { IDeveloperToolsWindow } from "./i-developer-tools-window.js";
+import type { IWebViewAppHost } from "./i-web-view-app-host.js";
 import type { IWebViewContents } from "./i-web-view-contents.js";
 import type { IWebViewGuest } from "./i-web-view-guest.js";
 import type { IWebViewSession } from "./i-web-view-session.js";
@@ -25,6 +26,7 @@ export interface IWebViewEngine {
   watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
     claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
+  readonly apps?: IWebViewAppHost;
   swipesHistory?(): boolean;
   watchScrollPhases?(hear: (phase: ScrollPhase) => void, log: (text: string) => void): void;
   openDeveloperToolsAsync?(contentsId: number, options: IDeveloperToolsOptions): Promise<IDeveloperToolsWindow | null>;

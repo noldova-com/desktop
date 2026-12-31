@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownload, WebViewDownloads, WebViewDownloadState, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSiteApp, WebViewSitePermission } from "@noldova/desktop.protocol";
 
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import type { IOwnedWebView } from "../../../src/app/interfaces/i-owned-web-view";
@@ -136,6 +136,22 @@ describe("WindowWebViews", () => {
     expect([acts, refused]).toEqual([[true, true, true, true, true, true, true], false]);
     expect(calls).toEqual(["listDownloads notes", "download notes 1 Allow", "download notes 1 Pause", "download notes 1 Resume", "download notes 1 Cancel", "download notes 1 Open",
       "download notes 1 ShowInFolder", "download notes 1 Remove", "download notes 1 Pause"]);
+    expect([late, host.calls]).toEqual([[[], false], []]);
+  });
+
+  it("lists and sets which apps the links of the module's sites open, and does neither once withdrawn", async () => {
+    const webViews = views();
+    const choice = new WebViewSiteApp("https://example.com", "notes", "Notes", WebViewPermissionSetting.Allow);
+    host.appLinks = [choice];
+
+    const listed = await webViews.appLinksAsync("one");
+    const isSet = await webViews.setAppLinkAsync("one", choice);
+    const calls = host.calls.splice(0);
+    webViews.withdraw();
+    const late = [await webViews.appLinksAsync("one"), await webViews.setAppLinkAsync("one", choice)];
+
+    expect([listed, isSet]).toEqual([[choice], true]);
+    expect(calls).toEqual(["appLinks notes one", "setAppLink notes one https://example.com notes Notes Allow"]);
     expect([late, host.calls]).toEqual([[[], false], []]);
   });
 

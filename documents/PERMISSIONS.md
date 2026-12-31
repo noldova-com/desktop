@@ -204,6 +204,12 @@ A page in a module's web view uses the camera, the microphone or the clipboard's
 The module shows the question in its own window part, and the host remembers the answer for the site, apart from the answers above; no agent can answer for the person.
 [WEB-VIEWS.md](WEB-VIEWS.md#asking-the-person-for-a-page) says how.
 
+## A link that opens an app
+
+A link in a module's web view opens another app only when the module's `webViews.json` says `"appLinks": true` and the person pressed it themselves; except for mail and phone links, the person is asked first, for that site and that app.
+The module shows the question in its own window part, and the host remembers the answer apart from the answers above; no agent can answer for the person, and no agent's press opens an app.
+[WEB-VIEWS.md](WEB-VIEWS.md#links-that-open-an-app) says how, and which links never open one.
+
 ## Open points
 
 - Noldova Desktop's own card, its wait while the window is closed, and the remembered answers in its Settings aren't built yet; until they are, a request that no remembered answer decides and no answerer takes, as in an app without a permissions module, is `denied`, and the requesting module's log says why.

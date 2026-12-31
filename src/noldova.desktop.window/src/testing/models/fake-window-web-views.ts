@@ -37,6 +37,8 @@ export class FakeWindowWebViews extends Fake<IWindowWebViews> implements IWindow
     (...args) => this.respondAsync("setPermissionAsync", args, this.answers.setPermissionAsync);
   public readonly clearPermissionsAsync: IWindowWebViews["clearPermissionsAsync"] =
     (...args) => this.respondAsync("clearPermissionsAsync", args, this.answers.clearPermissionsAsync);
+  public readonly appLinksAsync: IWindowWebViews["appLinksAsync"] = (...args) => this.respondAsync("appLinksAsync", args, this.answers.appLinksAsync);
+  public readonly setAppLinkAsync: IWindowWebViews["setAppLinkAsync"] = (...args) => this.respondAsync("setAppLinkAsync", args, this.answers.setAppLinkAsync);
 
   public raiseDownload(download: WebViewDownload): void {
     this.raiseIsolated(this.downloadListeners, t => t(download));

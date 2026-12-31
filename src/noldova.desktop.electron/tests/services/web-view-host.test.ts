@@ -412,6 +412,84 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async asksWhetherASiteMayOpenAnAppAndRemembersTheAnswer(): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ appLinks: true }), notes: new WebViewDeclaration() }, "linux", fake);
+      await WebViewHostTests.openAsync(electron);
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const callAsync = async (channel: string, ...values: readonly unknown[]): Promise<string> => JSON.stringify(await electron.ipcMain.invoke(`desktop:${channel}`, event, ...values));
+      const { contents } = WebViewHostTests.view(electron, 0);
+      const session = electron.webViews.session(WebViewHostTests.PARTITION);
+      const main = new FakeWebViewFrame(1, "https://example.com");
+      const pressAsync = async (): Promise<boolean> => {
+        contents.inputInPage("mouseDown");
+        contents.navigateFrame("https://example.com/go", true, main);
+        return session.askPermissionAsync(contents.id, "openExternal", { requestingUrl: "https://example.com/", isMainFrame: true, externalURL: "meetings:join" });
+      };
+      electron.webViews.appName = "Example Meetings";
+      contents.origin = "https://example.com";
+      contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" } } }));
+      contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+      contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: true } }));
+
+      const isGranted = await pressAsync();
+      await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => JSON.stringify(t).includes("AppLinkRequested")));
+      const refused = [await callAsync("webViewAppLinkAnswer", "notes", "1", "1", "Allow"), await callAsync("webViewAppLinkAnswer", "browser", "1", "1", "Always"),
+        await callAsync("webViewAppLinkAnswer", "browser", "1", "9", "Allow")];
+      const isTaken = await callAsync("webViewAppLinkAnswer", "browser", "1", "1", "Allow");
+      const isGrantedAgain = await pressAsync();
+      await Condition.waitAsync(() => electron.webViews.openedApps.length === 2);
+
+      Assert.areEqual("false,false,false,true,false,false", [...refused, isTaken, isGranted, isGrantedAgain].join(","));
+      Assert.areEqual("meetings:join|meetings:join", electron.webViews.openedApps.join("|"));
+      Assert.areEqual('[{"origin":"https://example.com","scheme":"meetings","app":"Example Meetings","setting":"Allow"}]', await callAsync("webViewAppLinks", "browser", "workspace-1"));
+    });
+  }
+
+  @TestMethod
+  public async opensNoAppWithAnEngineThatKnowsNone(): Promise<void> {
+    const fake = new FakeElectron(true, false, new FakeWebViewEngine(false));
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ appLinks: true }) }, "linux", fake);
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.origin = "https://example.com";
+
+    contents.inputInPage("mouseDown");
+    contents.navigateFrame("mailto:ada@example.com", true, new FakeWebViewFrame(1, "https://example.com"));
+    await setImmediate();
+
+    Assert.isTrue(WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).some(t => t["kind"] === "NavigationRefused"));
+  }
+
+  @TestMethod
+  public async setsListsAndClearsTheAppsASiteMayOpenOnlyForAModuleThatDeclaresIt(): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ appLinks: true }), notes: new WebViewDeclaration() }, "linux", fake);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const callAsync = async (channel: string, ...values: readonly unknown[]): Promise<string> => JSON.stringify(await electron.ipcMain.invoke(`desktop:${channel}`, event, ...values));
+      const choice = { origin: "https://example.com", scheme: "meetings", app: "Example Meetings", setting: "Block" };
+
+      const refused = [
+        await callAsync("webViewAppLinkSet", "notes", "workspace-1", choice), await callAsync("webViewAppLinkSet", "browser", "../workspace-1", choice),
+        await callAsync("webViewAppLinkSet", "browser", "workspace-1", { ...choice, origin: "ftp://example.com" }),
+        await callAsync("webViewAppLinkSet", "browser", "workspace-1", { ...choice, setting: "Maybe" })
+      ];
+      const unknown = await callAsync("webViewAppLinks", "notes", "workspace-1");
+      const isSet = await callAsync("webViewAppLinkSet", "browser", "workspace-1", choice);
+      const elsewhere = await callAsync("webViewAppLinks", "browser", "workspace-2");
+      await callAsync("webViewPermissionsClear", "browser", "workspace-1", "https://example.net");
+      const kept = await callAsync("webViewAppLinks", "browser", "workspace-1");
+      const isCleared = await callAsync("webViewPermissionsClear", "browser", "workspace-1", "https://example.com");
+
+      Assert.areEqual("false", [...new Set(refused)].join(","));
+      Assert.areEqual(`null|true|[]|[${JSON.stringify(choice)}]|true|[]`,
+        [unknown, isSet, elsewhere, kept, isCleared, await callAsync("webViewAppLinks", "browser", "workspace-1")].join("|"));
+    });
+  }
+
+  @TestMethod
   public async setsListsAndClearsWhatThePersonChoseForASiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
     await WebViewHostTests.runWithProfilesAsync(async fake => {
       const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }), notes: new WebViewDeclaration() }, "linux", fake);
@@ -5484,10 +5562,11 @@ export class WebViewHostTests {
   public async clearsTheKindsOfAProfileTheModuleNamesAndKeepsTheOther(kinds: string, clearsSites: boolean, clearsPermissions: boolean): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-main-process-");
     try {
-      const declaration = new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [WebViewPermission.Camera]);
+      const declaration = new WebViewDeclaration([], [], [], false, [], [], null, null, false, null, false, [WebViewPermission.Camera], false, false, false, null, true, true);
       await using harness = new SessionHostHarness(folder, WebViewHostTests.createDownloads(), declaration);
       const camera = { origin: "https://example.com", permission: "Camera", setting: "Allow" };
-      const isSet = await harness.host.setPermissionAsync("browser", "workspace-1", camera);
+      const app = { origin: "https://example.com", scheme: "notes", app: "Notes", setting: "Allow" };
+      const isSet = await harness.host.setPermissionAsync("browser", "workspace-1", camera) && await harness.host.setAppLinkAsync("browser", "workspace-1", app);
       const guest = await harness.openAsync("tab-1");
       await harness.host.navigateAsync(1, "browser", "1", "https://example.com/a");
       guest.contents.show("https://example.com/a");
@@ -5505,6 +5584,7 @@ export class WebViewHostTests {
       Assert.areEqual(clearsSites ? 1 : 0, harness.engine.session(WebViewHostTests.PARTITION).clears);
       Assert.areEqual(clearsSites, harness.shown.some(t => t.includes("ProfileCleared")));
       Assert.areEqual(JSON.stringify(Array.from({ length: 2 }, () => clearsPermissions ? [] : [camera])), JSON.stringify(await Promise.all(kept)));
+      Assert.areEqual(JSON.stringify(clearsPermissions ? [] : [app]), JSON.stringify(await later.host.readAppLinksAsync("browser", "workspace-1")));
     }
     finally {
       await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
@@ -5714,9 +5794,10 @@ export class WebViewHostTests {
 
     Assert.areEqual("Unavailable", answered.failure?.kind);
     Assert.areEqual(1, harness.engine.readSession(WebViewHostTests.PARTITION).clears);
-    Assert.areEqual(4, harness.logs.length);
+    Assert.areEqual(6, harness.logs.length);
     Assert.areEqual(1, harness.logs.filter(t => t.startsWith("Whether a profile's cache ended cleanly could not be kept: ")).length);
     Assert.areEqual("read,saved", harness.logs.flatMap(u => /^The permissions of browser's sites could not be (read|saved), /.exec(u)?.[1] ?? []).join(","));
+    Assert.areEqual("read,saved", harness.logs.flatMap(u => /^The apps that browser's sites may open could not be (read|saved), /.exec(u)?.[1] ?? []).join(","));
   }
 
   @TestMethod

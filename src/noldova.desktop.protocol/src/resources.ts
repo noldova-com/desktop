@@ -417,6 +417,7 @@ export class Resources {
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
   public static readonly magnifyField: string = "magnify";
+  public static readonly appLinksField: string = "appLinks";
   public static readonly videoButtonField: string = "videoButton";
   public static readonly savedPageProfileField: string = "savedPageProfile";
   public static readonly securityKeysField: string = "securityKeys";
@@ -428,6 +429,8 @@ export class Resources {
   public static readonly macWebViewHistoryKeys: readonly string[] = ["Mod+BracketLeft", "Mod+BracketRight"];
   public static readonly permissionsField: string = "permissions";
   public static readonly permissionField: string = "permission";
+  public static readonly schemeField: string = "scheme";
+  public static readonly appField: string = "app";
   public static readonly canRememberField: string = "canRemember";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
@@ -575,7 +578,7 @@ export class Resources {
   public static readonly webViewTimeoutLimit: number = 10000;
   public static readonly notificationActionLimit: number = 2;
   public static readonly indeterminateProgress: "indeterminate" = "indeterminate";
-  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "systemPermission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView", "print", "box"];
+  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "systemPermission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView", "print", "box", "appMissing"];
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",
@@ -589,6 +592,8 @@ export class Resources {
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
   public static readonly webViewKeysLimit: number = 32;
   public static readonly webViewSiteOriginLimit: number = 2048;
+  public static readonly webViewSiteAppNameLimit: number = 256;
+  public static readonly webViewSiteSchemePattern: RegExp = /^[a-z][a-z0-9+.-]*$/;
   public static readonly webViewKeyChordsLimit: number = 4;
   public static readonly keysField: string = "keys";
   public static readonly macKeysField: string = "macKeys";
@@ -650,6 +655,8 @@ export class Resources {
   public static readonly webViewKeysRepeated: string = `A web view declaration names each key once across its keys and loading keys, and gives each key once on each platform, with at most ${Resources.webViewKeysLimit} names in all.`;
   public static readonly webViewPermissionsRepeated: string = "The permissions of a web view declaration must differ.";
   public static readonly webViewPermissionUnknown: string = "A web view permission must be Camera, Microphone or ClipboardRead.";
+  public static readonly webViewSiteSchemeInvalid: string = "A scheme is written in lower case without its colon, such as example-meetings.";
+  public static readonly webViewSiteAppInvalid: string = "An app's name has 1 to 256 characters.";
   public static readonly webViewSiteOriginInvalid: string = "A site must be an origin, such as https://example.com.";
   public static readonly webViewZoomInvalid: string = `A web view's zoom must be from ${Resources.webViewZoomMinimum} to ${Resources.webViewZoomMaximum}.`;
   public static readonly webViewZoomHostsInvalid: string = `The zooms of hosts must be at most ${Resources.webViewZoomHostsLimit}, each from ${Resources.webViewZoomMinimum} to `

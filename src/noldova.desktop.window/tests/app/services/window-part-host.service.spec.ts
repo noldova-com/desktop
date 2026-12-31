@@ -14,7 +14,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
   KeptText, ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
-  WebViewDownloadRules, WebViewHistoryRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission
+  WebViewDownloadRules, WebViewHistoryRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSiteApp, WebViewSitePermission
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
@@ -3188,6 +3188,18 @@ describe("WindowPartHostService", () => {
 
     expect([listed, done]).toEqual([[choice], [true, true]]);
     expect(bridge.webViewCalls).toEqual(["permissions notes one", `set-permission notes one ${JSON.stringify(choice.toJson())}`, "clear-permissions notes one https://example.com"]);
+  });
+
+  it("hands a window part which apps its sites' links open through the main process", async () => {
+    const { host } = start([], []);
+    const choice = new WebViewSiteApp("https://example.com", "notes", "Notes", WebViewPermissionSetting.Block);
+    bridge.webViewAppLinks = [choice.toJson()];
+
+    const listed = await host.readWebViewAppLinksAsync("notes", "one");
+    const isSet = await host.setWebViewAppLinkAsync("notes", "one", choice);
+
+    expect([listed, isSet]).toEqual([[choice], true]);
+    expect(bridge.webViewCalls).toEqual(["app-links notes one", `set-app-link notes one ${JSON.stringify(choice.toJson())}`]);
   });
 
   it("gives a window part's web view the part's tokens for its layers, the active document while the view's tab is", async () => {

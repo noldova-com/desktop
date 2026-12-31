@@ -13,7 +13,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import {
   type AgentControlState, type CommandInfo, CommandList, CommandRun, EditAction, type KeptText, ModuleState, ModuleStatus, ModuleStatusList, type NotificationPost, NotificationReference,
   type SettingChange, type SettingEntry, type SettingOption, type SettingScope, ShellEvents, ShellMethods, type WebViewDownload,
-  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission, WindowAction
+  type WebViewDownloadAction, type WebViewDownloadRules, type WebViewHistoryRules, type WebViewPane, type WebViewSiteApp, type WebViewSitePermission, WindowAction
 } from "@noldova/desktop.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -379,6 +379,14 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public clearWebViewPermissionsAsync(moduleId: string, profileKey: string, origin: string | null): Promise<boolean> {
     return this.bridge.clearWebViewPermissionsAsync(moduleId, profileKey, origin);
+  }
+
+  public readWebViewAppLinksAsync(moduleId: string, profileKey: string): Promise<readonly WebViewSiteApp[]> {
+    return this.bridge.readWebViewAppLinksAsync(moduleId, profileKey);
+  }
+
+  public setWebViewAppLinkAsync(moduleId: string, profileKey: string, choice: WebViewSiteApp): Promise<boolean> {
+    return this.bridge.setWebViewAppLinkAsync(moduleId, profileKey, choice);
   }
 
   public chooseFolderAsync(options: IFolderChoiceOptions): Promise<string | null> {

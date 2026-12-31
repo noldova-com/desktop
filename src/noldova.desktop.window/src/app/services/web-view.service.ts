@@ -277,6 +277,10 @@ export class WebViewService {
     return !handle.isClosed && await this.bridge.answerWebViewPermissionAsync(handle.moduleId, handle.id, question, answer);
   }
 
+  public async answerAppLinkAsync(handle: WebViewHandle, question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
+    return !handle.isClosed && await this.bridge.answerWebViewAppLinkAsync(handle.moduleId, handle.id, question, answer);
+  }
+
   public async answerSecurityKeyAsync(handle: WebViewHandle, request: string, account: string | null): Promise<boolean> {
     return !handle.isClosed && await this.bridge.answerWebViewSecurityKeyAsync(handle.moduleId, handle.id, request, account);
   }

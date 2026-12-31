@@ -14,7 +14,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import {
   AppShortcut, AppShortcutList, CommandRun, type EditAction, FailureCode, FileGrantsDiscard, type IKeyStroke, KeptText, KeyChord, ShellMethods, WebViewAction,
   WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, type WebViewDownloads, WebViewEvent, type WebViewHistoryRules, WebViewInfo, type WebViewMenuAction, WebViewNavigation,
-  type WebViewPane, type WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, type WebViewToolsDock,
+  type WebViewPane, type WebViewPermissionAnswer, WebViewSiteApp, WebViewSitePermission, WebViewSleepAnswer, type WebViewToolsDock,
   type WindowAction
 } from "@noldova/desktop.protocol";
 
@@ -551,6 +551,19 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.clearWebViewPermissions(moduleId, profileKey, origin);
   }
 
+  public answerWebViewAppLinkAsync(moduleId: string, view: string, question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
+    return this.bridge.answerWebViewAppLink(moduleId, view, question, answer);
+  }
+
+  public async readWebViewAppLinksAsync(moduleId: string, profileKey: string): Promise<readonly WebViewSiteApp[]> {
+    const answer = await this.bridge.readWebViewAppLinks(moduleId, profileKey);
+    return Array.isArray(answer) ? answer.map(t => WebViewSiteApp.fromJson(t)) : [];
+  }
+
+  public setWebViewAppLinkAsync(moduleId: string, profileKey: string, choice: WebViewSiteApp): Promise<boolean> {
+    return this.bridge.setWebViewAppLink(moduleId, profileKey, choice.toJson());
+  }
+
   public async attachWebViewAsync(moduleId: string, view: string, contentsId: number): Promise<boolean> {
     const answer = await this.bridge.attachWebView(moduleId, view, contentsId);
     try {
@@ -1034,6 +1047,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readWebViewPermissions))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewPermission))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.clearWebViewPermissions))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewAppLink))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readWebViewAppLinks))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewAppLink))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&

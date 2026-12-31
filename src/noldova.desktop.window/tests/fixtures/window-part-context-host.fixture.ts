@@ -13,7 +13,8 @@ import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   type AgentControlState, KeptText, type NotificationPost, NotificationReference, QualifiedName, type SettingChange, SettingEntry, type SettingOption, type SettingScope,
-  type WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, WebViewDownloads, type WebViewHistoryRules, type WebViewPane, type WebViewSitePermission
+  type WebViewDownload, type WebViewDownloadAction, type WebViewDownloadRules, WebViewDownloads, type WebViewHistoryRules, type WebViewPane, type WebViewSiteApp,
+  type WebViewSitePermission
 } from "@noldova/desktop.protocol";
 
 import type { AccentEdgeReach } from "../../src/app/enums/accent-edge-reach";
@@ -89,6 +90,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public downloads: readonly WebViewDownload[] = [];
   public isDownloadActed: boolean = true;
   public permissions: readonly WebViewSitePermission[] = [];
+  public appLinks: readonly WebViewSiteApp[] = [];
   public readonly dynamicSettings: Set<string> = new Set(["notes.model"]);
   public readonly optionProviders: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly settings: Set<string> = new Set(["notes.sync"]);
@@ -359,6 +361,16 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
 
   public clearWebViewPermissionsAsync(moduleId: string, profileKey: string, origin: string | null): Promise<boolean> {
     this.calls.push(`clearPermissions ${moduleId} ${profileKey} ${origin}`);
+    return Promise.resolve(true);
+  }
+
+  public readWebViewAppLinksAsync(moduleId: string, profileKey: string): Promise<readonly WebViewSiteApp[]> {
+    this.calls.push(`appLinks ${moduleId} ${profileKey}`);
+    return Promise.resolve(this.appLinks);
+  }
+
+  public setWebViewAppLinkAsync(moduleId: string, profileKey: string, choice: WebViewSiteApp): Promise<boolean> {
+    this.calls.push(`setAppLink ${moduleId} ${profileKey} ${choice.origin} ${choice.scheme} ${choice.app} ${choice.setting}`);
     return Promise.resolve(true);
   }
 

@@ -71,6 +71,11 @@ export class WebViewEvent {
       [Resources.canRememberField, WebViewEvent.FLAG]
     ]),
     [WebViewEventKind.PermissionSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.AppLinkRequested]: new Map([
+      [Resources.idField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.schemeField, WebViewEvent.TEXT], [Resources.appField, WebViewEvent.TEXT],
+      [Resources.canRememberField, WebViewEvent.FLAG]
+    ]),
+    [WebViewEventKind.AppLinkSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
     [WebViewEventKind.PermissionUsed]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),
     [WebViewEventKind.FilesGiven]: new Map([[Resources.originField, WebViewEvent.TEXT]]),
     [WebViewEventKind.NewWindowRequested]: new Map([[Resources.addressField, WebViewEvent.TEXT], [Resources.hadRecentInputField, WebViewEvent.FLAG], [Resources.originField, WebViewEvent.TEXT_OR_NULL],

@@ -21,6 +21,8 @@ export enum WebViewEventKind {
   RequestRefused = "RequestRefused",
   PermissionRequested = "PermissionRequested",
   PermissionSettled = "PermissionSettled",
+  AppLinkRequested = "AppLinkRequested",
+  AppLinkSettled = "AppLinkSettled",
   PermissionUsed = "PermissionUsed",
   FilesGiven = "FilesGiven",
   NewWindowRequested = "NewWindowRequested",

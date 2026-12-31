@@ -134,6 +134,9 @@ export class Resources {
   public static readonly webViewPermissionsChannel: string = "desktop:webViewPermissions";
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
+  public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
+  public static readonly webViewAppLinksChannel: string = "desktop:webViewAppLinks";
+  public static readonly webViewAppLinkSetChannel: string = "desktop:webViewAppLinkSet";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
@@ -431,6 +434,22 @@ export class Resources {
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
   public static readonly aboutScheme: string = "about:";
+  public static readonly openedAppLinkSchemes: readonly string[] = ["mailto:", "tel:"];
+  public static readonly refusedAppLinkSchemes: readonly string[] = [
+    "http", "https", "ws", "wss", "ftp", "about", "blob", "data", "filesystem", "javascript", "view-source", "devtools",
+    Resources.sharedFileScheme, Resources.savedPageScheme, Resources.windowPageScheme,
+    "file", "afp", "cifs", "nfs", "smb", "disk", "disks", "shell", "search", "search-ms", "res", "mk", "its", "ms-its", "jar",
+    "applescript", "vbscript", "x-man-page", "help", "hcp", "ms-help", "ms-msdt", "ms-officecmd", "ms-appinstaller", "ie.http", "nntp", "vnd.ms.radio"
+  ];
+  public static readonly addressSchemeEnd: string = "://";
+  public static readonly desktopEntrySuffix: string = ".desktop";
+  public static readonly appLinkNameLimit: number = 256;
+  public static readonly openExternalPermission: string = "openExternal";
+  public static readonly appMissingRequest: string = "appMissing";
+  public static readonly appLinksField: string = "appLinks";
+  public static readonly schemeField: string = "scheme";
+  public static readonly appField: string = "app";
+  public static readonly refusedAppLinkPrefixes: readonly string[] = ["chrome", "local+", "ms-cxh", "ms-settings", "x-apple.systempreferences"];
   public static readonly webViewPartitionPrefix: string = "persist:";
   public static readonly webViewPartitionSeparator: string = ".";
   public static readonly webViewsPerPane: number = 32;
@@ -771,6 +790,7 @@ export class Resources {
   public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
   public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
   public static readonly webViewPermissionsFile: string = "noldova-web-view-permissions.json";
+  public static readonly webViewAppLinksFile: string = "noldova-web-view-app-links.json";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
   public static readonly webViewSessionSeparator: string = "-";
@@ -2191,6 +2211,9 @@ export class Resources {
     webViewPermissions: Resources.webViewPermissionsChannel,
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
+    webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
+    webViewAppLinks: Resources.webViewAppLinksChannel,
+    webViewAppLinkSet: Resources.webViewAppLinkSetChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -3424,6 +3447,18 @@ export class Resources {
 
   public static formatWebViewPermissionsUnread(module: string, error: string): string {
     return `The permissions of ${module}'s sites could not be read, so its pages ask again: ${error}`;
+  }
+
+  public static formatWebViewAppLinksUnread(module: string, error: string): string {
+    return `The apps that ${module}'s sites may open could not be read, so their links ask again: ${error}`;
+  }
+
+  public static formatWebViewAppLinksUnsaved(module: string, error: string): string {
+    return `The apps that ${module}'s sites may open could not be saved, so the next start reads the earlier ones: ${error}`;
+  }
+
+  public static formatAppLinkNotOpened(protocol: string): string {
+    return `The system opened no app for a page's ${protocol} link.`;
   }
 
   public static formatWebViewPermissionsUnsaved(module: string, error: string): string {

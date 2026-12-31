@@ -10,11 +10,12 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { WebViewPermission } from "@noldova/desktop.protocol";
-import { app, session, systemPreferences, webContents, type Session } from "electron";
+import { app, session, shell, systemPreferences, webContents, type Session } from "electron";
 
 import type { ScrollPhase } from "../enums/scroll-phase.js";
 import type { IDeveloperToolsOptions } from "../interfaces/i-developer-tools-options.js";
 import type { IDeveloperToolsWindow } from "../interfaces/i-developer-tools-window.js";
+import type { IWebViewAppHost } from "../interfaces/i-web-view-app-host.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewEngine } from "../interfaces/i-web-view-engine.js";
 import type { IWebViewGuest } from "../interfaces/i-web-view-guest.js";
@@ -31,6 +32,12 @@ export class ElectronWebViewEngine implements IWebViewEngine {
   public readonly engineVersion: string = process.versions.chrome;
 
   public readonly cacheSize: number;
+
+  public readonly apps: IWebViewAppHost = {
+    readName: t => app.getApplicationNameForProtocol(t),
+    isOwn: t => app.isDefaultProtocolClient(t),
+    openAsync: t => shell.openExternal(t)
+  };
 
   private readonly partitions: WeakMap<Session, string> = new WeakMap();
   private ownUserAgent: string | null = null;

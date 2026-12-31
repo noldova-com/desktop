@@ -1000,7 +1000,7 @@ export declare enum WebViewEventKind {
   /**
    * The host refused something without asking; its details are the `request`, `download`, `newWindow`, `permission`,
    * `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`,
-   * `nestedView`, `print` or `box`, and the `origin` that asked.
+   * `nestedView`, `print`, `box` or `appMissing`, for a link that no app on the computer opens, and the `origin` that asked.
    */
   RequestRefused = "RequestRefused",
 
@@ -1016,6 +1016,19 @@ export declare enum WebViewEventKind {
    * Only the window part of the view's module gets it.
    */
   PermissionSettled = "PermissionSettled",
+
+  /**
+   * A press of the person's on a link of another app asks whether the site may open that app; its details are the question's `id`, the site's `origin`, the link's `scheme` without its colon,
+   * the `app` the system opens for it, and `canRemember`, which is false while an answer can't be kept.
+   * The host opens nothing until the module answers. Only the window part of the view's module gets it, and a module built before this kind ignores it.
+   */
+  AppLinkRequested = "AppLinkRequested",
+
+  /**
+   * The question of an {@link WebViewEventKind.AppLinkRequested} ended without the module's answer, since the page left, stopped or closed, an agent took the view, or another link asked, so the module takes it away;
+   * its sole detail is the question's `id`. Only the window part of the view's module gets it.
+   */
+  AppLinkSettled = "AppLinkSettled",
 
   /**
    * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
@@ -5228,6 +5241,12 @@ export declare class WebViewDeclaration {
   public readonly magnify: boolean;
 
   /**
+   * Whether a link the person presses on the module's pages can open an app,
+   * such as the one for mail; the host refuses every such link otherwise.
+   */
+  public readonly appLinks: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -5256,6 +5275,7 @@ export declare class WebViewDeclaration {
    * for a security key; `false` by default.
    * @param savedPageProfile The profile for saved web pages, or `null` by default.
    * @param magnify Whether two fingers magnify the pages; `true` by default.
+   * @param appLinks Whether a link can open an app; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5273,7 +5293,7 @@ export declare class WebViewDeclaration {
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
     browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean,
-    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean);
+    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean, appLinks?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -5992,6 +6012,81 @@ export declare class KeptText {
    * import { KeptText } from "@noldova/desktop.protocol";
    *
    * export const json: JsonObject = new KeptText("chat-1", "Your unsent message", "Hello").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the person chose for the links of one site that open one app.
+ */
+export declare class WebViewSiteApp {
+  /**
+   * The site's exact origin, such as `https://example.com`.
+   */
+  public readonly origin: string;
+
+  /**
+   * The links' scheme in lower case, without its colon, such as `example-meetings`.
+   */
+  public readonly scheme: string;
+
+  /**
+   * The name of the app the person chose for; once the system opens another one for the scheme, the site's links ask again.
+   */
+  public readonly app: string;
+
+  /**
+   * What the person chose.
+   */
+  public readonly setting: WebViewPermissionSetting;
+
+  /**
+   * Creates the choice.
+   *
+   * @param origin The site's exact origin.
+   * @param scheme The links' scheme in lower case, without its colon.
+   * @param app The app's name, 1 to 256 characters.
+   * @param setting What the person chose.
+   * @throws ArgumentException synchronously when the origin isn't exactly an origin, or the scheme or the app's name isn't valid.
+   *
+   * @example
+   * ```ts
+   * import { WebViewPermissionSetting, WebViewSiteApp } from "@noldova/desktop.protocol";
+   *
+   * export const choice: WebViewSiteApp = new WebViewSiteApp("https://example.com", "example-meetings", "Example Meetings", WebViewPermissionSetting.Allow);
+   * ```
+   */
+  public constructor(origin: string, scheme: string, app: string, setting: WebViewPermissionSetting);
+
+  /**
+   * Reads the choice from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The choice.
+   * @throws JsonException synchronously when the value isn't a valid choice.
+   *
+   * @example
+   * ```ts
+   * import { WebViewSiteApp } from "@noldova/desktop.protocol";
+   *
+   * export const choice: WebViewSiteApp = WebViewSiteApp.fromJson({ origin: "https://example.com", scheme: "example-meetings", app: "Example Meetings", setting: "Allow" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): WebViewSiteApp;
+
+  /**
+   * Writes the choice in its wire form.
+   *
+   * @returns Its JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { WebViewPermissionSetting, WebViewSiteApp } from "@noldova/desktop.protocol";
+   *
+   * export const json: JsonObject = new WebViewSiteApp("https://example.com", "example-meetings", "Example Meetings", WebViewPermissionSetting.Allow).toJson();
    * ```
    */
   public toJson(): JsonObject;

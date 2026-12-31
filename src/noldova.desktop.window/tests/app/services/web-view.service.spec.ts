@@ -847,6 +847,19 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("sleep"))).toEqual(["sleep notes 1 true", "sleep notes 1 true"]);
   });
 
+  it("answers a link's question without taking the focus, but none once the view is closed", async () => {
+    const handle = await openAsync();
+    const focus = vi.spyOn(handle.guest, "focus");
+
+    const taken = await handle.answerAppLinkAsync("3", WebViewPermissionAnswer.Allow);
+    handle.close();
+    const closed = await handle.answerAppLinkAsync("4", WebViewPermissionAnswer.Allow);
+
+    expect([taken, closed]).toEqual([true, false]);
+    expect(focus).not.toHaveBeenCalled();
+    expect(bridge.webViewCalls.filter(t => t.startsWith("app-link"))).toEqual(["app-link notes 1 3 Allow"]);
+  });
+
   it("answers a page's question, but none once the view is closed or the question is gone", async () => {
     const handle = await openAsync();
 

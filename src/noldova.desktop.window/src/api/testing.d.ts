@@ -2587,6 +2587,50 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
   public readonly clearPermissionsAsync: IWindowWebViews["clearPermissionsAsync"];
 
   /**
+   * Stands in for {@link IWindowWebViews.appLinksAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerAppLinksAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["appLinksAsync"]>>): void {
+   *   fake.answer("appLinksAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly appLinksAsync: IWindowWebViews["appLinksAsync"];
+
+  /**
+   * Stands in for {@link IWindowWebViews.setAppLinkAsync}. Records each call,
+   * which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns; while unanswered, the promise it returns
+   * rejects rather than the call throwing.
+   *
+   * @throws {UnansweredCallException} As the rejection of the promise it
+   * returns, naming the member, while the test has given it no answer, as the
+   * real member fails.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowWebViews } from "@noldova/desktop.window";
+   * import type { FakeWindowWebViews } from "@noldova/desktop.window/testing";
+   *
+   * export function answerSetAppLinkAsync(fake: FakeWindowWebViews, value: Awaited<ReturnType<IWindowWebViews["setAppLinkAsync"]>>): void {
+   *   fake.answer("setAppLinkAsync", () => Promise.resolve(value));
+   * }
+   * ```
+   */
+  public readonly setAppLinkAsync: IWindowWebViews["setAppLinkAsync"];
+
+  /**
    * Tells each listener of {@link IWindowWebViews.onDownload} that a download
    * of the module's views changed.
    *

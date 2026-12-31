@@ -51,6 +51,7 @@ export class PageComponent {
   protected readonly tools: WritableSignal<string> = signal("none");
   protected readonly layer: WritableSignal<string> = signal("none");
   protected readonly questions: WritableSignal<readonly ShownQuestion[]> = signal([]);
+  protected readonly appQuestions: WritableSignal<readonly WebViewEvent[]> = signal([]);
   protected readonly choices: WritableSignal<string> = signal(String.empty);
   protected readonly answers: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   protected readonly dismissals: WritableSignal<string> = signal(String.empty);
@@ -104,6 +105,11 @@ export class PageComponent {
 
   protected choose(text: string): void {
     this.chooseAsync(text).catch((error: unknown) => this.failure.set(`The choice failed: ${String(error)}`));
+  }
+
+  protected replyToLink(question: unknown, answer: WebViewPermissionAnswer): void {
+    this.appQuestions.set([]);
+    this.handles[0]?.answerAppLinkAsync(String(question), answer).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
   }
 
   private async replyAsync(question: string, answer: WebViewPermissionAnswer): Promise<void> {
@@ -186,6 +192,10 @@ export class PageComponent {
     this.views.update(list => list.map(t => t.id === id ? t.receive(event) : t));
     if (event.kind === WebViewEventKind.PermissionRequested)
       this.questions.update(list => [...list, new ShownQuestion(event)]);
+    if (event.kind === WebViewEventKind.AppLinkRequested)
+      this.appQuestions.set([event]);
+    if (event.kind === WebViewEventKind.AppLinkSettled)
+      this.appQuestions.set([]);
     if (event.kind === WebViewEventKind.PermissionSettled)
       this.questions.update(list => list.filter(t => t.id !== event.details["id"]));
     if (!Object.isNull(key) && (PageComponent.SEARCHES.has(key) || PageComponent.STEPS.includes(key)))
