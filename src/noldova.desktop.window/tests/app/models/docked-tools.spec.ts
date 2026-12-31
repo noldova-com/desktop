@@ -226,13 +226,36 @@ describe("DockedTools", () => {
     expect(boxOf(DomFixture.one(area(), "img"))).toEqual(boxOf(DomFixture.one(area(), ":scope > :last-child")));
   });
 
-  it("goes away behind a damaged picture too, and reports nothing", async () => {
+  it.each([[WebViewToolsDock.Right, WebViewToolsDock.Left], [WebViewToolsDock.Left, WebViewToolsDock.Right]])(
+    "keeps the picture in the tools' place when they move from %s to %s at the same size while it is taken", async (before, after) => {
+      open(before);
+      await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+      let answer: (picture: string) => void = () => undefined;
+      const capture = vi.spyOn(bridge, "captureDeveloperTools").mockReturnValueOnce(new Promise<string>(resolve => answer = resolve));
+      add({ inset: "0" }, "cdk-overlay-pane");
+      await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+      open(after);
+      answer(bridge.developerToolsPicture);
+      const picture = DomFixture.one(area(), "img");
+      await vi.waitFor(() => expect(picture.hidden).toBe(false));
+      await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+
+      expect(boxOf(area())[0]).toBe(after === WebViewToolsDock.Left ? 0 : width / 2);
+      expect(boxOf(picture)).toEqual(boxOf(DomFixture.one(area(), ":scope > :last-child")));
+    });
+
+  it("goes away behind a damaged picture too, reports nothing, keeps the picture hidden and shows the next good one", async () => {
+    const picture = bridge.developerToolsPicture;
     bridge.developerToolsPicture = "data:image/png;base64,AAAA";
     open(WebViewToolsDock.Bottom);
     add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
 
     await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
-    expect(errors).toEqual([]);
+    const isHidden = DomFixture.one(area(), "img").hidden;
+    bridge.developerToolsPicture = picture;
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(false), { timeout: 5000 });
+
+    expect([isHidden, errors]).toEqual([true, []]);
   });
 
   it.each([

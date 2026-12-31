@@ -199,12 +199,9 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
     return String.empty;
   }
 
-  private putInCorner(): Rectangle | null {
-    const app = this.app;
-    if (Object.isNull(app) || app.isDestroyed())
-      return null;
-    const { width, height } = app.contentView.getBounds();
-    const corner = { ...this.view.getBounds(), x: width - 1, y: height - 1 };
+  private putInCorner(): Rectangle {
+    const { width, height } = this.view.getBounds();
+    const corner = { x: 1 - width, y: 1 - height, width, height };
     this.view.setBounds(corner);
     return corner;
   }

@@ -164,19 +164,79 @@ export class DeveloperToolsFixture {
     return this.mainProcess.window.evaluate(() => document.querySelector("body > .cdk-overlay-backdrop")?.remove());
   }
 
-  public readPictureGapsAsync(): Promise<readonly number[]> {
-    return this.mainProcess.window.evaluate(() => {
+  public async holdPicturesAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, scheme) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      if (tools === undefined)
+        return;
+      const take = tools.capturePage.bind(tools);
+      const held = Promise.withResolvers<void>();
+      Reflect.set(globalThis, "releasePictures", held.resolve);
+      tools.capturePage = async () => {
+        Reflect.set(globalThis, "isPictureHeld", true);
+        await held.promise;
+        return take();
+      };
+    }, DeveloperToolsFixture.SCHEME);
+  }
+
+  public isPictureHeldAsync(): Promise<boolean> {
+    return this.mainProcess.application.evaluate(() => Reflect.get(globalThis, "isPictureHeld") === true);
+  }
+
+  public releasePicturesAsync(): Promise<void> {
+    return this.mainProcess.application.evaluate(() => {
+      const release: () => void = Reflect.get(globalThis, "releasePictures");
+      release();
+    });
+  }
+
+  public growWindowAsync(across: number, down: number): Promise<readonly number[]> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }, [right, bottom]) => {
+      const [window] = BrowserWindow.getAllWindows();
+      const [width = 0, height = 0] = window?.getContentSize() ?? [];
+      window?.setContentSize(width + right, height + bottom);
+      return [width + right, height + bottom];
+    }, [across, down] as const);
+  }
+
+  public readWindowAsync(): Promise<readonly number[]> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getContentSize() ?? []);
+  }
+
+  public async readShownPointsAsync(): Promise<number> {
+    const [width = 0, height = 0] = await this.readWindowAsync();
+    const box = await this.readBoxAsync();
+    if (Object.isNull(box))
+      return 0;
+    const across = Math.min(box.x + box.width, width) - Math.max(box.x, 0);
+    const down = Math.min(box.y + box.height, height) - Math.max(box.y, 0);
+    return Math.max(across, 0) * Math.max(down, 0);
+  }
+
+  public static readGap(pixels: number, points: number, scale: number): number {
+    return Math.floor(Math.abs(pixels - points * scale));
+  }
+
+  public async readPictureGapsAsync(): Promise<readonly number[]> {
+    const scale = await this.mainProcess.application.evaluate(({ BrowserWindow, screen }) => {
+      const [window] = BrowserWindow.getAllWindows();
+      return window === undefined ? 0 : screen.getDisplayMatching(window.getBounds()).scaleFactor;
+    });
+    const read = await this.mainProcess.window.evaluate(() => {
       const place = document.querySelector(".nol-web-view-tools > :last-child");
       const picture = place?.querySelector("img");
       if (place === null || !(picture instanceof HTMLImageElement) || picture.hidden)
-        return [];
+        return null;
       const outer = place.getBoundingClientRect();
       const inner = picture.getBoundingClientRect();
-      return [
-        inner.left - Math.ceil(outer.left), inner.top - Math.ceil(outer.top), Math.floor(outer.right) - inner.right, Math.floor(outer.bottom) - inner.bottom,
-        Math.min(picture.naturalWidth - inner.width, 0), inner.width * picture.naturalHeight / picture.naturalWidth - inner.height
+      const edges = [
+        inner.left - Math.ceil(outer.left), inner.top - Math.ceil(outer.top), Math.floor(outer.right) - inner.right, Math.floor(outer.bottom) - inner.bottom
       ].map(t => Math.abs(Math.round(t)));
+      return { edges, width: inner.width, height: inner.height, across: picture.naturalWidth, down: picture.naturalHeight };
     });
+    return Object.isNull(read) ? []
+      : [...read.edges, DeveloperToolsFixture.readGap(read.across, read.width, scale), DeveloperToolsFixture.readGap(read.down, read.height, scale)];
   }
 
   public dockAsync(view: string, dock: string): Promise<boolean> {

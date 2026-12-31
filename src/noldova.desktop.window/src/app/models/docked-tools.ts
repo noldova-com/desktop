@@ -125,6 +125,8 @@ export class DockedTools {
       await this.tellAsync(place, true);
     if (isCovered && (!this.isAway || DockedTools.sizeOf(place) !== this.pictured))
       await this.showPictureAsync(place);
+    else if (isCovered)
+      this.alignPicture(place);
     this.isAway = isCovered;
     await this.tellAsync(place, isCovered);
     if (isCovered && DockedTools.sizeOf(place) !== this.pictured && !this.hasEnded)
@@ -137,20 +139,27 @@ export class DockedTools {
 
   private async showPictureAsync(place: DOMRectReadOnly): Promise<void> {
     const picture = await this.bridge.captureDeveloperToolsAsync(this.handle.moduleId, this.handle.id);
-    this.pictured = String.isNullOrEmpty(picture) ? null : DockedTools.sizeOf(place);
+    this.pictured = null;
     if (String.isNullOrEmpty(picture))
       return;
-    const box = this.place.getBoundingClientRect();
     this.picture.src = picture;
+    this.alignPicture(this.wanted ?? place);
+    const isDecoded = await this.picture.decode().then(() => true, () => false);
+    this.picture.hidden = !isDecoded;
+    if (!isDecoded)
+      return;
+    this.pictured = DockedTools.sizeOf(place);
+    await DockedTools.framesAsync();
+  }
+
+  private alignPicture(place: DOMRectReadOnly): void {
+    const box = this.place.getBoundingClientRect();
     DockedTools.style(this.picture, {
       left: `${place.left - box.left}px`,
       top: `${place.top - box.top}px`,
       [Resources.widthField]: `${place.width}px`,
       [Resources.heightField]: `${place.height}px`
     });
-    await this.picture.decode().catch(() => undefined);
-    this.picture.hidden = false;
-    await DockedTools.framesAsync();
   }
 
   private async tellAsync(place: DOMRectReadOnly | null, isAway: boolean): Promise<void> {
