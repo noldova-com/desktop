@@ -7,6 +7,7 @@
  */
 
 import type { DockSide } from "../../enums/dock-side.js";
+import type { DockTurn } from "./dock-turn.js";
 import type { Layout } from "./layout.js";
 import type { LayoutMetrics } from "./layout-metrics.js";
 import type { ViewRegistry } from "./view-registry.js";
@@ -20,9 +21,10 @@ export class LayoutGeometrySource {
   public readonly iconSides: ReadonlySet<DockSide>;
   public readonly kept: DockSide | null;
   public readonly wanted: number | null;
+  public readonly turns: ReadonlyMap<DockSide, DockTurn>;
 
   public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics | null, iconSides: ReadonlySet<DockSide>, kept: DockSide | null,
-    wanted: number | null) {
+    wanted: number | null, turns: ReadonlyMap<DockSide, DockTurn>) {
     this.width = width;
     this.height = height;
     this.layout = layout;
@@ -31,5 +33,6 @@ export class LayoutGeometrySource {
     this.iconSides = iconSides;
     this.kept = kept;
     this.wanted = wanted;
+    this.turns = turns;
   }
 }

@@ -24,11 +24,16 @@ export class TabDragFixture {
     return group.locator("nol-tab").evaluateAll(tabs => tabs.map(t => t.getAttribute("data-tab-key")));
   }
 
-  public static async centerOfAsync(locator: Locator): Promise<IPoint> {
+  public static async boxOfAsync(locator: Locator): Promise<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }> {
     const box = await locator.boundingBox();
     if (Object.isNull(box))
       throw new ElementNotVisibleException();
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    return box;
+  }
+
+  public static async centerOfAsync(locator: Locator): Promise<IPoint> {
+    const { x, y, width, height } = await TabDragFixture.boxOfAsync(locator);
+    return { x: x + width / 2, y: y + height / 2 };
   }
 
   public static async startAsync(window: Page, key: string): Promise<void> {

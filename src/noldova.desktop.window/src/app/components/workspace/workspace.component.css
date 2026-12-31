@@ -9,6 +9,7 @@
 :host {
   position: relative;
   display: block;
+  isolation: isolate;
   min-width: 0;
   min-height: 0;
   overflow: hidden;

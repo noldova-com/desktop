@@ -84,6 +84,7 @@ describe("ShellMenus", () => {
 
     expect(names.map(t => [t, [...new Set(groups.filter(u => u.name === t).map(u => u.place))]])).toEqual([
       ["desktop.about", ["desktop.help"]],
+      ["desktop.autoHideDock", ["desktop.tab"]],
       ["desktop.bottomDock", ["desktop.view"]],
       ["desktop.close", ["desktop.file"]],
       ["desktop.commandLine", ["desktop.app"]],
