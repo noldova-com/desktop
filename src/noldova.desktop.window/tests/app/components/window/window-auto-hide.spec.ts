@@ -231,6 +231,21 @@ describe("A dock with Auto-hide", () => {
     element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
   }
 
+  function release(element: HTMLElement): void {
+    element.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, composed: true }));
+    element.click();
+  }
+
+  async function openAndLeaveAsync(): Promise<HTMLElement> {
+    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
+    useTimers();
+    pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
+    advance(Resources.autoHideRestDelay);
+    await settleAsync();
+    pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
+    return DomFixture.one(root, ".nol-window-row-left-dock");
+  }
+
   function isOpen(side: DockSide): boolean {
     return DomFixture.maybe(root, `${groupSelector(side)}[data-over]`) !== null;
   }
@@ -369,50 +384,73 @@ describe("A dock with Auto-hide", () => {
     expect(sides.map(t => isOpen(t))).toEqual([true, false, false]);
   });
 
-  it("closes on a press on its button while it slides in because the pointer left it, and opens again on a second one", async () => {
-    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
-    const button = DomFixture.one(root, ".nol-window-row-left-dock");
-    const leaveAsync = async (presses: number): Promise<boolean> => {
-      pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
-      advance(Resources.autoHideRestDelay);
-      await settleAsync();
-      pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
-      advance(Resources.autoHideLeaveDelay);
-      await drawAsync();
-      const label = [isOpen(DockSide.Left), button.getAttribute("aria-label")];
-      for (let count = 0; count < presses; count++) {
+  for (const isSliding of [false, true])
+    for (const isHeld of [false, true])
+      it(`stays shut after a ${isHeld ? "long" : "quick"} press on its button that begins ${isSliding ? "while it slides in because the pointer left it" : "right after the pointer left it"}, and opens on the next one`, async () => {
+        const button = await openAndLeaveAsync();
+        if (isSliding)
+          advance(Resources.autoHideLeaveDelay);
+        await drawAsync();
+        const label = button.getAttribute("aria-label");
         press(button);
         button.focus();
-        button.click();
-        await drawAsync();
-      }
-      await settleAsync();
-      expect(label).toEqual([true, "Hide the left dock"]);
-      return isOpen(DockSide.Left);
-    };
-    useTimers();
+        if (isHeld) {
+          advance(Resources.autoHideLeaveDelay);
+          await settleAsync();
+        }
+        const atRelease = isOpen(DockSide.Left);
+        release(button);
+        await settleAsync();
+        advance(Resources.autoHideLeaveDelay);
+        await settleAsync();
+        const after = [isOpen(DockSide.Left), button.getAttribute("aria-label")];
+        press(button);
+        release(button);
+        await settleAsync();
 
-    expect([await leaveAsync(1), await leaveAsync(2)]).toEqual([false, true]);
+        expect([label, atRelease]).toEqual(["Hide the left dock", !isHeld]);
+        expect(after).toEqual([false, "Show the left dock"]);
+        expect(isOpen(DockSide.Left)).toBe(true);
+      });
+
+  it("stays shut after a second press on its button while it still says Hide", async () => {
+    const button = await openAndLeaveAsync();
+    for (let count = 0; count < 2; count++) {
+      press(button);
+      release(button);
+      await drawAsync();
+    }
+    const isLeaving = TestBed.inject(AutoHideService).leaving().has(DockSide.Left);
+    await settleAsync();
+
+    expect([isLeaving, isOpen(DockSide.Left)]).toEqual([true, false]);
   });
 
-  it("opens again on a second press on its button, though the pointer left it just before the first", async () => {
-    await renderAsync(listed(4), "browser", ThemeMode.Light, true);
-    const button = DomFixture.one(root, ".nol-window-row-left-dock");
-    useTimers();
-    pointer("pointermove", DomFixture.one(root, ".nol-dock-strip"));
-    advance(Resources.autoHideRestDelay);
-    await settleAsync();
-    pointer("pointerleave", DomFixture.one(root, groupSelector(DockSide.Left)));
-    press(button);
-    button.click();
-    await drawAsync();
-    const isLeaving = TestBed.inject(AutoHideService).leaving().has(DockSide.Left);
+  it("closes on its key while it slides in because the pointer left it, and stays on a second one", async () => {
+    await openAndLeaveAsync();
     advance(Resources.autoHideLeaveDelay);
-    press(button);
-    button.click();
+    await drawAsync();
+    const autoHide = TestBed.inject(AutoHideService);
+    autoHide.toggle(DockSide.Left);
+    await drawAsync();
+    const isLeaving = autoHide.leaving().has(DockSide.Left);
+    autoHide.toggle(DockSide.Left);
     await settleAsync();
 
     expect([isLeaving, isOpen(DockSide.Left)]).toEqual([true, true]);
+  });
+
+  it.each(["pointerup", "keydown"])("forgets a press on its button that ended elsewhere, on %s", async type => {
+    const button = await openAndLeaveAsync();
+    press(button);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+    const isShut = !isOpen(DockSide.Left);
+    document.body.dispatchEvent(type === "keydown" ? new KeyboardEvent(type, { key: "Tab", bubbles: true }) : new PointerEvent(type, { bubbles: true }));
+    TestBed.inject(AutoHideService).toggle(DockSide.Left);
+    await settleAsync();
+
+    expect([isShut, isOpen(DockSide.Left)]).toEqual([true, true]);
   });
 
   it("stays when the app moves the focus before the person did anything, and closes once they did", async () => {

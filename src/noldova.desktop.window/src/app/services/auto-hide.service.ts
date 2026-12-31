@@ -43,6 +43,7 @@ export class AutoHideService {
   private fresh: ReadonlySet<DockSide> = new Set();
   private spot: DOMPointReadOnly | null = null;
   private slippedSide: DockSide | null = null;
+  private hidingPress: DockSide | null = null;
   private isPressed: boolean = false;
   private restTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private leaveTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -56,10 +57,18 @@ export class AutoHideService {
     const options = { capture: true, signal: listening.signal };
     this.document.addEventListener(Resources.pointerDownEvent, event => {
       this.fresh = new Set();
+      this.hidingPress = Object.values(DockSide).find(t => AutoHideService.isToggle(t, event.target) && this.layout.isDockShown(t)) ?? null;
       this.closeOutside(event.target);
     }, options);
     this.document.addEventListener(Resources.focusInEvent, event => this.closeOutside(event.target, new Set([...this.fresh, this.pointedState()])), options);
-    this.document.addEventListener(Resources.keyDownEvent, () => this.fresh = new Set(), options);
+    this.document.addEventListener(Resources.pointerUpEvent, event => {
+      if (!Object.isNull(this.hidingPress) && !AutoHideService.isToggle(this.hidingPress, event.target))
+        this.hidingPress = null;
+    }, options);
+    this.document.addEventListener(Resources.keyDownEvent, () => {
+      this.fresh = new Set();
+      this.hidingPress = null;
+    }, options);
     for (const type of Resources.pointerPlaceEvents)
       this.document.addEventListener(type, event => this.notePointer(event), options);
     for (const type of Resources.windowEdgeEvents)
@@ -121,11 +130,15 @@ export class AutoHideService {
   }
 
   public toggle(side: DockSide): void {
+    const hidesOnly = this.hidingPress === side;
+    this.hidingPress = null;
+    if (hidesOnly && !this.layout.isDockShown(side))
+      return;
     if (!this.layout.geometry().isHiding(side))
       this.layout.toggleDock(side);
     else if (this.slippedSide === side)
       this.slippedSide = null;
-    else if (this.leavingState().has(side))
+    else if (this.leavingState().has(side) && !hidesOnly)
       this.stay(side);
     else
       this.close(side);
@@ -297,7 +310,7 @@ export class AutoHideService {
     if (!(target instanceof Element) || !Object.isNull(target.closest(Resources.overlaySelector)))
       return;
     for (const side of Object.values(DockSide))
-      if (!kept.has(side) && !AutoHideService.isInside(side, target) && Object.isNull(target.closest(Resources.formatDockToggles(side))))
+      if (!kept.has(side) && !AutoHideService.isInside(side, target) && !AutoHideService.isToggle(side, target))
         this.close(side);
   }
 
@@ -314,6 +327,10 @@ export class AutoHideService {
 
   private static holds(box: DOMRectReadOnly, spot: DOMPointReadOnly): boolean {
     return spot.x >= box.left && spot.x < box.right && spot.y >= box.top && spot.y < box.bottom;
+  }
+
+  private static isToggle(side: DockSide, target: EventTarget | null): boolean {
+    return target instanceof Element && !Object.isNull(target.closest(Resources.formatDockToggles(side)));
   }
 
   private static isInside(side: DockSide, target: Element): boolean {

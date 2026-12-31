@@ -170,7 +170,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A press on a view in the strip, the dock's toggle or anything else that shows a view then opens the dock over the document area, beside its strip, so nothing else changes its size or place.
   The dock slides out and back, at once for a person who asks for less motion, and lies above a web page too, which gets no pointer or key where the dock covers it.
   It closes on a press or the focus outside it, a press in a web page included, on Escape from inside it that nothing there handled, never on one from a page or a field outside it that kept the focus while the pointer opened the dock, on a second press on the view it shows, and on the dock's toggle, and gives the focus back to where it was.
-  A press or the focus on a button in the window's row, the status bar or a toolbar that runs the dock's toggle doesn't close it by itself: the toggle does, once the button is released.
+  A press or the focus on a button in the window's row, the status bar or a toolbar that runs the dock's toggle doesn't close it by itself: the toggle does, once the button is released, and it does what the button said when the press began, however long it is held.
   It stays open while the press or the focus is in a menu or a dialog, and while the focus only moved without the person's press or key.
   Its edge resizes it as any dock's, and the window's layout keeps which docks have it.
   Turning it on slides an open dock shut once, from where it stands, with the documents at their full size under it from the start; turning it off slides the dock open from its strip, or keeps an open one, at the same size, and the documents follow under its edge.
