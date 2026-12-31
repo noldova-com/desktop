@@ -2369,6 +2369,35 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async opensAPageWhoseCertificateIsNotTrustedForThePersonInAnAppWithoutAgentsUntilTheChoicesAreCleared(): Promise<void> {
+    const [electron, launcher, connection] = await this.startWithoutAgentsAsync(false);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const openAsync = (module: string, view: string, question: unknown): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewUntrustedOpen", MainProcessStartFixture.trustedEvent("linux"), module, view, question));
+    const meetAsync = async (): Promise<boolean> => {
+      const answer = Promise.withResolvers<boolean>();
+      contents.prevent("certificate-error", "https://printer.example/", "net::ERR_CERT_AUTHORITY_INVALID", { fingerprint: "A" }, answer.resolve, true);
+      const isTrusted = await answer.promise;
+      if (!isTrusted) {
+        contents.showError("https://printer.example/");
+        contents.emit("did-fail-load", {}, -202, "ERR_CERT_AUTHORITY_INVALID", "https://printer.example/", true, 1, 1);
+      }
+      return isTrusted;
+    };
+
+    const first = await meetAsync();
+    const refused = [await openAsync("notes", "1", "1"), await openAsync("browser", "9", "1"), await openAsync("browser", "1", "7")];
+    const isTaken = await openAsync("browser", "1", "1");
+    const second = await meetAsync();
+    await this.commandAsync(launcher, connection, WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["SiteData"] });
+    const afterSites = await meetAsync();
+    await this.commandAsync(launcher, connection, WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["Permissions"] });
+    const afterPermissions = await meetAsync();
+
+    Assert.areEqual("false,false,false,false,true,true,true,false", [first, ...refused, isTaken, second, afterSites, afterPermissions].join(","));
+  }
+
+  @TestMethod
   public async holdsNamesAndThisComputersAddressesInAnAppWithoutAgentsUntilTheRuntimeSaysItsPorts(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const read = Promise.withResolvers<Response>();

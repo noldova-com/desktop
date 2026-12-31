@@ -1759,6 +1759,30 @@ export interface IWebViewHandle {
   answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
   /**
+   * Opens a page the person chose to open though its site's certificate isn't
+   * trusted, in an app without agents. The choice holds for this site, its port
+   * and this certificate, in every view of the module's profile, until the app
+   * ends; another certificate raises a `LoadFailed` event anew. Call it only
+   * for the person's own press on a button that says so.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
+   * @param question The `id` of the `LoadFailed` event.
+   * @returns A promise of whether the view still showed that failure and now
+   * loads the page again.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function openAnywayAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return await view.openUntrustedAsync?.(question) ?? false;
+   * }
+   * ```
+   */
+  openUntrustedAsync?(question: string): Promise<boolean>;
+
+  /**
    * Answers a `SecurityKeyRequested` event: with `null` when the person
    * cancels, which tells the page at once, or with the account the person
    * picked from the event's `accounts`.

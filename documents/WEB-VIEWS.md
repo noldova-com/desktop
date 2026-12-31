@@ -685,9 +685,9 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PictureInPicture` | `isOpen`, as a video of the page moves into the [small window](#picture-in-picture) or leaves it, and `isAskedBack`, true when the person asked for the page back. |
 | `SecurityKeyRequested` | A page waits for the person's [security key](#security-keys-and-passkeys): the request's `id`, the page's `origin`, `frameOrigin`, the site that asks when it is another one, or null, and `accounts`, each with its `id` and `name`, empty until the key holds several for the site; only the window part gets it. |
 | `SecurityKeySettled` | The request with this `id` is over, so its notice goes; only the window part gets it. |
-| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent, and `load`, [the load the page belongs to](#which-load-a-page-belongs-to); sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
+| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent, `load`, [the load the page belongs to](#which-load-a-page-belongs-to), and `isUntrusted`, true, for a page of a site [the person opened though its certificate isn't trusted](#a-certificate-that-isnt-trusted); sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
-| `LoadFailed` | The address, the engine's code and its description. |
+| `LoadFailed` | The address, the engine's code and its description, and `certificate`, `isStrict` and `id` when [its site's certificate isn't trusted](#a-certificate-that-isnt-trusted) in an app without agents. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
 | `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, `fromPress` and, only when they apply, `isUnreachable`, `isProxied` and `isAppPort`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
@@ -842,7 +842,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
-- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused.
+- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused; one exception is a page [the person opened though its certificate isn't trusted](#a-certificate-that-isnt-trusted), which a pop-up never gets.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
 - The app's shortcuts pressed in it run as in the app's window, but the key that closes a tab, `Mod+W` or the person's own, which closes the pop-up and leaves its view.
   On macOS the menu bar holds the menus of the pop-up's window while the person types in the pop-up, and its row for that command does the same.
@@ -1584,7 +1584,7 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
   So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
-  Electron itself refuses a connection whose certificate isn't trusted, for a page, a frame, a request, a socket and a pop-up alike; the host only reports it, as `RequestRefused` with `certificate`.
+  A connection whose certificate isn't trusted is refused too, for a page, a frame, a request, a socket and a pop-up alike, and reported as `RequestRefused` with `certificate`; only in an app without agents can the person [open such a page anyway](#a-certificate-that-isnt-trusted).
 - A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
   A drag that starts in the same frame of the page is the page's own and goes through, also when it carries a picture as a file, and so does a picture the person pastes.
@@ -1689,6 +1689,27 @@ It counts for every such app that shows web pages, also one that names no `brows
   A link from another app goes to the running app through the hand-over of its start, never through a file, and the module gets it whole, once, to open it: keep it nowhere.
 
 In an app with agents none of this holds, and the allowed origins decide on every address of this computer and its network, whoever asks.
+
+### A certificate that isn't trusted
+
+A router's or a printer's own `https:` page often has a certificate that nobody this computer trusts has signed.
+In [an app without agents](#an-app-without-agents) the person can open such a page anyway; an app with agents refuses it, for the person and for an agent.
+
+- The page isn't loaded, and `LoadFailed` says why: `certificate` is `Untrusted`, `Expired`, `WrongName` or `Other`.
+  When the person may go on, it has an `id` as well.
+- The module shows the person what is wrong and names the site, with the way back first.
+  Once they press its button to open the page anyway, the window part calls `view.openUntrustedAsync(id)`, and the page loads again.
+  Only the window part has this method, and it answers `false` once the view shows something else.
+- The choice holds for that site, its port and that certificate, in every view of the module's profile, until the app ends.
+  It is in memory only.
+  Another certificate of the same site fails with a new `LoadFailed`, another profile has its own choices, and [clearing the `Permissions`](#clearing-a-profile) forgets them.
+- `isStrict` says that the site told browsers never to open it with such a certificate (HSTS); it has no `id`, so there is no way on.
+  The host asks the engine for that before each such page, without sending anything, and counts a site it can't tell this of as strict.
+  A certificate that was withdrawn, or one with an error the host doesn't know, has no `id` either.
+- `State` has `isUntrusted`, true, for every page of that site from then on until the app ends, also after a reload, Back or a clearing: show it as not secure the whole time.
+- Only a page of its own can bring the choice up.
+  A page's frames, pictures, scripts and requests to another such site fail, also when the person opened that site in a tab; those to the page's own site, port and certificate go through.
+- What stays refused, as stated limits: the page's own `wss:` sockets, since the engine can't take one with such a certificate; its icon; its service workers; and a [pop-up](#pop-ups) of the site.
 
 ### A local address a page leads to
 

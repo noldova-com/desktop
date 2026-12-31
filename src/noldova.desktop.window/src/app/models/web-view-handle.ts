@@ -147,6 +147,10 @@ export class WebViewHandle implements IOwnedWebView {
     return this.host.answerPermissionAsync(this, question, answer);
   }
 
+  public openUntrustedAsync(question: string): Promise<boolean> {
+    return this.host.openUntrustedAsync(this, question);
+  }
+
   public answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean> {
     return this.host.answerSecurityKeyAsync(this, request, account);
   }

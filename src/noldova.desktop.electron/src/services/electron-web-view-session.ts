@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { WebViewKeyAccount } from "@noldova/desktop.protocol";
-import { type Session, webContents } from "electron";
+import { net, type Session, webContents } from "electron";
 
 import { ProfileNotClearedException } from "../exceptions/profile-not-cleared.exception.js";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
@@ -37,6 +38,7 @@ import { WebViewStorageReader } from "./web-view-storage.reader.js";
 export class ElectronWebViewSession implements IWebViewSession {
   private readonly profile: Session;
   private readonly gate: WebViewEngineGate;
+  private readonly strictChecks: Set<string> = new Set();
 
   public constructor(profile: Session, gate: WebViewEngineGate) {
     this.profile = profile;
@@ -66,6 +68,10 @@ export class ElectronWebViewSession implements IWebViewSession {
 
   public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void {
     this.profile.webRequest.onBeforeRequest((details, callback) => {
+      if (this.strictChecks.has(details.url)) {
+        callback({});
+        return;
+      }
       const asked = details.url;
       const shown = this.gate.guard(details);
       listener(shown, answer => callback(shown.url === asked || Object.isUndefined(answer.redirectURL) ? answer : { ...answer, redirectURL: WebViewLogins.carry(asked, answer.redirectURL) }));
@@ -74,25 +80,35 @@ export class ElectronWebViewSession implements IWebViewSession {
 
   public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {
     this.profile.webRequest.onBeforeSendHeaders((details, callback) => {
+      if (this.strictChecks.has(details.url)) {
+        callback({ cancel: true });
+        return;
+      }
       listener(details, callback);
     });
   }
 
   public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
     this.profile.webRequest.onHeadersReceived((details, callback) => {
+      if (this.strictChecks.has(details.url)) {
+        callback({});
+        return;
+      }
       listener(details, callback);
     });
   }
 
   public onResponseStarted(listener: (response: IWebViewRequest) => void): void {
     this.profile.webRequest.onResponseStarted(details => {
-      listener(details);
+      if (!this.strictChecks.has(details.url))
+        listener(details);
     });
   }
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.profile.webRequest.onBeforeRedirect(details => {
-      listener(details);
+      if (!this.strictChecks.has(details.url))
+        listener(details);
     });
   }
 
@@ -139,6 +155,24 @@ export class ElectronWebViewSession implements IWebViewSession {
 
   public async resolveHostAsync(host: string, isFresh: boolean = false): Promise<readonly string[]> {
     return (await (isFresh ? this.profile.resolveHost(host, { cacheUsage: Resources.freshLookup }) : this.profile.resolveHost(host))).endpoints.map(t => t.address);
+  }
+
+  public refusesUntrustedAsync(host: string): Promise<boolean> {
+    const address = Resources.formatStrictCheck(host, randomUUID());
+    this.strictChecks.add(address);
+    return new Promise<boolean>(resolve => {
+      const request = net.request({ url: address, session: this.profile, redirect: "manual", credentials: "omit", useSessionCookies: false });
+      const end = (isStrict: boolean): void => {
+        this.strictChecks.delete(address);
+        resolve(isStrict);
+      };
+      request.on("redirect", () => {
+        request.abort();
+        end(true);
+      });
+      request.on("error", error => end(error.message !== Resources.blockedRequestError));
+      request.end();
+    });
   }
 
   public resolveProxyAsync(url: string): Promise<string> {

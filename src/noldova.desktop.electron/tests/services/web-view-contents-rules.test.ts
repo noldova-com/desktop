@@ -23,7 +23,7 @@ export class WebViewContentsRulesTests {
     WebViewContentsRules.listen(contents, t => refused.push(t));
     const prevented = [
       contents.prevent("will-attach-webview"),
-      contents.prevent("certificate-error", "https://example.com/", "net::ERR_CERT_INVALID", {}, (isTrusted: boolean) => answers.push(`certificate ${String(isTrusted)}`)),
+      contents.prevent("certificate-error", "https://example.com/", "net::ERR_CERT_INVALID", { fingerprint: "A" }, (isTrusted: boolean) => answers.push(`certificate ${String(isTrusted)}`)),
       contents.prevent("select-client-certificate", "https://example.com/", [], () => answers.push("client certificate")),
       contents.prevent("login", { url: "https://example.com/" }, {}, () => answers.push("login"))
     ];
@@ -46,6 +46,29 @@ export class WebViewContentsRulesTests {
     Assert.isFalse(isPrevented);
     Assert.areEqual(0, answers.length);
     Assert.areEqual(1, refused.length);
+  }
+
+  @TestMethod
+  public async answersForACertificateOnlyWhenItMayBeTakenAndLeavesTheOthersToElectron(): Promise<void> {
+    const contents = new FakeWebViewContents(31);
+    const refused: string[] = [];
+    const answers: boolean[] = [];
+    const later = Promise.withResolvers<boolean>();
+    WebViewContentsRules.listen(contents, t => refused.push(t), (refusal, isMainFrame) => isMainFrame ? later.promise : refusal.site === "https://own.example");
+    const ask = (address: string, isMainFrame: boolean): boolean =>
+      contents.prevent("certificate-error", address, "net::ERR_CERT_AUTHORITY_INVALID", { fingerprint: "A" }, (isTrusted: boolean) => answers.push(isTrusted), isMainFrame);
+
+    const isOther = ask("https://other.example/a.png", false);
+    const answersToOther = answers.length;
+    const isOwn = ask("https://own.example/a.png", false);
+    const answersToOwn = answers.length;
+    const isPage = ask("https://own.example/", true);
+    later.resolve(false);
+    await later.promise;
+
+    Assert.areEqual("false,0,true,1,true", [isOther, answersToOther, isOwn, answersToOwn, isPage].join(","));
+    Assert.areEqual("true,false", answers.join(","));
+    Assert.areEqual(2, refused.length);
   }
 
   @TestMethod

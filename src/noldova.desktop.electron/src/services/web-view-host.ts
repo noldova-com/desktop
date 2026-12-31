@@ -88,6 +88,7 @@ import { SavedPageBatch } from "./saved-page-batch.js";
 import type { SiteGate } from "./site-gate.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import { WebViewCacheSign } from "./web-view-cache-sign.js";
+import { WebViewCertificateBook } from "./web-view-certificate-book.js";
 import { WebViewClosedSessions } from "./web-view-closed-sessions.js";
 import { WebViewHistoryClears } from "./web-view-history-clears.js";
 import { WebViewDeveloperTools } from "./web-view-developer-tools.js";
@@ -167,6 +168,7 @@ export class WebViewHost {
   private readonly popUps: Map<number, WebViewPopUp> = new Map();
   private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
   private readonly caches: Map<string, WebViewCacheGuard> = new Map();
+  private readonly certificateBooks: Map<string, WebViewCertificateBook> = new Map();
   private readonly permissionBooks: Map<string, WebViewPermissionBook> = new Map();
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
@@ -299,7 +301,7 @@ export class WebViewHost {
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
-      this.smallWindow);
+      this.smallWindow, this.certificateBookOf(owner, key, session));
     const instance = info.pane.instance;
     if (owner === this.localModule && !Object.isNull(instance)) {
       const batch = [...this.offeredFiles].find(t => t.windowId === windowId && t.has(instance));
@@ -408,6 +410,10 @@ export class WebViewHost {
   public answerSecurityKey(windowId: number, module: unknown, view: unknown, request: unknown, account: unknown): boolean {
     const open = this.find(windowId, module, view);
     return !Object.isNull(open) && (Object.isNull(account) || Object.isString(account)) && open.securityKey.answer(String(request), account);
+  }
+
+  public openUntrusted(windowId: number, module: unknown, view: unknown, question: unknown): boolean {
+    return this.find(windowId, module, view)?.openUntrusted(String(question)) === true;
   }
 
   public async readPermissionsAsync(module: unknown, profileKey: unknown): Promise<JsonObject[] | null> {
@@ -949,6 +955,7 @@ export class WebViewHost {
   }
 
   private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
+    this.certificateBooks.get(Resources.formatWebViewPartition(module, profileKey))?.clear();
     const book = this.bookOf(module, profileKey);
     await book.loadAsync();
     return book.clearAsync();
@@ -1264,6 +1271,15 @@ export class WebViewHost {
     });
     this.caches.set(partition, cache);
     return cache;
+  }
+
+  private certificateBookOf(module: string, profileKey: string, session: IWebViewSession): WebViewCertificateBook | null {
+    if (!this.check.isUnlimited || Object.isUndefined(session.refusesUntrustedAsync))
+      return null;
+    const id = Resources.formatWebViewPartition(module, profileKey);
+    const book = this.certificateBooks.get(id) ?? new WebViewCertificateBook();
+    this.certificateBooks.set(id, book);
+    return book;
   }
 
   private bookOf(module: string, profileKey: string): WebViewPermissionBook {

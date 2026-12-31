@@ -37,6 +37,9 @@ export class FakeWebViewSession implements IWebViewSession {
   public cookies: readonly IWebViewCookie[] | null = [];
   public readonly freshLookups: string[] = [];
   public readonly lookups: Map<string, Promise<readonly string[]>> = new Map();
+  public readonly strictHosts: Set<string> = new Set();
+  public readonly strictChecks: string[] = [];
+  public strictHold: Promise<void> = Promise.resolve();
   public readonly proxyRequests: string[] = [];
   public readonly proxies: Map<string, string | Error | Promise<string>> = new Map();
   public readonly iconAddresses: Map<string, string> = new Map();
@@ -171,6 +174,12 @@ export class FakeWebViewSession implements IWebViewSession {
       return held;
     const addresses = this.addresses.get(host);
     return Object.isUndefined(addresses) ? Promise.reject(new Error("ERR_NAME_NOT_RESOLVED")) : Promise.resolve(addresses);
+  }
+
+  public async refusesUntrustedAsync(host: string): Promise<boolean> {
+    this.strictChecks.push(host);
+    await this.strictHold;
+    return this.strictHosts.has(host);
   }
 
   public resolveProxyAsync(url: string): Promise<string> {

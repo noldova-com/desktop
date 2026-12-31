@@ -512,6 +512,9 @@ export class Resources {
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
   public static readonly isAppPortField: string = "isAppPort";
+  public static readonly certificateField: string = "certificate";
+  public static readonly isStrictField: string = "isStrict";
+  public static readonly isUntrustedField: string = "isUntrusted";
   public static readonly loadField: string = "load";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly formField: string = "form";

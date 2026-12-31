@@ -43,6 +43,7 @@ export interface IPageBridge {
   openDeveloperTools(moduleId: string, view: string, dock?: string): Promise<boolean>;
   closeDeveloperTools(moduleId: string, view: string): Promise<boolean>;
   answerWebViewSecurityKey(moduleId: string, view: string, id: string, account: string | null): Promise<boolean>;
+  openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean>;
   zoomWebView(moduleId: string, view: string, change: unknown): Promise<unknown>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   keepWebViews(views: readonly (readonly [string, string])[]): unknown;

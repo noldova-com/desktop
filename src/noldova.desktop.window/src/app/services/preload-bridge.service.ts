@@ -551,6 +551,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.clearWebViewPermissions(moduleId, profileKey, origin);
   }
 
+  public openUntrustedWebViewAsync(moduleId: string, view: string, question: string): Promise<boolean> {
+    return this.bridge.openUntrustedWebView(moduleId, view, question);
+  }
+
   public async attachWebViewAsync(moduleId: string, view: string, contentsId: number): Promise<boolean> {
     const answer = await this.bridge.attachWebView(moduleId, view, contentsId);
     try {
@@ -1034,6 +1038,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readWebViewPermissions))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewPermission))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.clearWebViewPermissions))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openUntrustedWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&
