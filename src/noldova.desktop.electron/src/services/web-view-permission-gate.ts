@@ -176,10 +176,6 @@ export class WebViewPermissionGate {
     this.ownIndex = index;
   }
 
-  public get isUsedByAgent(): boolean {
-    return this.isMarked;
-  }
-
   public noteControl(): void {
     this.controls += 1;
     this.isMarked = true;

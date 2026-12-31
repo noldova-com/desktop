@@ -16,12 +16,12 @@ export class WebViewAppLinkShellTests {
   @TestMethod
   @TestData("darwin", "Example Meetings", "/Applications/Example Meetings.app", "Example Meetings", "/Applications/Example Meetings.app")
   @TestData("win32", " Example Meetings ", "C:\\Apps\\Meetings.exe", "Example Meetings", "C:\\Apps\\Meetings.exe")
-  @TestData("win32", "Windows host process", "C:\\Windows\\System32\\RunDLL32.exe", "Windows host process", null)
-  @TestData("win32", "Example Meetings", "", "Example Meetings", null)
-  @TestData("darwin", "example.desktop", "", "example", null)
+  @TestData("win32", "Windows host process", "C:\\Windows\\System32\\RunDLL32.exe", "Windows host process", "C:\\Windows\\System32\\RunDLL32.exe")
+  @TestData("win32", "Example Meetings", "", "Example Meetings", "")
+  @TestData("darwin", "example.desktop", "", "example", "")
   @TestData("linux", "example-meetings.desktop", "/usr/bin/other", "example-meetings", "example-meetings.desktop")
-  @TestData("linux", "Example Meetings", "/usr/bin/other", "Example Meetings", null)
-  public async namesTheAppTheSystemOpensAndTellsItFromEveryOther(platform: string, name: string, path: string, shown: string, handler: string | null): Promise<void> {
+  @TestData("linux", "Example Meetings", "/usr/bin/other", "Example Meetings", "")
+  public async namesTheAppTheSystemOpensAndWhereItIs(platform: string, name: string, path: string, shown: string, place: string): Promise<void> {
     const asked: string[] = [];
     const shell = WebViewAppLinkShellTests.create(platform, {
       readName: t => {
@@ -33,7 +33,7 @@ export class WebViewAppLinkShellTests {
 
     const app = await shell.findAppAsync("example-meetings:join?secret=1");
 
-    Assert.areEqual(JSON.stringify([shown, handler]), JSON.stringify([app?.name, app?.handler]));
+    Assert.areEqual(JSON.stringify([shown, place]), JSON.stringify([app?.name, app?.path]));
     Assert.areEqual("example-meetings://", asked.join("|"));
   }
 
@@ -50,13 +50,13 @@ export class WebViewAppLinkShellTests {
   }
 
   @TestMethod
-  public async tellsAnAppFromNoOtherWhenTheSystemDoesNotSayWhereItIs(): Promise<void> {
+  public async namesAnAppTheSystemDoesNotSayThePlaceOf(): Promise<void> {
     const shell = WebViewAppLinkShellTests.create("win32", { readPathAsync: () => Promise.reject(new Error("no information")) });
 
     const app = await shell.findAppAsync("notes:open");
 
     Assert.areEqual("Notes", app?.name);
-    Assert.isNull(app?.handler);
+    Assert.areEqual("", app?.path);
   }
 
   @TestMethod

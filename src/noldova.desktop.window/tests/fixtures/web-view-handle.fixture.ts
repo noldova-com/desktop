@@ -89,8 +89,8 @@ export class WebViewHandleFixture implements IOwnedWebView {
     return Promise.resolve(true);
   }
 
-  public answerAppLinkAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
-    this.calls.push(`app link ${question} ${answer}`);
+  public answerAppLinkAsync(question: string, isOpened: boolean): Promise<boolean> {
+    this.calls.push(`app link ${question} ${isOpened}`);
     return Promise.resolve(true);
   }
 

@@ -37,9 +37,8 @@ LICENSE file in the root directory of this source tree.
 }
 @for (question of appQuestions(); track question.details["id"]) {
   <p data-fixture-content="pages-app-question" [attr.data-origin]="question.details['origin']" [attr.data-app]="question.details['app']">
-    @for (answer of answers; track answer) {
-      <button type="button" (click)="replyToLink(question.details['id'], answer)">{{ answer }}</button>
-    }
+    <button type="button" (click)="replyToLink(question.details['id'], true)">Open</button>
+    <button type="button" (click)="replyToLink(question.details['id'], false)">Cancel</button>
   </p>
 }
 <input #choice aria-label="Permission" data-fixture-content="pages-permission" [attr.data-choices]="choices()" (change)="choose(choice.value)">

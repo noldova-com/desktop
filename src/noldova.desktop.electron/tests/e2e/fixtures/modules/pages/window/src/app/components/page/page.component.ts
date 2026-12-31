@@ -107,9 +107,9 @@ export class PageComponent {
     this.chooseAsync(text).catch((error: unknown) => this.failure.set(`The choice failed: ${String(error)}`));
   }
 
-  protected replyToLink(question: unknown, answer: WebViewPermissionAnswer): void {
+  protected replyToLink(question: unknown, isOpened: boolean): void {
     this.appQuestions.set([]);
-    this.handles[0]?.answerAppLinkAsync?.(String(question), answer).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
+    this.handles[0]?.answerAppLinkAsync?.(String(question), isOpened).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
   }
 
   private async replyAsync(question: string, answer: WebViewPermissionAnswer): Promise<void> {

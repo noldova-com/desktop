@@ -135,8 +135,6 @@ export class Resources {
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
-  public static readonly webViewAppLinksChannel: string = "desktop:webViewAppLinks";
-  public static readonly webViewAppLinkSetChannel: string = "desktop:webViewAppLinkSet";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
@@ -447,15 +445,8 @@ export class Resources {
   public static readonly appLinkNameLimit: number = 256;
   public static readonly openExternalPermission: string = "openExternal";
   public static readonly appMissingRequest: string = "appMissing";
-  public static readonly appLinksField: string = "appLinks";
   public static readonly schemeField: string = "scheme";
   public static readonly appField: string = "app";
-  public static readonly ageField: string = "age";
-  public static readonly handlerField: string = "handler";
-  public static readonly sharedAppPrograms: readonly string[] = [
-    "cmd.exe", "conhost.exe", "cscript.exe", "dllhost.exe", "explorer.exe", "java.exe", "javaw.exe", "launchwinapp.exe", "mshta.exe", "openwith.exe", "powershell.exe", "pwsh.exe",
-    "rundll32.exe", "wscript.exe"
-  ];
   public static readonly refusedAppLinkPrefixes: readonly string[] = ["chrome", "local+", "ms-cxh", "ms-settings", "x-apple.systempreferences"];
   public static readonly webViewPartitionPrefix: string = "persist:";
   public static readonly webViewPartitionSeparator: string = ".";
@@ -806,7 +797,6 @@ export class Resources {
   public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
   public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
   public static readonly webViewPermissionsFile: string = "noldova-web-view-permissions.json";
-  public static readonly webViewAppLinksFile: string = "noldova-web-view-app-links.json";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
   public static readonly webViewSessionSeparator: string = "-";
@@ -1287,16 +1277,14 @@ export class Resources {
       return;
     globalThis.noldovaPressedAt = performance.now();
     if (event.type === "pointerdown" || (!event.repeat && !${JSON.stringify(Resources.nonActivatingKeys)}.includes(event.key)))
-      globalThis.noldovaPagePress = { id: [performance.timeOrigin, event.timeStamp].join(" "), at: performance.now() };
+      globalThis.noldovaPagePress = event.timeStamp;
   };
   const listeners = { pointerdown: press, keydown: press, dragstart: begin, dragend: end, mousedown: end, mousemove: end, mouseup: end, dragenter: refuse, dragover: refuse, dragleave: refuse, drop: refuse };
   for (const [type, listener] of Object.entries(listeners))
     addEventListener(type, listener, true);
 })()`;
   public static readonly framePressedScript: string = `performance.now() - globalThis.noldovaPressedAt <= ${Resources.recentInputMilliseconds}`;
-  public static readonly pagePressScript: string = "(() => { const press = globalThis.noldovaPagePress; return press === undefined ? null : { id: press.id, age: performance.now() - press.at }; })()";
-  public static readonly pagePressLag: number = 250;
-  public static readonly pagePressMemory: number = 100;
+  public static readonly pagePressScript: string = "performance.now() - globalThis.noldovaPagePress";
   public static readonly readFileFieldScript: string = `function () {
   if (!(this instanceof HTMLInputElement) || this.type !== "file" || this.ownerDocument !== document)
     return undefined;
@@ -2240,8 +2228,6 @@ export class Resources {
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
     webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
-    webViewAppLinks: Resources.webViewAppLinksChannel,
-    webViewAppLinkSet: Resources.webViewAppLinkSetChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -3475,14 +3461,6 @@ export class Resources {
 
   public static formatWebViewPermissionsUnread(module: string, error: string): string {
     return `The permissions of ${module}'s sites could not be read, so its pages ask again: ${error}`;
-  }
-
-  public static formatWebViewAppLinksUnread(module: string, error: string): string {
-    return `The apps that ${module}'s sites may open could not be read, so their links ask again: ${error}`;
-  }
-
-  public static formatWebViewAppLinksUnsaved(module: string, error: string): string {
-    return `The apps that ${module}'s sites may open could not be saved, so the next start reads the earlier ones: ${error}`;
   }
 
   public static formatAppLinkNotOpened(protocol: string): string {

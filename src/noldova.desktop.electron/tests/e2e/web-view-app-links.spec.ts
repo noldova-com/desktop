@@ -23,6 +23,7 @@ const meeting = 150;
 const redirect = 250;
 const missing = 350;
 const settings = 450;
+const unlinked = 450;
 const frameLeft = 500;
 
 const test = base.extend<{ server: Server }>({
@@ -115,7 +116,7 @@ async function countAsync(mainProcess: MainProcessFixture, kind: string): Promis
 }
 
 test.describe("links that open an app", () => {
-  test("a pressed mail link opens at once, another app's asks for the site and is remembered, also after a redirect", async ({ mainProcess, server }) => {
+  test("a pressed mail link opens at once, another app's asks for the site each time, also after a redirect", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server);
 
     await pressAsync(mainProcess, mail);
@@ -126,9 +127,12 @@ test.describe("links that open an app", () => {
     await expect(questions(mainProcess)).toHaveAttribute("data-app", "example-app");
     await mainProcess.checkpointAsync("web-view-app-link-question");
     expect(await readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com"]);
-    await questions(mainProcess).getByRole("button", { name: "Allow", exact: true }).click();
+    await questions(mainProcess).getByRole("button", { name: "Open", exact: true }).click();
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com", "meetings:join?room=1"]);
     await pressAsync(mainProcess, redirect);
+    await expect(questions(mainProcess)).toHaveAttribute("data-app", "example-app");
+    expect(await readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com", "meetings:join?room=1"]);
+    await questions(mainProcess).getByRole("button", { name: "Open", exact: true }).click();
 
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com", "meetings:join?room=1", "meetings:join?room=2"]);
     await expect(questions(mainProcess)).toHaveCount(0);
@@ -143,25 +147,27 @@ test.describe("links that open an app", () => {
       globalThis.openedAppName = "other-app";
     });
 
-    await questions(mainProcess).getByRole("button", { name: "Allow", exact: true }).click();
+    await questions(mainProcess).getByRole("button", { name: "Open", exact: true }).click();
 
     await expect(questions(mainProcess)).toHaveAttribute("data-app", "other-app");
     expect(await readOpenedAsync(mainProcess)).toEqual([]);
     await mainProcess.checkpointAsync("web-view-app-link-other-app");
-    await questions(mainProcess).getByRole("button", { name: "Allow", exact: true }).click();
+    await questions(mainProcess).getByRole("button", { name: "Open", exact: true }).click();
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["meetings:join?room=1"]);
   });
 
-  test("a press in a frame opens nothing for the page around it, also after a press in the page", async ({ mainProcess, server }) => {
+  test("a press in a frame that the page around it acts on asks, also after a press in the page", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server, "/passing");
     await pressAsync(mainProcess, frameLeft + mail);
-    await expect.poll(() => countAsync(mainProcess, "NavigationRefused")).toBe(1);
+    await expect(questions(mainProcess)).toHaveAttribute("data-origin", originOf(server));
+    await questions(mainProcess).getByRole("button", { name: "Cancel", exact: true }).click();
     await pressAsync(mainProcess, mail);
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com"]);
 
+    await pressAsync(mainProcess, unlinked);
     await pressAsync(mainProcess, frameLeft + mail);
 
-    await expect.poll(() => countAsync(mainProcess, "NavigationRefused")).toBe(2);
+    await expect(questions(mainProcess)).toHaveAttribute("data-origin", originOf(server));
     expect(await readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com"]);
     await mainProcess.checkpointAsync("web-view-app-link-frame-press");
   });

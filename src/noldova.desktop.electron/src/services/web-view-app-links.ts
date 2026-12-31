@@ -8,113 +8,81 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { WebViewEventKind, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSiteApp } from "@noldova/desktop.protocol";
+import { WebViewEventKind } from "@noldova/desktop.protocol";
 
 import { WebViewAppLinkKind } from "../enums/web-view-app-link-kind.js";
 import type { IWebViewAppLinkShell } from "../interfaces/i-web-view-app-link-shell.js";
-import type { IWebViewAppLinkState } from "../interfaces/i-web-view-app-link-state.js";
-import { WebViewAppLinkQuestion } from "../models/web-view-app-link-question.js";
+import { WebViewAppLink } from "../models/web-view-app-link.js";
 import type { WebViewApp } from "../models/web-view-app.js";
 import { Resources } from "../resources.js";
-import type { WebViewAppLinkBook } from "./web-view-app-link-book.js";
 import { WebViewAppLinkPolicy } from "./web-view-app-link-policy.js";
-import { WebViewOriginCheck } from "./web-view-origin-check.js";
+import type { WebViewPressProof } from "./web-view-press-proof.js";
 
 export class WebViewAppLinks {
-  private readonly book: WebViewAppLinkBook;
   private readonly shell: IWebViewAppLinkShell;
-  private readonly readState: () => IWebViewAppLinkState;
   private readonly refuse: (reason: string, origin: string) => void;
   private readonly emit: (kind: WebViewEventKind, details: JsonObject) => void;
-  private question: WebViewAppLinkQuestion | null = null;
+  private link: WebViewAppLink | null = null;
   private asked: number = 0;
-  private leaves: number = 0;
 
-  public constructor(book: WebViewAppLinkBook, shell: IWebViewAppLinkShell, readState: () => IWebViewAppLinkState, refuse: (reason: string, origin: string) => void,
-    emit: (kind: WebViewEventKind, details: JsonObject) => void) {
-    this.book = book;
+  public constructor(shell: IWebViewAppLinkShell, refuse: (reason: string, origin: string) => void, emit: (kind: WebViewEventKind, details: JsonObject) => void) {
     this.shell = shell;
-    this.readState = readState;
     this.refuse = refuse;
     this.emit = emit;
   }
 
-  public async followAsync(address: string, isCurrent: () => boolean): Promise<boolean> {
-    const kind = WebViewAppLinkPolicy.judge(address);
-    const { origin, isControlled } = this.readState();
-    if (kind === WebViewAppLinkKind.Refused || isControlled || Object.isNull(origin) || !WebViewOriginCheck.isSiteOrigin(origin))
-      return true;
-    const link = new URL(address);
-    const app = await this.shell.findAppAsync(link.href);
-    if (!isCurrent())
+  public async followAsync(address: string, origin: string, press: WebViewPressProof, isPressedAsync: () => Promise<boolean>): Promise<boolean> {
+    this.leave();
+    const link = new WebViewAppLink(new URL(address).href, origin, press);
+    this.link = link;
+    if (!await isPressedAsync())
       return false;
-    await this.takeAsync(link, origin, app, kind === WebViewAppLinkKind.Opens);
+    const opensAtOnce = WebViewAppLinkPolicy.judge(link.address) === WebViewAppLinkKind.Opens && await press.isPages;
+    const app = await this.shell.findAppAsync(link.address);
+    if (!link.isCurrent)
+      return false;
+    await this.finishAsync(link, app, opensAtOnce && press.isLast);
     return true;
   }
 
-  public async answerAsync(id: string, answer: WebViewPermissionAnswer): Promise<boolean> {
-    const question = this.question;
-    if (Object.isNull(question) || question.id !== id)
+  public async answerAsync(question: string, isOpened: boolean): Promise<boolean> {
+    const link = this.link;
+    const asked = link?.takeAnswer(question) ?? null;
+    if (Object.isNull(link) || Object.isNull(asked) || !link.isCurrent)
       return false;
-    this.question = null;
-    if (answer === WebViewPermissionAnswer.Block)
-      this.remember(question, WebViewPermissionSetting.Block);
-    if (answer === WebViewPermissionAnswer.Allow || answer === WebViewPermissionAnswer.AllowOnce)
-      await this.openAnsweredAsync(question, answer === WebViewPermissionAnswer.Allow);
+    if (!isOpened) {
+      this.leave();
+      return true;
+    }
+    const app = await this.shell.findAppAsync(link.address);
+    if (link.isCurrent)
+      await this.finishAsync(link, app, app?.isSame(asked) === true);
     return true;
   }
 
   public leave(): void {
-    this.leaves += 1;
-    const question = this.question;
-    this.question = null;
+    const question = this.link?.end() ?? null;
+    this.link = null;
     if (!Object.isNull(question))
-      this.emit(WebViewEventKind.AppLinkSettled, { [Resources.idField]: question.id });
+      this.emit(WebViewEventKind.AppLinkSettled, { [Resources.idField]: question });
   }
 
-  private async takeAsync(link: URL, origin: string, app: WebViewApp | null, opensAtOnce: boolean): Promise<void> {
-    if (Object.isNull(app))
-      return this.refuse(Resources.appMissingRequest, origin);
-    const canRemember = this.readState().canRemember && !Object.isNull(app.handler);
-    const scheme = link.protocol.slice(0, -1);
-    const setting = opensAtOnce ? WebViewPermissionSetting.Allow : this.book.find(origin, scheme, app);
-    if (setting === WebViewPermissionSetting.Block)
-      return;
-    if (setting === WebViewPermissionSetting.Allow && (canRemember || opensAtOnce))
-      return this.openAsync(link.href, origin);
-    this.ask(new WebViewAppLinkQuestion(String(this.asked += 1), origin, scheme, app, link.href), canRemember);
-  }
-
-  private async openAnsweredAsync(question: WebViewAppLinkQuestion, isRemembered: boolean): Promise<void> {
-    const leaves = this.leaves;
-    const app = await this.shell.findAppAsync(question.address);
-    if (this.leaves !== leaves)
-      return;
-    if (Object.isNull(app) || !app.isSame(question.app))
-      return this.takeAsync(new URL(question.address), question.origin, app, false);
-    if (isRemembered && this.readState().canRemember && !Object.isNull(app.handler))
-      this.remember(question, WebViewPermissionSetting.Allow);
-    await this.openAsync(question.address, question.origin);
-  }
-
-  private remember(question: WebViewAppLinkQuestion, setting: WebViewPermissionSetting): void {
-    void this.book.setAsync(new WebViewSiteApp(question.origin, question.scheme, question.app.name, setting), question.app.handler);
-  }
-
-  private ask(question: WebViewAppLinkQuestion, canRemember: boolean): void {
+  private async finishAsync(link: WebViewAppLink, app: WebViewApp | null, isOpened: boolean): Promise<void> {
+    if (!Object.isNull(app) && !isOpened)
+      return this.ask(link, app);
     this.leave();
-    this.question = question;
-    this.emit(WebViewEventKind.AppLinkRequested, {
-      [Resources.idField]: question.id,
-      [Resources.originField]: question.origin,
-      [Resources.schemeField]: question.scheme,
-      [Resources.appField]: question.app.name,
-      [Resources.canRememberField]: canRemember
-    });
+    if (Object.isNull(app) || !await this.shell.openAsync(link.address))
+      this.refuse(Resources.appMissingRequest, link.origin);
   }
 
-  private async openAsync(address: string, origin: string): Promise<void> {
-    if (!await this.shell.openAsync(address))
-      this.refuse(Resources.appMissingRequest, origin);
+  private ask(link: WebViewAppLink, app: WebViewApp): void {
+    const question = String(this.asked += 1);
+    link.ask(question, app);
+    this.emit(WebViewEventKind.AppLinkRequested, {
+      [Resources.idField]: question,
+      [Resources.originField]: link.origin,
+      [Resources.schemeField]: new URL(link.address).protocol.slice(0, -1),
+      [Resources.appField]: app.name
+    });
   }
 }

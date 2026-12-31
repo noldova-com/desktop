@@ -6,28 +6,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
-import type { WebViewPagePress } from "../models/web-view-page-press.js";
-
 export class WebViewPressProof {
-  private readonly press: Promise<WebViewPagePress | null>;
-  private readonly isHeld: () => boolean;
+  public readonly count: number;
+  public readonly pressedAt: number;
+  public readonly isPages: Promise<boolean>;
+  private readonly readHeld: () => boolean;
+  private readonly readLast: () => boolean;
 
-  public constructor(press: Promise<WebViewPagePress | null>, isHeld: () => boolean) {
-    this.press = press;
-    this.isHeld = isHeld;
+  public constructor(count: number, pressedAt: number, isPages: Promise<boolean>, readHeld: () => boolean, readLast: () => boolean) {
+    this.count = count;
+    this.pressedAt = pressedAt;
+    this.isPages = isPages;
+    this.readHeld = readHeld;
+    this.readLast = readLast;
   }
 
-  public get isCurrent(): boolean {
-    return this.isHeld();
+  public get isHeld(): boolean {
+    return this.readHeld();
   }
 
-  public async takeAsync(used: Set<string>): Promise<boolean> {
-    const press = await this.press;
-    if (Object.isNull(press) || !this.isHeld() || used.has(press.id))
-      return false;
-    used.add(press.id);
-    return true;
+  public get isLast(): boolean {
+    return this.readLast();
   }
 }

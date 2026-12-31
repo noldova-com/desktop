@@ -14,7 +14,6 @@ import type { IWebViewMagnifyMove } from "../interfaces/i-web-view-magnify-move.
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewPlace } from "../interfaces/i-web-view-place.js";
 import type { IWebViewSwipeMove } from "../interfaces/i-web-view-swipe-move.js";
-import type { WebViewPagePress } from "../models/web-view-page-press.js";
 import type { WebViewPrivacyControls } from "../models/web-view-privacy-controls.js";
 import { Resources } from "../resources.js";
 import { WebViewAbsentRule } from "./web-view-absent-rule.js";
@@ -79,8 +78,8 @@ export class WebViewFrameSessions {
     return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }
 
-  public readPagePressAsync(guest: IWebViewContents): Promise<WebViewPagePress | null> {
-    return WebViewPressRule.readPagePressAsync(guest);
+  public readPressAgeAsync(guest: IWebViewContents): Promise<number | null> {
+    return WebViewPressRule.readPressAgeAsync(guest);
   }
 
   public hasLinkAsync(guest: IWebViewContents, address: string, isFocusCounted: boolean): Promise<boolean> {

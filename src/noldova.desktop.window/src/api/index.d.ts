@@ -11,7 +11,7 @@ import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AgentControlState, KeptText, KeyChord, NotificationPost, SettingEntry, SettingOption, SettingScope, WebViewDownload, WebViewDownloads, WebViewEvent,
-  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSiteApp, WebViewSitePermission, WebViewSleepAnswer, WebViewToolsDock, WebViewZooms
+  WebViewNavigation, WebViewPane, WebViewPermissionAnswer, WebViewSitePermission, WebViewSleepAnswer, WebViewToolsDock, WebViewZooms
 } from "@noldova/desktop.protocol";
 import type { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -1760,29 +1760,28 @@ export interface IWebViewHandle {
 
   /**
    * Answers an `AppLinkRequested` event with what the person chose. The app
-   * opens only after `AllowOnce` or `Allow`, and only when the system still
-   * opens the link with the app the question named; otherwise a new
-   * `AppLinkRequested` event asks for the other one.
+   * opens this once, and only when the system still opens the link with the app
+   * the question named; otherwise a new `AppLinkRequested` event asks for the
+   * other one. Nothing is kept, so the next link asks again.
    *
    * The app always gives it; it is optional only so that a type written before
    * it, such as a test's stand-in, still implements this interface.
    *
    * @param question The event's `id`.
-   * @param answer What the person chose.
+   * @param isOpened Whether the person opens the app.
    * @returns A promise of whether the question still waited; it no longer does
    * once it is answered, after its `AppLinkSettled` event, or once the view is
    * closed.
    * @example
    * ```ts
-   * import { WebViewPermissionAnswer } from "@noldova/desktop.protocol";
    * import type { IWebViewHandle } from "@noldova/desktop.window";
    *
-   * export async function openOnceAsync(view: IWebViewHandle, question: string): Promise<boolean> {
-   *   return await view.answerAppLinkAsync?.(question, WebViewPermissionAnswer.AllowOnce) ?? false;
+   * export async function openAppAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return await view.answerAppLinkAsync?.(question, true) ?? false;
    * }
    * ```
    */
-  answerAppLinkAsync?(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
+  answerAppLinkAsync?(question: string, isOpened: boolean): Promise<boolean>;
 
   /**
    * Answers a `SecurityKeyRequested` event: with `null` when the person
@@ -5563,9 +5562,8 @@ export interface IWindowWebViews {
 
   /**
    * Forgets what the person chose for one site of a profile, or for all of
-   * them, so they ask again: its permissions, and the apps its links may open.
-   * Pages that were let use the camera or the microphone are loaded again, and
-   * the promise settles once it ended there.
+   * them, so they ask again. Pages that were let use the camera or the
+   * microphone are loaded again, and the promise settles once it ended there.
    *
    * @param profileKey The profile's key.
    * @param origin The site's exact origin; every site when omitted.
@@ -5580,55 +5578,6 @@ export interface IWindowWebViews {
    * ```
    */
   clearPermissionsAsync(profileKey: string, origin?: string): Promise<boolean>;
-
-  /**
-   * Reads which apps the links of a profile's sites may open, as the person
-   * chose. A site and an app that aren't listed have to ask.
-   *
-   * The app always gives it; it is optional only so that a type written before
-   * it, such as a test's stand-in, still implements this interface.
-   *
-   * @param profileKey The profile's key, as {@link IWindowWebViews.openAsync}
-   * takes it.
-   * @returns A promise of the choices; none once the part has ended, or when
-   * the module's `webViews.json` doesn't say `"appLinks": true`.
-   * @example
-   * ```ts
-   * import type { IWindowPartContext } from "@noldova/desktop.window";
-   *
-   * export async function opensApps(context: IWindowPartContext): Promise<boolean> {
-   *   return (await context.webViews.appLinksAsync?.("workspace-1") ?? []).length > 0;
-   * }
-   * ```
-   */
-  appLinksAsync?(profileKey: string): Promise<readonly WebViewSiteApp[]>;
-
-  /**
-   * Keeps whether a site's links may open an app; `Ask` forgets an earlier
-   * choice. It holds from the next link on.
-   *
-   * `Allow` is kept only for the app the system opens such a link with now, or
-   * for one the choice was already kept for, and only where the system tells
-   * that app from every other.
-   *
-   * The app always gives it; it is optional only so that a type written before
-   * it, such as a test's stand-in, still implements this interface.
-   *
-   * @param profileKey The profile's key.
-   * @param choice The site, the link's scheme, the app and what the person
-   * chose.
-   * @returns A promise of whether it is kept, also after a restart.
-   * @example
-   * ```ts
-   * import { WebViewPermissionSetting, WebViewSiteApp } from "@noldova/desktop.protocol";
-   * import type { IWindowPartContext } from "@noldova/desktop.window";
-   *
-   * export async function askAgainAsync(context: IWindowPartContext, known: WebViewSiteApp): Promise<boolean> {
-   *   return await context.webViews.setAppLinkAsync?.("workspace-1", new WebViewSiteApp(known.origin, known.scheme, known.app, WebViewPermissionSetting.Ask)) ?? false;
-   * }
-   * ```
-   */
-  setAppLinkAsync?(profileKey: string, choice: WebViewSiteApp): Promise<boolean>;
 }
 
 /**

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { win32 } from "node:path";
-
 import "@noldova/context.core";
 
 import type { IWebViewAppHost } from "../interfaces/i-web-view-app-host.js";
@@ -33,10 +31,10 @@ export class WebViewAppLinkShell implements IWebViewAppLinkShell {
     const name = this.apps.isOwn(scheme) ? String.empty : this.apps.readName(asked).trim();
     const isEntry = name.endsWith(Resources.desktopEntrySuffix);
     const shown = isEntry ? name.slice(0, -Resources.desktopEntrySuffix.length) : name;
-    const handler = this.platform === Resources.linuxPlatform && isEntry ? name : path;
-    if (shown.length === 0 || this.isOwnProgram(handler))
+    const program = this.platform === Resources.linuxPlatform && isEntry ? name : path;
+    if (shown.length === 0 || this.isOwnProgram(program))
       return null;
-    return new WebViewApp(shown.slice(0, Resources.appLinkNameLimit), handler.length === 0 || WebViewAppLinkShell.isShared(handler) ? null : handler);
+    return new WebViewApp(shown.slice(0, Resources.appLinkNameLimit), program);
   }
 
   public async openAsync(address: string): Promise<boolean> {
@@ -59,12 +57,8 @@ export class WebViewAppLinkShell implements IWebViewAppLinkShell {
     }
   }
 
-  private isOwnProgram(handler: string): boolean {
-    const found = handler.toLowerCase();
+  private isOwnProgram(program: string): boolean {
+    const found = program.toLowerCase();
     return found.length > 0 && this.apps.programs.map(t => t.toLowerCase()).some(t => t === found || t.startsWith(`${found}${Resources.urlSeparator}`));
-  }
-
-  private static isShared(handler: string): boolean {
-    return Resources.sharedAppPrograms.includes(win32.basename(handler).toLowerCase());
   }
 }

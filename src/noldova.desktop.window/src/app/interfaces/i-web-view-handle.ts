@@ -42,7 +42,7 @@ export interface IWebViewHandle {
 
   answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
-  answerAppLinkAsync?(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
+  answerAppLinkAsync?(question: string, isOpened: boolean): Promise<boolean>;
   answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean>;
   getZoomAsync(): Promise<number>;
   setZoomAsync(factor: number): Promise<number>;

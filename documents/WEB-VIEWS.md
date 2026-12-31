@@ -702,7 +702,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, `appMissing` for a [link that no app opens](#links-that-open-an-app), [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
-| `AppLinkRequested` | A link the person pressed would open another app, as [Links that open an app](#links-that-open-an-app) says: the question's `id`, the page's `origin`, the link's `scheme`, the `app`'s name, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
+| `AppLinkRequested` | A link the person pressed would open another app, as [Links that open an app](#links-that-open-an-app) says: the question's `id`, the page's `origin`, the link's `scheme` and the `app`'s name; only the window part gets it. |
 | `AppLinkSettled` | The `id` of such a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
 | `DevicesEnded` | The camera or the microphone of the view's page ended, since the person [took one of them back](#taking-a-camera-or-a-microphone-back): the page's `origin` and the `permissions` it had; only the window part gets it. |
@@ -1528,7 +1528,6 @@ Location stays refused, without a question.
 - The engine takes one answer for a request of the camera and the microphone together, so the host refuses it without a question when the person blocked either.
 - `permissionsAsync`, `setPermissionAsync` and `clearPermissionsAsync` read, set and forget what the person chose for the sites of a profile, so the module can show it and the person can change it.
   A change to `Ask` or `Block`, or forgetting the choice, also ends an earlier `AllowOnce` and [takes back](#taking-a-camera-or-a-microphone-back) a camera or a microphone a page already has.
-  `clearPermissionsAsync` also forgets which apps those sites' [links open](#links-that-open-an-app).
   The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`, unless the [kinds](#clearing-a-profile) it names leave out `Permissions`.
   A file that makes no sense counts as empty, and one the host can't read at that moment is never written over; both leave a line in the log.
 - On macOS, the system asks the person once itself whether the app may use the camera or the microphone, after the person allowed the page; Windows has a switch for it in its settings.
@@ -1569,38 +1568,26 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
 A link such as `mailto:`, `tel:` or one of a meeting app's own isn't a page, so the host refuses it as [any other address](#a-refused-page-navigation).
 A module whose `webViews.json` says `"appLinks": true` lets the person's own press on such a link open the system's app for it.
 
-- `mailto:` and `tel:` open their app at once, since the app only starts a message or a call that the person still sends or places.
-- Any other scheme asks first: the window part gets an `AppLinkRequested` event with the page's site and the app's name, shows the question itself, and answers it with the handle's `answerAppLinkAsync`:
-
-  | Answer | What it does |
-  |---|---|
-  | `AllowOnce` | Opens the app this time. |
-  | `Allow` | Opens it and remembers that for the site, the scheme and the app. |
-  | `Block` | Doesn't open it and remembers that; the site's next such link does nothing. |
-  | `Dismiss` | Doesn't open it this time. |
-
-- An answer holds for that app only: when the system opens the scheme with another app, the next link asks again.
-  The host tells apps apart by where the app is on macOS and Windows, and by its desktop entry on Linux, never by the name alone.
-  It looks again when the person answers: when another app would open the link by then, it opens and remembers nothing, and asks for that app instead.
-  Where the system doesn't tell the app from others, such as a Windows program that only runs another one, `canRemember` is `false`, and `Allow` opens it once.
-- One question is open in a view at a time; a newer link's takes its place.
-  A question ends when the page goes, the view closes or an agent takes control; an `AppLinkSettled` event then tells the window part to take it away.
-- `appLinksAsync` and `setAppLinkAsync` read and change what the person chose for the sites of a profile, and `Ask` forgets it.
-  `setAppLinkAsync` keeps an `Allow` only for the app the system opens such a link with, or for the one the choice was already kept for.
-  The choices are kept beside the [permissions](#asking-the-person-for-a-page) and are cleared with them, also once the module no longer says `"appLinks": true`.
+- `mailto:` and `tel:` open their app at once when the press was in the page itself, since the app only starts a message or a call that the person still sends or places.
+  Where the host can't tell that, as after a press in a frame, they ask like any other link.
+- Any other scheme asks each time: the window part gets an `AppLinkRequested` event with the page's site and the app's name, shows the question itself, and answers it with the handle's `answerAppLinkAsync`, `true` to open the app and `false` not to.
+  No answer is kept, so the next link asks again.
+- The host looks again when the person answers: when another app would open the link by then, it opens nothing and asks for that app instead.
+- One link is followed in a view at a time; a newer one takes its place.
+  A link ends when its page goes, another load starts, the person stops the load, the view closes or an agent takes control, and a link that ended opens and asks nothing; when its question was open, an `AppLinkSettled` event tells the window part to take it away.
+  The host checks this right before it opens the app.
 - When the system knows no app for the link, or doesn't open it, the view raises `RequestRefused` with `appMissing`, so the module can say so.
-- Only the person's own press in the page itself opens or asks, within 5 seconds, and each press once.
-  A link in a frame, a script without a press, a page without a site of its own and a pop-up open nothing.
+- Only the person's own press opens or asks, within 5 seconds, and each press once.
+  A press in a frame can make the page around it ask, but never open an app by itself.
+  A link in a frame, a script without a press, a page without a site of its own and a pop-up open and ask nothing.
   An agent's press never does either, nor does any press while an agent controls the view or within 5 seconds of its input.
-  A press in a frame doesn't count for the page around it, nor does an earlier one in the page after it.
   Each refused navigation raises `NavigationRefused`, as without `appLinks`, and a refused redirect raises nothing.
-- In a page an agent has used, an earlier `Allow` doesn't count and a new one isn't remembered, as for a [permission](#asking-the-person-for-a-page).
 - A redirect of a navigation the page started counts as the page's own link, as long as that navigation loads and its press counts.
 - A new window counts only when the person pressed that very link in the page, since the engine doesn't say which frame asked for one.
   A script's `window.open` for such an address opens nothing, a stated limit: within 5 seconds of the person's press the view raises `RequestRefused` with `newWindow`, and otherwise the request goes the way of every [new window](#new-windows), as `NewWindowRequested` or `RequestRefused`.
 - The log names a link's scheme when the system doesn't open it, never its address, which can hold a name or a secret.
 
-These schemes never open an app, and no answer changes that:
+These schemes never open an app and never ask:
 
 | Scheme | Why |
 |---|---|

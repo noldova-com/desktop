@@ -154,7 +154,6 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public isDownloadActed: boolean = true;
   public isDownloadsSet: boolean = true;
   public webViewPermissions: unknown = [];
-  public webViewAppLinks: unknown = [];
   public isPermissionTaken: boolean = true;
   public webViewPartition: unknown = "persist:notes.workspace-1";
   public openedViewKeys: unknown = undefined;
@@ -717,18 +716,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.isPermissionTaken);
   }
 
-  public answerWebViewAppLink(moduleId: string, view: string, question: string, answer: string): Promise<boolean> {
-    this.webViewCalls.push(`app-link ${moduleId} ${view} ${question} ${answer}`);
-    return Promise.resolve(true);
-  }
-
-  public readWebViewAppLinks(moduleId: string, profileKey: string): Promise<unknown> {
-    this.webViewCalls.push(`app-links ${moduleId} ${profileKey}`);
-    return Promise.resolve(this.webViewAppLinks);
-  }
-
-  public setWebViewAppLink(moduleId: string, profileKey: string, choice: unknown): Promise<boolean> {
-    this.webViewCalls.push(`set-app-link ${moduleId} ${profileKey} ${JSON.stringify(choice)}`);
+  public answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean> {
+    this.webViewCalls.push(`app-link ${moduleId} ${view} ${question} ${isOpened}`);
     return Promise.resolve(true);
   }
 

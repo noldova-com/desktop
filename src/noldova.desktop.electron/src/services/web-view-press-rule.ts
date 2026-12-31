@@ -11,7 +11,6 @@ import { JsonReader } from "@noldova/context.json";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
-import { WebViewPagePress } from "../models/web-view-page-press.js";
 import { Resources } from "../resources.js";
 
 export class WebViewPressRule {
@@ -20,10 +19,11 @@ export class WebViewPressRule {
     return WebViewPressRule.findAsync(asked.map(t => WebViewPressRule.wasPressedInAsync(contents, request, t)));
   }
 
-  public static async readPagePressAsync(contents: IWebViewContents): Promise<WebViewPagePress | null> {
+  public static async readPressAgeAsync(contents: IWebViewContents): Promise<number | null> {
     try {
       const tree = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.getFrameTreeMethod, {})).readObject(Resources.frameTreeField);
-      return WebViewPagePress.fromJson(await WebViewPressRule.evaluateAsync(contents, tree.readObject(Resources.frameField).readString(Resources.idField), Resources.pagePressScript));
+      const age = await WebViewPressRule.evaluateAsync(contents, tree.readObject(Resources.frameField).readString(Resources.idField), Resources.pagePressScript);
+      return Object.isNumber(age) ? age : null;
     }
     catch {
       return null;

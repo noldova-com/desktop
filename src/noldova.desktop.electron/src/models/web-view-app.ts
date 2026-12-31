@@ -8,14 +8,14 @@
 
 export class WebViewApp {
   public readonly name: string;
-  public readonly handler: string | null;
+  public readonly path: string;
 
-  public constructor(name: string, handler: string | null) {
+  public constructor(name: string, path: string) {
     this.name = name;
-    this.handler = handler;
+    this.path = path;
   }
 
   public isSame(other: WebViewApp): boolean {
-    return this.name === other.name && this.handler === other.handler;
+    return this.name === other.name && this.path === other.path;
   }
 }

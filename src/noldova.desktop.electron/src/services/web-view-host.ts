@@ -28,9 +28,7 @@ import {
   WebViewNavigationKind,
   WebViewPane,
   WebViewPermissionAnswer,
-  WebViewPermissionSetting,
   WebViewPrivacy,
-  WebViewSiteApp,
   WebViewSitePermission,
   WebViewHistoryKeys,
   WebViewSleepAnswer,
@@ -88,7 +86,6 @@ import { MovingViews } from "./moving-views.js";
 import { OpenWebView } from "./open-web-view.js";
 import { SavedPageBatch } from "./saved-page-batch.js";
 import type { SiteGate } from "./site-gate.js";
-import { WebViewAppLinkBook } from "./web-view-app-link-book.js";
 import { WebViewAppLinkShell } from "./web-view-app-link-shell.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import { WebViewCacheSign } from "./web-view-cache-sign.js";
@@ -172,7 +169,6 @@ export class WebViewHost {
   private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
   private readonly caches: Map<string, WebViewCacheGuard> = new Map();
   private readonly permissionBooks: Map<string, WebViewPermissionBook> = new Map();
-  private readonly appLinkBooks: Map<string, WebViewAppLinkBook> = new Map();
   private readonly appShell: WebViewAppLinkShell | null;
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
@@ -291,9 +287,6 @@ export class WebViewHost {
     this.openings.add(opening);
     if (declaration.permissions.length > 0)
       await permissions.loadAsync();
-    const appLinks = this.appLinksOf(owner, key);
-    if (declaration.appLinks)
-      await appLinks.loadAsync();
     const allowsFiles = owner === this.localModule && declaration.savedPageProfile === key;
     const createKeeper = await this.prepareKeeperAsync(windowId, info, session, profile.folder, kept, allowsFiles, waitAsync);
     this.openings.delete(opening);
@@ -309,7 +302,7 @@ export class WebViewHost {
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
-      this.smallWindow, appLinks, this.appShell);
+      this.smallWindow, this.appShell);
     const instance = info.pane.instance;
     if (owner === this.localModule && !Object.isNull(instance)) {
       const batch = [...this.offeredFiles].find(t => t.windowId === windowId && t.has(instance));
@@ -430,32 +423,13 @@ export class WebViewHost {
   }
 
   public async clearPermissionsAsync(module: unknown, profileKey: unknown, origin: unknown): Promise<boolean> {
-    if (!Object.isNull(origin) && !Object.isString(origin))
-      return false;
-    const books = [await this.findChoicesAsync(module, profileKey, () => true, (t, key) => this.bookOf(t, key)),
-      await this.findChoicesAsync(module, profileKey, () => true, (t, key) => this.appLinksOf(t, key))].filter(t => !Object.isNull(t));
-    const answers = await Promise.all(books.map(t => t.clearAsync(origin)));
-    return answers.length > 0 && !answers.includes(false);
+    const book = await this.findBookAsync(module, profileKey);
+    return !Object.isNull(book) && (Object.isNull(origin) || Object.isString(origin)) && book.clearAsync(origin);
   }
 
-  public answerAppLinkAsync(windowId: number, module: unknown, view: unknown, question: unknown, answer: unknown): Promise<boolean> {
+  public answerAppLinkAsync(windowId: number, module: unknown, view: unknown, question: unknown, isOpened: unknown): Promise<boolean> {
     const links = this.find(windowId, module, view)?.appLinks ?? null;
-    const choice = WebViewHost.ANSWERS.find(t => t === answer);
-    return Object.isNull(links) || Object.isUndefined(choice) ? Promise.resolve(false) : links.answerAsync(String(question), choice);
-  }
-
-  public async readAppLinksAsync(module: unknown, profileKey: unknown): Promise<JsonObject[] | null> {
-    const book = await this.findAppLinksAsync(module, profileKey);
-    return Object.isNull(book) ? null : book.all.map(t => t.toJson());
-  }
-
-  public async setAppLinkAsync(module: unknown, profileKey: unknown, choice: unknown): Promise<boolean> {
-    const book = await this.findAppLinksAsync(module, profileKey);
-    const chosen = WebViewHost.read(() => WebViewSiteApp.fromJson(choice));
-    if (Object.isNull(book) || Object.isNull(chosen) || !WebViewOriginCheck.isSiteOrigin(chosen.origin))
-      return false;
-    const app = chosen.setting === WebViewPermissionSetting.Ask ? null : await this.appShell?.findAppAsync(`${chosen.scheme}${Resources.addressSchemeEnd}`) ?? null;
-    return book.setAsync(chosen, book.findHandler(chosen) ?? (app?.name === chosen.app ? app.handler : null));
+    return Object.isNull(links) || !Object.isBoolean(isOpened) ? Promise.resolve(false) : links.answerAsync(String(question), isOpened);
   }
 
   public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown, explainAsync: () => Promise<void>): Promise<IBrowserLink | null> {
@@ -981,12 +955,9 @@ export class WebViewHost {
   }
 
   private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
-    const books = [this.bookOf(module, profileKey), this.appLinksOf(module, profileKey)];
-    const answers = await Promise.all(books.map(async t => {
-      await t.loadAsync();
-      return t.clearAsync();
-    }));
-    return !answers.includes(false);
+    const book = this.bookOf(module, profileKey);
+    await book.loadAsync();
+    return book.clearAsync();
   }
 
   private async changePrivacyAsync(command: WebViewCommand): Promise<WebViewAnswered> {
@@ -1318,31 +1289,15 @@ export class WebViewHost {
       () => [...this.views.values()].filter(t => t !== open && t.contents?.isDestroyed() === false && open.contents?.sharesProcess(t.contents.id) === true))));
   }
 
-  private appLinksOf(module: string, profileKey: string): WebViewAppLinkBook {
-    const id = Resources.formatWebViewPartition(module, profileKey);
-    const book = this.appLinkBooks.get(id) ?? new WebViewAppLinkBook(this.profiles.locate(module, profileKey), module, this.log);
-    this.appLinkBooks.set(id, book);
-    return book;
-  }
-
-  private findBookAsync(module: unknown, profileKey: unknown): Promise<WebViewPermissionBook | null> {
-    return this.findChoicesAsync(module, profileKey, t => t.permissions.length > 0, (t, key) => this.bookOf(t, key));
-  }
-
-  private findAppLinksAsync(module: unknown, profileKey: unknown): Promise<WebViewAppLinkBook | null> {
-    return this.findChoicesAsync(module, profileKey, t => t.appLinks, (t, key) => this.appLinksOf(t, key));
-  }
-
-  private async findChoicesAsync<T extends WebViewPermissionBook | WebViewAppLinkBook>(module: unknown, profileKey: unknown, isDeclared: (declaration: WebViewDeclaration) => boolean,
-    read: (module: string, profileKey: string) => T): Promise<T | null> {
+  private async findBookAsync(module: unknown, profileKey: unknown): Promise<WebViewPermissionBook | null> {
     if (!Object.isString(module) || !Object.isString(profileKey) || !Resources.profileKeyPattern.test(profileKey))
       return null;
     const owner: string = module;
     const key: string = profileKey;
     const declaration = (await this.readDeclarationsAsync()).get(owner);
-    if (Object.isUndefined(declaration) || !isDeclared(declaration))
+    if (Object.isUndefined(declaration) || declaration.permissions.length === 0)
       return null;
-    const book = read(owner, key);
+    const book = this.bookOf(owner, key);
     await book.loadAsync();
     return book;
   }

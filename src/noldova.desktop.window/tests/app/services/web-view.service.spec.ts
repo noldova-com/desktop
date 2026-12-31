@@ -851,13 +851,13 @@ describe("WebViewService", () => {
     const handle = await openAsync();
     const focus = vi.spyOn(handle.guest, "focus");
 
-    const taken = await handle.answerAppLinkAsync("3", WebViewPermissionAnswer.Allow);
+    const taken = await handle.answerAppLinkAsync("3", true);
     handle.close();
-    const closed = await handle.answerAppLinkAsync("4", WebViewPermissionAnswer.Allow);
+    const closed = await handle.answerAppLinkAsync("4", true);
 
     expect([taken, closed]).toEqual([true, false]);
     expect(focus).not.toHaveBeenCalled();
-    expect(bridge.webViewCalls.filter(t => t.startsWith("app-link"))).toEqual(["app-link notes 1 3 Allow"]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("app-link"))).toEqual(["app-link notes 1 3 true"]);
   });
 
   it("answers a page's question, but none once the view is closed or the question is gone", async () => {

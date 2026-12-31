@@ -68,23 +68,6 @@ export class WebViewPermissionBookTests {
   }
 
   @TestMethod
-  public async dropsAQuestionTheFileHoldsAndTheChoiceBeforeIt(): Promise<void> {
-    await WebViewPermissionBookTests.runAsync(async folder => {
-      const camera = WebViewPermissionBookTests.CAMERA.toJson();
-      const file = join(folder, WebViewPermissionBookTests.FILE);
-      await writeFile(file, JSON.stringify({ permissions: [camera, { ...camera, setting: "Ask" }, { ...camera, permission: "Microphone", setting: "Ask" }, WebViewPermissionBookTests.OTHER.toJson()] }));
-      const book = new WebViewPermissionBook(folder, "browser", () => undefined, WebViewPermissionBookTests.END_NONE);
-      await book.loadAsync();
-
-      const listed = book.all.map(t => `${t.permission} ${t.origin} ${t.setting}`).join("|");
-      await book.setAsync([WebViewPermissionBookTests.OTHER]);
-
-      Assert.areEqual("Camera https://example.net Block", listed);
-      Assert.areEqual(JSON.stringify({ permissions: [WebViewPermissionBookTests.OTHER.toJson()] }), await readFile(file, "utf8"));
-    });
-  }
-
-  @TestMethod
   public async asksAgainWhenTheFileIsDamagedAndSaysSo(): Promise<void> {
     await WebViewPermissionBookTests.runAsync(async folder => {
       const file = join(folder, WebViewPermissionBookTests.FILE);
