@@ -41,11 +41,13 @@ import { HandshakeClosedException } from "../../exceptions/handshake-closed.exce
 import { HandshakeIdentityMismatchException } from "../../exceptions/handshake-identity-mismatch.exception.js";
 import { HandshakeTimedOutException } from "../../exceptions/handshake-timed-out.exception.js";
 import { RuntimeUnreachableException } from "../../exceptions/runtime-unreachable.exception.js";
+import type { IPeerAccountCheck } from "../../interfaces/i-peer-account-check.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
 import { ClientSettings } from "../../models/client-settings.js";
 import type { Endpoint } from "../../models/endpoint.js";
 import { PendingCall } from "../../models/pending-call.js";
 import { Resources } from "../../resources.js";
+import { PeerAccountCheck } from "../endpoint/peer-account-check.js";
 import { ClientSockets } from "./client-sockets.js";
 
 export class RuntimeClient {
@@ -108,12 +110,20 @@ export class RuntimeClient {
     identity: BuildIdentity,
     clientName: string,
     listener: IRuntimeClientListener,
-    settings: ClientSettings = new ClientSettings()): Promise<RuntimeClient> {
+    settings: ClientSettings = new ClientSettings(),
+    accounts: IPeerAccountCheck = PeerAccountCheck.create()): Promise<RuntimeClient> {
     ArgumentException.throwIfNullOrWhitespace(clientName, Resources.clientNameParameterName);
     if (clientName.length > Resources.maximumClientNameLength)
       throw new ArgumentException(Resources.clientNameTooLong, Resources.clientNameParameterName);
 
     const socket = await RuntimeClient.openAsync(endpoint);
+    try {
+      PeerAccountCheck.require(accounts, socket);
+    }
+    catch (error) {
+      socket.destroy();
+      throw error;
+    }
     const client = new RuntimeClient(socket, identity, clientName, listener, settings);
     ClientSockets.keep(client, socket);
     await client.shakeHandsAsync(token);

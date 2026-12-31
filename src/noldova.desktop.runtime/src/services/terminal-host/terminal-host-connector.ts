@@ -13,6 +13,7 @@ import { type BuildIdentity, FailureCode, NotificationPost, NotificationSeverity
 
 import { ConnectionException } from "../../exceptions/connection.exception.js";
 import { ConnectionRefusedException } from "../../exceptions/connection-refused.exception.js";
+import { EndpointRefusedException } from "../../exceptions/endpoint-refused.exception.js";
 import { RuntimeUnreachableException } from "../../exceptions/runtime-unreachable.exception.js";
 import { TerminalHostUnreachedException } from "../../exceptions/terminal-host-unreached.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -20,10 +21,10 @@ import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-l
 import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-connector.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import type { ClientSettings } from "../../models/client-settings.js";
-import { Endpoint } from "../../models/endpoint.js";
 import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { TerminalHostOptions } from "../../models/terminal-host-options.js";
 import { Resources } from "../../resources.js";
+import { OwnEndpoint } from "../client/own-endpoint.js";
 import { RuntimeClient } from "../client/runtime-client.js";
 import { DataDirectory } from "../data-directory/data-directory.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
@@ -100,7 +101,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
   private async locateAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | TerminalHostOptions> {
     const own = await this.readSeparateAsync();
     if (!Object.isNull(own)) {
-      const client = await this.tryConnectAsync(own, listener);
+      const client = await this.tryConnectAsync(own, this.separate, listener);
       if (!Object.isNull(client)) {
         const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform).catch(() => {
           this.log(Resources.primaryHostUnreadable);
@@ -115,7 +116,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     if (Object.isNull(running))
       return this.primary;
     try {
-      return await this.tryConnectAsync(running, listener) ?? this.primary;
+      return await this.tryConnectAsync(running, this.primary, listener) ?? this.primary;
     }
     catch (error) {
       if (!(error instanceof ConnectionRefusedException) || error.failure?.code !== FailureCode.Unauthorized
@@ -143,7 +144,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
       for (;;) {
         const discovery = options === this.separate ? await this.readSeparateAsync() : await DiscoveryReader.readFileAsync(options.discoveryFile, this.platform);
         if (discovery?.processId === processId)
-          return await this.openAsync(discovery, listener);
+          return await this.openAsync(discovery, options, listener);
         if (isLastRead)
           throw new TerminalHostUnreachedException();
         await watch.waitAsync(deadline - Date.now(), () => false);
@@ -155,15 +156,16 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     }
   }
 
-  private async openAsync(discovery: RuntimeDiscovery, listener: IRuntimeClientListener): Promise<RuntimeClient> {
-    const client = await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
+  private async openAsync(discovery: RuntimeDiscovery, options: TerminalHostOptions, listener: IRuntimeClientListener): Promise<RuntimeClient> {
+    const endpoint = await OwnEndpoint.resolveAsync(discovery.endpoint, options.socket);
+    const client = await RuntimeClient.connectAsync(endpoint, discovery.token, this.identity, Resources.terminalHostClientName, listener, this.settings);
     this.connected = [client, discovery.processId];
     return client;
   }
 
-  private async tryConnectAsync(discovery: RuntimeDiscovery, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+  private async tryConnectAsync(discovery: RuntimeDiscovery, options: TerminalHostOptions, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     try {
-      return await this.openAsync(discovery, listener);
+      return await this.openAsync(discovery, options, listener);
     }
     catch (error) {
       if (error instanceof RuntimeUnreachableException) {
@@ -171,7 +173,7 @@ export class TerminalHostConnector implements ITerminalHostConnector {
           this.log(Resources.formatTerminalHostUnreachable(discovery.processId, String(error)));
         return null;
       }
-      if (error instanceof ConnectionException && Object.isNull(error.failure) && !ProcessSignals.isRunning(discovery.processId))
+      if ((error instanceof EndpointRefusedException || error instanceof ConnectionException && Object.isNull(error.failure)) && !ProcessSignals.isRunning(discovery.processId))
         return null;
       throw error;
     }

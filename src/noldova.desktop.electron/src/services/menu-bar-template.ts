@@ -85,6 +85,8 @@ export class MenuBarTemplate {
   private static itemOf(row: MenuBarRow, run: (id: string, command: string | null) => void): MenuItemConstructorOptions {
     if (row.type === MenuBarRowType.Separator)
       return MenuBarTemplate.SEPARATOR;
+    if (row.type === MenuBarRowType.Note)
+      return { label: row.label, enabled: false };
     if (row.type === MenuBarRowType.Submenu)
       return { label: row.label, submenu: row.rows.map(t => MenuBarTemplate.itemOf(t, run)) };
     const id = String(row.id);

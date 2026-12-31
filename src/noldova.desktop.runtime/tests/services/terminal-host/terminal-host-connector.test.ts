@@ -12,6 +12,7 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import { type Server, createServer } from "node:net";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -22,7 +23,9 @@ import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal
 import { ClientSettings } from "../../../src/models/client-settings.js";
 import { ConnectionRefusedException } from "../../../src/exceptions/connection-refused.exception.js";
 import { DiscoveryUnreadableException } from "../../../src/exceptions/discovery-unreadable.exception.js";
+import { EndpointRefusedException } from "../../../src/exceptions/endpoint-refused.exception.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
+import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import type { IProcessStarter } from "../../../src/interfaces/i-process-starter.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
@@ -42,7 +45,9 @@ import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.f
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { HeldTerminalEnderFixture } from "../../fixtures/held-terminal-ender.fixture.js";
 import { HeldTerminalLinkFixture } from "../../fixtures/held-terminal-link.fixture.js";
+import { LocalEndpointFixture } from "../../fixtures/local-endpoint.fixture.js";
 import { OutputCollectorFixture } from "../../fixtures/output-collector.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { TextOutputFixture } from "../../fixtures/text-output.fixture.js";
 
@@ -61,13 +66,11 @@ class RecordedStart {
 class ClosingListenerFixture implements AsyncDisposable {
   private readonly server: Server;
 
-  public constructor(server: Server) {
-    this.server = server;
-  }
+  public readonly endpoint: string;
 
-  public get port(): number {
-    const address = this.server.address();
-    return Object.isNull(address) || Object.isString(address) ? 0 : address.port;
+  public constructor(server: Server, endpoint: string) {
+    this.server = server;
+    this.endpoint = endpoint;
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
@@ -80,7 +83,7 @@ class InProcessStarter implements IProcessStarter {
   public readonly hosts: TerminalHost[] = [];
   public peers: IRuntimePeerCheck = new AnsweringPeerCheckFixture(true);
   public isPublishing: boolean = true;
-  public platform: string = "win32";
+  public platform: string = process.platform;
 
   public async startAsync(executable: string, launchArguments: readonly string[], _environment: NodeJS.ProcessEnv, errorFile: string): Promise<number> {
     this.starts.push(new RecordedStart(executable, launchArguments, errorFile));
@@ -130,7 +133,7 @@ export class TerminalHostConnectorTests {
     const connector = TerminalHostConnectorTests.create(dataDirectory, new InProcessStarter(), 1_000);
 
     const before = await connector.readProcessIdAsync();
-    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, 4343);
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, LocalEndpointFixture.unanswered(dataDirectory.terminalHostSocket), 4343);
     const after = await connector.readProcessIdAsync();
 
     Assert.isNull(before);
@@ -141,7 +144,7 @@ export class TerminalHostConnectorTests {
   public async startsAnotherHostWhenThePublishedOneIsGone(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
-    const gone = new RuntimeDiscovery("tcp://127.0.0.1:1", "gone-token", 1, process.execPath, RuntimeBuild.identity.productVersion, RuntimeBuild.identity.protocolVersion,
+    const gone = new RuntimeDiscovery(LocalEndpointFixture.unanswered(dataDirectory.terminalHostSocket), "gone-token", 1, process.execPath, RuntimeBuild.identity.productVersion, RuntimeBuild.identity.protocolVersion,
       RuntimeBuild.identity.fingerprint);
     await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(gone.toJson())}\n`);
     const starter = new InProcessStarter();
@@ -166,10 +169,10 @@ export class TerminalHostConnectorTests {
     const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
     await once(ended, "exit");
 
-    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, ended.pid ?? 0);
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, LocalEndpointFixture.unanswered(dataDirectory.terminalHostSocket), ended.pid ?? 0);
     const whenEnded = await connector.findAsync(new ClientListenerFixture());
     const linesWhenEnded = lines.length;
-    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, process.pid);
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, LocalEndpointFixture.unanswered(dataDirectory.terminalHostSocket), process.pid);
     const whenRunning = await connector.findAsync(new ClientListenerFixture());
 
     Assert.isNull(whenEnded);
@@ -184,8 +187,8 @@ export class TerminalHostConnectorTests {
   public async leavesAHostThatStillRunsButFailsTheHandshakeAndStartsNoOther(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
-    await using closing = await TerminalHostConnectorTests.listenClosingAsync();
-    await TerminalHostConnectorTests.publishAsync(dataDirectory, closing.port, process.pid);
+    await using closing = await TerminalHostConnectorTests.listenClosingAsync(dataDirectory.terminalHostSocket);
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, closing.endpoint, process.pid);
     const starter = new InProcessStarter();
 
     await Assert.throwsAsync(() => TerminalHostConnectorTests.create(dataDirectory, starter, 1_000).connectAsync(new ClientListenerFixture()), HandshakeClosedException);
@@ -194,13 +197,83 @@ export class TerminalHostConnectorTests {
   }
 
   @TestMethod
+  @PlatformFixture.posixOnly()
+  public async refusesAHostPublishedAtAnotherAddressAndStartsNoOther(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const starter = new InProcessStarter();
+
+    for (const address of ["tcp://127.0.0.1:4100", path.join(folder.path, "other.sock")]) {
+      await TerminalHostConnectorTests.publishAsync(dataDirectory, address, process.pid);
+      await Assert.throwsAsync(() => TerminalHostConnectorTests.create(dataDirectory, starter, 1_000).connectAsync(new ClientListenerFixture()), EndpointRefusedException);
+    }
+
+    Assert.areEqual(0, starter.starts.length);
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  @TestData(false)
+  @TestData(true)
+  public async contactsNoSocketOfAHostPublishedInAnotherFolder(isSeparate: boolean): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const id = path.basename(Installation.locate(directory.root, process.execPath, "win32"));
+    const options = isSeparate ? new TerminalHostOptions(directory, 1_000, undefined, id) : new TerminalHostOptions(directory);
+    const servers = [0, 0].map(() => createServer());
+    let connections = 0;
+    const starter = new InProcessStarter();
+    using _owner = isSeparate ? OwnershipLock.acquire(new DataDirectory(path.dirname(options.libraryFolder))) : null;
+    try {
+      for (const [index, server] of servers.entries()) {
+        server.on("connection", t => {
+          connections++;
+          t.destroy();
+        });
+        await LocalEndpointFixture.openAsync(server, index === 0 ? options.socket : path.join(folder.path, "other", path.basename(options.socket)));
+      }
+      const discovery = new RuntimeDiscovery(path.join(folder.path, "other", path.basename(options.socket)), "host-token", process.pid, process.execPath,
+        RuntimeBuild.identity.productVersion, RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
+      await writeFile(options.discoveryFile, `${JSON.stringify(discovery.toJson())}\n`);
+
+      await Assert.throwsAsync(() => TerminalHostConnectorTests.create(directory, starter, 1_000).connectAsync(new ClientListenerFixture()), EndpointRefusedException);
+    }
+    finally {
+      for (const server of servers)
+        await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+
+    Assert.areEqual("0,0", [connections, starter.starts.length].join());
+  }
+
+  @TestMethod
+  public async startsAHostPastTheLeftoverRecordOfAnEndedOneAtAnotherAddress(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const directory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
+    await once(ended, "exit");
+    await TerminalHostConnectorTests.publishAsync(directory, "/moved/terminal-host.sock", ended.pid ?? 0);
+    const starter = new InProcessStarter();
+    const resolving = mock.method(OwnEndpoint, "resolveAsync", () => Promise.reject(new EndpointRefusedException("/moved/terminal-host.sock")), { times: 1 });
+    try {
+      (await TerminalHostConnectorTests.create(directory, starter, 1_000).connectAsync(new ClientListenerFixture())).close();
+
+      Assert.areEqual(1, starter.starts.length);
+    }
+    finally {
+      resolving.mock.restore();
+      await starter.stopAsync();
+    }
+  }
+
+  @TestMethod
   public async startsAHostWhenThePublishedOneFailsTheHandshakeAndHasEnded(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
-    await using closing = await TerminalHostConnectorTests.listenClosingAsync();
+    await using closing = await TerminalHostConnectorTests.listenClosingAsync(dataDirectory.terminalHostSocket);
     const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
     await once(ended, "exit");
-    await TerminalHostConnectorTests.publishAsync(dataDirectory, closing.port, ended.pid ?? 0);
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, closing.endpoint, ended.pid ?? 0);
     const starter = new InProcessStarter();
     try {
       const client = await TerminalHostConnectorTests.create(dataDirectory, starter, 1_000).connectAsync(new ClientListenerFixture());
@@ -337,7 +410,7 @@ export class TerminalHostConnectorTests {
     const file = new TerminalHostOptions(directory, 1_000, undefined, id).discoveryFile;
     try {
       (await connector.connectAsync(new ClientListenerFixture())).close();
-      const stale = new RuntimeDiscovery("tcp://127.0.0.1:1", "stale", process.ppid, process.execPath, RuntimeBuild.identity.productVersion,
+      const stale = new RuntimeDiscovery(LocalEndpointFixture.unanswered(new TerminalHostOptions(directory, 1_000, undefined, id).socket), "stale", process.ppid, process.execPath, RuntimeBuild.identity.productVersion,
         RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
       await writeFile(file, JSON.stringify(stale.toJson()));
       const fresh = TerminalHostConnectorTests.create(directory, starter, 1_000);
@@ -443,14 +516,16 @@ export class TerminalHostConnectorTests {
     Assert.areEqual("The terminal host did not start in time.", exception.message);
   }
 
-  private static async listenClosingAsync(): Promise<ClosingListenerFixture> {
-    const server = createServer(t => t.destroy());
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    return new ClosingListenerFixture(server);
+  private static async listenClosingAsync(socket: string): Promise<ClosingListenerFixture> {
+    const server = createServer(t => {
+      t.destroy();
+      server.close();
+    });
+    return new ClosingListenerFixture(server, String(await LocalEndpointFixture.openAsync(server, socket)));
   }
 
-  private static async publishAsync(dataDirectory: DataDirectory, port: number, processId: number): Promise<void> {
-    const discovery = new RuntimeDiscovery(`tcp://127.0.0.1:${port}`, "host-token", processId, process.execPath, RuntimeBuild.identity.productVersion,
+  private static async publishAsync(dataDirectory: DataDirectory, endpoint: string, processId: number): Promise<void> {
+    const discovery = new RuntimeDiscovery(endpoint, "host-token", processId, process.execPath, RuntimeBuild.identity.productVersion,
       RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
     await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(discovery.toJson())}\n`);
   }

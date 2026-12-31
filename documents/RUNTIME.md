@@ -136,6 +136,18 @@ Windows keeps the record for this comparison only.
   Every line after the folder's own must read as an entry, so a line in another form refuses the folder, and so does a folder marked as having entries when none is read.
   It refuses as well a folder on a volume mounted with ownership ignored, where every account acts as the owner of every file, and names the volume, which it reads with `statfs` through its POSIX addon.
   Binding to loopback alone is not authentication.
+- On macOS and Linux each end asks the system which account the other end's process runs as, right after the connection opens and before it sends or reads a byte.
+  It compares that process's effective account with its own and takes the connection only when they are the same.
+  So root is refused by an app that doesn't run as root itself, and so is an account that can't be read.
+  A process whose own real and effective accounts differ takes no connection at all.
+  The terminal host does the same with the runtime, before it checks the program.
+  The runtime closes such a connection without an answer and writes why to its diagnostics, and a client or a launcher ends with that reason and neither tries again nor starts or ends a runtime.
+  The window shows the reason, and the command line ends with exit code 5, `DataDirectoryUnusable`.
+  On Windows the loopback connection has no such check.
+- On macOS and Linux a launcher connects only to the socket in the data directory it was given, whatever path the endpoint file names, and so does the runtime with its terminal hosts.
+  The published path must name that very folder, in any spelling of it, and the socket's own file name.
+  A published address that is a loopback port, a relative path, another folder or another file name, and a socket that is a symbolic link, end the connection the same way before it is made.
+  A record like that whose process has ended is a leftover, as after a data directory was moved, and doesn't stop a start.
 - The window gets neither the token nor the socket; the main process speaks for it.
 - The token keeps out other clients, not other programs running as the same person.
 - A part tells the main process's requests apart with `context.client === ShellClients.mainProcess`; what that proves differs by platform, as below.
@@ -296,6 +308,8 @@ Windows keeps the record for this comparison only.
   Whenever the launcher finds that file changed since it last read it, which it does each time it wakes and at least every 60 seconds, the 60 seconds start again, so a large database's backup or migration that keeps moving is waited for however long it takes, while one that stops moving counts as hung within twice that time; the file an earlier start left counts only once it changes.
   A runtime that still owns the directory and can't be reached at those 60 seconds is hung, such as one left behind by a quit while a reply hung.
   On macOS and Linux the launcher ends it by itself, with every process it started, and starts a runtime as when none runs, but only when the runtime's record proves the process, as [Who holds the data directory](#who-holds-the-data-directory) says.
+  A runtime that took a connection and closed it during the handshake was reached, so the launcher never ends that one by itself, however long it waits.
+  When it can't tell which runtime that was, because the record couldn't be read before the attempt or didn't read the same after it, it spares the next one it reads too, and ends only one that came after.
   The 60 seconds count for one record: they start again when the record changes, comes or goes, as when another runtime takes the directory over.
   Otherwise, and always on Windows, it ends nothing by itself, and the app shows that it is still running in the background and doesn't answer.
   "End it and open" is there when the process is known, from the record or else from the discovery file, and it started no later than that file was written, belongs to the person and runs this app's own program; the message names its id, and its program when the name differs from the app's, with the full path in the tooltip and in the log.

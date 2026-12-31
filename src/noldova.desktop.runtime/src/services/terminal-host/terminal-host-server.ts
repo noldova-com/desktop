@@ -30,6 +30,7 @@ import {
 import { SessionState } from "../../enums/session-state.js";
 import { EndpointUnavailableException } from "../../exceptions/endpoint-unavailable.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
+import type { IPeerAccountCheck } from "../../interfaces/i-peer-account-check.js";
 import type { IRuntimePeerCheck } from "../../interfaces/i-runtime-peer-check.js";
 import type { ISessionListener } from "../../interfaces/i-session-listener.js";
 import type { CapabilityToken } from "../../models/capability-token.js";
@@ -38,6 +39,7 @@ import { RequestContext } from "../../models/request-context.js";
 import type { ServerSettings } from "../../models/server-settings.js";
 import { Resources } from "../../resources.js";
 import { ClientSession } from "../endpoint/client-session.js";
+import { PeerAccountCheck } from "../endpoint/peer-account-check.js";
 import type { MethodRegistry } from "../registry/method-registry.js";
 
 export class TerminalHostServer {
@@ -47,6 +49,7 @@ export class TerminalHostServer {
   private readonly settings: ServerSettings;
   private readonly peers: IRuntimePeerCheck;
   private readonly changed: () => void;
+  private readonly accounts: IPeerAccountCheck;
   private readonly diagnostics: Writable;
   private readonly writer: FrameWriter;
   private readonly listener: ISessionListener;
@@ -56,7 +59,7 @@ export class TerminalHostServer {
   private nextConnection: number = 1;
 
   public constructor(identity: BuildIdentity, token: CapabilityToken, methods: MethodRegistry, settings: ServerSettings, peers: IRuntimePeerCheck,
-    changed: () => void, diagnostics: Writable) {
+    changed: () => void, diagnostics: Writable, accounts: IPeerAccountCheck = PeerAccountCheck.create()) {
     this.identity = identity;
     this.token = token;
     this.methods = methods;
@@ -64,6 +67,7 @@ export class TerminalHostServer {
     this.peers = peers;
     this.changed = changed;
     this.diagnostics = diagnostics;
+    this.accounts = accounts;
     this.writer = new FrameWriter(settings.maximumFrameLength);
     this.listener = {
       onMessage: (session, message) => this.handleMessage(session, message),
@@ -155,8 +159,17 @@ export class TerminalHostServer {
   }
 
   private accept(socket: Socket): void {
+    const connection = this.nextConnection++;
+    try {
+      PeerAccountCheck.require(this.accounts, socket);
+    }
+    catch (error) {
+      socket.destroy();
+      this.diagnostics.write(Resources.formatConnectionRefused(connection, String(error)));
+      return;
+    }
     this.peers.accept(socket);
-    const session = new ClientSession(socket, this.nextConnection++, this.settings.maximumFrameLength, this.listener);
+    const session = new ClientSession(socket, connection, this.settings.maximumFrameLength, this.listener);
     this.sessions.add(session);
     const timer = setTimeout(() => setImmediate(() => {
       if (session.state === SessionState.AwaitingHandshake || session.state === SessionState.Verifying)

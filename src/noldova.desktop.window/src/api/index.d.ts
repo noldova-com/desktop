@@ -3140,15 +3140,16 @@ export interface IWindowPartContext {
   registerPathOpener(open: (path: string) => void): () => void;
 
   /**
-   * Supplies the rows of one of the module's dynamic menu groups. The window
-   * asks again whenever it builds the menu or toolbar, and leaves out a row
-   * whose command belongs to neither the module nor a dependency, and a group
-   * without rows.
+   * Supplies the rows and notes of one of the module's dynamic menu groups.
+   * The window asks again whenever it builds the menu or toolbar, and leaves
+   * out a row whose command belongs to neither the module nor a dependency,
+   * and a group without rows and notes. A group with only a note shows in a
+   * menu and a submenu; toolbars and a tab row's buttons show no notes.
    *
    * @param group The group's name, which the module's `menus.json` declares
    * as `dynamic`.
-   * @param provider Returns the rows for the context object the menu was
-   * opened with, `{}` in the main menu and toolbars.
+   * @param provider Returns the rows and notes, in their order, for the
+   * context object the menu was opened with, `{}` in the main menu and toolbars.
    * @returns A function that withdraws the rows; deactivation withdraws them
    * too.
    * @throws Error synchronously when the group belongs to another module or
@@ -3162,7 +3163,7 @@ export interface IWindowPartContext {
    * }
    * ```
    */
-  provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
+  provideMenuGroup(group: string, provider: (context: JsonObject) => readonly (MenuRowContribution | MenuNoteContribution)[]): () => void;
 
   /**
    * Supplies the count one of the module's menu places shows on the row
@@ -6181,6 +6182,34 @@ export declare class SettingsRow {
    * ```
    */
   public constructor(id: string, title: string, description?: string | null);
+}
+
+/**
+ * A note a window part supplies to one of its dynamic menu groups, beside
+ * its rows or alone: a short, muted text that is no row, such as "No commands
+ * yet". The keys pass over it, and it describes its menu for screen readers.
+ */
+export declare class MenuNoteContribution {
+  /**
+   * The note's text.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the note.
+   *
+   * @param text The text, not blank.
+   * @throws ArgumentException synchronously when the text is blank.
+   * @example
+   * ```ts
+   * import { type IWindowPartContext, MenuNoteContribution } from "@noldova/desktop.window";
+   *
+   * export function provideNoRecent(context: IWindowPartContext): () => void {
+   *   return context.provideMenuGroup("notes.recent", () => [new MenuNoteContribution("No notes yet")]);
+   * }
+   * ```
+   */
+  public constructor(text: string);
 }
 
 /**

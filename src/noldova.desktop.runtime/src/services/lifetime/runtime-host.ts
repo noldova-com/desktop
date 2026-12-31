@@ -82,6 +82,7 @@ import { ResolveFileShareMethod } from "../files/resolve-file-share-method.js";
 import { Installation } from "../installation/installation.js";
 import { ProcessPresence } from "../installation/process-presence.js";
 import { MainProcessCheck } from "../endpoint/main-process-check.js";
+import { PeerAccountCheck } from "../endpoint/peer-account-check.js";
 import { RuntimeServer } from "../endpoint/runtime-server.js";
 import { WindowClosedMethod } from "../endpoint/window-closed-method.js";
 import { WindowKeysMethod } from "../endpoint/window-keys-method.js";
@@ -269,7 +270,8 @@ export class RuntimeHost implements IIdleParticipant {
       options.serverSettings,
       () => this.clientsChanged(),
       log.diagnostics,
-      MainProcessCheck.create(platform, process.execPath, environment));
+      MainProcessCheck.create(platform, process.execPath, environment),
+      PeerAccountCheck.create(platform));
     this.events = new EventRegistry(this.server);
     this.publisher = new DiscoveryPublisher(lock, FolderProtectorFactory.create(platform, new SystemCommand(), environment));
     this.idle = new IdleMonitor(options.idleGraceMilliseconds, this);
@@ -866,7 +868,7 @@ export class RuntimeHost implements IIdleParticipant {
 
     const folder = this.lock.dataDirectory.discoveryFolder;
     await FolderCreation.createAsync(folder, Resources.privateFolderMode);
-    return this.server.listenSocketAsync(path.join(folder, Resources.socketFileName));
+    return this.server.listenSocketAsync(this.lock.dataDirectory.runtimeSocket);
   }
 
   private async answerSettingsAsync(): Promise<void> {
