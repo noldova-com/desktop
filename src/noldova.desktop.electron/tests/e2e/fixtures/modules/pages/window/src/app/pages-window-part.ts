@@ -34,6 +34,7 @@ export class PagesWindowPart implements IWindowPart {
     }));
     context.registerDocument(new DocumentContribution("pages.page",
       () => import("./components/page/page.component").then(t => t.PageComponent)));
+    context.onDocumentLeaving("pages.page", () => Promise.resolve());
     context.registerView(new ViewContribution("pages.side", "Side page", "web", DockSide.Right, false,
       () => import("./components/side/side.component").then(t => t.SideComponent), undefined, { hasInstances: true }));
     context.registerCommand(new CommandContribution("pages.openPage", "Open the page", null, null, async () => {

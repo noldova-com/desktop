@@ -116,15 +116,8 @@ export class WebViewFormsFixture {
     }, script);
   }
 
-  public async readFileAsync(): Promise<string> {
-    const [file] = await this.sessions.listAsync();
-    if (Object.isUndefined(file))
-      return String.empty;
-    return this.mainProcess.application.evaluate(async ({ app, safeStorage }, name) => {
-      const { readFileSync } = process.getBuiltinModule("node:fs");
-      const { join } = process.getBuiltinModule("node:path");
-      return (await safeStorage.decryptStringAsync(readFileSync(join(app.getPath("sessionData"), "Partitions", name)))).result;
-    }, file).catch(() => String.empty);
+  public readFileAsync(): Promise<string> {
+    return this.sessions.readFileAsync();
   }
 
   public async writeFileAsync(text: string): Promise<void> {

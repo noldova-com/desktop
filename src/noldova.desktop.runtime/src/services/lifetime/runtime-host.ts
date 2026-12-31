@@ -146,6 +146,7 @@ import { WindowStateForgetMethod } from "../window-state/window-state-forget-met
 import { WindowStateReadMethod } from "../window-state/window-state-read-method.js";
 import { WindowStateStore } from "../window-state/window-state-store.js";
 import { WindowStateWriteMethod } from "../window-state/window-state-write-method.js";
+import { WindowStateWriteTogetherMethod } from "../window-state/window-state-write-together-method.js";
 import { WorkMethod } from "../work/work-method.js";
 import { WorkTracker } from "../work/work-tracker.js";
 import { AppImageCopyCleanup } from "./app-image-copy-cleanup.js";
@@ -834,6 +835,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.writeWindowBounds, new WindowStateWriteMethod(store, WindowStateKind.Bounds));
     this.methods.register(ShellMethods.readWindowLayout, new WindowStateReadMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.writeWindowLayout, new WindowStateWriteMethod(store, WindowStateKind.Layout));
+    this.methods.register(ShellMethods.writeWindowLayouts, new WindowStateWriteTogetherMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.forgetWindowState, new WindowStateForgetMethod(store));
     this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings, () => this.tellUnsaved()));
     this.methods.register(ShellMethods.postNotification, new PostNotificationMethod(this.notifications, this.modules.notificationPolicy));

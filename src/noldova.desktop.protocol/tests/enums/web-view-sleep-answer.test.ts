@@ -13,6 +13,6 @@ import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
 export class WebViewSleepAnswerTests {
   @TestMethod
   public namesEveryAnswerByItsMember(): void {
-    Assert.areEqual("Asleep,Shown,NoSession,NoPage,Sound,PictureInPicture,DevicesInUse,Sending,PopUp,Question,DeveloperTools,UnsavedPdf,TypedText,RefusesToClose,Unclear", Object.values(WebViewSleepAnswer).join(","));
+    Assert.areEqual("Asleep,Shown,NoSession,NoPage,Sound,PictureInPicture,DevicesInUse,Sending,PopUp,Question,DeveloperTools,UnsavedPdf,TypedText,SavedPage,RefusesToClose,Unclear", Object.values(WebViewSleepAnswer).join(","));
   }
 }

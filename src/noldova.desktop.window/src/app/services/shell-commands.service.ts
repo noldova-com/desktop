@@ -53,6 +53,7 @@ import { NotificationListService } from "./notification-list.service.js";
 import { RegionFocusService } from "./region-focus.service.js";
 import { SettingsPageService } from "./settings-page.service.js";
 import { SupportService } from "./support.service.js";
+import { TabMoveService } from "./tab-move.service.js";
 import { TabFocusService } from "./tab-focus.service.js";
 import { TabRenameService } from "./tab-rename.service.js";
 import { ToolbarService } from "./toolbar.service.js";
@@ -80,6 +81,7 @@ export class ShellCommandsService {
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly renames: TabRenameService = inject(TabRenameService);
   private readonly tabSets: TabSetService = inject(TabSetService);
+  private readonly tabMoves: TabMoveService = inject(TabMoveService);
   private readonly regions: RegionFocusService = inject(RegionFocusService);
   private readonly settingsPages: SettingsPageService = inject(SettingsPageService);
   private readonly updates: UpdateService = inject(UpdateService);
@@ -124,6 +126,7 @@ export class ShellCommandsService {
     this.tabCommand(Resources.moveTabToPreviousGroupCommand, Resources.moveTabToPreviousGroupTitle, Resources.moveToGlyph, t => this.moveToGroup(t, -1), t => this.neighborOf(t, -1).length > 0,
       t => this.neighborOf(t, -1).length > 0),
     ...this.tabSets.commands,
+    ...this.tabMoves.commands,
     new CommandContribution(Resources.focusNextGroupCommand, Resources.focusNextGroupTitle, Resources.focusNextGroupGlyph, null, () => this.done(() => this.focusGroup(1)), () => this.focusable().length > 1),
     new CommandContribution(Resources.focusPreviousGroupCommand, Resources.focusPreviousGroupTitle, Resources.focusPreviousGroupGlyph, null, () => this.done(() => this.focusGroup(-1)),
       () => this.focusable().length > 1),

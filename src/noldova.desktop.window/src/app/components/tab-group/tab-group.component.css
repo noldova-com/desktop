@@ -220,6 +220,10 @@
   max-width: min(var(--nol-tab-max-width), calc(100cqi - var(--nol-tab-group-actions-width, 0px)));
 }
 
+.nol-tab-group-scroller:has(> .nol-tab-group-actions) > .nol-tab-group-strip > nol-tab {
+  scroll-margin-inline: var(--nol-tab-group-scroller-start) var(--nol-tab-group-actions-width, 0px);
+}
+
 .nol-tab-group-end {
   flex: 1;
 }
@@ -385,16 +389,34 @@
   display: none;
 }
 
-:host(:is([data-edges~="Left"], [data-dock-edges~="Left"])) .nol-tab-group-card {
+:host(:is([data-edges~="Left"], [data-dock-edges~="Left"]:not([data-side]))) .nol-tab-group-card {
   border-left-width: 0;
 }
 
-:host(:is([data-edges~="Right"], [data-dock-edges~="Right"])) .nol-tab-group-card {
+:host(:is([data-edges~="Right"], [data-dock-edges~="Right"]:not([data-side]))) .nol-tab-group-card {
   border-right-width: 0;
 }
 
-:host(:is([data-edges~="Bottom"], [data-dock-edges~="Bottom"])) .nol-tab-group-card {
+:host(:is([data-edges~="Bottom"], [data-dock-edges~="Bottom"]:not([data-side]))) .nol-tab-group-card {
   border-bottom-width: 0;
+}
+
+@media not (forced-colors: active) {
+  :host([data-side][data-dock-edges~="Left"]) .nol-tab-group-card {
+    border-left-width: 0;
+  }
+
+  :host([data-side][data-dock-edges~="Right"]) .nol-tab-group-card {
+    border-right-width: 0;
+  }
+
+  :host([data-side][data-dock-edges~="Bottom"]) .nol-tab-group-card {
+    border-bottom-width: 0;
+  }
+
+  :host([data-side][data-dock-edges~="Top"]) .nol-tab-group-card {
+    border-top-width: 0;
+  }
 }
 
 :host([data-edges~="Left"]) :is(.nol-tab-group-card, .nol-tab-group-accent) {

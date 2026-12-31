@@ -42,7 +42,7 @@ describe("ClosingService", () => {
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         { provide: WindowPartHostService, useValue: { listSaves: () => saves } },
-        { provide: LayoutService, useValue: { saveAsync: () => saveLayoutAsync() } },
+        { provide: LayoutService, useValue: { saveToCloseAsync: () => saveLayoutAsync() } },
         { provide: ModuleStatusService, useValue: { modules: () => [], nameOf: (owner: string) => `${owner[0]?.toUpperCase()}${owner.slice(1)}` } }
       ]
     });

@@ -8,9 +8,10 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Failure, FailureCode, Response, ShellMethods, WindowStateKey, WindowStateValue, WindowStateWrite } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, Response, ShellMethods, WindowStateKey, WindowStateValue, WindowStateWrite, WindowStateWrites } from "@noldova/desktop.protocol";
 
 import type { IIpcEvent } from "../interfaces/i-ipc-event.js";
+import type { ILayoutHandover } from "../interfaces/i-layout-handover.js";
 import type { KnownDevice } from "../models/known-device.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
@@ -25,6 +26,8 @@ export class LayoutKeeper {
   private readonly written: Map<string, Promise<void>> = new Map();
   private readonly failures: Map<string, string> = new Map();
   private readonly withoutDocuments: Set<string> = new Set();
+  private readonly forgotten: Set<string> = new Set();
+  private readonly undecided: Map<string, Promise<void>> = new Map();
 
   public constructor(windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, log: (text: string) => void) {
     this.windows = windows;
@@ -42,6 +45,7 @@ export class LayoutKeeper {
     if (Object.isNull(open))
       return RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest);
     const window = open.key;
+    await this.undecided.get(window);
     const written = this.written.get(window);
     await written;
     const failure = this.failures.get(window);
@@ -67,20 +71,97 @@ export class LayoutKeeper {
     const value = LayoutKeeper.readLayout(layout);
     if (Object.isUndefined(value))
       return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
+    return this.write(open.key, value);
+  }
+
+  public writeByDecisionAsync(event: IIpcEvent, decision: Promise<boolean>, taken: unknown, refused: unknown): Promise<JsonObject> {
+    const open = this.windows.findTrusted(event);
+    if (Object.isNull(open))
+      return Promise.resolve(RuntimeRequests.fail(FailureCode.Unauthorized, Resources.untrustedRequest));
+    const [ifTaken, ifRefused] = [LayoutKeeper.readLayout(taken), LayoutKeeper.readLayout(refused)];
+    if (Object.isUndefined(ifTaken) || Object.isUndefined(ifRefused))
+      return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
     const window = open.key;
+    const before = this.undecided.get(window) ?? Promise.resolve();
+    const write = before.then(() => decision).then(t => this.queue(window, () => this.keepUnlessForgottenAsync(window, t ? ifTaken : ifRefused)));
+    this.undecided.set(window, write.then(() => undefined, () => undefined));
+    return write;
+  }
+
+  public handOverAsync(handover: ILayoutHandover): Promise<boolean> {
+    const { giver, taker } = handover;
+    const writing = Promise.all([this.afterWrites(giver), this.afterWrites(taker)]).then(() => this.handOverNowAsync(handover));
+    const written = writing.then(() => undefined, () => undefined);
+    this.written.set(giver, written);
+    this.written.set(taker, written);
+    return writing;
+  }
+
+  public async forgetAsync(window: string): Promise<void> {
+    this.withoutDocuments.delete(window);
+    this.forgotten.add(window);
+    await this.undecided.get(window);
+    const forget = this.afterWrites(window).then(() => this.forgetNowAsync(window));
+    this.written.set(window, forget);
+    await forget;
+  }
+
+  private write(window: string, value: JsonObject): Promise<JsonObject> {
     this.noteDocuments(window, value);
-    const write = this.afterWrites(window).then(() => this.keepAsync(window, value));
+    const undecided = this.undecided.get(window);
+    const queue = (): Promise<JsonObject> => this.queue(window, () => this.keepAsync(window, value));
+    return Object.isUndefined(undecided) ? queue() : undecided.then(queue);
+  }
+
+  private queue(window: string, keepAsync: () => Promise<JsonObject>): Promise<JsonObject> {
+    const write = this.afterWrites(window).then(keepAsync);
     this.written.set(window, write.then(() => undefined, (error: unknown) => {
       this.failures.set(window, String(error));
     }));
     return write;
   }
 
-  public forgetAsync(window: string): Promise<void> {
-    this.withoutDocuments.delete(window);
-    const forget = this.afterWrites(window).then(() => this.forgetNowAsync(window));
-    this.written.set(window, forget);
-    return forget;
+  private async handOverNowAsync({ giver, rest, taker, layout, isReadyAsync, canStillMove }: ILayoutHandover): Promise<boolean> {
+    const device = await this.device.readAsync();
+    if (Object.isNull(device) || !await isReadyAsync() || !this.runtime.isConnected || !canStillMove())
+      return false;
+    const layouts = [[taker, layout] as const, ...this.forgotten.has(giver) ? [] : [[giver, rest] as const]];
+    const isTaken = await this.saveTogetherAsync(new WindowStateWrites(layouts.map(([window, value]) => new WindowStateWrite(new WindowStateKey(device, window), value))));
+    if (isTaken)
+      for (const [window, value] of layouts) {
+        this.failures.delete(window);
+        this.noteDocuments(window, value);
+      }
+    return isTaken;
+  }
+
+  private async saveTogetherAsync(writes: WindowStateWrites): Promise<boolean> {
+    let isInDoubt = false;
+    for (;;) {
+      const response = await this.runtime.callAsync(ShellMethods.writeWindowLayouts, writes.toJson(), undefined, undefined, undefined, Resources.layoutWriteTimeout);
+      const failure = response.failure;
+      if (Object.isUndefined(failure))
+        return true;
+      const isAnswered = !Resources.unansweredCodes.includes(failure.code);
+      const isStored = isAnswered && (isInDoubt ? await this.areStoredAsync(writes) : false);
+      if (isStored === true)
+        return true;
+      if (isAnswered && isStored === false) {
+        this.log(Resources.formatLayoutsNotHandedOver(failure.message));
+        return false;
+      }
+      isInDoubt = true;
+      await new Promise(resolve => setTimeout(resolve, Resources.layoutAskPause));
+    }
+  }
+
+  private async areStoredAsync({ writes }: WindowStateWrites): Promise<boolean | null> {
+    const stored = await Promise.all(writes.map(t => this.runtime.callAsync(ShellMethods.readWindowLayout, t.key.toJson())));
+    return stored.some(t => t.hasFailed) ? null : stored.every((t, index) => JSON.stringify(WindowStateValue.fromJson(t.payload).value) === JSON.stringify(writes[index]?.value));
+  }
+
+  private keepUnlessForgottenAsync(window: string, value: JsonObject): Promise<JsonObject> {
+    return this.forgotten.has(window) ? Promise.resolve({ [Resources.payloadField]: null }) : this.keepAsync(window, value);
   }
 
   private noteDocuments(window: string, layout: JsonObject | null): void {

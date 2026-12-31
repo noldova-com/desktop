@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import type { JsonObject } from "@noldova/context.json";
 
 import { BottomDockSpan } from "../../../src/app/enums/bottom-dock-span";
 import { DockSide } from "../../../src/app/enums/dock-side";
@@ -33,6 +34,7 @@ import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
 import { SideDropTarget } from "../../../src/app/models/layout/side-drop-target";
 import { SplitDropTarget } from "../../../src/app/models/layout/split-drop-target";
+import type { Tab } from "../../../src/app/models/layout/tab";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
@@ -107,7 +109,7 @@ describe("LayoutService", () => {
     service.resizeDock(DockSide.Bottom, 4);
     const standard = [service.geometry().dock(DockSide.Left).width, service.geometry().dock(DockSide.Right).width, service.layout().dock(DockSide.Bottom).size];
 
-    service.setMetrics(new LayoutMetrics(0.5, 0.5, 8, 3, 12, { [SplitAxis.Horizontal]: 9, [SplitAxis.Vertical]: 5 }, { [DockSide.Left]: 20, [DockSide.Right]: 18, [DockSide.Bottom]: 12 }));
+    service.setMetrics(new LayoutMetrics(0.5, 0.5, 0.5, 8, 3, 12, { [SplitAxis.Horizontal]: 9, [SplitAxis.Vertical]: 5 }, { [DockSide.Left]: 20, [DockSide.Right]: 18, [DockSide.Bottom]: 12 }));
     service.resizeDock(DockSide.Bottom, 4);
 
     expect(standard).toEqual([26, 25, 10]);
@@ -841,6 +843,147 @@ describe("LayoutService", () => {
     expect(written[1]).toEqual(service.layout().toJson());
   });
 
+  it("closes a frozen tab only once it thaws, when it was asked to close and not opened again", async () => {
+    await loadAsync(prepared());
+    const { plan, terminal } = LayoutFixture;
+    const closed: Tab[] = [];
+    service.onClosed(tabs => closed.push(...tabs));
+    service.freeze([plan, terminal]);
+    service.close(plan);
+    service.close(terminal);
+    const asked = [service.isCloseAsked(plan), service.layout().isOpen(plan), [...closed]];
+    service.openDocument(terminal);
+    service.thaw([plan], true);
+    service.thaw([terminal], true);
+
+    expect(asked).toEqual([true, true, []]);
+    expect([service.isCloseAsked(plan), service.layout().isOpen(plan), service.layout().isOpen(terminal), closed]).toEqual([false, false, true, [plan]]);
+  });
+
+  it.each([[false, false], [false, true], [true, false], [true, true]])("keeps a frozen preview when another one opens in its place: right beside it %s, behind it %s", async (isBeside, isBehind) => {
+    await loadAsync(prepared());
+    const { plan, todo } = LayoutFixture;
+    const [first, second] = [new DocumentTab("notes.note", "first"), new DocumentTab("notes.note", "second")];
+    const closed: Tab[] = [];
+    service.onClosed(tabs => closed.push(...tabs));
+    service.openDocument(first, true);
+    service.freeze([first]);
+    service.openDocument(second, true, isBeside ? first : null, !isBehind);
+    const during = [first, second].map(t => service.layout().isOpen(t));
+    service.restoreDocument(new DocumentTab("notes.note", "third"), true);
+    const later = service.layout().isOpen(first);
+    service.thaw([first], true);
+    service.openDocument(first);
+
+    expect([during, later, closed]).toEqual([[true, true], true, []]);
+    expect([plan, todo, first].map(t => service.layout().isOpen(t))).toEqual([true, true, true]);
+  });
+
+  it("lets nobody save while a move is decided, asks with the layout it has if the move is taken, shows nothing of it before, and tells both as its page hides", async () => {
+    await loadAsync(prepared());
+    const { plan, todo, terminal } = LayoutFixture;
+    const arriving = new DocumentTab("notes.note", "arriving");
+    const write = vi.spyOn(store, "writeAsync");
+    const changes = vi.fn();
+    service.onChange(changes);
+    const shown = (): readonly unknown[] => [service.layout(), service.tabSets(), service.revealed(), service.currentGroup().id, changes.mock.calls.length];
+    const arrive = (): void => {
+      service.place(arriving, new SplitDropTarget(service.layout().documents.id, PanelEdge.Right));
+      service.makeSet([arriving], new TabSet("trip", "Trip", TabSetColor.Red, false, [arriving.key]));
+      service.activate(arriving);
+    };
+    const first = shown();
+    const asked: JsonObject[] = [];
+    let decide: (isTaken: boolean) => void = () => undefined;
+    const release = service.holdOpens([arriving]);
+    const deciding = service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [plan], arrive: () => {
+      service.openDocument(arriving);
+      arrive();
+    } }, layout => {
+      asked.push(layout);
+      return new Promise(resolve => {
+        decide = resolve;
+      });
+    }));
+    const saving = service.saveAsync();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    const closing = await service.saveToCloseAsync();
+    const asking = shown();
+    service.freeze([todo]);
+    service.close(terminal);
+    service.close(todo);
+    const closed = shown();
+    window.dispatchEvent(new Event("pagehide"));
+    const hiding = shown();
+    const during = write.mock.calls.map(t => [...t]);
+    const left = service.layout();
+    service.openDocument(arriving);
+    service.restoreDocument(arriving, false);
+    const held = service.layout() === left;
+    decide(true);
+    const answers = [await deciding, await saving];
+    release();
+    const landed = service.layout().groups.flatMap(t => t.tabs).filter(t => t.equals(arriving)).length;
+
+    const tabsOf = (saved: unknown): readonly string[] => LayoutReader.read(saved, new Map()).groups.flatMap(t => t.tabs).map(t => t.key);
+    const keys = left.groups.flatMap(t => t.tabs).map(t => t.key);
+    expect([asking, hiding]).toEqual([first, closed]);
+    expect(asked.map(t => [tabsOf(t).includes(arriving.key), tabsOf(t).includes(plan.key), tabsOf(t).includes(todo.key), t["tabSets"]])).toEqual([[true, false, true, [expect.objectContaining({ id: "trip" })]]]);
+    expect(during.map(([taken, refused, move]) => [tabsOf(taken).toSorted(), refused, move])).toEqual([
+      [[...keys.filter(t => t !== plan.key && t !== todo.key), arriving.key].toSorted(), left.close(todo).toJson(), "move-1"]
+    ]);
+    expect([closing, ...answers, await service.saveToCloseAsync()]).toEqual([false, true, true, true]);
+    expect([held, landed]).toEqual([true, 1]);
+    expect(await store.readAsync()).toEqual({ ...service.layout().toJson(), tabSets: [expect.objectContaining({ id: "trip", tabs: [arriving.key] })] });
+  });
+
+  it("opens a tab that was asked for while it might arrive once it is refused", async () => {
+    await loadAsync(prepared());
+    const arriving = new DocumentTab("notes.note", "arriving");
+    const other = new DocumentTab("notes.note", "other");
+    const releases = [service.holdOpens([arriving]), service.holdOpens([other])];
+    await service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [] }, () => {
+      service.openDocument(arriving);
+      service.openDocument(other);
+      return Promise.resolve(false);
+    }));
+    const states = [[arriving, other].map(t => [service.layout().isOpen(t), service.holdsOpen(t)])];
+    for (const release of releases) {
+      release();
+      states.push([arriving, other].map(t => [service.layout().isOpen(t), service.holdsOpen(t)]));
+    }
+
+    expect(states).toEqual([[[false, true], [false, true]], [[true, false], [false, true]], [[true, false], [true, false]]]);
+  });
+
+  it("saves what changed before a move that failed", async () => {
+    await loadAsync(prepared());
+    service.close(LayoutFixture.plan);
+    const refused = await service.holdSavesAsync(() => service.decideAsync({ move: "move-1", goneIfTaken: [] }, () => Promise.resolve(false)));
+    const write = vi.spyOn(store, "writeAsync");
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect([refused, write.mock.calls]).toEqual([false, [[service.layout().toJson()]]]);
+  });
+
+  it("decides nothing before a layout was loaded", async () => {
+    const ask = vi.fn(() => Promise.resolve(true));
+
+    expect(await service.decideAsync({ move: "move-1", goneIfTaken: [] }, ask)).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("says whether its layout is kept", async () => {
+    const unloaded = await service.saveAsync();
+    await loadAsync(prepared());
+    const unchanged = await service.saveAsync();
+    service.activate(LayoutFixture.plan);
+    const write = vi.spyOn(store, "writeAsync").mockResolvedValueOnce(false);
+    const answers = [unloaded, unchanged, await service.saveAsync(), await service.saveAsync()];
+
+    expect([answers, write.mock.calls.length]).toEqual([[false, true, false, true], 2]);
+  });
+
   it("reports a layout sent as the page hides that fails", async () => {
     await loadAsync(prepared());
     const failure = new Error("The runtime refused the layout.");
@@ -913,6 +1056,22 @@ describe("LayoutService", () => {
 
     expect([LayoutFixture.plan, LayoutFixture.todo, LayoutFixture.terminal, gone].map(t => labels.titleOf(t))).toEqual(["Plan", "Todo", null, null]);
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("restores the pictures a moved document brought along, keeps one given before the layout loaded, and saves none", async () => {
+    const labels = TestBed.inject(TabLabelService);
+    const image = "data:image/png;base64,AAAA";
+    const looks = { [LayoutFixture.plan.key]: { image, imageGlyph: null }, [LayoutFixture.todo.key]: { image, imageGlyph: null }, [LayoutFixture.settings.key]: { image: null, imageGlyph: "folder" }, "document/notes.note/gone": { image, imageGlyph: null } };
+    await store.writeAsync({ ...prepared().openDocument(LayoutFixture.settings).toJson(), looks });
+    labels.setLook(LayoutFixture.todo, DocumentLook.none.updated({ imageGlyph: "home" }));
+
+    await service.loadAsync();
+    service.close(LayoutFixture.files);
+    await service.saveAsync();
+
+    expect([LayoutFixture.plan, LayoutFixture.todo, LayoutFixture.settings].map(t => labels.lookOf(t)).map(t => [t.image, t.imageGlyph])).toEqual([[image, null], [null, "home"], [null, "folder"]]);
+    expect(labels.lookOf(new DocumentTab("notes.note", "gone"))).toBe(DocumentLook.none);
+    expect(await store.readAsync()).not.toHaveProperty("looks");
   });
 
   it("reopens a tab saved under a former name of a document in the build as that document, with its title", async () => {
@@ -1083,6 +1242,17 @@ describe("LayoutService", () => {
     await service.loadAsync();
 
     expect([before, service.isReady(), service.isLoaded()]).toEqual([false, true, false]);
+  });
+
+  it("counts as loaded without a kept layout once its own is saved", async () => {
+    await service.loadAsync();
+    service.openDocument(LayoutFixture.plan);
+    vi.spyOn(store, "writeAsync").mockResolvedValueOnce(false);
+    await service.saveAsync();
+    const refused = service.isLoaded();
+    await service.saveAsync();
+
+    expect([refused, service.isLoaded()]).toEqual([false, true]);
   });
 
   it("tells a listener which tabs were closed until it stops listening, and nothing of a tab that only moves", async () => {

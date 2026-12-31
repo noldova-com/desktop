@@ -56,6 +56,10 @@ export class RuntimeCallerTests {
     const connected = caller.pinnedIfConnected();
     connection = second;
 
+    const wasConnected = caller.isConnected;
+    second.close();
+    Assert.areEqual("true,false,false", [wasConnected, caller.isConnected, new RuntimeCaller(() => null).isConnected].join(","));
+
     await unconnected.callAsync(ShellMethods.secretAnswered, null);
     await connected.callAsync(ShellMethods.secretAnswered, null);
 

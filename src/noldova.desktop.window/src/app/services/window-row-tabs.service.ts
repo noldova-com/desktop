@@ -10,7 +10,7 @@ import { ErrorHandler, Injectable, type Signal, type TemplateRef, type WritableS
 
 import "@noldova/context.core";
 
-import type { PanelEdge } from "../enums/panel-edge.js";
+import { PanelEdge } from "../enums/panel-edge.js";
 import type { IProductTitleBar } from "../interfaces/i-product-title-bar.js";
 import { DockSide } from "../enums/dock-side.js";
 import { BuildTokens } from "../models/build-tokens.js";
@@ -156,11 +156,23 @@ export class WindowRowTabsService {
   }
 
   public dockEdgesOf(bounds: Bounds, side: DockSide | null): readonly PanelEdge[] {
-    if (!this.isBrowserStyle || !Object.isNull(side))
+    if (!this.isBrowserStyle)
       return [];
-    const { area, middle } = this.layout.geometry();
-    const windowEdges = bounds.sharedEdges(area);
-    return bounds.sharedEdges(middle).filter(t => Resources.windowEdges.includes(t) && !windowEdges.includes(t));
+    const geometry = this.layout.geometry();
+    const edges = Object.isNull(side) ? bounds.sharedEdges(geometry.middle).filter(t => Resources.windowEdges.includes(t)) : bounds.sharedEdges(geometry.dock(side));
+    return this.innerOf(bounds, edges);
+  }
+
+  public stripEdgesOf(bounds: Bounds): readonly PanelEdge[] {
+    if (!this.isBrowserStyle)
+      return [];
+    const edges = this.innerOf(bounds, Object.values(PanelEdge));
+    return this.isTopTaken(bounds) ? [...edges, PanelEdge.Top] : edges;
+  }
+
+  private innerOf(bounds: Bounds, edges: readonly PanelEdge[]): readonly PanelEdge[] {
+    const windowEdges = bounds.sharedEdges(this.layout.geometry().area).filter(t => t !== PanelEdge.Top || this.isAtWindowTop(bounds));
+    return edges.filter(t => !windowEdges.includes(t));
   }
 
   private async leavePanelAsync(): Promise<void> {

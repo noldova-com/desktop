@@ -895,6 +895,22 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly onDocumentClosed: IWindowPartContext["onDocumentClosed"];
 
   /**
+   * Stands in for {@link IWindowPartContext.onDocumentLeaving}. Records each
+   * listener, which {@link Fake.activeCallsOf} lists until the disposer it
+   * returns runs; it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function activeOnDocumentLeaving(fake: FakeWindowPartContext): number {
+   *   return fake.activeCallsOf("onDocumentLeaving").length;
+   * }
+   * ```
+   */
+  public readonly onDocumentLeaving: IWindowPartContext["onDocumentLeaving"];
+
+  /**
    * Stands in for {@link IWindowPartContext.onTabGroupClosing}. Records each
    * listener, which {@link FakeWindowPartContext.raiseTabGroupClosing} calls
    * and {@link Fake.activeCallsOf} lists until the disposer it returns runs; it

@@ -46,6 +46,24 @@
   border-top-right-radius: 0;
 }
 
+@media not (forced-colors: active) {
+  .nol-dock-strip[data-dock-edges~="Left"] {
+    border-left-width: 0;
+  }
+
+  .nol-dock-strip[data-dock-edges~="Right"] {
+    border-right-width: 0;
+  }
+
+  .nol-dock-strip[data-dock-edges~="Bottom"] {
+    border-bottom-width: 0;
+  }
+
+  .nol-dock-strip[data-dock-edges~="Top"] {
+    border-top-width: 0;
+  }
+}
+
 .nol-dock-strip-below-row {
   border-radius: 0;
 }
@@ -93,6 +111,11 @@
 
 .nol-dock-sash {
   position: absolute;
+}
+
+.nol-dock-sash-over {
+  z-index: 1;
+  overflow: clip;
 }
 
 .nol-dock-at-row {

@@ -7,8 +7,10 @@
  */
 
 import type { DropTarget } from "./drop-target.js";
+import type { Layout } from "./layout.js";
 import type { Tab } from "./tab.js";
 import { TabDropTarget } from "./tab-drop-target.js";
+import type { TabSets } from "./tab-sets.js";
 
 export class TabPairDropTarget extends TabDropTarget {
   public readonly partner: Tab;
@@ -17,6 +19,14 @@ export class TabPairDropTarget extends TabDropTarget {
     super(groupId, index, null);
 
     this.partner = partner;
+  }
+
+  public override follow(from: Layout, to: Layout, sets: TabSets): TabDropTarget | null {
+    const index = to.group(this.groupId)?.tabs.findIndex(t => t.equals(this.partner)) ?? -1;
+    if (index < 0)
+      return super.follow(from, to, sets);
+    const set = sets.of(this.partner);
+    return Object.isNull(set) ? new TabPairDropTarget(this.groupId, index + 1, this.partner) : new TabDropTarget(this.groupId, index + 1, set.id);
   }
 
   public override equals(other: DropTarget | null): boolean {

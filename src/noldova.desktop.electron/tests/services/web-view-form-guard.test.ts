@@ -369,4 +369,80 @@ export class WebViewFormGuardTests {
     const line = "Web view 1 has a page whose form fields could not be watched, so its text is not kept: Error: refused";
     Assert.areEqual([line, line].join("|"), harness.logs.join("|"));
   }
+
+  @TestMethod
+  public async saysThatAMoveLosesTypedTextOnlyWhereItsPageSaysSoAndThatItIsUnclearWhereNoFrameAnswers(): Promise<void> {
+    const harness = new FormHarness();
+    const child = new FakeFormFrame("child", "load-2");
+    harness.load(FormHarness.PAGE);
+    harness.page.add(child);
+    const askAsync = async (): Promise<string> => String(await harness.guard.findLostAsync(harness.guest));
+
+    harness.page.main.isUnsent = true;
+    const answers = [await askAsync()];
+    child.isLost = true;
+    answers.push(await askAsync());
+    child.state = null;
+    answers.push(await askAsync());
+    child.state = "Clean";
+    child.answer = new Promise(() => undefined);
+    const late = askAsync();
+    await Condition.waitAsync(() => harness.clock.waits.length === 4);
+    harness.clock.advance(harness.clock.waits.at(-1) ?? 0);
+    answers.push(await late);
+
+    Assert.areEqual("null,TypedText,Unclear,Unclear", answers.join(","));
+  }
+
+  @TestMethod
+  public async settlesOnceEachFrameHasAndNotWhenOneTakesTooLong(): Promise<void> {
+    const harness = new FormHarness();
+    const child = new FakeFormFrame("child", "load-2");
+    harness.load(FormHarness.PAGE);
+    harness.page.add(child);
+
+    const answers = [await harness.guard.settleAsync(harness.guest)];
+    child.settled = new Promise(() => undefined);
+    const waits = harness.clock.waits.length;
+    const late = harness.guard.settleAsync(harness.guest);
+    await Condition.waitAsync(() => harness.clock.waits.length > waits);
+    harness.clock.advance(harness.clock.waits.at(-1) ?? 0);
+    answers.push(await late);
+
+    Assert.areEqual("true,false,7000", [...answers, harness.clock.waits.at(-1)].join(","));
+  }
+
+  @TestMethod
+  @TestData("nothing")
+  @TestData("a password in another frame")
+  @TestData("a frame that never came up")
+  @TestData("an event nobody could read")
+  @TestData("an address that held a password before")
+  @TestData("a page nobody saw arrive")
+  public async saysThatAMoveLosesTypedTextExactlyWhenTheSessionKeepsNoStateOfThePage(way: string): Promise<void> {
+    const harness = new FormHarness();
+    const child = new FakeFormFrame("child", "load-2");
+    if (way !== "a page nobody saw arrive")
+      harness.load(FormHarness.PAGE);
+    if (way === "an address that held a password before") {
+      harness.page.main.state = "Secret";
+      await harness.judgeAsync("a=0");
+      harness.leaveFor("https://example.com/b");
+      harness.leaveFor(FormHarness.PAGE);
+    }
+    harness.page.add(child);
+    if (way === "a password in another frame")
+      child.state = "Secret";
+    else if (way === "a frame that never came up")
+      harness.guest.frames = [1, 2, 3];
+    else if (way === "an event nobody could read")
+      harness.receive("Page.frameNavigated", { type: "Navigation" });
+
+    const untyped = await harness.guard.findLostAsync(harness.guest);
+    harness.page.main.isUnsent = true;
+    const typed = await harness.guard.findLostAsync(harness.guest);
+    const kept = await harness.judgeAsync("a=1");
+
+    Assert.areEqual(way === "nothing" ? "null null a=1" : `${way === "a frame that never came up" ? "Unclear" : "null"} TypedText a=`, `${String(untyped)} ${String(typed)} ${kept}`);
+  }
 }

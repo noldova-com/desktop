@@ -21,9 +21,13 @@ export class FakeFormPage {
     guest.debugger.replies.set("Page.createIsolatedWorld", params => Promise.resolve({ executionContextId: this.frames.findIndex(t => t.id === Reflect.get(params, "frameId")) }));
     guest.debugger.replies.set("Runtime.evaluate", async params => {
       const frame = this.frames[Number(Reflect.get(params, "contextId"))];
+      if (Reflect.get(params, "expression") === "noldovaFormsSettled()") {
+        await frame?.settled;
+        return { result: { value: {} } };
+      }
       this.onRead();
       await frame?.answer;
-      return frame === undefined || frame.state === null ? { exceptionDetails: {}, result: { type: "object" } } : { result: { value: { script: frame.script, state: frame.state, isUnsent: frame.isUnsent } } };
+      return frame === undefined || frame.state === null ? { exceptionDetails: {}, result: { type: "object" } } : { result: { value: { script: frame.script, state: frame.state, isUnsent: frame.isUnsent, isLost: frame.isLost } } };
     });
     this.count();
   }

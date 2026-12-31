@@ -148,6 +148,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A group's tabs keep their width, and its tab row scrolls sideways when they don't all fit, as an editor's does, its buttons staying at its end; "Show all tabs" lists every tab of the group.
   The mouse wheel scrolls the row across, a wheel down toward the row's end in either direction, and a thin thumb laid over the row's bottom edge, taking none of its height, shows while the pointer is over the row and can be dragged.
   Whenever the active tab changes, by a click, the keyboard, "Show all tabs" or a command, it scrolls into view whole, between the row's start and its buttons, as does any tab of the row that takes the focus; the row scrolls and nothing around it does.
+  A tab that anything else scrolls into view, such as the kit while the person renames it, stops between the row's start and its buttons too.
   When the buttons change width, the active tab scrolls into view again; when a tab changes size, an active tab that lay whole stays whole, and a row the person scrolled it out of stays where it is.
   This holds for the documents' groups as for the docks', and the arrow keys, Home and End move along every tab of the group, making the tab they reach the active one, which scrolls into view and takes the focus.
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
@@ -286,6 +287,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A document may name a plain menu place in the same way, in the `DocumentContribution`'s options, whose rows show as icon buttons in the tab row of each group that holds one of its tabs, such as a browser's new tab; a group holding tabs of several views and documents shows each place once, views' places first; a document's place's rows also get, while the group's active tab is a document of that place's module, its name and instance as `document` and `instance`, which never reach a view's place or another module's.
 - A view with instances, or a document, may declare its tabs renamable, `isRenamable` in its options.
   On such a tab, the tab menu's Rename (`desktop.renameTab`), F2 on the focused tab and a double-click edit the title in place; on any other tab a double-click keeps a preview tab open, as before.
+  In a group's own row the tab grows and shrinks with the typed title, up to its largest width; in a row that sets its tabs' widths, as the browser-style one does, it keeps its width.
   Enter or leaving the field keeps the title, trimmed, and Escape cancels; the part hears a kept title that differs from the one shown, or an empty one for its automatic title, through `onTabRenamed`, and applies it with `updateView` or `updateDocument`, so the tab shows its old title until it does.
 - A window part can show one of its views without instances, such as a bottom panel: a view that is not open opens in its dock, as the layout menu's `desktop.toggleView` opens it, an open one activates where it is, wherever the person moved it, and the dock that holds it shows, even when it was hidden or the window was too narrow or too short for it.
   It moves the focus into the view as choosing the view's tab with the pointer does: to the element it last held there, else its first focusable element; until the view shows one, such as while its part still loads, the focus stays on the tab and moves in once it does, for up to 10 seconds, unless first the focus moves elsewhere, the person clicks or presses a key outside the tab and the view, or another tab of that group is chosen.
@@ -333,7 +335,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The drag region is 2rem there, and it stays however narrow the last group is; a group with room for less than 5rem shows only the list of its tabs, which takes the focus of the tabs it stands for, and a new tab still opens with its key; the menus fold into their button before they would leave a first group less than 10rem.
   An update, the bell and the modules that didn't start stay whole before the window's controls: where a narrow last page has no room for them, its list of tabs moves toward the page before it until they are gone.
   A group lower down keeps its tab row in its own panel, drawn the same way: equal tabs up to 16rem, the new-tab button right after the last one, and the first tab's icon in line with the first button of a toolbar below it.
-  Such an app's window has no margin around its pages, docks and dock icons: what stands at the window's left, right or bottom edge touches it, with no border and no rounded corner there, with one page as with several, and the gap stays only between them.
+  Such an app's window has no margin around its pages, docks and dock icons: what stands at the window's left, right or bottom edge touches it, with no border and no rounded corner there, with one page as with several, and the gap stays only between two pages.
+  A dock, open or folded, stands right beside the pages there, with no gap and no line between them: its background, the shell's, and the pages' own keep them apart.
+  Under forced colors, where both have the system's one background, the dock keeps its line.
+  Its sash lies over that edge, as wide as the gap between two pages, three quarters of it on the dock.
+  It shows nothing at rest, and the kit's blue bar while the pointer rests on it, while it is dragged or while it has the keyboard focus; under forced colors its dots always show at rest, on the dock and never over a page; a maximized dock has none.
   With no status bar the pages end at the window's bottom edge, without the margin that stands in for the bar elsewhere.
 - In such an app the person may move the tabs into a panel, with the shared setting `desktop.tabsSide`, Tabs in Settings, Appearance, Layout: `Top`, the default, keeps them in the window row, and `Panel` shows them in the view Tabs, `desktop.tabs`, at the left until the person moves it to another dock; it never stands among the pages.
   Every other app has neither the setting nor the view, and a window whose tabs stay on top looks as before.
@@ -441,7 +447,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.notifications`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
-  - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit` and `desktop.tabDock`: `desktop.tabDestinations`, `desktop.tabSplitEdges` and `desktop.tabDockSides`.
+  - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit`, `desktop.tabDock` and `desktop.tabWindows`: `desktop.tabDestinations`, `desktop.tabSplitEdges`, `desktop.tabDockSides` and `desktop.tabWindowList`.
   - `desktop.tabSetChoices`, the tab menu's Add to group: `desktop.tabSetList`.
   - `desktop.tabSet`, the card of a group of tabs: only the groups modules add, with the group's last tab as their context.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.
@@ -691,6 +697,54 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window gives the path to the part that registered for it with the context's `registerPathOpener`, once its parts have activated and its layout has loaded, as [MODULES.md](MODULES.md#launch-paths) says; when none has, the window opens without the path and the main process logs it.
   The main process gives each path once, so a window whose page loads again doesn't open it a second time.
   An app that keeps one window takes no path, and macOS's paths go unheard.
+- The person moves tabs between windows by dragging them, when their module [lets them go](MODULES.md#moving-a-document-to-another-window): a tab, or a whole group by its name, dropped on another window's tabs or pages lands there as a tab dragged inside that window does, and one dropped where no window of the app is opens a new window there, as large as the one it left.
+  The window under the pointer shows the drop guides while the pointer is over it, and comes to the front once it took the tabs.
+  Dragging out every tab the person sees of a window moves the window itself, and dropping them on another window closes the one they left.
+  The tab of a module that is off stays where it is, in its group too, and keeps its window open.
+  Under Wayland an app doesn't know where its windows are, so a drop outside the window always opens a new one.
+- The tab menu's Move to window, `desktop.tabWindows`, has New window, off for a window's only tab, and the app's other windows by their titles; it runs `desktop.moveTabToWindow`, which has no default key.
+- Before tabs move, the window asks one question that names everything each of them would lose: text typed in a page that no session keeps, a page that doesn't answer, a file on its way to a site, a device or a changed PDF in use there, or a download that ends with the window.
+  One such tab is named in a sentence; several stand in a list, each with its name and its losses on a row, the names in one column, cut at two fifths of the row, and the losses whole in another.
+  Cancel leaves every tab where it was.
+- The main process decides once which window has the tabs, and until then they stay as they are where they were, with their pages, split, order and group.
+  The other window first says whether it can take them all, and doesn't when it shows one with the same instance already.
+  It then asks the main process, which copies the tabs' web view sessions and answers yes only when it is asked within 5 seconds, so a window that hung and asks later opens nothing.
+  The other window works out its layout with the tabs at the place they were dropped, their group and selection included, and answers with it, and has 5 seconds for that too; it shows nothing of them yet.
+  Then one write decides: the main process saves both windows' layouts together, the other one's with the tabs and the first one's without them, which the first window sends along with the move, through the runtime's `writeWindowLayouts`, in one transaction that is answered only once it is on the disk.
+  Only after that write does the other window open the tabs, each once and beside what the person changed there meanwhile, so a refusal has nothing to undo: its tabs, groups, active split and maximized dock stay as they are.
+  They come to the front, unless the person brought another tab, split or dock to the front meanwhile, which then stays there.
+  One of them that something else opens in the other window waits for the decision, from the moment that window says it can take them, so no view there reads a copy of a session that may go again.
+  When its module closes or forgets it meanwhile, it isn't opened after a refused move.
+  Before that write the tabs are the first window's, and after it they are the other window's, so at every moment the saved layouts hold each tab in exactly one window, whenever the app ends.
+  The first window lets go of its tabs, their pages and their sessions only after that write, and only once the copies of the sessions, each flushed to the disk where the system protects secrets, and the other window's place in `window-list.json` were saved before it.
+  What each step waits for, and what happens when it fails or the app ends right after it:
+
+  | Step | Waits for | When it fails | When the app ends right after it |
+  |---|---|---|---|
+  | The tabs' sessions are saved and copied to the other window | the pages' answers, every earlier session write, and the newest session of each tab on the disk, a sleeping one too | the tabs stay, and the copies are removed | the tabs open in the first window; the copies go when the other window next says which panes it has, or with its place in the list |
+  | A new window opens, and `window-list.json` holds the window that takes the tabs, one opened earlier too | the list's own write, tried once more when its last one failed | the tabs stay, and the new window closes | the tabs open in the first window, and a new window opens empty |
+  | Both layouts are saved together | every earlier layout write of both windows, and then one more look that the pages and web views are still the same | the tabs stay, and a new window closes | the tabs open in the other window, with their sessions; where the system protects no secrets, they open at their addresses, as every tab does there |
+  | The first window's sessions of the tabs are removed | the answer that both layouts are saved | the files stay until the first window next says which panes it has | the tabs open in the other window |
+
+  When the runtime doesn't answer whether it saved the two layouts, since it ended or is late, the main process asks for the same write again until it answers, and both windows wait meanwhile; when the answer is a refusal after such a silence, it reads both windows' layouts to learn whether the first try was saved, and only both together say yes, since one of them can be the same as before.
+  Only the moving tabs take no input during that wait: both windows stay usable, and either one, and the app, closes as ever, without waiting for the decision, since the page that leaves says its layout for both ends; the next start then shows the tabs in the window whose saved layout holds them.
+  A session that only the main process's memory holds, since its last save failed, is saved again before it is copied, and when that fails too, nothing moves: an older file never goes along in its place.
+  Only where the system itself says that it protects no secrets, and none of the tabs has an older file, do the sessions go along in memory: no tab's session is ever saved there, so they end with the app, as they would have without the move.
+  A system that is late to answer, fails to, or can't say whether a file is there or which files a folder has keeps the tabs where they are.
+  Removing kept history waits too, so it never misses a copy.
+  Every ordinary layout write that a window sent before the move is saved before that write, never after it: the main process writes each window's layouts one after the other, the runtime answers them in that order, and the thread that saves them keeps it.
+  When the runtime isn't there before the write, or refuses it, or the time is over, the first window keeps the tabs, and the other one never opens them, also when it hung and goes on later.
+  Once the write is sent, the tabs go with it whatever either window does: one that loads again or crashes finds its layout as the write left it, and one the person closes takes its own tabs along, as any window does.
+  A move holds the page and the web views it started with, and the look right before the write compares them.
+  When the page of either window loaded again or crashed, a web view of the tabs closed, came or changed, its page's own changes of its address and history included, or kept history was removed, nothing moves and the tabs stay where they were.
+  Only when the first window closed after the copy does the move go on, since the tabs would be gone with it.
+  Neither window saves its layout while its move is decided; one whose page leaves meanwhile sends its layout for both ends with the move it belongs to, and the main process keeps the one that came true for that move, whatever other tabs the window refused meanwhile, so what the person opened or closed beside the tabs stays.
+  It writes that one behind the write that decides, never before it, and keeps a window's decision only until the window decides its next move.
+  A window decides one move at a time: tabs that arrive meanwhile wait, and it takes none while its own leave.
+  Until the main process has decided, the tabs take no input in the first window, a preview among them stays open when another one opens, and a close of one waits.
+  When the tabs stay in the first window, that window then closes the ones it was asked to close; when they move, they open in the other one all the same.
+  Only after that decision do they close in the first one, which closes too when no tab is left in it at that moment.
+- The tabs keep their titles, pictures and group in the other window.
 
 ## Run as administrator
 

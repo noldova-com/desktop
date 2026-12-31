@@ -9,3 +9,38 @@
 .nol-confirmation-text {
   margin: 0 0 var(--nol-space-2);
 }
+
+.nol-confirmation-rows {
+  display: grid;
+  grid-template-columns: fit-content(40%) 1fr;
+  gap: var(--nol-space-1) var(--nol-space-3);
+  margin: 0 0 var(--nol-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.nol-confirmation-row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.nol-confirmation-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nol-confirmation-separator {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: pre;
+}
+
+.nol-confirmation-loss {
+  color: var(--nol-text-muted);
+}
