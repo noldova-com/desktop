@@ -200,7 +200,7 @@ export class MicrophoneControl {
 
   private show(state: MicrophoneState): void {
     this.state = state;
-    for (const open of this.windows.all.filter(t => !t.window.isDestroyed()))
+    for (const open of this.windows.all.filter(t => !t.window.isDestroyed() && !t.window.webContents.isCrashed()))
       this.windows.sendTo(open.window.webContents.id, Resources.microphoneStateChannel, this.stateFor(open));
   }
 

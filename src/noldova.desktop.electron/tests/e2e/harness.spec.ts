@@ -183,6 +183,7 @@ test.describe("the workflows' checkpoints", () => {
     ["machine-state.spec.ts", "It lists the machine's programs and starts no app."],
     ["main-process-answer.spec.ts", "It formats made-up answers and starts no app."],
     ["main-process-log.spec.ts", "It reads made-up logs and starts no app."],
+    ["microphone.spec.ts", "It checks the real microphone and what the app's part hears of it, which the window doesn't show."],
     ["off-cursor-placement.spec.ts", "It places a made-up window and starts no app."],
     ["page-workers.spec.ts", "It starts the app without Playwright, which takes the checkpoints."],
     ["process-control.spec.ts", "It ends made-up programs and starts no app."],

@@ -151,6 +151,21 @@ export class MicrophoneControlTests {
   }
 
   @TestMethod
+  public async tellsNothingToAPageThatIsGone(): Promise<void> {
+    const fixture = new MicrophoneFixture();
+    const open = fixture.open(1);
+    const other = fixture.open(2);
+    await fixture.listenAsync(open);
+    const told = fixture.contents(open).sent.length;
+
+    fixture.contents(open).crashed = true;
+    fixture.contents(open).goAway("crashed");
+
+    Assert.areEqual(told, fixture.contents(open).sent.length);
+    Assert.areEqual("desktop:microphoneState,Off", fixture.contents(other).sent.at(-1)?.join(","));
+  }
+
+  @TestMethod
   public async keepsListeningThroughAMoveInsideThePageAndAFrameOfIt(): Promise<void> {
     using fixture = new MicrophoneFixture();
     const open = fixture.open(1);

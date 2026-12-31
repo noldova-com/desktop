@@ -141,7 +141,6 @@ test.describe("the microphone of an app that names its receiver", () => {
     await expect.poll(() => page.readAnswerAsync()).toBe("NotAllowedError");
     await microphone.startAsync();
     await page.askAsync();
-    await page.dismissAsync();
     await expect.poll(() => page.readAnswerAsync()).toBe("NotAllowedError");
     expect(await microphone.readStateAsync()).toBe("Listening");
     await page.allowAsync();
