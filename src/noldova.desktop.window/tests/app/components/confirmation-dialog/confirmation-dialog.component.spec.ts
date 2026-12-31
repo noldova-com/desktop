@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { getDebugNode } from "@angular/core";
 import "@noldova/context.core";
 import { TestBed } from "@angular/core/testing";
-import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
@@ -132,22 +133,17 @@ describe("ConfirmationDialogComponent", () => {
     void confirmations.confirmAsync(new ListedConfirmation("Move?", "These load again:", rows, null, "Move"), closing.signal);
     await openedAsync();
     const names = DomFixture.all(document, ".nol-confirmation-name");
-    const plan = DomFixture.present(names[2]);
-    const shown = new Set<string>();
-    const watcher = new MutationObserver(() => texts("nol-tooltip").forEach(t => shown.add(t)));
-    watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
+    const shown = names.map(t => {
+      const tooltip = DomFixture.present(getDebugNode(t)).injector.get(TooltipDirective);
+      tooltip.show();
+      const isShown = tooltip.isShown;
+      tooltip.hide();
+      return isShown;
+    });
 
-    try {
-      plan.dispatchEvent(new PointerEvent("pointerenter"));
-      for (const [index, name] of cut.entries())
-        await TooltipFixture.expectTooltipAsync(DomFixture.present(names[index]), name);
-    }
-    finally {
-      plan.dispatchEvent(new PointerEvent("pointerleave"));
-      watcher.disconnect();
-    }
-
-    expect([...shown]).toEqual(cut);
+    for (const [index, name] of cut.entries())
+      await TooltipFixture.expectTooltipAsync(DomFixture.present(names[index]), name);
+    expect(shown).toEqual([true, true, false]);
     expect(names.map(t => t.scrollWidth > t.clientWidth)).toEqual([true, true, false]);
     expect(names.map(t => getComputedStyle(t)).map(t => [t.textOverflow, t.overflowX, t.whiteSpace])).toEqual(names.map(() => ["ellipsis", "hidden", "nowrap"]));
   });

@@ -2339,7 +2339,8 @@ export class Resources {
 
   public static formatMoveQuestion(title: string, losses: readonly WebViewSleepAnswer[]): string {
     const unclear = Resources.losesText(losses) ? Resources.moveLossUnanswered : Resources.moveLossUnclear;
-    return [`“${title}” loads again in the other window.`, ...losses.map(t => Resources.moveLosses.get(t) ?? unclear)].join(" ");
+    const told = losses.includes(WebViewSleepAnswer.SavedPage) ? losses.filter(t => t !== WebViewSleepAnswer.TypedText) : losses;
+    return [`“${title}” loads again in the other window.`, ...told.map(t => Resources.moveLosses.get(t) ?? unclear)].join(" ");
   }
 
   public static formatMoveLosses(losses: readonly WebViewSleepAnswer[]): string {

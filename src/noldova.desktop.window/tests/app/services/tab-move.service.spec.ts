@@ -261,6 +261,8 @@ describe("TabMoveService", () => {
     [[WebViewSleepAnswer.UnsavedPdf], "What you changed in the PDF is lost."],
     [[WebViewSleepAnswer.SavedPage], "It shows a file, which you choose there again, and text you typed in it is lost."],
     [[WebViewSleepAnswer.Unclear], "The page doesn’t answer, so text you typed there may be lost."],
+    [[WebViewSleepAnswer.TypedText, WebViewSleepAnswer.SavedPage], "It shows a file, which you choose there again, and text you typed in it is lost."],
+    [[WebViewSleepAnswer.TypedText, WebViewSleepAnswer.Unclear, WebViewSleepAnswer.SavedPage], "The page doesn’t answer. It shows a file, which you choose there again, and text you typed in it is lost."],
     [[WebViewSleepAnswer.Unclear, WebViewSleepAnswer.TypedText], "The page doesn’t answer. Text you typed there is lost."],
     [[WebViewSleepAnswer.Unclear, WebViewSleepAnswer.SavedPage], "The page doesn’t answer. It shows a file, which you choose there again, and text you typed in it is lost."]
   ])("asks before a move that would lose something: %s", async (risks, loss) => {
