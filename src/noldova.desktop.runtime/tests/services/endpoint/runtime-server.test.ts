@@ -33,6 +33,7 @@ import {
 } from "@noldova/desktop.protocol";
 import {
   EndpointUnavailableException,
+  PeerAccountException,
   MethodFailureException,
   Refusal,
   RequestContext,
@@ -41,6 +42,7 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
+import { LocalEndpointFixture } from "../../fixtures/local-endpoint.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
@@ -963,6 +965,34 @@ export class RuntimeServerTests {
 
       Assert.isFalse(answer.hasFailed, answer.toText());
       Assert.areEqual(0, fixture.checkedSockets.length);
+    });
+  }
+
+  @TestMethod
+  public closesAConnectionWhoseAccountIsRefusedBeforeItReadsAnything(): Promise<void> {
+    return RuntimeServerTests.runInFolderAsync(async folder => {
+      let isRefusing = true;
+      await using fixture = new RuntimeServerFixture(undefined, false, {
+        requireSameAccount: () => {
+          if (isRefusing)
+            throw new PeerAccountException("Another account.");
+        }
+      });
+      fixture.endpoint = await LocalEndpointFixture.listenAsync(fixture.server, path.join(folder, "runtime.sock"));
+
+      const refused = await fixture.connectAsync();
+      refused.sendMessages(new Handshake("main:0", RuntimeServerFixture.IDENTITY, RuntimeServerFixture.TOKEN, ShellClients.mainProcess));
+      await refused.waitForCloseAsync();
+      const sessions = fixture.server.sessionCount;
+      const accepted = fixture.acceptedSockets.length;
+      isRefusing = false;
+      const { response: answer } = await fixture.handshakeAsync();
+
+      Assert.areEqual(0, refused.frameCount);
+      Assert.areEqual(0, sessions);
+      Assert.areEqual(0, accepted);
+      Assert.areEqual("Connection 1 was refused: PeerAccountException: Another account.\n", fixture.diagnostics.text);
+      Assert.isFalse(answer.hasFailed, answer.toText());
     });
   }
 

@@ -60,6 +60,7 @@ export { DiscoveryFormatException } from "../exceptions/discovery-format.excepti
 export { DiscoveryNotObjectException } from "../exceptions/discovery-not-object.exception.js";
 export { DiscoveryUnreadableException } from "../exceptions/discovery-unreadable.exception.js";
 export { DiscoveryVersionUnsupportedException } from "../exceptions/discovery-version-unsupported.exception.js";
+export { EndpointRefusedException } from "../exceptions/endpoint-refused.exception.js";
 export { EndpointUnavailableException } from "../exceptions/endpoint-unavailable.exception.js";
 export { EventDeclaredException } from "../exceptions/event-declared.exception.js";
 export { EventWithdrawnException } from "../exceptions/event-withdrawn.exception.js";
@@ -101,6 +102,7 @@ export { NotContributedException } from "../exceptions/not-contributed.exception
 export { NotificationCommandNotAllowedException } from "../exceptions/notification-command-not-allowed.exception.js";
 export { NotificationKindChangedException } from "../exceptions/notification-kind-changed.exception.js";
 export { OwnershipReleasedException } from "../exceptions/ownership-released.exception.js";
+export { PeerAccountException } from "../exceptions/peer-account.exception.js";
 export { PermissionAccessException } from "../exceptions/permission-access.exception.js";
 export { PermissionsClosedException } from "../exceptions/permissions-closed.exception.js";
 export { PermissionsModuleOnlyException } from "../exceptions/permissions-module-only.exception.js";
@@ -167,6 +169,7 @@ export type { IIdleParticipant } from "../interfaces/i-idle-participant.js";
 export type { IMacFolderWatchListener } from "../interfaces/i-mac-folder-watch-listener.js";
 export type { IMainProcessCheck } from "../interfaces/i-main-process-check.js";
 export type { IMethodHandler } from "../interfaces/i-method-handler.js";
+export type { IPeerAccountCheck } from "../interfaces/i-peer-account-check.js";
 export type { IPosixProcessAddon } from "../interfaces/i-posix-process-addon.js";
 export type { IPosixProcessApi } from "../interfaces/i-posix-process-api.js";
 export type { IPosixProcessTableApi } from "../interfaces/i-posix-process-table-api.js";

@@ -323,7 +323,7 @@ export class LeftoverRuntimeEnderTests {
   public async namesARuntimeWithoutARecordAtTheLimitAndEndsItWhenAsked(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
-    await using hung = await HungRuntimeFixture.startAsync(directory.root, true);
+    await using hung = await HungRuntimeFixture.startAsync(directory.root, HungRuntimeFixture.SILENT);
     await OwnershipRecordFixture.emptyAsync(directory.root);
     const launcher = UpdateBarrierFixture.createLauncher(LeftoverRuntimeEnderTests.settings(directory, 5_000, LeftoverRuntimeEnderTests.LAUNCH_LIMIT), RuntimeServerFixture.IDENTITY,
       new ScriptedStarterFixture("process.exitCode = 1;"));
@@ -345,7 +345,7 @@ export class LeftoverRuntimeEnderTests {
   public async endsARuntimeThatHoldsTheDirectoryButNeverAnswersWithTheProcessesItStartedAtTheLimitAndStartsAnother(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
-    await using hung = await HungRuntimeFixture.startAsync(directory.root, true);
+    await using hung = await HungRuntimeFixture.startAsync(directory.root, HungRuntimeFixture.SILENT);
     const starter = new ScriptedStarterFixture("console.error('It started after the end.'); process.exitCode = 1;");
     const logs: string[] = [];
 
@@ -359,6 +359,24 @@ export class LeftoverRuntimeEnderTests {
     Assert.areEqual("The runtime exited while starting: It started after the end.", exception.message);
     Assert.areEqual(1, starter.processIds.length);
     Assert.isTrue(logs.includes(`The runtime ${String(hung.processId)} held the data directory but did not stop or answer, so it and the processes it started were ended.`), logs.join("\n"));
+  }
+
+  @TestMethod
+  public async neitherEndsNorReplacesARuntimeThatClosesTheConnectionDuringTheHandshake(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using refusing = await HungRuntimeFixture.startAsync(directory.root, HungRuntimeFixture.REFUSING);
+    const starter = new ScriptedStarterFixture("process.exitCode = 1;");
+    const logs: string[] = [];
+    const launcher = UpdateBarrierFixture.createLauncher(LeftoverRuntimeEnderTests.settings(directory, 5_000, LeftoverRuntimeEnderTests.LAUNCH_LIMIT), RuntimeServerFixture.IDENTITY,
+      starter, t => logs.push(t));
+
+    await LeftoverRuntimeEnderTests.passFirstWaitAsync(LeftoverRuntimeEnderTests.LAUNCH_LIMIT, () => Promise.resolve(),
+      () => Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), LaunchLimitReachedException));
+
+    Assert.isTrue(refusing.isRunning);
+    Assert.areEqual(0, starter.processIds.length);
+    Assert.areEqual(String.empty, logs.join("\n"));
   }
 
   @TestMethod

@@ -20,6 +20,7 @@ import { BuildRelation } from "../../enums/build-relation.js";
 import { UpdateBarrierStatus } from "../../enums/update-barrier-status.js";
 import { BuildMismatchException } from "../../exceptions/build-mismatch.exception.js";
 import { ConnectionException } from "../../exceptions/connection.exception.js";
+import { HandshakeClosedException } from "../../exceptions/handshake-closed.exception.js";
 import { LaunchLimitReachedException } from "../../exceptions/launch-limit-reached.exception.js";
 import { LaunchSpaceException } from "../../exceptions/launch-space.exception.js";
 import { LaunchTimedOutException } from "../../exceptions/launch-timed-out.exception.js";
@@ -39,7 +40,6 @@ import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { AttachOptions } from "../../models/attach-options.js";
-import { Endpoint } from "../../models/endpoint.js";
 import type { LaunchSettings } from "../../models/launch-settings.js";
 import type { LeftoverRuntime } from "../../models/leftover-runtime.js";
 import { ProductInfo } from "../../models/product-info.js";
@@ -69,6 +69,7 @@ import { ClosingNotice } from "./closing-notice.js";
 import { ConnectedRuntimeEnder } from "./connected-runtime-ender.js";
 import { ConnectedRuntimeReader } from "./connected-runtime.reader.js";
 import { LeftoverRuntimeEnder } from "./leftover-runtime-ender.js";
+import { OwnEndpoint } from "./own-endpoint.js";
 import { RuntimeClient } from "./runtime-client.js";
 
 export class RuntimeLauncher {
@@ -80,6 +81,7 @@ export class RuntimeLauncher {
   private readonly leftovers: LeftoverRuntimeEnder;
   private readonly connectedEnder: ConnectedRuntimeEnder;
   private readonly log: (text: string) => void;
+  private readonly answering: Set<string> = new Set();
   private isProgressFailureLogged: boolean = false;
   private progressWritten: number = 0;
 
@@ -303,7 +305,7 @@ export class RuntimeLauncher {
   }
 
   private async isPassedAsync(generation: string): Promise<boolean> {
-    return await this.leftovers.endRecordedAsync(generation) || await this.leftovers.readGenerationAsync() !== generation;
+    return !this.answering.has(generation) && await this.leftovers.endRecordedAsync(generation) || await this.leftovers.readGenerationAsync() !== generation;
   }
 
   private static async removeAsync(waiting: readonly string[]): Promise<void> {
@@ -446,9 +448,12 @@ export class RuntimeLauncher {
 
   private async tryConnectAsync(discovery: RuntimeDiscovery, clientName: string, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
     try {
-      return await RuntimeClient.connectAsync(Endpoint.parse(discovery.endpoint), discovery.token, this.identity, clientName, listener, this.settings.clientSettings);
+      const endpoint = await OwnEndpoint.resolveAsync(discovery.endpoint, this.settings.dataDirectory.runtimeSocket);
+      return await RuntimeClient.connectAsync(endpoint, discovery.token, this.identity, clientName, listener, this.settings.clientSettings);
     }
     catch (error) {
+      if (error instanceof HandshakeClosedException)
+        this.answering.add(await this.leftovers.readGenerationAsync());
       if (error instanceof ConnectionException && Object.isNull(error.failure))
         return null;
       throw error;

@@ -8,7 +8,6 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import path from "node:path";
@@ -214,7 +213,6 @@ export class ConnectedRuntimeEnderTests {
     const helper = Number(/failed (?<id>\d+):/u.exec(message)?.groups?.["id"]);
     Assert.isTrue(helper > 0, message);
     Assert.isTrue(await WaitFixture.untilAsync(() => !HungRuntimeFixture.isRunning(helper) && !HungRuntimeFixture.isRunning(hung.processId), 10_000));
-    Assert.isFalse(existsSync(hung.socketFolder));
   }
 
   @TestMethod

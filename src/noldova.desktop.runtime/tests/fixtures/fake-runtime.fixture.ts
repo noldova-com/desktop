@@ -22,6 +22,7 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { FolderProtectorFixture } from "./folder-protector.fixture.js";
+import { LocalEndpointFixture } from "./local-endpoint.fixture.js";
 import { RuntimeServerFixture } from "./runtime-server.fixture.js";
 
 export class FakeRuntimeFixture implements AsyncDisposable {
@@ -50,12 +51,12 @@ export class FakeRuntimeFixture implements AsyncDisposable {
     const root = await FolderCreation.createTemporaryAsync("nol-fake-");
     const dataDirectory = new DataDirectory(path.join(root, "data"));
     const lock = OwnershipLock.acquire(dataDirectory);
-    const server = await RuntimeServerFixture.startAsync();
-    return new FakeRuntimeFixture(root, dataDirectory, lock, server);
+    return new FakeRuntimeFixture(root, dataDirectory, lock, new RuntimeServerFixture());
   }
 
   public async publishAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string): Promise<void> {
     const identity = RuntimeServerFixture.IDENTITY;
+    this.server.endpoint ??= await LocalEndpointFixture.listenAsync(this.server.server, this.dataDirectory.runtimeSocket);
     const discovery = new RuntimeDiscovery(
       endpoint ?? String(this.server.endpoint),
       token,

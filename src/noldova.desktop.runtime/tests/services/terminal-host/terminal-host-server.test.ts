@@ -31,6 +31,7 @@ import { ServerSettings } from "../../../src/models/server-settings.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostServer } from "../../../src/services/terminal-host/terminal-host-server.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
+import { LocalEndpointFixture } from "../../fixtures/local-endpoint.fixture.js";
 import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
@@ -59,6 +60,7 @@ class HostServerFixture implements AsyncDisposable {
   public readonly server: TerminalHostServer;
   public changes: number = 0;
   public endpoint: Endpoint | null = null;
+  private folder: SocketFolderFixture | null = null;
 
   public constructor(settings: ServerSettings = new ServerSettings()) {
     this.server = new TerminalHostServer(RuntimeBuild.identity, this.token, this.methods, settings, this.peers, () => this.changes++, this.diagnostics);
@@ -66,7 +68,8 @@ class HostServerFixture implements AsyncDisposable {
 
   public static async listenAsync(settings?: ServerSettings): Promise<HostServerFixture> {
     const fixture = new HostServerFixture(settings);
-    fixture.endpoint = await fixture.server.listenTcpAsync();
+    fixture.folder = await SocketFolderFixture.createAsync("nol-ths-");
+    fixture.endpoint = await LocalEndpointFixture.listenAsync(fixture.server, path.join(fixture.folder.path, "host.sock"));
     return fixture;
   }
 
@@ -88,6 +91,7 @@ class HostServerFixture implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.server.closeAsync();
+    await this.folder?.[Symbol.asyncDispose]();
   }
 
   private requireEndpoint(): Endpoint {

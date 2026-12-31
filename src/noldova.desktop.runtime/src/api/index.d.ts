@@ -1673,6 +1673,11 @@ export declare class DataDirectory {
   public get discoveryFile(): string;
 
   /**
+   * The path of the runtime's local socket on macOS and Linux, `discovery/runtime.sock`.
+   */
+  public get runtimeSocket(): string;
+
+  /**
    * The path of the terminal host's discovery file, `discovery/terminal-host.json`.
    */
   public get terminalHostFile(): string;
@@ -4046,6 +4051,53 @@ export declare class RuntimeUnreachableException extends ConnectionException {
    * ```
    */
   public constructor(endpoint: string, options?: ExceptionOptions);
+}
+
+/**
+ * The exception thrown on macOS and Linux when the discovery file names another address than the socket in the client's own data directory, or that
+ * socket is a link. Nothing was connected to.
+ */
+export declare class EndpointRefusedException extends RuntimeException {
+  /**
+   * The address the discovery file names.
+   */
+  public readonly endpoint: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param endpoint The address the discovery file names.
+   * @example
+   * ```ts
+   * import { EndpointRefusedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new EndpointRefusedException("tcp://127.0.0.1:4100");
+   * }
+   * ```
+   */
+  public constructor(endpoint: string);
+}
+
+/**
+ * The exception thrown when the process at the other end of a connection runs as another account, or its account can't be read.
+ */
+export declare class PeerAccountException extends RuntimeException {
+  /**
+   * Creates the exception.
+   *
+   * @param message Why the connection was closed.
+   * @param options The error of the account's reading, when there was one.
+   * @example
+   * ```ts
+   * import { PeerAccountException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PeerAccountException("The other end runs as another account.");
+   * }
+   * ```
+   */
+  public constructor(message: string, options?: ExceptionOptions);
 }
 
 /**
@@ -14565,10 +14617,13 @@ export declare class RuntimeClient {
    * @param clientName The client's name.
    * @param listener Receives events and the disconnection.
    * @param settings The time limits. Defaults to {@link ClientSettings}' defaults.
+   * @param accounts Checks the account at the other end before anything is sent. Defaults to requiring the client's own account on macOS and Linux, and to no
+   * check on Windows.
    * @returns A promise of the connected client; its {@link handover} is set when the runtime belongs to another build, and its {@link preShellData} when the runtime refuses until old data is moved aside.
    * @throws {ArgumentException} Synchronously rejected when the client name is empty or whitespace, or longer than 239
    * characters, so each of its request ids fits the protocol's 256.
    * @throws {ConnectionException} Rejected when the runtime cannot be reached, closes, refuses the token or does not answer in time.
+   * @throws {PeerAccountException} Rejected when the other end runs as another account or its account can't be read; nothing was sent.
    * @example
    * ```ts
    * import { Endpoint, type IRuntimeClientListener, RuntimeBuild, RuntimeClient, type RuntimeDiscovery } from "@noldova/desktop.runtime";
@@ -14584,7 +14639,8 @@ export declare class RuntimeClient {
     identity: BuildIdentity,
     clientName: string,
     listener: IRuntimeClientListener,
-    settings?: ClientSettings): Promise<RuntimeClient>;
+    settings?: ClientSettings,
+    accounts?: IPeerAccountCheck): Promise<RuntimeClient>;
 
   /**
    * Sends a request and waits for its response.
@@ -15143,6 +15199,8 @@ export declare class RuntimeServer implements IEventSink {
    * program file, on Windows started before the connection. On Linux the program is not checked yet. A connection it refuses
    * gets `Unauthorized` with the runtime's handover and, like another build's client, may then only stop the runtime. On macOS a checked
    * connection on which another process sends since is ended. Other client names are not checked.
+   * @param accounts Checks the account at the other end of each connection before anything is read from it; one it refuses is closed without an answer,
+   * with a line in the diagnostics. Defaults to requiring the runtime's own account on macOS and Linux, and to no check on Windows.
    * @example
    * ```ts
    * import { RuntimeHandover } from "@noldova/desktop.protocol";
@@ -15162,7 +15220,8 @@ export declare class RuntimeServer implements IEventSink {
     settings: ServerSettings,
     changed: () => void,
     diagnostics: Writable,
-    mainProcessCheck?: IMainProcessCheck);
+    mainProcessCheck?: IMainProcessCheck,
+    accounts?: IPeerAccountCheck);
 
   /**
    * The number of open connections, authenticated or not.
@@ -15472,6 +15531,31 @@ export interface IEventSink {
    * ```
    */
   send(event: Event, connection: number): void;
+}
+
+/**
+ * Checks the account at the other end of a connection, for the {@link RuntimeServer} and the {@link RuntimeClient}.
+ */
+export interface IPeerAccountCheck {
+  /**
+   * Returns when the other end runs as this process's own account.
+   *
+   * @param socket The connection, just opened, before anything is read or sent.
+   * @throws {PeerAccountException} When it runs as another account, or its account can't be read.
+   * @example
+   * ```ts
+   * import type { Socket } from "node:net";
+   *
+   * import { type IPeerAccountCheck, PeerAccountException } from "@noldova/desktop.runtime";
+   *
+   * export const none: IPeerAccountCheck = {
+   *   requireSameAccount: (_socket: Socket) => {
+   *     throw new PeerAccountException("No connection is taken.");
+   *   }
+   * };
+   * ```
+   */
+  requireSameAccount(socket: Socket): void;
 }
 
 /**

@@ -32,6 +32,8 @@ import {
   HandshakeClosedException,
   HandshakeIdentityMismatchException,
   HandshakeTimedOutException,
+  type IPeerAccountCheck,
+  PeerAccountException,
   type RequestContext,
   Refusal,
   RuntimeClient,
@@ -84,6 +86,25 @@ export class RuntimeClientTests {
 
     Assert.isTrue(client.isConnected);
     Assert.isNull(client.handover);
+  }
+
+  @TestMethod
+  public sendsNothingToAnAccountItsCheckRefuses(): Promise<void> {
+    return RuntimeClientFixture.runRawAsync(() => [RuntimeClientFixture.AUTHENTICATED], async (server, listener) => {
+      const refused = new PeerAccountException("Another account.");
+      const accounts: IPeerAccountCheck = {
+        requireSameAccount: () => {
+          throw refused;
+        }
+      };
+
+      const exception = await Assert.throwsAsync(
+        () => RuntimeClient.connectAsync(server.endpoint, "token", RuntimeServerFixture.IDENTITY, "main", listener, RuntimeClientFixture.SETTINGS, accounts), PeerAccountException);
+      await server.closedAsync();
+
+      Assert.areEqual(refused, exception);
+      Assert.areEqual(0, server.received);
+    });
   }
 
   @TestMethod

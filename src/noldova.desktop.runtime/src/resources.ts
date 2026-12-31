@@ -1440,6 +1440,7 @@ export class Resources {
   public static readonly updateBarrierHolderCheckInterval: number = 5000;
   public static readonly clientClosed: string = "The connection to the runtime is closed.";
   public static readonly handshakeTimedOut: string = "The runtime did not answer the handshake in time.";
+  public static readonly peerAccountOther: string = "The process at the other end of the connection runs as another account, so the connection was closed.";
   public static readonly handshakeRefused: string = "The runtime closed the connection during the handshake.";
   public static readonly handshakeIdentityMismatch: string = "The runtime answered the handshake with another build's identity.";
   public static readonly launchTimedOut: string = "The runtime did not start in time.";
@@ -2507,6 +2508,18 @@ export class Resources {
 
   public static formatEndpointInvalid(productName: string, text: string): string {
     return `"${text}" is not a ${productName} endpoint.`;
+  }
+
+  public static formatPeerAccountNotRead(reason: string): string {
+    return `The account at the other end of the connection could not be read, so the connection was closed: ${reason}`;
+  }
+
+  public static formatConnectionRefused(connection: number, reason: string): string {
+    return `Connection ${connection} was refused: ${reason}\n`;
+  }
+
+  public static formatEndpointRefused(endpoint: string): string {
+    return `The runtime's address "${endpoint}" is not the socket in this data directory, so nothing was connected to.`;
   }
 
   public static formatSocketPathTooLong(socketPath: string): string {
