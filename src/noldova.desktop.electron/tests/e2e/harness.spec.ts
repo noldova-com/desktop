@@ -378,7 +378,7 @@ test.describe("the page that asks for the microphone", () => {
     await expect(MicrophonePageFixture.openAsync(failing)).rejects.toThrow("No application.");
 
     expect(during).toBe(before + 1);
-    expect(countServers()).toBe(before);
+    await expect.poll(countServers).toBe(before);
   });
 });
 
