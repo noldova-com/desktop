@@ -8,7 +8,8 @@
 
 import { createHash } from "node:crypto";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { mock } from "node:test";
 
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject } from "@noldova/context.json";
@@ -919,7 +920,57 @@ export class UpdateControllerTests {
 
       await fixture.controller.startAsync();
 
-      Assert.areEqual(JSON.stringify(["The ready update's record could not be read, so it stays and counts as missing until the next start: Error: EIO: i/o error"]), JSON.stringify(fixture.lines));
+      Assert.areEqual(JSON.stringify(["The ready update's record could not be read, so it stays, and no update is looked for until it can be: Error: EIO: i/o error"]), JSON.stringify(fixture.lines));
+      Assert.areEqual(0, fixture.record.deletes);
+      Assert.areEqual(JSON.stringify(fixture.ready), JSON.stringify(fixture.record.kept));
+    });
+  }
+
+  @TestMethod
+  public leavesAHeldPackageAloneWhileItsRecordCannotBeReadAndOffersItOnceItCan(): Promise<void> {
+    return UpdateControllerFixture.runAsync(async fixture => {
+      const drops = mock.method(fixture.updater, "dropHeldAsync");
+      await mkdir(dirname(fixture.updater.heldPath));
+      await writeFile(fixture.updater.heldPath, UpdateControllerFixture.CONTENT);
+      const record = { ...fixture.ready, file: fixture.updater.heldPath };
+      fixture.record.kept = record;
+      fixture.record.readFailure = new Error("EIO: i/o error");
+      fixture.updater.check = () => Promise.resolve("1.4.0");
+      await fixture.controller.startAsync();
+
+      fixture.fire();
+      await Condition.waitAsync(() => fixture.lock.releases === 1);
+      fixture.controller.act("Check");
+      await Condition.waitAsync(() => fixture.lock.releases === 2);
+      const unread = [fixture.controller.status.kind, fixture.updater.checks, fixture.updater.downloads, drops.mock.callCount(), fixture.record.writes.length, fixture.record.deletes];
+      const kept = JSON.stringify(fixture.record.kept);
+      fixture.record.readFailure = undefined;
+      fixture.updater.check = () => Promise.resolve(null);
+      fixture.controller.act("Check");
+      await Condition.waitAsync(() => fixture.lock.releases === 3);
+
+      Assert.areEqual(JSON.stringify(["Failed", 0, 0, 0, 0, 0]), JSON.stringify(unread));
+      Assert.areEqual(JSON.stringify(record), kept);
+      Assert.areEqual("Ready 1.3.0 1", `${fixture.controller.status.kind} ${fixture.controller.status.version} ${fixture.updater.checks}`);
+      Assert.areEqual(0, drops.mock.callCount());
+    }, false, false);
+  }
+
+  @TestMethod
+  public leavesTheRecordOfAStaleUpdateInPlaceWhenItCannotBeRead(): Promise<void> {
+    return UpdateControllerFixture.runAsync(async fixture => {
+      fixture.record.kept = fixture.ready;
+      fixture.restart = () => {
+        fixture.record.readFailure = new Error("EIO: i/o error");
+        return Promise.reject(new UpdateNoLongerOfferedException("1.3.0"));
+      };
+      await fixture.controller.startAsync();
+
+      fixture.controller.act("Restart");
+      await Condition.waitAsync(() => fixture.failures.length === 1);
+      await Condition.waitAsync(() => fixture.lock.releases === 1);
+
+      Assert.areEqual("Failed", fixture.controller.status.kind);
       Assert.areEqual(0, fixture.record.deletes);
       Assert.areEqual(JSON.stringify(fixture.ready), JSON.stringify(fixture.record.kept));
     });

@@ -146,6 +146,37 @@ export class WindowListTests {
   }
 
   @TestMethod
+  @TestData("before the read", "window-c")
+  @TestData("during the read", "window-c")
+  @TestData("and opened again", "window-c,main")
+  public async leavesOutAWindowClosedWhileTheListCouldNotBeRead(when: string, expected: string): Promise<void> {
+    const store = new FakeDeviceFileStore();
+    const saved = { windows: ["main", WindowListTests.KEY] };
+    store.kept = saved;
+    store.readFailure = new Error("EIO: i/o error");
+    const list = new WindowList(store, () => undefined, true);
+    await list.readAsync();
+    list.add("window-c");
+    await list.isSavedAsync("window-c");
+    store.readFailure = undefined;
+    const held = Promise.withResolvers<JsonObject | null>();
+
+    if (when === "during the read") {
+      store.heldReads.push(held.promise);
+      list.focus("main");
+      await setImmediate();
+      list.focus("window-c");
+    }
+    list.remove("main");
+    if (when === "and opened again")
+      list.add("main");
+    held.resolve(saved);
+
+    Assert.isTrue(await list.isSavedAsync("window-c"));
+    Assert.areEqual(`${WindowListTests.KEY},${expected}`, WindowListTests.keysIn(store).join(","));
+  }
+
+  @TestMethod
   public async keepsTheWindowsInTheOrderTheyWereFocusedAndBringsTheOneFocusedLastForwardOnMacOS(): Promise<void> {
     const files = new FakeDeviceFiles();
     const electron = await WindowListTests.startAsync("darwin", new FakeRuntimeLauncher(), undefined, undefined, new FakeMainProcessEnvironment("darwin"), files);

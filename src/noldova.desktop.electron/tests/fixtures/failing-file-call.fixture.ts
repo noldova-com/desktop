@@ -23,12 +23,13 @@ export class FailingFileCallFixture implements Disposable {
   private readonly rename: typeof fs.rename = fs.rename;
   private readonly rm: typeof fs.rm = fs.rm;
   private readonly stat: typeof fs.stat = fs.stat;
+  private callsValue: number = 0;
 
-  public constructor(name: "access" | "link" | "open" | "readdir" | "readFile" | "rename" | "rm" | "stat", file: string, code: string | null, onlyCall: number | null = null) {
+  public constructor(name: "access" | "link" | "open" | "readdir" | "readFile" | "rename" | "rm" | "stat", file: string, code: string | null, failingCalls: number | readonly number[] | null = null) {
     this.name = name;
     const { access, link, open, readdir, readFile, rename, rm, stat } = this;
-    let calls = 0;
-    const isFailing = (...paths: readonly unknown[]): boolean => paths.some(t => String(t) === file) && [null, calls++].includes(onlyCall);
+    const isFailing = (...paths: readonly unknown[]): boolean =>
+      paths.some(t => String(t) === file) && [null, this.callsValue++].some(t => [failingCalls].flat().includes(t));
     const fail = (): Promise<never> => Promise.reject(Object.isNull(code) ? new Error(`${name} failed without a code`) : new CodedError(code, `${code}: operation failed, ${name} '${file}'`));
     if (name === "access")
       fs.access = (target, mode) => isFailing(target) ? fail() : access(target, mode);
@@ -47,6 +48,10 @@ export class FailingFileCallFixture implements Disposable {
     else
       fs.stat = new Proxy(stat, { apply: (target, _self, args: Parameters<typeof fs.stat>) => isFailing(args[0]) ? fail() : target(...args) });
     syncBuiltinESMExports();
+  }
+
+  public get calls(): number {
+    return this.callsValue;
   }
 
   public [Symbol.dispose](): void {

@@ -22,6 +22,7 @@ export class WindowList {
   private saved: readonly string[] = [];
   private writing: Promise<void> = Promise.resolve();
   private isUnreadValue: boolean = false;
+  private readonly removed: Set<string> = new Set();
 
   public constructor(store: IDeviceFileStore, log: (text: string) => void, isKept: boolean) {
     this.store = store;
@@ -60,6 +61,7 @@ export class WindowList {
   }
 
   public add(key: string): void {
+    this.removed.delete(key);
     this.keep([...this.keys.filter(t => t !== key), key]);
   }
 
@@ -69,6 +71,8 @@ export class WindowList {
   }
 
   public remove(key: string): void {
+    if (this.isUnreadValue)
+      this.removed.add(key);
     this.keep(this.keys.filter(t => t !== key));
   }
 
@@ -91,8 +95,9 @@ export class WindowList {
   private async writeAsync(): Promise<void> {
     if (this.isUnreadValue) {
       const kept = await this.loadAsync();
-      this.keys = [...kept.filter(t => !this.keys.includes(t)), ...this.keys];
+      this.keys = [...kept.filter(t => !this.keys.includes(t) && !this.removed.has(t)), ...this.keys];
       this.isUnreadValue = false;
+      this.removed.clear();
     }
     const listed = [...this.keys];
     await this.store.writeAsync({ [Resources.windowsField]: listed }, true);

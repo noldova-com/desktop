@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -145,6 +146,20 @@ export class WebViewProfilesTests {
 
       Assert.isTrue((await harness.readAsync()).isTemporary);
       Assert.areEqual(WebViewProfilesTests.TEMPORARY, harness.logs.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async makesNoCookiesFileWhenItCouldNotFindOutWhetherThereIsOne(): Promise<void> {
+    await WebViewProfilesTests.runAsync("linux", async harness => {
+      harness.storage.hasFixedKey = true;
+      await FolderCreation.createAsync(dirname(harness.networkCookies));
+      for (const file of [harness.cookies, harness.networkCookies]) {
+        using _failing = new FailingFileCallFixture("access", file, "EIO");
+        await harness.readAsync();
+      }
+
+      Assert.areEqual("false,false", [harness.cookies, harness.networkCookies].map(t => existsSync(t)).join(","));
     });
   }
 
