@@ -54,6 +54,7 @@ export class TerminalHostServer {
   private readonly writer: FrameWriter;
   private readonly listener: ISessionListener;
   private readonly sessions: Set<ClientSession> = new Set();
+  private readonly runs: Set<string> = new Set();
   private server: Server | null = null;
   private socketPath: string | null = null;
   private nextConnection: number = 1;
@@ -78,6 +79,10 @@ export class TerminalHostServer {
 
   public get clientCount(): number {
     return [...this.sessions].filter(t => t.state === SessionState.Authenticated).length;
+  }
+
+  public get runtimeRuns(): number {
+    return this.runs.size;
   }
 
   public get sessionCount(): number {
@@ -217,6 +222,7 @@ export class TerminalHostServer {
     else if (!Object.isNull(this.identity.findMismatch(handshake.identity)))
       this.refuse(session, handshake.id, FailureCode.BuildMismatch, Resources.terminalHostBuildMismatch);
     else {
+      this.runs.add(handshake.client);
       session.enter(SessionState.Authenticated, handshake.client);
       this.answer(session, Response.success(handshake.id, this.identity.toJson()));
       this.changed();

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Component, ErrorHandler, type Signal, type TemplateRef, signal, viewChild } from "@angular/core";
-import { TestBed } from "@angular/core/testing";
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { MenuTriggerDirective } from "@noldova/ui.components.angular";
 import { JsonReader } from "@noldova/context.json";
@@ -92,8 +92,7 @@ describe("PlaceMenuComponent", () => {
 
   afterEach(() => PreloadBridgeFixture.remove());
 
-  function open(): HTMLElement {
-    const fixture = TestBed.createComponent(HostComponent);
+  function open(fixture: ComponentFixture<HostComponent> = TestBed.createComponent(HostComponent)): HTMLElement {
     fixture.detectChanges();
     DomFixture.oneOf(DomFixture.host(fixture), ".opener", HTMLButtonElement).click();
     fixture.detectChanges();
@@ -112,6 +111,129 @@ describe("PlaceMenuComponent", () => {
     expect(rows[0]?.textContent).toContain("Ctrl+Alt+O");
     expect(menu.querySelectorAll("nol-menu-separator").length).toBe(3);
     expect(runs).toEqual([JSON.stringify({ week: 3 })]);
+  });
+
+  it("draws a note among the rows and alone in a submenu that still opens, on the edge of the rows' labels, which the keys pass over", async () => {
+    TestBed.inject(CommandService).setCommands([new CommandContribution("notes.wrapLines", "Wrap lines", "wrap_text", null, () => Promise.resolve(null))]);
+    const menus = TestBed.inject(MenuService);
+    menus.provideGroup("notes.recent", () => [MenuItem.ofNote("No older notes"), MenuItem.ofCommand("notes.wrapLines", {}, "Last")]);
+    menus.provideGroup("notes.recentTemplates", () => [MenuItem.ofNote("No templates yet")]);
+    const menu = open();
+    const rows = DomFixture.allOf(menu, "button[nol-menu-item]", HTMLButtonElement);
+    const start = (from: Element, selector: string): number => DomFixture.one(from, selector).getBoundingClientRect().left;
+    const visited: (string | undefined)[] = [];
+    DomFixture.present(rows[0]).focus();
+    for (let step = 0; step < rows.length; step++) {
+      visited.push(document.activeElement?.querySelector(".nol-menu-item-label")?.textContent);
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", keyCode: 40, bubbles: true }));
+    }
+    DomFixture.one(menu, "button[data-submenu='notes.templates']").click();
+    await expect.poll(() => document.querySelector("nol-menu[data-place='notes.templates'] nol-menu-note")?.textContent).toBe("No templates yet");
+    const nested = DomFixture.one(document, "nol-menu[data-place='notes.templates']");
+
+    expect(rows.map(t => t.querySelector(".nol-menu-item-label")?.textContent)).toEqual(["New from template", "Wrap lines", "Last"]);
+    expect(visited).toEqual(["New from template", "Wrap lines", "Last"]);
+    expect(DomFixture.all(menu, "nol-menu-note").map(t => t.textContent)).toEqual(["No older notes"]);
+    expect(start(menu, ".nol-menu-note-text")).toBeCloseTo(start(menu, ".nol-menu-item-label"), 0);
+    expect(nested.querySelectorAll("button").length).toBe(0);
+  });
+
+  describe("when its rows change while it is open", () => {
+    const note = MenuItem.ofNote("Loading…");
+    const first = MenuItem.ofCommand("notes.show", { week: 1 }, "Week 1");
+    const second = MenuItem.ofCommand("notes.show", { week: 2 }, "Week 2");
+    const third = MenuItem.ofCommand("notes.show", { week: 3 }, "Week 3");
+    const ordered = MenuItem.ofCommand("notes.show", { week: 2, view: { days: [1, 5], month: 6 } }, "Week 2");
+    const reordered = MenuItem.ofCommand("notes.show", { view: { month: 6, days: [1, 5] }, week: 2 }, "Week 2");
+    const items = signal<readonly MenuItem[]>([]);
+    let fixture: ComponentFixture<HostComponent>;
+
+    beforeEach(() => {
+      TestBed.inject(CommandService).setCommands([new CommandContribution("notes.show", "Show", null, null, async t => {
+        runs.push(JSON.stringify(t));
+        return null;
+      })]);
+      TestBed.inject(MenuService).provideGroup("notes.recent", () => items());
+      fixture = TestBed.createComponent(HostComponent);
+    });
+
+    function focus(menu: HTMLElement, label: string): void {
+      DomFixture.present(DomFixture.allOf(menu, "button[nol-menu-item]", HTMLButtonElement).find(t => t.textContent.includes(label))).focus();
+    }
+
+    function show(changed: readonly MenuItem[]): void {
+      items.set(changed);
+      fixture.detectChanges();
+    }
+
+    function press(key: string, keyCode: number): void {
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, keyCode, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    }
+
+    it.each([
+      ["a leading note goes", "Week 1", [note, first, second], [first, second]],
+      ["a leading note comes", "Week 2", [first, second], [note, first, second]],
+      ["a note goes from between the rows", "Week 2", [first, note, second], [first, second]],
+      ["the row before it goes", "Week 2", [first, second], [second]],
+      ["the rows change places", "Week 1", [first, second], [second, first]],
+      ["its own row moves up", "Week 2", [first, second], [second, first]],
+      ["the module gives its arguments in another order", "Week 2", [first, ordered], [note, first, reordered]]
+    ])("keeps the focus on the same command, which Enter runs with its own arguments, when %s", (_change, label, before, after) => {
+      items.set(before);
+      const menu = open(fixture);
+      focus(menu, label);
+      show(after);
+      const focused = document.activeElement?.querySelector(".nol-menu-item-label")?.textContent;
+      press("Enter", 13);
+
+      expect(focused).toBe(label);
+      expect(runs.map(t => JsonReader.parse(t).toJson()["week"])).toEqual([label === "Week 1" ? 1 : 2]);
+    });
+
+    it("gives the first row the focus when the focused command goes, and Enter runs that row with its own arguments", () => {
+      items.set([first, second, third]);
+      const menu = open(fixture);
+      focus(menu, "Week 1");
+      show([second, third]);
+      const focused = document.activeElement?.querySelector(".nol-menu-item-label")?.textContent;
+      press("ArrowDown", 40);
+      const next = document.activeElement?.querySelector(".nol-menu-item-label")?.textContent;
+      press("ArrowUp", 38);
+      press("Enter", 13);
+
+      expect([focused, next]).toEqual(["Week 2", "Week 3"]);
+      expect(runs).toEqual([JSON.stringify({ week: 2 })]);
+    });
+
+    it("gives the menu the focus once only a note remains, which describes it, and Escape closes it", () => {
+      items.set([first, second]);
+      const menu = open(fixture);
+      focus(menu, "Week 2");
+      show([note]);
+      const focused = document.activeElement;
+      const described = menu.getAttribute("aria-describedby");
+      const shown = DomFixture.one(menu, "nol-menu-note").id;
+      press("Escape", 27);
+
+      expect(focused).toBe(menu);
+      expect(described).toBe(shown);
+      expect(document.querySelector("nol-menu[data-place='notes.listItem']")).toBeNull();
+      expect(document.activeElement).toBe(DomFixture.one(DomFixture.host(fixture), ".opener"));
+    });
+
+    it("leaves the focus where the person put it outside the menu", () => {
+      items.set([first, second]);
+      const menu = open(fixture);
+      const field = document.body.appendChild(document.createElement("input"));
+      focus(menu, "Week 1");
+      field.focus();
+      show([second]);
+      const focused = document.activeElement;
+      field.remove();
+
+      expect(focused).toBe(field);
+    });
   });
 
   it("marks each command's row with the module whose group added it, and the menu itself as no module's", () => {

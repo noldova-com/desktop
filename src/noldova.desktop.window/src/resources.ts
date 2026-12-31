@@ -830,7 +830,7 @@ export class Resources {
   public static readonly exclusiveField: string = "exclusive";
   public static readonly itemsField: string = "items";
   public static readonly submenuField: string = "submenu";
-  public static readonly commandField: string = "command";
+  public static readonly commandField: "command" = "command";
   public static readonly argumentsField: string = "arguments";
   public static readonly menusField: string = "menus";
   public static readonly undoField: string = "undo";
@@ -845,6 +845,7 @@ export class Resources {
   public static readonly commandRowType: string = "Command";
   public static readonly submenuRowType: string = "Submenu";
   public static readonly separatorRowType: string = "Separator";
+  public static readonly noteRowType: string = "Note";
   public static readonly menuRowPathSeparator: string = "/";
   public static readonly undoRowId: string = "desktop.undo";
   public static readonly undoKey: string = "Mod+Z";
@@ -1470,6 +1471,7 @@ export class Resources {
   public static readonly settingsKind: string = "settings";
   public static readonly notificationsKind: string = "notifications";
   public static readonly toolsKind: string = "tools";
+  public static readonly noteIdentity: string = "note";
   public static readonly agentsStoppedLabel: string = "Agents are stopped";
   public static readonly resumeAgentsLabel: string = "Resume";
   public static readonly resumeAgentControlCommand: string = "desktop.resumeAgentControl";
