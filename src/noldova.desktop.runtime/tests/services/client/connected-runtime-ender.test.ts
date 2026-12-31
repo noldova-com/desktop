@@ -36,7 +36,7 @@ import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js
 import { HungRuntimeFixture } from "../../fixtures/hung-runtime.fixture.js";
 import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
-import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
@@ -55,7 +55,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async endsTheRuntimeItWasConnectedToWithTheProcessesItStartedAndSaysSo(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -74,7 +74,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async leavesTheProcessRunningWhenTheTokenTheOwnershipOrTheProcessChangedOrTheDiscoveryIsUnreadable(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -103,7 +103,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async leavesARuntimeWhoseProcessTheSystemDoesNotConfirmRunning(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -125,7 +125,7 @@ export class ConnectedRuntimeEnderTests {
   @TestData(40, 0)
   @TestData(900, 0)
   public async asksToEndOnlyAProcessWithTheExactStartOfTheConnectedOne(milliseconds: number, calls: number): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -145,7 +145,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async saysThatNothingWasEndedWhenTheProcessWentMeanwhile(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -171,7 +171,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async leavesTheRuntimeRunningWhenTheEndIsCancelledDuringTheLastCheck(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const launcher = ConnectedRuntimeEnderTests.launcher(directory, 300);
@@ -196,7 +196,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async cleansUpAfterARuntimeThatCouldNotPublish(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await mkdir(directory.root);
     await writeFile(directory.discoveryFolder, String.empty);
@@ -217,7 +217,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async endsNothingOnceTheDirectoryIsFree(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     OwnershipLock.acquire(directory).release();
     const logs: string[] = [];
@@ -234,7 +234,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async saysWhyTheConnectedProcessCouldNotBeReadAndLeavesItRunning(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -251,7 +251,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async leavesAProcessThatOpensAndChecksTheOwnershipRunning(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const launcher = ConnectedRuntimeEnderTests.launcher(directory, ConnectedRuntimeEnderTests.STOP_TIMEOUT);
@@ -277,7 +277,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async endsAConnectedRuntimeThatStillHoldsTheDirectoryAtTheStopTimeoutButNotWhenNoneRuns(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const hungDirectory = new DataDirectory(path.join(folder.path, "hung"));
     await using hung = await HungRuntimeFixture.startAsync(hungDirectory.root);
     const launcher = ConnectedRuntimeEnderTests.launcher(hungDirectory, 300);
@@ -297,7 +297,7 @@ export class ConnectedRuntimeEnderTests {
   @TestData(false)
   @TestData(true)
   public async endsARuntimeWhoseCloseWaitsForAFlushTheDiskNeverFinishesAndKeepsItsSave(isWithdrawn: boolean): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const launcher = ConnectedRuntimeEnderTests.launcher(directory, 3_000);
@@ -318,7 +318,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async leavesARuntimeThatTookTheDirectoryOverDuringTheStopTimeoutRunning(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using stopping = await HungRuntimeFixture.startAsync(directory.root);
     await using next = await HungRuntimeFixture.loadAsync(directory.root);
@@ -338,7 +338,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async leavesTheConnectedRuntimeRunningOnceItLetGoAndAnotherHoldsTheDirectoryBeforeItPublishes(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using released = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -363,7 +363,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async keepsTheDirectoryWithARuntimeThatCouldNotEmptyItsRecordUntilItsProcessEnds(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using kept = await HungRuntimeFixture.startAsync(directory.root);
     const logs: string[] = [];
@@ -389,7 +389,7 @@ export class ConnectedRuntimeEnderTests {
 
   @TestMethod
   public async leavesARuntimeWithoutARecordRunningOnceItsDiscoveryIsGone(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-cre-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     await OwnershipRecordFixture.emptyAsync(directory.root);

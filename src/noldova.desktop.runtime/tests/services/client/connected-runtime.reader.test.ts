@@ -17,13 +17,14 @@ import { ConnectedRuntimeReader } from "../../../src/services/client/connected-r
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
 import { HungRuntimeFixture } from "../../fixtures/hung-runtime.fixture.js";
+import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 
 @TestClass
 export class ConnectedRuntimeReaderTests {
   @TestMethod
   public async readsAConfirmedRuntimeWithItsStartItsTokenAndTheOwnershipFile(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-crr-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const reader = ConnectedRuntimeReaderTests.reader(directory, [hung.processId], true);
@@ -44,7 +45,7 @@ export class ConnectedRuntimeReaderTests {
 
   @TestMethod
   public async readsNoneWithoutAProcessAConfirmedProgramAnOwnershipFileOrAnOpenConnection(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-crr-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     const closed = new Socket();

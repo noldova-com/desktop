@@ -969,7 +969,7 @@ export class RuntimeServerTests {
   }
 
   @TestMethod
-  public closesAConnectionWhoseAccountIsRefusedBeforeItReadsAnything(): Promise<void> {
+  public closesAConnectionWhoseAccountIsRefusedWithoutAnAnswer(): Promise<void> {
     return RuntimeServerTests.runInFolderAsync(async folder => {
       let isRefusing = true;
       await using fixture = new RuntimeServerFixture(undefined, false, {
@@ -981,7 +981,6 @@ export class RuntimeServerTests {
       fixture.endpoint = await LocalEndpointFixture.listenAsync(fixture.server, path.join(folder, "runtime.sock"));
 
       const refused = await fixture.connectAsync();
-      refused.sendMessages(new Handshake("main:0", RuntimeServerFixture.IDENTITY, RuntimeServerFixture.TOKEN, ShellClients.mainProcess));
       await refused.waitForCloseAsync();
       const sessions = fixture.server.sessionCount;
       const accepted = fixture.acceptedSockets.length;

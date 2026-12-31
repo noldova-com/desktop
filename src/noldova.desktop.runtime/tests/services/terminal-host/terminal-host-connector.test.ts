@@ -460,7 +460,10 @@ export class TerminalHostConnectorTests {
   }
 
   private static async listenClosingAsync(socket: string): Promise<ClosingListenerFixture> {
-    const server = createServer(t => t.destroy());
+    const server = createServer(t => {
+      t.destroy();
+      server.close();
+    });
     return new ClosingListenerFixture(server, String(await LocalEndpointFixture.openAsync(server, socket)));
   }
 
