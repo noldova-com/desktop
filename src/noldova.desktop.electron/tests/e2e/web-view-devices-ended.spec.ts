@@ -129,6 +129,7 @@ test("the page of a sent form loses its camera and is sent again only after the 
   await chooseAsync(mainProcess, stuck, "Block");
 
   await stuck.expectQuestionAsync();
+  await mainProcess.checkpointAsync("web-view-devices-ended");
   expect(await stuck.runAsync(0, readCamera)).toBe("none");
   expect(stuck.formCount).toBe(1);
   await stuck.sendAgainAsync();
