@@ -1541,6 +1541,20 @@ describe("WindowPartContext", () => {
     expect(alone?.map(t => [t.command, t.note])).toEqual([[null, "No notes yet"]]);
   });
 
+  it("takes a copy of a note or a row as the note or row it was, and still keeps out a copied row of another module", () => {
+    const note = new MenuNoteContribution("No older entries");
+    const rows = [new MenuRowContribution("notes.newNote"), new MenuRowContribution("other.show")];
+    context.provideMenuGroup("notes.recent", () => [{ ...note }, ...rows.map(t => ({ ...t }))]);
+
+    expect(host.providers.get("notes.recent")?.({}).map(t => [t.command, t.note])).toEqual([[null, "No older entries"], ["notes.newNote", null]]);
+  });
+
+  it("refuses a copied note without a text", () => {
+    context.provideMenuGroup("notes.recent", () => [{ text: " " }]);
+
+    expect(() => host.providers.get("notes.recent")?.({})).toThrowError(ArgumentException);
+  });
+
   it("supplies the count of its own menu place, given the menu's context, and stops supplying it when withdrawn", () => {
     const withdraw = context.provideMenuCount("notes.recentMenu", t => `${String(t["tabGroup"])} notes`);
     const count = host.countProviders.get("notes.recentMenu")?.({ tabGroup: 2 });

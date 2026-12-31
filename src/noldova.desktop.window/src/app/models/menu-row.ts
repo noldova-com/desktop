@@ -12,6 +12,8 @@ import type { IconName } from "@noldova/ui.components.angular";
 import { KnownIcon } from "./known-icon.js";
 
 export abstract class MenuRow {
+  public abstract readonly identity: string;
+
   public readonly isNote: false = false;
   public readonly title: string;
   public readonly icon: IconName | null;

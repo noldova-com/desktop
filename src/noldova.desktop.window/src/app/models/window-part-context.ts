@@ -61,7 +61,7 @@ import type { Tab } from "./layout/tab.js";
 import { TabKey } from "./layout/tab-key.js";
 import { ViewTab } from "./layout/view-tab.js";
 import { MenuItem } from "./menu-item.js";
-import { MenuNoteContribution } from "./menu-note-contribution.js";
+import type { MenuNoteContribution } from "./menu-note-contribution.js";
 import type { MenuRowContribution } from "./menu-row-contribution.js";
 import { NotificationHandle } from "./notification-handle.js";
 import type { PlaceholderContribution } from "./placeholder-contribution.js";
@@ -396,9 +396,9 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
       const withdraw = this.host.provideMenuGroup(group, context => provider(context)
-        .filter(t => t instanceof MenuNoteContribution || this.isAllowed(t.command))
+        .filter(t => !(Resources.commandField in t) || this.isAllowed(t.command))
         .map(t => {
-          if (t instanceof MenuNoteContribution)
+          if (!(Resources.commandField in t))
             return MenuItem.ofNote(t.text);
           this.noteIcon(t.icon);
           return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon, t.count);

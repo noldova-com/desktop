@@ -16,11 +16,14 @@ export class MenuSection {
   public readonly group: string;
   public readonly entries: readonly (CommandRow | SubmenuRow | NoteRow)[];
   public readonly rows: readonly (CommandRow | SubmenuRow)[];
+  public readonly keys: readonly string[];
 
   public constructor(group: string, entries: readonly (CommandRow | SubmenuRow | NoteRow)[]) {
     this.group = group;
     this.entries = [...entries];
     this.rows = entries.filter(t => !t.isNote);
+    const identities = entries.map(t => t.identity);
+    this.keys = identities.map((t, index) => `${identities.slice(0, index).filter(u => u === t).length} ${t}`);
   }
 
   public static join(sections: readonly MenuSection[], parts: ReadonlyMap<string, string>): readonly MenuSection[] {

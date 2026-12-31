@@ -32,6 +32,16 @@ describe("MenuSection", () => {
     expect(joined?.rows).toEqual([row]);
   });
 
+  it("gives each entry a key of its own that stays when a note or another row comes or goes", () => {
+    const row = (week: number): CommandRow => new CommandRow("notes.show", { week }, "Show", null, null, true, MenuCheck.None, false);
+    const alone = new MenuSection("notes.recent", [row(1), row(2)]);
+    const more = new SubmenuRow("notes.show", "More");
+    const beside = new MenuSection("notes.recent", [new NoteRow("Loading"), row(1), row(1), new NoteRow("Older"), row(2), more]);
+
+    expect(new Set(beside.keys).size).toBe(6);
+    expect([beside.keys[1], beside.keys[4]]).toEqual(alone.keys);
+  });
+
   it("joins a group to the one of its part right before it, and to nothing else", () => {
     const row = (title: string): CommandRow => new CommandRow("notes.newNote", {}, title, null, null, true, MenuCheck.None, false);
     const docks = new MenuSection("desktop.docks", [row("Left dock")]);

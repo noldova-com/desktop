@@ -51,6 +51,7 @@ export class MenuItem {
   }
 
   public static ofNote(text: string): MenuItem {
+    ArgumentException.throwIfNullOrWhitespace(text, Resources.textParameter);
     return new MenuItem(null, {}, null, null, null, null, null, text);
   }
 }

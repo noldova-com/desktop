@@ -12,6 +12,7 @@ import type { MenuCheck } from "../enums/menu-check.js";
 import { MenuRow } from "./menu-row.js";
 
 export class CommandRow extends MenuRow {
+  public readonly identity: string;
   public readonly isSubmenu: false = false;
   public readonly command: string;
   public readonly commandArguments: JsonObject;
@@ -25,6 +26,7 @@ export class CommandRow extends MenuRow {
     count: string | null = null, owner: string = String.empty) {
     super(title, icon, count);
 
+    this.identity = JSON.stringify([command, commandArguments]);
     this.command = command;
     this.commandArguments = commandArguments;
     this.key = key;
