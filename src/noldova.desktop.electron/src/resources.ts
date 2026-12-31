@@ -750,6 +750,8 @@ export class Resources {
     + "const found = scrollY === 0 || document.body === null ? null : find(document.body); "
     + "return found === null ? null : { tag: found.localName, check: check(found), top: found.getBoundingClientRect().top }; })()";
   public static readonly fullScreenWorld: number = 1996;
+  public static readonly paintedWorld: number = 1995;
+  public static readonly paintedScript: string = "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))";
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
     + "removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); resolve(true); }; "
@@ -1172,6 +1174,30 @@ export class Resources {
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
   public static readonly fullScreenAnswerTimeout: number = 3000;
+  public static readonly fullScreenCoverTimeout: number = 2000;
+  public static readonly darkLeavingTime: number = 300;
+  public static readonly darkLeavingStyles: string = `@keyframes nol-dark-leaving { from, to { visibility: visible; } } :root:not(:fullscreen, :has(:fullscreen))::after { content: '' !important;`
+    + " display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; background: #000 !important;"
+    + " opacity: 1 !important; z-index: 2147483647 !important; pointer-events: none !important; visibility: hidden;"
+    + ` animation: nol-dark-leaving ${Resources.darkLeavingTime}ms !important; }`;
+  public static readonly fullScreenPaintedScript: string = `(() => {
+    if (document.fullscreenElement !== null) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(${JSON.stringify(Resources.darkLeavingStyles)});
+      document.adoptedStyleSheets.push(sheet);
+      const look = setInterval(() => {
+        if (document.fullscreenElement !== null)
+          return;
+        clearInterval(look);
+        setTimeout(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(t => t !== sheet); }, ${Resources.darkLeavingTime});
+      }, ${Resources.darkLeavingTime});
+    }
+    return ${Resources.paintedScript};
+  })()`;
+  public static readonly fullScreenCoverShowTimeout: number = 500;
+  public static readonly fullScreenCoverPaints: number = 2;
+  public static readonly fullScreenCoverAddress: string = "data:text/html,<body style='background:%23000'>";
+  public static readonly fullScreenCoverColor: string = "#000000";
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
