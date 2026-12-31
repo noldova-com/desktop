@@ -169,7 +169,7 @@ export class WebViewEngineGateTests {
       ["header in small letters", (_t, u) => ({ authorization: u })],
       ["header with a list", (_t, u) => ({ Authorization: [u] })],
       ["named entry", (_t, u) => ({ name: "Authorization", value: u })],
-      ["entry with other fields", (_t, u) => ({ key: "authorization", text: u, size: 4 })],
+      ["entry with other fields", (_t, u) => ({ size: 4, name: "authorization", value: u, isSent: true })],
       ["pair", (_t, u) => ["Authorization", u]],
       ["list of names and values", (_t, u) => ["Accept", "*/*", "authorization", u, "Host", "device.example"]],
       ["raw headers", (t, u) => `GET ${t} HTTP/1.1\r\nAuthorization: ${u}\r\nAccept: */*\r\n\r\n`],
@@ -193,7 +193,12 @@ export class WebViewEngineGateTests {
       return [...told, await shown.debugger.sendCommand("Network.enable", said)].map(t => JSON.stringify(t));
     };
     const failed: string[] = [];
+    const asked = { status: 401, headers: { "Access-Control-Allow-Headers": "Authorization", "WWW-Authenticate": "Basic realm=\"Garden\"" }, headersText: "HTTP/1.1 401 Unauthorized\r\nAccess-Control-Allow-Headers: Authorization\r\nWWW-Authenticate: Basic realm=\"Garden\"\r\n",
+      list: [{ name: "Access-Control-Allow-Headers", value: "Authorization" }, { name: "WWW-Authenticate", value: "Basic realm=\"Garden\"" }] };
 
+    for (const [place, put] of places)
+      if ((await tellAsync(put(asked))).some(t => t !== JSON.stringify(put(asked))))
+        failed.push(`a site's question for a sign-in, ${place}`);
     for (const [text, write] of texts)
       for (const [place, put] of places) {
         const held = await tellAsync(put(write(WHOLE, SIGN_IN)));
@@ -235,16 +240,22 @@ export class WebViewEngineGateTests {
     const fail = (): never => {
       throw new Error(`No page at ${WHOLE}`);
     };
+    const page = (): object => ({ frames: [{ get url(): string {
+      return fail();
+    } }] });
     const engine = { get title(): string {
       return fail();
-    }, stop: fail, executeJavaScript: fail, readAsk: () => fail, executeJavaScriptInFrame: () => Promise.reject(new Error(`No page at ${WHOLE}`)), refuseAsync: () => Promise.reject(`No page at ${WHOLE}`), leaveAsync: () => Promise.reject(4) };
+    }, stop: fail, executeJavaScript: fail, readAsk: () => fail, executeJavaScriptInFrame: () => Promise.reject(new Error(`No page at ${WHOLE}`)), refuseAsync: () => Promise.reject(`No page at ${WHOLE}`), leaveAsync: () => Promise.reject(4),
+      readPage: page, readPageAsync: () => Promise.resolve(page()), hear: (listener: (page: object) => void) => listener(page()) };
     const shown = new WebViewEngineGate(true).guard(engine);
 
-    const thrown = [() => shown.title, () => shown.stop(), () => shown.executeJavaScript(), () => shown.readAsk()()].map(t => Assert.throws(t, Error).message);
+    const thrown = [() => shown.title, () => shown.stop(), () => shown.executeJavaScript(), () => shown.readAsk()(), () => shown.readPage(), () => shown.hear(() => undefined)].map(t => Assert.throws(t, Error));
     const failed = await Assert.throwsAsync(() => shown.executeJavaScriptInFrame(), Error);
+    const late = await Assert.throwsAsync(() => shown.readPageAsync(), Error);
     const reasons = await Promise.allSettled([shown.refuseAsync(), shown.leaveAsync()]);
 
-    Assert.areEqual(Array.from({ length: 5 }, () => `No page at ${SHOWN}`).join("|"), [...thrown, failed.message].join("|"));
+    Assert.areEqual(Array.from({ length: 8 }, () => `No page at ${SHOWN}`).join("|"), [...thrown, failed, late].map(t => t.message).join("|"));
+    Assert.isFalse([...thrown, failed, late].some(t => String(t.stack).includes("word")));
     Assert.areEqual(JSON.stringify([{ status: "rejected", reason: `No page at ${SHOWN}` }, { status: "rejected", reason: 4 }]), JSON.stringify(reasons));
   }
 

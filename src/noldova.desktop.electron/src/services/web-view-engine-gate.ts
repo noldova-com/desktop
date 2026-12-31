@@ -68,6 +68,10 @@ export class WebViewEngineGate {
   }
 
   private give(value: unknown): unknown {
+    return this.attempt(() => this.giveClean(value));
+  }
+
+  private giveClean(value: unknown): unknown {
     if (Object.isString(value))
       return this.clean(value);
     if (Object.isFunction(value))

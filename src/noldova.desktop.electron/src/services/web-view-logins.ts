@@ -42,8 +42,7 @@ export class WebViewLogins {
   public static isHeaderEntry(entry: unknown): boolean {
     if (!Object.isPlainObject(entry))
       return false;
-    const values: readonly unknown[] = Object.values(entry);
-    return values.some(t => WebViewLogins.isHeaderName(t)) && values.some(t => WebViewLogins.isHeaderValue(t));
+    return WebViewLogins.isHeader(Reflect.get(entry, Resources.nameField), Reflect.get(entry, Resources.valueField));
   }
 
   public static withoutHeaders(list: readonly unknown[]): readonly unknown[] {
