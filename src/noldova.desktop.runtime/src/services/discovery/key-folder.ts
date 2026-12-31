@@ -58,6 +58,8 @@ export class KeyFolder {
     catch (error) {
       if (!isMade && SystemErrorCode.is(error, Resources.missingFileCode))
         return;
+      if (SystemErrorCode.isAny(error, Resources.fullDiskCodes))
+        throw error;
       throw new KeyFolderNotPrivateException(this.dataDirectory.root, String(error), new ExceptionOptions(error));
     }
     if (!Object.isNull(reason))

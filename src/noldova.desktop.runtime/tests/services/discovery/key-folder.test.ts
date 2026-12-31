@@ -107,6 +107,17 @@ export class KeyFolderTests {
   }
 
   @TestMethod
+  @TestData("ENOSPC")
+  @TestData("EDQUOT")
+  public async leavesAFullDiskToWhoeverSaysSo(code: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const full = Object.assign(new Error(code), { code });
+    const refused = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER, () => Promise.reject(full));
+
+    Assert.areEqual(full, await Assert.throwsAsync(() => refused.closeAsync(true), Error));
+  }
+
+  @TestMethod
   public async passesAMissingFolderOnlyWhenItIsNotToBeMade(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const missing = Object.assign(new Error("ENOENT"), { code: "ENOENT" });

@@ -1769,7 +1769,7 @@ export class RuntimeLauncherTests {
     Assert.isTrue(isConnected, "a check tick finds the publication after the watch ended");
     Assert.areEqual(JSON.stringify([`The folder ${fake.dataDirectory.discoveryFolder} could not be watched for changes, ` +
       "so the launcher checks it every 100 ms instead: Error: EPERM: operation not permitted, watch"]), JSON.stringify(logged));
-    Assert.areEqual(fake.dataDirectory.root, watches.folders.join(","));
+    Assert.areEqual(process.platform === "win32" ? fake.dataDirectory.root : fake.dataDirectory.discoveryFolder, watches.folders.join(","));
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
   }
 

@@ -389,7 +389,7 @@ export class RuntimeHost implements IIdleParticipant {
       log = opened;
       for (const line of [unclosed, unrecorded].filter(t => !Object.isNull(t)))
         opened.writeLine(line);
-      await KeyFolder.requirePrivateAsync(lock.dataDirectory, true);
+      await KeyFolder.requirePrivateAsync(lock.dataDirectory, true, platform);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));
