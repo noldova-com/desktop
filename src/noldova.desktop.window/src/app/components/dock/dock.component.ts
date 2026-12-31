@@ -15,6 +15,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.js";
+import { DockGoal } from "../../enums/dock-goal.js";
 import { DockSide } from "../../enums/dock-side.js";
 import { PanelEdge } from "../../enums/panel-edge.js";
 import { Bounds } from "../../models/layout/bounds.js";
@@ -60,7 +61,16 @@ export class DockComponent {
   protected readonly drag: TabDragService = inject(TabDragService);
   protected readonly dock: Signal<Dock> = computed(() => this.layout.layout().dock(this.side()));
   protected readonly autoHide: AutoHideService = inject(AutoHideService);
+  protected readonly goal: Signal<DockGoal> = computed(() => {
+    if (this.autoHide.leaving().has(this.side()))
+      return DockGoal.Closed;
+    return this.layout.geometry().isTurned(this.side()) ? DockGoal.Docked : DockGoal.Open;
+  });
   protected readonly isOver: Signal<boolean> = computed(() => this.layout.geometry().isOver(this.side()));
+  protected readonly outside: Signal<Bounds | null> = computed(() => {
+    const former = this.autoHide.former();
+    return former?.side === this.side() ? this.layout.geometry().beyond(this.side(), former.bounds) : null;
+  });
   protected readonly bounds: Signal<Bounds> = computed(() => this.layout.geometry().dock(this.side()));
   protected readonly isShown: Signal<boolean> = computed(() => this.layout.geometry().isShown(this.side()));
   protected readonly isCollapsed: Signal<boolean> = computed(() => this.layout.geometry().isCollapsed(this.side()));
@@ -95,8 +105,8 @@ export class DockComponent {
   public constructor() {
     afterRenderEffect(() => {
       const isOver = this.isOver();
-      const isLeaving = this.autoHide.leaving() === this.side();
-      untracked(() => this.slides.follow(this.side(), isOver, isLeaving, () => this.autoHide.finish(this.side())));
+      const goal = this.goal();
+      untracked(() => this.slides.follow(this.side(), isOver ? goal : null, () => this.autoHide.finish(this.side())));
     });
   }
 

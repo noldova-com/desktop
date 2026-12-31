@@ -23,6 +23,17 @@ const HEARD: string = `(() => {
   return true;
 })()`;
 
+const RECORD_EDGE: string = `(() => {
+  const read = () => {
+    const ground = document.querySelector(".nol-dock-over[data-over=Left] .nol-dock-over-ground");
+    const group = document.querySelector("nol-tab-group[data-side=Left]");
+    globalThis.edges.push(Math.round((ground ?? group ?? document.querySelector("nol-dock[data-side=Left] .nol-dock-strip")).getBoundingClientRect().right));
+    requestAnimationFrame(read);
+  };
+  globalThis.edges = [];
+  read();
+})()`;
+
 const boxAsync = async (part: Locator): Promise<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }> => {
   const box = await part.boundingBox();
   if (Object.isNull(box))
@@ -49,11 +60,25 @@ test.describe("a dock with Auto-hide", () => {
     const size = (await boxAsync(dock)).width;
     const inside = await middleAsync(page);
 
-    await dock.getByRole("button", { name: "Panel actions" }).click();
-    await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
-    await expect(over).toHaveCount(1);
+    await window.evaluate(RECORD_EDGE);
+    for (const isOn of [true, false, true]) {
+      if (isOn)
+        await dock.getByRole("button", { name: "Panel actions" }).click();
+      else
+        await strip.click({ button: "right" });
+      await window.evaluate("void globalThis.edges.splice(0)");
+      await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
+      await expect(dock).toHaveCount(isOn ? 0 : 1);
+      await expect(over).toHaveCount(0);
+      await expect.poll(() => window.evaluate<number>("globalThis.edges.length")).toBeGreaterThan(12);
+      const edges = await window.evaluate<readonly number[]>("globalThis.edges");
+      const width = Math.max(...edges);
+      expect(width, edges.join(" ")).toBeGreaterThan(size - 2);
+      const slid = isOn ? edges : edges.toReversed();
+      const start = slid.findIndex(t => t < width - 1);
+      expect(slid.slice(start).filter((t, index, all) => index > 0 && t > (all[index - 1] ?? 0) + 1 && t > width / 4), edges.join(" ")).toEqual([]);
+    }
     await systemMouse.pressAsync(inside);
-    await expect(over).toHaveCount(0);
     const wide = await boxAsync(page);
 
     await systemMouse.pressAsync(await middleAsync(strip));
@@ -98,10 +123,7 @@ test.describe("a dock with Auto-hide", () => {
     expect(await menus.readAsync("document.title")).toBe("Menus");
     await dock.getByRole("button", { name: "Panel actions" }).click();
     await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
-    await expect(over).toHaveCount(1);
-    const page = await boxAsync(window.locator("webview").first());
-    await systemMouse.pressAsync({ x: Math.round(page.x + page.width - 40), y: Math.round(page.y + page.height / 2) });
-    await expect(over).toHaveCount(0);
+    await expect(dock).toHaveCount(0);
     const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
     expect(await tools.dockAsync(id, "Bottom")).toBe(true);
     await tools.waitUntilOpenAsync();

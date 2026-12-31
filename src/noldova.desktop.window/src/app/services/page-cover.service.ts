@@ -34,7 +34,7 @@ export class PageCoverService {
     const drawn = [...this.document.querySelectorAll(Resources.pageCoverSelector)];
     return drawn.some(t => !area.contains(t) && PageCoverService.touches(t, place)) || PageCoverService.pointsOf(place).some(([x, y]) => {
       const top = this.document.elementFromPoint(x, y);
-      return !Object.isNull(top) && !area.contains(top) && !top.contains(area) && Object.isNull(top.closest(Resources.dockOverPartsSelector));
+      return !Object.isNull(top) && !area.contains(top) && !top.contains(area) && Object.isNull(top.closest(Resources.dockOverPartsSelector)) && !top.matches(Resources.dockOutsideSelector);
     });
   }
 

@@ -13,7 +13,12 @@ import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
 import { DockSide } from "../enums/dock-side.js";
+import type { IFormerPlace } from "../interfaces/i-former-place.js";
+import type { Bounds } from "../models/layout/bounds.js";
+import { DockTurn } from "../models/layout/dock-turn.js";
 import { ShellViews } from "../models/shell-views.js";
+import { DialogCoverService } from "./dialog-cover.service.js";
+import { DockSlideService } from "./dock-slide.service.js";
 import { LayoutService } from "./layout.service.js";
 import { OpenPanesService } from "./open-panes.service.js";
 import { TabDragService } from "./tab-drag.service.js";
@@ -25,54 +30,72 @@ export class AutoHideService {
   private readonly document: Document = inject(DOCUMENT);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly panes: OpenPanesService = inject(OpenPanesService);
+  private readonly dialogs: DialogCoverService = inject(DialogCoverService);
+  private readonly slides: DockSlideService = inject(DockSlideService);
   private readonly drag: TabDragService = inject(TabDragService);
   private readonly renames: TabRenameService = inject(TabRenameService);
   private readonly windowTabs: WindowRowTabsService = inject(WindowRowTabsService);
-  private readonly leavingState: WritableSignal<DockSide | null> = signal(null);
-  private readonly isHeld: Signal<boolean> = computed(() => this.panes.isOpen() || !Object.isNull(this.drag.dragging()) || !Object.isNull(this.renames.editing()));
+  private readonly leavingState: WritableSignal<ReadonlySet<DockSide>> = signal(new Set());
+  private readonly isHeld: Signal<boolean> = computed(() => this.panes.isOpen() || this.dialogs.openDialogs().size > 0 || !Object.isNull(this.drag.dragging()) || !Object.isNull(this.renames.editing()));
   private readonly left: WritableSignal<DockSide | null> = signal(null);
   private readonly pointedState: WritableSignal<DockSide | null> = signal(null);
-  private hasActed: boolean = false;
+  private readonly formerState: WritableSignal<IFormerPlace | null> = signal(null);
+  private fresh: ReadonlySet<DockSide> = new Set();
+  private spot: DOMPointReadOnly | null = null;
   private isPressed: boolean = false;
   private restTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private leaveTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
-  public readonly leaving: Signal<DockSide | null> = this.leavingState.asReadonly();
+  public readonly leaving: Signal<ReadonlySet<DockSide>> = this.leavingState.asReadonly();
   public readonly pointed: Signal<DockSide | null> = this.pointedState.asReadonly();
+  public readonly former: Signal<IFormerPlace | null> = this.formerState.asReadonly();
 
   public constructor() {
     const listening = new AbortController();
     const options = { capture: true, signal: listening.signal };
     this.document.addEventListener(Resources.pointerDownEvent, event => {
-      this.hasActed = true;
+      this.fresh = new Set();
       this.closeOutside(event.target);
     }, options);
-    this.document.addEventListener(Resources.focusInEvent, event => {
-      if (this.hasActed)
-        this.closeOutside(event.target, this.pointedState());
-    }, options);
-    this.document.addEventListener(Resources.keyDownEvent, () => this.hasActed = true, options);
+    this.document.addEventListener(Resources.focusInEvent, event => this.closeOutside(event.target, new Set([...this.fresh, this.pointedState()])), options);
+    this.document.addEventListener(Resources.keyDownEvent, () => this.fresh = new Set(), options);
+    for (const type of Resources.pointerPlaceEvents)
+      this.document.addEventListener(type, event => this.notePointer(event), options);
+    for (const type of Resources.windowEdgeEvents)
+      this.document.documentElement.addEventListener(type, () => this.forgetPointer(), { signal: listening.signal });
     this.document.addEventListener(Resources.keyDownEvent, event => this.escape(event), { signal: listening.signal });
     const stop = this.panes.onPagePress(page => {
-      this.hasActed = true;
+      this.fresh = new Set();
       this.closeOutside(page);
     });
     const forget = this.layout.onChange((from, to) => {
-      if (Object.values(DockSide).some(t => to.dock(t).isOver && !from.dock(t).isOver))
-        this.hasActed = false;
+      const opened = Object.values(DockSide).filter(t => to.dock(t).isOver && !from.dock(t).isOver);
+      if (opened.length > 0)
+        this.fresh = new Set(opened);
     });
     effect(() => {
       const revealed = this.layout.revealed();
       untracked(() => {
         const group = Object.isNull(revealed) ? null : this.layout.layout().groupOf(revealed.tab);
-        if (!Object.isNull(group) && !Object.isNull(this.leavingState()) && this.layout.layout().sideOf(group.id) === this.leavingState())
-          this.leavingState.set(null);
+        const side = Object.isNull(group) ? null : this.layout.layout().sideOf(group.id);
+        if (!Object.isNull(side))
+          this.stay(side);
       });
     });
     effect(() => {
-      const side = this.leavingState();
-      if (!Object.isNull(side) && !this.layout.geometry().isOver(side))
-        this.leavingState.set(null);
+      const geometry = this.layout.geometry();
+      for (const side of this.leavingState())
+        if (!geometry.isOver(side))
+          this.setLeaving(side, false);
+      for (const side of this.layout.turns().keys())
+        if (!geometry.isTurned(side))
+          this.layout.endTurn(side);
+    });
+    effect(() => {
+      if (Object.values(DockSide).some(t => this.listsTabs(t)))
+        return;
+      clearTimeout(this.leaveTimer);
+      this.left.set(null);
     });
     effect(() => {
       if (Object.isNull(this.windowTabs.foldedSide()))
@@ -84,7 +107,7 @@ export class AutoHideService {
         return;
       untracked(() => {
         this.left.set(null);
-        this.close(side);
+        this.closeLater(side);
       });
     });
     inject(DestroyRef).onDestroy(() => {
@@ -97,26 +120,57 @@ export class AutoHideService {
   }
 
   public toggle(side: DockSide): void {
-    if (!this.layout.geometry().isOver(side))
+    if (!this.layout.geometry().isHiding(side))
       this.layout.toggleDock(side);
-    else if (this.leavingState() === side)
-      this.leavingState.set(null);
+    else if (this.leavingState().has(side))
+      this.stay(side);
     else
       this.close(side);
   }
 
+  public switch(side: DockSide): void {
+    const isHiding = !this.layout.layout().dock(side).isAutoHide;
+    const geometry = this.layout.geometry();
+    const wasOpen = geometry.isShown(side) && !geometry.isCollapsed(side);
+    const bounds = geometry.dock(side);
+    const listsTabs = this.windowTabs.listSide() === side;
+    const look = this.slides.look(side);
+    const list = this.document.querySelector(Resources.formatTabList(side));
+    if (!Object.isNull(list))
+      this.windowTabs.listScroll = list.scrollTop;
+    clearTimeout(this.restTimer);
+    clearTimeout(this.leaveTimer);
+    this.left.set(null);
+    this.formerState.set(null);
+    if (isHiding && wasOpen && listsTabs)
+      this.keepFormer(side, bounds);
+    this.layout.toggleAutoHide(side);
+    this.layout.turn(side, new DockTurn(isHiding));
+    if (this.layout.geometry().isTurned(side)) {
+      this.slides.start(side, look);
+      this.setLeaving(side, isHiding);
+    }
+    else
+      this.layout.endTurn(side);
+  }
+
   public finish(side: DockSide): void {
-    if (this.leavingState() !== side)
+    const isLeaving = this.leavingState().has(side);
+    const isHiding = this.layout.geometry().isHiding(side);
+    if (!isLeaving && (isHiding || !this.layout.turns().has(side)))
       return;
-    this.leavingState.set(null);
-    this.pointedState.set(null);
-    if (this.layout.geometry().isOver(side))
-      this.layout.hideDock(side);
+    this.setLeaving(side, false);
+    this.layout.endTurn(side);
+    if (!isLeaving || !isHiding)
+      return;
+    if (this.pointedState() === side)
+      this.pointedState.set(null);
+    this.layout.hideDock(side);
   }
 
   public rest(side: DockSide, event: PointerEvent): void {
     clearTimeout(this.restTimer);
-    if (this.isPressed || event.buttons !== 0 || event.pointerType === Resources.touchPointerType || !this.opensAtRest(side))
+    if (this.formerState()?.side === side || this.isPressed || event.buttons !== 0 || event.pointerType === Resources.touchPointerType || !this.opensAtRest(side))
       return;
     this.restTimer = setTimeout(() => {
       if (this.opensAtRest(side) && !this.isHeld())
@@ -144,10 +198,8 @@ export class AutoHideService {
 
   public leave(side: DockSide | null): void {
     this.pointedState.set(null);
-    if (Object.isNull(side) || !this.listsTabs(side))
-      return;
-    clearTimeout(this.leaveTimer);
-    this.leaveTimer = setTimeout(() => this.left.set(side), Resources.autoHideLeaveDelay);
+    if (!Object.isNull(side) && this.listsTabs(side))
+      this.closeLater(side);
   }
 
   public choose(event: MouseEvent): void {
@@ -158,9 +210,57 @@ export class AutoHideService {
     this.close(side);
   }
 
+  private closeLater(side: DockSide): void {
+    clearTimeout(this.leaveTimer);
+    this.leaveTimer = setTimeout(() => {
+      if (this.isHeld())
+        this.left.set(side);
+      else if (this.listsTabs(side))
+        this.close(side);
+    }, Resources.autoHideLeaveDelay);
+  }
+
   private close(side: DockSide): void {
-    if (this.layout.geometry().isOver(side))
-      this.leavingState.set(side);
+    if (this.layout.geometry().isHiding(side))
+      this.setLeaving(side, true);
+  }
+
+  private stay(side: DockSide): void {
+    if (!this.leavingState().has(side))
+      return;
+    if (this.layout.turns().has(side)) {
+      this.slides.start(side, this.slides.look(side));
+      this.layout.endTurn(side);
+    }
+    this.setLeaving(side, false);
+  }
+
+  private setLeaving(side: DockSide, isLeaving: boolean): void {
+    if (this.leavingState().has(side) !== isLeaving)
+      this.leavingState.update(t => new Set(isLeaving ? [...t, side] : [...t].filter(u => u !== side)));
+  }
+
+  private keepFormer(side: DockSide, bounds: Bounds): void {
+    const spot = this.spot;
+    const boxes = [...this.document.querySelectorAll(Resources.formatDockGroups(side))].map(t => t.getBoundingClientRect());
+    const [left, top] = [Math.min(...boxes.map(t => t.left)), Math.min(...boxes.map(t => t.top))];
+    const box = new DOMRectReadOnly(left, top, Math.max(...boxes.map(t => t.right)) - left, Math.max(...boxes.map(t => t.bottom)) - top);
+    if (!Object.isNull(spot) && AutoHideService.holds(box, spot))
+      this.formerState.set({ side, bounds, box });
+  }
+
+  private notePointer(event: PointerEvent): void {
+    if (event.pointerType === Resources.touchPointerType)
+      return;
+    this.spot = new DOMPointReadOnly(event.clientX, event.clientY);
+    const former = this.formerState();
+    if (!Object.isNull(former) && !AutoHideService.holds(former.box, this.spot))
+      this.formerState.set(null);
+  }
+
+  private forgetPointer(): void {
+    this.spot = null;
+    this.formerState.set(null);
   }
 
   private opensAtRest(side: DockSide): boolean {
@@ -168,14 +268,14 @@ export class AutoHideService {
   }
 
   private listsTabs(side: DockSide): boolean {
-    return this.windowTabs.isPanel() && this.layout.geometry().isOver(side) && this.windowTabs.listSide() === side && !this.windowTabs.isListFolded();
+    return this.windowTabs.isPanel() && this.layout.geometry().isHiding(side) && this.windowTabs.listSide() === side && !this.windowTabs.isListFolded();
   }
 
-  private closeOutside(target: EventTarget | null, kept: DockSide | null = null): void {
+  private closeOutside(target: EventTarget | null, kept: ReadonlySet<DockSide | null> = new Set()): void {
     if (!(target instanceof Element) || !Object.isNull(target.closest(Resources.overlaySelector)))
       return;
     for (const side of Object.values(DockSide))
-      if (side !== kept && !AutoHideService.isInside(side, target))
+      if (!kept.has(side) && !AutoHideService.isInside(side, target))
         this.close(side);
   }
 
@@ -183,11 +283,15 @@ export class AutoHideService {
     if (event.key !== Resources.escapeKey || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !(event.target instanceof Element))
       return;
     const target = event.target;
-    const side = Object.values(DockSide).find(t => this.layout.geometry().isOver(t) && (t === this.pointedState() || AutoHideService.isInside(t, target)));
+    const side = Object.values(DockSide).find(t => this.layout.geometry().isHiding(t) && (t === this.pointedState() || AutoHideService.isInside(t, target)));
     if (Object.isUndefined(side))
       return;
     event.preventDefault();
     this.close(side);
+  }
+
+  private static holds(box: DOMRectReadOnly, spot: DOMPointReadOnly): boolean {
+    return spot.x >= box.left && spot.x < box.right && spot.y >= box.top && spot.y < box.bottom;
   }
 
   private static isInside(side: DockSide, target: Element): boolean {

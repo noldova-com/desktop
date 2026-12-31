@@ -22,6 +22,7 @@ import type { ILayoutDecision } from "../interfaces/i-layout-decision.js";
 import type { ILayoutStore } from "../interfaces/i-layout-store.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import { DocumentLook } from "../models/document-look.js";
+import type { DockTurn } from "../models/layout/dock-turn.js";
 import { DockYield } from "../models/layout/dock-yield.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
 import type { DropTarget } from "../models/layout/drop-target.js";
@@ -85,6 +86,7 @@ export class LayoutService {
   private requests: number = 0;
   private writing: Promise<void> = Promise.resolve();
   private readonly kept: WritableSignal<DockSide | null> = signal(null);
+  private readonly turnsState: WritableSignal<ReadonlyMap<DockSide, DockTurn>> = signal(new Map());
   private readonly changeListeners: Set<(from: Layout, to: Layout) => void> = new Set();
   private readonly closeListeners: Set<(tabs: readonly Tab[]) => void> = new Set();
   private readonly titles: Signal<ReadonlyMap<string, string>> = computed(() => {
@@ -109,6 +111,7 @@ export class LayoutService {
   public readonly tabSets: Signal<TabSets> = this.tabSetsState.asReadonly();
   public readonly frozen: Signal<ReadonlySet<string>> = this.frozenState.asReadonly();
   public readonly hidden: Signal<Tab | null> = this.hiddenState.asReadonly();
+  public readonly turns: Signal<ReadonlyMap<DockSide, DockTurn>> = this.turnsState.asReadonly();
   public readonly iconSides: Signal<ReadonlySet<DockSide>> = computed(() =>
     new Set([...Resources.dockStyleSettings].filter(([, name]) => this.settings.values().get(name) === DockStyle.Icons).map(([side]) => side)));
   public readonly isMeasured: Signal<boolean> = computed(() => !Object.isNull(this.metrics()));
@@ -124,9 +127,10 @@ export class LayoutService {
     return grown?.width ?? this.heldMiddles().get(active.key) ?? declared;
   });
   public readonly geometry: Signal<LayoutGeometry> = linkedSignal<LayoutGeometrySource, LayoutGeometry>({
-    source: () => new LayoutGeometrySource(this.width(), this.height(), this.shownLayout(), this.registryState(), this.metrics(), this.iconSides(), this.kept(), this.wantedMiddle()),
+    source: () => new LayoutGeometrySource(this.width(), this.height(), this.shownLayout(), this.registryState(), this.metrics(), this.iconSides(), this.kept(), this.wantedMiddle(),
+      this.turnsState()),
     computation: (source, previous) => new LayoutGeometry(source.width, source.height, source.layout, source.registry, source.metrics ?? LayoutMetrics.none, source.iconSides,
-      new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.closedSides ?? new Set(), source.kept))
+      new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.closedSides ?? new Set(), source.kept), source.turns)
   });
   public readonly available: Signal<Layout> = computed(() => this.layoutState().withVisibleTabs(this.registryState()));
   public readonly shownTabSets: Signal<TabSets> = computed(() => this.tabSetsState().shownIn(this.available()));
@@ -470,6 +474,15 @@ export class LayoutService {
     this.update((this.geometry().closedSides.has(side) && layout.dock(side).isExpanded ? layout.toggleDock(side) : layout).toggleAutoHide(side));
     if (this.layoutState().dock(side).isExpanded)
       this.keepOpen(side);
+  }
+
+  public turn(side: DockSide, turn: DockTurn): void {
+    this.turnsState.update(t => new Map(t).set(side, turn));
+  }
+
+  public endTurn(side: DockSide): void {
+    if (this.turnsState().has(side))
+      this.turnsState.update(t => new Map([...t].filter(([u]) => u !== side)));
   }
 
   public hideDock(side: DockSide): void {

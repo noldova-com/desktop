@@ -104,6 +104,7 @@ describe("Layout", () => {
     const empty = initial.toggleAutoHide(DockSide.Bottom).toggleAutoHide(DockSide.Bottom);
 
     expect([on.dock(DockSide.Left).isOver, on.dock(DockSide.Right).isAutoHide]).toEqual([true, false]);
+    expect([initial.withAutoHide(DockSide.Left, true), on.withAutoHide(DockSide.Left, false)]).toEqual([on, initial]);
     expect([off.dock(DockSide.Left).isAutoHide, off.dock(DockSide.Left).isExpanded, empty.dock(DockSide.Bottom).isCollapsed]).toEqual([false, true, true]);
   });
 

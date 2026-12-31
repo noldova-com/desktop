@@ -48,7 +48,10 @@ LICENSE file in the root directory of this source tree.
   @if (isOver()) {
     @let over = bounds();
     <span class="nol-dock-over" [attr.data-over]="side()" [attr.data-edges]="edgesOf(over)" (pointerenter)="autoHide.enter(side())" (pointerleave)="autoHide.leave(side())"
-      [style.left.rem]="over.x" [style.top.rem]="over.y" [style.width.rem]="over.width" [style.height.rem]="over.height"><span class="nol-dock-over-ground"></span></span>
+      [style.left.rem]="over.x" [style.top.rem]="over.y" [style.width.rem]="over.width" [class.nol-dock-at-row]="isAtWindowTop(over, side())" [style.height]="resources.formatGroupHeight(over.height, isAtWindowTop(over, side()))"><span class="nol-dock-over-ground"></span></span>
+  }
+  @if (outside(); as box) {
+    <span class="nol-dock-outside" [style.left.rem]="box.x" [style.top.rem]="box.y" [style.width.rem]="box.width" [style.height.rem]="box.height"></span>
   }
   @if (hasSash()) {
     @let box = sash();

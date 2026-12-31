@@ -56,7 +56,7 @@ export class TabListComponent {
   private readonly place: Signal<string | null> = computed(() => {
     const geometry = this.layout.geometry();
     const side = this.documentTabs.listSide();
-    const isKept = !Object.isNull(side) && side !== DockSide.Bottom && this.layout.layout().dock(side).isAutoHide;
+    const isKept = !Object.isNull(side) && side !== DockSide.Bottom && (this.layout.layout().dock(side).isAutoHide || geometry.isTurned(side));
     return isKept && this.isFolded() === this.documentTabs.isListFolded() ? `${side}${Resources.detailSeparator}${geometry.isOver(side)}` : null;
   });
   private revealed: ISelectedTab | null = null;

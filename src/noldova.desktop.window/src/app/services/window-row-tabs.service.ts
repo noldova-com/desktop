@@ -50,13 +50,17 @@ export class WindowRowTabsService {
   public readonly foldedSide: Signal<DockSide | null> = computed(() => {
     const geometry = this.layout.geometry();
     return this.isPanel() ? this.layout.layout().docks.find(t => t.root?.groups.some(u => u.has(ShellViews.tabsTab)) === true && geometry.isShown(t.side)
-      && (geometry.isCollapsed(t.side) || geometry.isOver(t.side) && !t.root.groups.some(u => ShellViews.tabsTab.equals(u.active))))?.side ?? null : null;
+      && (geometry.isCollapsed(t.side) || geometry.isHiding(t.side) && !t.root.groups.some(u => ShellViews.tabsTab.equals(u.active))))?.side ?? null : null;
   });
   public readonly listSide: Signal<DockSide | null> = computed(() => this.foldedSide()
     ?? (this.isPanel() ? this.layout.geometry().frames.find(t => !Object.isNull(t.side) && ShellViews.tabsTab.equals(t.group.active))?.side ?? null : null));
   public readonly isListFolded: Signal<boolean> = computed(() => !Object.isNull(this.foldedSide()));
   public readonly isRowShared: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && !this.toolbars.hasContent());
   public readonly documentsStart: Signal<number> = computed(() => this.layout.geometry().isMaximized ? this.layout.geometry().width : this.layout.geometry().middle.x);
+  public readonly listEnd: Signal<number> = computed(() => {
+    const geometry = this.layout.geometry();
+    return geometry.isTurned(DockSide.Left) ? geometry.dock(DockSide.Left).right + geometry.metrics.dockGap : this.documentsStart();
+  });
   public readonly documentsEnd: Signal<number> = computed(() => this.layout.geometry().isMaximized ? 0 : this.layout.geometry().width - this.layout.geometry().middle.right);
   public readonly parts: Signal<readonly TabListPart[]> = computed(() => {
     const geometry = this.layout.geometry();
@@ -115,7 +119,7 @@ export class WindowRowTabsService {
   }
 
   public isAtWindowTop(bounds: Bounds, side: DockSide | null = null): boolean {
-    return this.isRowShared() && bounds.y === 0 && (Object.isNull(side) || !this.layout.geometry().isOver(side));
+    return this.isRowShared() && bounds.y === 0 && (Object.isNull(side) || !this.layout.geometry().isOver(side) || this.layout.geometry().isTurned(side));
   }
 
   public insetsOf(bounds: Bounds, side: DockSide | null = null): { readonly left: number; readonly right: number } {
@@ -163,7 +167,7 @@ export class WindowRowTabsService {
     const geometry = this.layout.geometry();
     const edges = Object.isNull(side) ? bounds.sharedEdges(geometry.middle).filter(t => Resources.windowEdges.includes(t)) : bounds.sharedEdges(geometry.dock(side));
     const inner = this.innerOf(bounds, edges);
-    return !Object.isNull(side) && geometry.isOver(side) && this.isAtWindowTop(bounds) ? [...inner, PanelEdge.Top] : inner;
+    return !Object.isNull(side) && geometry.isOver(side) && !geometry.isTurned(side) && this.isAtWindowTop(bounds) ? [...inner, PanelEdge.Top] : inner;
   }
 
   public stripEdgesOf(bounds: Bounds): readonly PanelEdge[] {

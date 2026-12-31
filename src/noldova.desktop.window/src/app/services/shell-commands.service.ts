@@ -152,7 +152,7 @@ export class ShellCommandsService {
       commandArguments => this.done(() => {
         const side = this.dockOf(commandArguments);
         if (!Object.isNull(side))
-          this.layout.toggleAutoHide(side);
+          this.environment.get(AutoHideService).switch(side);
       }),
       commandArguments => !Object.isNull(this.dockOf(commandArguments)),
       commandArguments => {
@@ -440,7 +440,7 @@ export class ShellCommandsService {
     const autoHide = this.environment.get(AutoHideService);
     autoHide.toggle(side);
     const [group] = this.layout.layout().dock(side).root?.groups ?? [];
-    if (this.layout.geometry().isOver(side) && Object.isNull(autoHide.leaving()) && !Object.isNullOrUndefined(group?.active))
+    if (this.layout.geometry().isOver(side) && !autoHide.leaving().has(side) && !Object.isNullOrUndefined(group?.active))
       this.tabFocus.focusContent(group.active);
   }
 

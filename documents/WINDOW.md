@@ -166,7 +166,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The dock slides out and back, at once for a person who asks for less motion, and lies above a web page too, which gets no pointer or key where the dock covers it.
   It closes on a press or the focus outside it, a press in a web page included, on Escape from inside it that nothing there handled, and on a second press on the view it shows, and gives the focus back to where it was.
   It stays open while the press or the focus is in a menu or a dialog, and while the focus only moved without the person's press or key.
-  Its edge resizes it as any dock's, turning Auto-hide off leaves the dock open at that size, and the window's layout keeps which docks have it.
+  Its edge resizes it as any dock's, and the window's layout keeps which docks have it.
+  Turning it on slides an open dock shut once, from where it stands, with the documents at their full size under it from the start; turning it off slides the dock open from its strip, or keeps an open one, at the same size, and the documents follow under its edge.
+  A switch in the middle of a movement goes on from where the dock is.
   The command is `desktop.autoHideDock`, for the dock its arguments name as `desktop.maximizeDock` takes them, checked while it is on.
 - Escape restores a maximized dock when it comes from inside one of the dock's groups and nothing there handled it: a handler inside that calls `preventDefault`, such as a field's own Escape, keeps the dock maximized, and so does Escape with a modifier or while a composition is open.
   A page in a web view keeps its keys, so Escape inside one never reaches the dock.
@@ -353,6 +355,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   In a split page the list has a part for each group, titled by its place, such as Left and Right or Top left, else Pane 1, Pane 2 and so on in reading order, and the selected tab of a group without the focus is drawn muted.
   A folded panel shows the tabs as their images in the dock's strip, each with its title as its tooltip, below each other at a side and beside each other at the bottom.
   With `Auto-hide` on, the pointer resting on that strip opens the panel over it, each tab exactly where its image is, as does the panel's own icon; a finger, a held button and a press on an image don't.
+  The pointer alone leaves the keyboard where it is, so typing in a page goes on; a press on the panel's icon or the dock's command gives the panel the focus.
+  After Auto-hide is turned on, the pointer opens the panel again only once it has left the whole place where the panel stood.
   It goes away when the pointer leaves it or a tab is chosen, and stays while a menu, a rename or a drag is open.
   Closing the panel sets the setting back to `Top`; while the choice can't be kept, the panel opens again and the failure is logged.
   The tabs show in the window row again whenever the panel doesn't show them, such as while another view covers it in its dock, also in a maximized one, so they are never out of sight.

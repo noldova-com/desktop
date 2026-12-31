@@ -170,8 +170,9 @@ export class DockedTools {
     const text = Object.isNull(part) ? null : JSON.stringify([part, this.told]);
     if (text === this.part || this.hasEnded)
       return;
-    this.part = text;
-    await this.bridge.showDeveloperToolsPartAsync(this.handle.moduleId, this.handle.id, part);
+    this.part = String.empty;
+    if (await this.bridge.showDeveloperToolsPartAsync(this.handle.moduleId, this.handle.id, part))
+      this.part = text;
   }
 
   private readPlace(): DOMRectReadOnly | null {

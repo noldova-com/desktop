@@ -479,8 +479,7 @@ export class WebViewHost {
     const read = Object.isNull(part) ? null : WebViewHost.read(() => LayerPlace.fromJson(part));
     if (Object.isUndefined(tools) || Object.isNull(read) && !Object.isNull(part))
       return false;
-    await tools.showPartAsync(read?.bounds ?? null);
-    return true;
+    return await tools.showPartAsync(read?.bounds ?? null);
   }
 
   public async captureDeveloperToolsAsync(windowId: number, module: unknown, view: unknown): Promise<string | null> {

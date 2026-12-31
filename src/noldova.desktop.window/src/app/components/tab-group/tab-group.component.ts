@@ -65,7 +65,7 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
     "[attr.data-side]": "frame().side",
     "[class.nol-tab-group-over]": "isOver()",
     "[attr.data-over]": "isOver() ? frame().side : null",
-    "[attr.inert]": "isOver() && autoHide.leaving() === frame().side ? '' : null",
+    "[attr.inert]": "isLeaving() ? '' : null",
     "(pointerenter)": "autoHide.enter(frame().side)",
     "(pointerleave)": "autoHide.leave(frame().side)",
     "[attr.data-edges]": "edges()",
@@ -103,6 +103,10 @@ export class TabGroupComponent {
   protected readonly isOver: Signal<boolean> = computed(() => {
     const side = this.frame().side;
     return !Object.isNull(side) && this.layout.geometry().isOver(side);
+  });
+  protected readonly isLeaving: Signal<boolean> = computed(() => {
+    const side = this.frame().side;
+    return this.isOver() && !Object.isNull(side) && this.autoHide.leaving().has(side);
   });
   protected readonly scroller: Signal<TabScrollerDirective | undefined> = viewChild(TabScrollerDirective);
   protected readonly isOverflowing: Signal<boolean> = computed(() => this.scroller()?.isOverflowing() ?? false);

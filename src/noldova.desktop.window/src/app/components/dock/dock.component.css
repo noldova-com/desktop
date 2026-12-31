@@ -156,6 +156,11 @@
   will-change: transform;
 }
 
+.nol-dock-outside {
+  position: absolute;
+  z-index: 1;
+}
+
 .nol-dock-sash-slid {
   z-index: 3;
 }

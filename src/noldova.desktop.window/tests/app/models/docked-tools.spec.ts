@@ -209,6 +209,17 @@ describe("DockedTools", () => {
     await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(true));
   });
 
+  it("shows the free part at the next change, with nothing moved, when it couldn't be shown the first time", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    const show = vi.spyOn(bridge, "showDeveloperToolsPart").mockResolvedValueOnce(false);
+    add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
+    await vi.waitFor(() => expect(show).toHaveBeenCalled());
+    window.dispatchEvent(new Event("resize"));
+
+    await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+  });
+
   it("puts a new picture in place of the live part while a menu lies over it too, and shows the part again after it", async () => {
     open(WebViewToolsDock.Bottom);
     add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");

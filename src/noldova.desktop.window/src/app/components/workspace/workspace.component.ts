@@ -175,7 +175,7 @@ export class WorkspaceComponent {
     const side = this.sideOf(this.focusedGroup);
     if (Object.isUndefined(side))
       return;
-    const isLeaving = this.autoHide.leaving() === side;
+    const isLeaving = this.autoHide.leaving().has(side);
     const isLost = document.activeElement === document.body || isLeaving && document.activeElement?.closest(Resources.overGroupSelector)?.getAttribute(Resources.sideAttribute) === side;
     if (!isLost || !(isLeaving || this.layout.geometry().isCollapsed(side)))
       return;

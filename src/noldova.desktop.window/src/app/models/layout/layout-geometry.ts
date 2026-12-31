@@ -15,6 +15,7 @@ import { SplitAxis } from "../../enums/split-axis.js";
 import { ShellViews } from "../shell-views.js";
 import { Bounds } from "./bounds.js";
 import type { Dock } from "./dock.js";
+import type { DockTurn } from "./dock-turn.js";
 import { DockYield } from "./dock-yield.js";
 import type { GroupFrame } from "./group-frame.js";
 import type { Layout } from "./layout.js";
@@ -35,6 +36,7 @@ export class LayoutGeometry {
   private readonly railBounds: ReadonlyMap<DockSide, Bounds>;
   private readonly rooms: ReadonlyMap<DockSide, number>;
   private readonly overHandles: ReadonlyMap<SplitHandle, DockSide>;
+  private readonly turns: ReadonlyMap<DockSide, DockTurn>;
   public readonly width: number;
   public readonly metrics: LayoutMetrics;
   public readonly area: Bounds;
@@ -44,9 +46,12 @@ export class LayoutGeometry {
   public readonly isMaximized: boolean;
   public readonly handles: readonly SplitHandle[];
 
-  public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics, iconSides: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none) {
-    const tabbed = layout.withVisibleTabs(registry);
-    const maximized = tabbed.maximizedSide;
+  public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics, iconSides: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none,
+    turns: ReadonlyMap<DockSide, DockTurn> = new Map()) {
+    const shown = layout.withVisibleTabs(registry);
+    const maximized = shown.maximizedSide;
+    const turned = new Map([...turns].filter(([t]) => Object.isNull(maximized) && shown.dock(t).isExpanded));
+    const tabbed = [...turned.keys()].reduce((current, t) => current.withAutoHide(t, false), shown);
     const visible = tabbed.spanAroundMaximized();
     const fitYield = Object.isNull(maximized) ? yielded : new DockYield(0, new Set(), null);
     const margin = metrics.margin;
@@ -63,10 +68,13 @@ export class LayoutGeometry {
     const below = new DockYield(0, new Set(), fitYield.kept === DockSide.Bottom ? DockSide.Bottom : null);
     const down = LayoutFit.of(height, margin, [fitting(visible.dock(DockSide.Bottom))], upright, metrics, new Set(), below);
     const inner = Math.max(0, height - margin);
-    const sideHeight = isFull ? down.middle : inner;
+    const covered = (side: DockSide, track: number): number => (turned.get(side)?.cover ?? 0) * Math.max(0, track - (railed.has(side) ? 0 : metrics.strip + gap));
+    const [coveredLeft, coveredRight] = [covered(DockSide.Left, across.track(DockSide.Left)), covered(DockSide.Right, across.track(DockSide.Right))];
+    const documentsHeight = down.middle + covered(DockSide.Bottom, down.track(DockSide.Bottom));
+    const sideHeight = isFull ? documentsHeight : inner;
     const left = Math.max(0, across.track(DockSide.Left) - gap);
     const right = Math.max(0, across.track(DockSide.Right) - gap);
-    const fitted = new Bounds(margin + rail(DockSide.Left) + across.track(DockSide.Left), 0, across.middle, down.middle);
+    const fitted = new Bounds(margin + rail(DockSide.Left) + across.track(DockSide.Left) - coveredLeft, 0, across.middle + coveredLeft + coveredRight, documentsHeight);
     const area = new Bounds(margin, 0, Math.max(0, width - 2 * margin), inner);
     const bottomSpan = isFull ? area : fitted;
     const frames: GroupFrame[] = [];
@@ -82,11 +90,14 @@ export class LayoutGeometry {
     this.iconSides = iconSides;
     this.yielded = yielded;
     this.metrics = metrics;
-    this.railBounds = new Map([...railed].map(t => [t, new Bounds(t === DockSide.Left ? margin : width - margin - metrics.strip, 0, metrics.strip, sideHeight)]));
+    this.turns = turned;
+    const sideStrip = (side: DockSide): Bounds => new Bounds(side === DockSide.Left ? margin : width - margin - metrics.strip, 0, metrics.strip, sideHeight);
+    const bottomStrip = new Bounds(bottomSpan.x, Math.max(0, inner - metrics.strip), bottomSpan.width, metrics.strip);
+    this.railBounds = new Map([...new Set([...railed, ...turned.keys()])].map(t => [t, t === DockSide.Bottom ? bottomStrip : sideStrip(t)]));
     this.dockBounds = {
       [DockSide.Left]: new Bounds(margin + rail(DockSide.Left), 0, left, sideHeight),
       [DockSide.Right]: new Bounds(width - margin - rail(DockSide.Right) - right, 0, right, sideHeight),
-      [DockSide.Bottom]: new Bounds(bottomSpan.x, fitted.bottom + gap, bottomSpan.width, Math.max(0, down.track(DockSide.Bottom) - gap))
+      [DockSide.Bottom]: new Bounds(bottomSpan.x, down.middle + gap, bottomSpan.width, Math.max(0, down.track(DockSide.Bottom) - gap))
     };
     const rooms = new Map<DockSide, number>();
     if (over.length > 0) {
@@ -118,7 +129,7 @@ export class LayoutGeometry {
     const overHandles = new Map<SplitHandle, DockSide>();
     for (const dock of visible.docks.filter(t => !this.isCollapsed(t.side))) {
       const own: SplitHandle[] = [];
-      dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, dock.isOver ? own : handles, metrics);
+      dock.root?.arrange(this.dockBounds[dock.side], dock.side, frames, this.isOver(dock.side) ? own : handles, metrics);
       for (const handle of own)
         overHandles.set(handle, dock.side);
     }
@@ -151,7 +162,7 @@ export class LayoutGeometry {
   }
 
   public withBottomSpan(span: BottomDockSpan): LayoutGeometry {
-    return span === this.layout.bottomSpan ? this : new LayoutGeometry(this.width, this.height, this.layout.withBottomSpan(span), this.registry, this.metrics, this.iconSides, this.yielded);
+    return span === this.layout.bottomSpan ? this : new LayoutGeometry(this.width, this.height, this.layout.withBottomSpan(span), this.registry, this.metrics, this.iconSides, this.yielded, this.turns);
   }
 
   public isShown(side: DockSide): boolean {
@@ -163,7 +174,15 @@ export class LayoutGeometry {
   }
 
   public isOver(side: DockSide): boolean {
-    return this.layout.dock(side).isOver;
+    return this.layout.dock(side).isOver || this.isTurned(side);
+  }
+
+  public isTurned(side: DockSide): boolean {
+    return this.turns.has(side) && !this.isCollapsed(side);
+  }
+
+  public isHiding(side: DockSide): boolean {
+    return this.isTurned(side) ? this.turns.get(side)?.isHiding === true : this.layout.dock(side).isOver;
   }
 
   public overSideOf(handle: SplitHandle): DockSide | null {
@@ -171,7 +190,33 @@ export class LayoutGeometry {
   }
 
   public coversStrip(side: DockSide): boolean {
+    return this.isHiding(side) && LayoutGeometry.covers(this.layout.dock(side));
+  }
+
+  public uncovers(side: DockSide): boolean {
     return this.isOver(side) && LayoutGeometry.covers(this.layout.dock(side));
+  }
+
+  public extentOf(side: DockSide, bounds: Bounds): number {
+    switch (side) {
+      case DockSide.Left:
+        return bounds.right - this.area.x;
+      case DockSide.Right:
+        return this.area.right - bounds.x;
+      default:
+        return this.area.bottom - bounds.y;
+    }
+  }
+
+  public beyond(side: DockSide, bounds: Bounds): Bounds {
+    switch (side) {
+      case DockSide.Left:
+        return new Bounds(bounds.right, 0, Math.max(0, this.area.right - bounds.right), this.area.height);
+      case DockSide.Right:
+        return new Bounds(this.area.x, 0, Math.max(0, bounds.x - this.area.x), this.area.height);
+      default:
+        return new Bounds(this.area.x, 0, this.area.width, bounds.y);
+    }
   }
 
   public maximumSize(side: DockSide): number {

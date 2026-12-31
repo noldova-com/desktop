@@ -3517,7 +3517,9 @@ export interface IDeveloperToolsWindow {
    * and each thing in the part stands where it stands in their whole place.
    *
    * @param part The part in the window, inside the place given last, or null to have them away whole again.
-   * @returns A promise that resolves once they have painted that way.
+   * @returns A promise that resolves once they have painted that way, or after a short wait when they are hidden or slow to paint, so it doesn't
+   * promise the paint. It resolves at once, changing nothing, while the tools stand in a window of their own, have no place or are closed, and it
+   * rejects when they can't be shown that way.
    */
   showPartAsync(part: Rectangle | null): Promise<void>;
 

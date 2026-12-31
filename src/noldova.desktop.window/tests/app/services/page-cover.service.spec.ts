@@ -69,6 +69,12 @@ describe("PageCoverService", () => {
     expect([sliding, isCovered()]).toEqual([true, false]);
   });
 
+  it("counts nothing for the layer that waits for the pointer beside a dock that hid", () => {
+    add("span", { left: "0", top: "0", width: "600px", height: "500px" }, "nol-dock-outside");
+
+    expect(isCovered()).toBe(false);
+  });
+
   it.each([
     ["at the left", { left: "0", top: "0", width: "150.5px", height: "500px" }, [151, 100, 149, 100]],
     ["at the right", { left: "249.5px", top: "0", width: "400px", height: "500px" }, [100, 100, 149, 100]],

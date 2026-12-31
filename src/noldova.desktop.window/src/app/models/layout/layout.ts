@@ -255,6 +255,10 @@ export class Layout {
     return this.withDock(this.dock(side).withCollapsed(!this.dock(side).isCollapsed));
   }
 
+  public withAutoHide(side: DockSide, isAutoHide: boolean): Layout {
+    return this.withDock(this.dock(side).withAutoHide(isAutoHide));
+  }
+
   public toggleAutoHide(side: DockSide): Layout {
     const dock = this.dock(side);
     return this.withDock(dock.isAutoHide ? dock.withAutoHide(false).withCollapsed(Object.isNull(dock.root)) : dock.withAutoHide(true));

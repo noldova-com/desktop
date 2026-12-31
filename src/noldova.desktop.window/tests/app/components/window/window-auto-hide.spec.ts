@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { Dialog } from "@angular/cdk/dialog";
 import { Component, ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
@@ -16,6 +17,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { WindowComponent } from "../../../../src/app/components/window/window.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
+import { DockGoal } from "../../../../src/app/enums/dock-goal";
 import { DockSide } from "../../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
@@ -134,12 +136,58 @@ describe("A dock with Auto-hide", () => {
     return DomFixture.all(root, "[data-over]").flatMap(t => [t, ...t.children]).flatMap(t => t.getAnimations()).filter(t => !(t instanceof CSSTransition));
   }
 
+  function moving(): Animation[] {
+    return [...slides(), ...DomFixture.all(root, ".nol-tab-list-part").flatMap(t => t.getAnimations())];
+  }
+
   async function settleAsync(): Promise<void> {
     for (let round = 0; round < 4; round++) {
       await drawAsync();
-      for (const slide of slides())
+      for (const slide of moving())
         slide.finish();
     }
+  }
+
+  function extentOf(side: DockSide, part: DOMRect): number {
+    const around = root.getBoundingClientRect();
+    if (side === DockSide.Bottom)
+      return around.bottom - part.top;
+    return side === DockSide.Left ? part.right - around.left : around.right - part.left;
+  }
+
+  function readPlaces(side: DockSide): { readonly edge: number; readonly page: number; readonly row: number } {
+    const row = DomFixture.maybe(root, `${groupSelector(side)} nol-tab-list nol-tab`)?.getBoundingClientRect();
+    const page = DomFixture.one(root, "nol-tab-group:not([data-side])").getBoundingClientRect();
+    const around = root.getBoundingClientRect();
+    return {
+      edge: extentOf(side, DomFixture.one(root, `.nol-dock-over[data-over="${side}"] .nol-dock-over-ground`).getBoundingClientRect()),
+      page: side === DockSide.Bottom ? around.bottom - page.bottom : side === DockSide.Left ? page.left - around.left : around.right - page.right,
+      row: row === undefined ? 0 : row.top + row.height / 2
+    };
+  }
+
+  async function readPathAsync(side: DockSide, until: number = Resources.dockSlideDuration): Promise<ReturnType<typeof readPlaces>[]> {
+    await drawAsync();
+    const path: ReturnType<typeof readPlaces>[] = [];
+    for (let time = 0; time < until; time += 15) {
+      for (const slide of moving()) {
+        slide.pause();
+        slide.currentTime = time;
+      }
+      await drawAsync();
+      await drawAsync();
+      path.push(readPlaces(side));
+    }
+    return path;
+  }
+
+  function expectOneWay(values: readonly number[], direction: number): void {
+    for (const [index, value] of values.entries())
+      expect((value - (values[index - 1] ?? value)) * direction, values.join(" ")).toBeGreaterThan(-0.6);
+  }
+
+  function pointAt(element: Element, x: number, y: number): void {
+    element.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, pointerType: "mouse" }));
   }
 
   function groupSelector(side: DockSide): string {
@@ -344,7 +392,7 @@ describe("A dock with Auto-hide", () => {
     icon(DockSide.Left).click();
     await drawAsync();
     const autoHide = TestBed.inject(AutoHideService);
-    const isLeaving = autoHide.leaving() === DockSide.Left;
+    const isLeaving = autoHide.leaving().has(DockSide.Left);
     layout.toggleAutoHide(DockSide.Left);
     autoHide.finish(DockSide.Left);
     await settleAsync();
@@ -364,15 +412,15 @@ describe("A dock with Auto-hide", () => {
     layout.toggleAutoHide(DockSide.Left);
     await settleAsync();
 
-    expect(TestBed.inject(AutoHideService).leaving()).toBeNull();
+    expect(TestBed.inject(AutoHideService).leaving().size).toBe(0);
   });
 
   it("reports a failure at the end of its slide", async () => {
     await renderAsync(closed(DockSide.Left));
     const failure = new Error("The dock could not close.");
     const slide = TestBed.inject(DockSlideService);
-    slide.follow(DockSide.Right, true, false, () => undefined);
-    slide.follow(DockSide.Right, true, true, () => {
+    slide.follow(DockSide.Right, DockGoal.Open, () => undefined);
+    slide.follow(DockSide.Right, DockGoal.Closed, () => {
       throw failure;
     });
 
@@ -476,7 +524,7 @@ describe("A dock with Auto-hide", () => {
     const on = [await runAsync(), isOpen(DockSide.Left)];
     const off = [await runAsync(), isOpen(DockSide.Left)];
 
-    expect([on, off]).toEqual([[[true, false, false], true], [[false, false, false], false]]);
+    expect([on, off]).toEqual([[[true, false, false], false], [[false, false, false], false]]);
     expect([target, plan].map(t => [commands.isEnabled(Resources.autoHideDockCommand, t), commands.isApplicable(Resources.autoHideDockCommand, t)])).toEqual([[true, true], [false, false]]);
     await commands.runAsync(Resources.autoHideDockCommand, plan);
     expect(sides.map(t => layout.layout().dock(t).isAutoHide)).toEqual([false, false, false]);
@@ -610,8 +658,11 @@ describe("A dock with Auto-hide", () => {
     const renaming = isOpen(DockSide.Left);
     renames.cancel();
     await settleAsync();
+    const renamed = isOpen(DockSide.Left);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
 
-    expect([back, renaming, isOpen(DockSide.Left)]).toEqual([true, true, false]);
+    expect([back, renaming, renamed, isOpen(DockSide.Left)]).toEqual([true, true, true, false]);
   });
 
   it("doesn't open at rest while a tab is renamed or once Auto-hide is turned off before its time", async () => {
@@ -732,5 +783,337 @@ describe("A dock with Auto-hide", () => {
     await settleAsync();
 
     expect([before, isOpen(DockSide.Left), layout.layout().documents.active?.key]).toEqual([true, false, note(0).key]);
+  });
+
+  const styles = [["panel", DockSide.Left], ["panel", DockSide.Right], ["panel", DockSide.Bottom], ["browser", DockSide.Left], ["browser", DockSide.Right]] as const;
+
+  function shownIn(style: string, side: DockSide): Layout {
+    return style === "browser" ? listed(3, side).toggleAutoHide(side) : closed();
+  }
+
+  async function switchAsync(side: DockSide): Promise<void> {
+    const target = { tab: DomFixture.present(layout.layout().dock(side).root?.groups[0]?.active).key };
+    await TestBed.inject(CommandService).runAsync(Resources.autoHideDockCommand, target);
+  }
+
+  it.each(styles)("closes in one movement from where it stood when Auto-hide is turned on, with the page at its full size from the start: %s, %s", async (style, side) => {
+    await renderAsync(shownIn(style, side), style);
+    const group = DomFixture.one(root, groupSelector(side)).getBoundingClientRect();
+    const [first] = tabBoxes();
+    await switchAsync(side);
+    const path = await readPathAsync(side);
+    await settleAsync();
+    const documents = DomFixture.one(root, "nol-tab-group:not([data-side])").getBoundingClientRect();
+    const around = root.getBoundingClientRect();
+    const page = side === DockSide.Bottom ? around.bottom - documents.bottom : side === DockSide.Left ? documents.left - around.left : around.right - documents.right;
+
+    expect(path[0]?.edge).toBeCloseTo(extentOf(side, group), 0);
+    expectOneWay(path.map(t => t.edge), -1);
+    expect(path.at(-1)?.edge ?? Infinity).toBeLessThan(extentOf(side, group) / 4);
+    expect(path.map(t => t.page)).toEqual(path.map(() => expect.closeTo(page, 0)));
+    expect([isOpen(side), layout.layout().dock(side).isAutoHide, layout.turns().size]).toEqual([false, true, 0]);
+    if (style === "panel")
+      return;
+    const icon = DomFixture.present(tabBoxes()[0]);
+    const middle = DomFixture.present(first);
+    const rows = path.map(t => t.row);
+    expect(rows[0]).toBeCloseTo(middle.top + middle.height / 2, 0);
+    expectOneWay(rows, Math.sign(icon.top + icon.height / 2 - (rows[0] ?? 0)));
+    expect(Math.abs((rows.at(-1) ?? 0) - icon.top - icon.height / 2)).toBeLessThan(2);
+  });
+
+  it.each(styles)("opens in one movement and stays as a dock when Auto-hide is turned off from its strip, the page never past its edge: %s, %s", async (style, side) => {
+    await renderAsync(style === "browser" ? listed(3, side) : closed(side), style);
+    const [first] = tabBoxes();
+    await switchAsync(side);
+    const path = await readPathAsync(side);
+    await settleAsync();
+    const group = DomFixture.one(root, groupSelector(side)).getBoundingClientRect();
+    const [row] = tabBoxes();
+
+    expectOneWay(path.map(t => t.edge), 1);
+    expectOneWay(path.map(t => t.page), 1);
+    expect(path[0]?.edge ?? Infinity).toBeLessThan(extentOf(side, group) / 3);
+    expect(Math.abs((path.at(-1)?.edge ?? 0) - extentOf(side, group))).toBeLessThan(12);
+    const strip = Math.max(path[0]?.page ?? 0, 0);
+    for (const { edge, page } of path)
+      expect(page).toBeLessThan(Math.max(edge, strip) + 8);
+    expect([isOpen(side), layout.layout().dock(side).isExpanded, layout.layout().dock(side).isAutoHide, layout.turns().size]).toEqual([false, true, false, 0]);
+    if (style === "panel")
+      return;
+    const rows = path.map(t => t.row);
+    expect(rows[0]).toBeCloseTo(DomFixture.present(first).top + DomFixture.present(first).height / 2, 0);
+    expectOneWay(rows, Math.sign(DomFixture.present(row).top - DomFixture.present(first).top));
+  });
+
+  it.each(styles)("keeps its edge going one way and lets the page follow under it when Auto-hide is turned off while it is open: %s, %s", async (style, side) => {
+    await renderAsync(style === "browser" ? listed(3, side) : closed(side), style);
+    layout.openView(style === "browser" ? ShellViews.tabsTab : DomFixture.present(views.get(side)));
+    await settleAsync();
+    const before = readPlaces(side);
+    const header = DomFixture.one(root, `${groupSelector(side)} .nol-tab-group-bar`).getBoundingClientRect().top;
+    await switchAsync(side);
+    const path = await readPathAsync(side);
+    const start = DomFixture.one(root, `${groupSelector(side)} .nol-tab-group-bar`).getBoundingClientRect().top;
+    await settleAsync();
+    const group = DomFixture.one(root, groupSelector(side)).getBoundingClientRect();
+    const after = DomFixture.one(root, `${groupSelector(side)} .nol-tab-group-bar`).getBoundingClientRect().top;
+
+    expect(path[0]?.edge).toBeCloseTo(before.edge, 0);
+    expect(path[0]?.row).toBeCloseTo(before.row, 0);
+    expectOneWay(path.map(t => t.edge), Math.sign(extentOf(side, group) - before.edge));
+    expect(path[0]?.page).toBeCloseTo(before.page, -1);
+    expectOneWay(path.map(t => t.page), 1);
+    expect(new Set(path.map(t => Math.round(t.page))).size).toBeGreaterThan(5);
+    expect(Math.min(header, after) - 1 <= start && start <= Math.max(header, after) + 1).toBe(true);
+    expect([isOpen(side), layout.layout().dock(side).isExpanded, layout.turns().size]).toEqual([false, true, 0]);
+  });
+
+  it.each(styles)("goes on from where it is when Auto-hide is turned on or off again in the middle of a movement: %s, %s", async (style, side) => {
+    await renderAsync(shownIn(style, side), style);
+    await switchAsync(side);
+    const closing = await readPathAsync(side, 60);
+    await switchAsync(side);
+    const opening = await readPathAsync(side, 60);
+    await switchAsync(side);
+    const again = await readPathAsync(side);
+    await settleAsync();
+
+    expect(opening[0]?.edge).toBeCloseTo(closing.at(-1)?.edge ?? 0, 0);
+    expectOneWay(opening.map(t => t.edge), 1);
+    expect(again[0]?.edge).toBeCloseTo(opening.at(-1)?.edge ?? 0, 0);
+    expectOneWay(again.map(t => t.edge), -1);
+    expect([isOpen(side), layout.layout().dock(side).isAutoHide, layout.turns().size, TestBed.inject(AutoHideService).leaving().size]).toEqual([false, true, 0, 0]);
+  });
+
+  it("goes on from where it is when Auto-hide is turned off while the pointer's panel opens or closes", async () => {
+    await renderAsync(listed(3), "browser");
+    layout.openView(ShellViews.tabsTab);
+    const opening = await readPathAsync(DockSide.Left, 60);
+    await switchAsync(DockSide.Left);
+    const docking = await readPathAsync(DockSide.Left);
+    await settleAsync();
+    await switchAsync(DockSide.Left);
+    await settleAsync();
+    layout.openView(ShellViews.tabsTab);
+    await settleAsync();
+    icon(DockSide.Left);
+    TestBed.inject(AutoHideService).toggle(DockSide.Left);
+    const closing = await readPathAsync(DockSide.Left, 60);
+    await switchAsync(DockSide.Left);
+    const back = await readPathAsync(DockSide.Left);
+    await settleAsync();
+
+    expect(docking[0]?.edge).toBeCloseTo(opening.at(-1)?.edge ?? 0, 0);
+    expectOneWay(docking.map(t => t.edge), 1);
+    expect(back[0]?.edge).toBeCloseTo(closing.at(-1)?.edge ?? 0, 0);
+    expectOneWay(back.map(t => t.edge), 1);
+    expect([isOpen(DockSide.Left), layout.layout().dock(DockSide.Left).isExpanded, TestBed.inject(AutoHideService).leaving().size]).toEqual([false, true, 0]);
+  });
+
+  it("stays open over the page when it is shown again while Auto-hide's switch closes it, and closes at once when its button is pressed while it docks", async () => {
+    await renderAsync(shownIn("browser", DockSide.Left), "browser");
+    await switchAsync(DockSide.Left);
+    const closing = await readPathAsync(DockSide.Left, 60);
+    TestBed.inject(AutoHideService).toggle(DockSide.Left);
+    const back = await readPathAsync(DockSide.Left);
+    await settleAsync();
+    const kept = [isOpen(DockSide.Left), layout.turns().size];
+    await switchAsync(DockSide.Left);
+    await readPathAsync(DockSide.Left, 60);
+    TestBed.inject(AutoHideService).toggle(DockSide.Left);
+    await settleAsync();
+
+    expect(back[0]?.edge).toBeCloseTo(closing.at(-1)?.edge ?? 0, 0);
+    expectOneWay(back.map(t => t.edge), 1);
+    expect(kept).toEqual([true, 0]);
+    expect([isOpen(DockSide.Left), layout.layout().dock(DockSide.Left).isExpanded, layout.turns().size]).toEqual([false, false, 0]);
+  });
+
+  it("switches at once for a person who asks for less motion", async () => {
+    await MediaFixture.emulateAsync([new MediaFeature("prefers-reduced-motion", "reduce")]);
+    await renderAsync(shownIn("browser", DockSide.Left), "browser");
+    await switchAsync(DockSide.Left);
+    await drawAsync();
+    await drawAsync();
+    const on = [moving().length, isOpen(DockSide.Left), layout.turns().size];
+    await switchAsync(DockSide.Left);
+    await drawAsync();
+    await drawAsync();
+
+    expect([on, [moving().length, isOpen(DockSide.Left), layout.turns().size]]).toEqual([[0, false, 0], [0, false, 0]]);
+    expect(layout.layout().dock(DockSide.Left).isExpanded).toBe(true);
+  });
+
+  it("only remembers Auto-hide for a closed or maximized dock, and moves nothing", async () => {
+    await renderAsync(closed().toggleDock(DockSide.Left).toggleMaximized(DockSide.Right));
+    const states: unknown[] = [];
+    for (const side of [DockSide.Left, DockSide.Right]) {
+      await switchAsync(side);
+      await drawAsync();
+      states.push([layout.layout().dock(side).isAutoHide, isOpen(side), layout.turns().size, slides().length]);
+    }
+
+    expect(states).toEqual([[true, false, 0, 0], [true, false, 0, 0]]);
+  });
+
+  it("keeps the place of a scrolled list while Auto-hide is turned on and off", async () => {
+    await renderAsync(listed(40).toggleAutoHide(DockSide.Left), "browser");
+    const list = DomFixture.one(root, `${groupSelector(DockSide.Left)} nol-tab-list`);
+    list.scrollTop = 200;
+    await settleAsync();
+    await switchAsync(DockSide.Left);
+    await settleAsync();
+    const folded = DomFixture.one(root, ".nol-dock-strip-tabs").scrollTop;
+    await switchAsync(DockSide.Left);
+    await settleAsync();
+
+    expect([folded, DomFixture.one(root, `${groupSelector(DockSide.Left)} nol-tab-list`).scrollTop]).toEqual([expect.closeTo(200, 0), expect.closeTo(200, 0)]);
+  });
+
+  async function hidUnderPointerAsync(): Promise<{ readonly strip: () => Element; readonly restAsync: () => Promise<boolean> }> {
+    await renderAsync(shownIn("browser", DockSide.Left), "browser");
+    const box = DomFixture.one(root, groupSelector(DockSide.Left)).getBoundingClientRect();
+    pointAt(DomFixture.one(root, `${groupSelector(DockSide.Left)} nol-tab-list`), box.left + box.width / 2, box.top + 60);
+    await switchAsync(DockSide.Left);
+    await settleAsync();
+    useTimers();
+    const strip = (): Element => DomFixture.one(root, ".nol-dock-strip");
+    const restAsync = async (): Promise<boolean> => {
+      const place = strip().getBoundingClientRect();
+      pointAt(strip(), place.left + 5, place.top + 60);
+      advance(Resources.autoHideRestDelay);
+      await settleAsync();
+      return isOpen(DockSide.Left);
+    };
+    return { strip, restAsync };
+  }
+
+  it("doesn't open again until the pointer has left the whole place where the panel stood, also over a page", async () => {
+    const { strip, restAsync } = await hidUnderPointerAsync();
+    const early = await restAsync();
+    pointer("pointerleave", strip());
+    const outside = DomFixture.one(root, ".nol-dock-outside");
+    const beyond = outside.getBoundingClientRect();
+    const documents = DomFixture.one(root, "nol-tab-group:not([data-side])").getBoundingClientRect();
+    const over = document.elementFromPoint(beyond.left + 5, beyond.top + 100);
+    pointAt(outside, beyond.left + 5, beyond.top + 100);
+    await settleAsync();
+    const rest = DomFixture.maybe(root, ".nol-dock-outside");
+
+    expect(early).toBe(false);
+    expect([over === outside, rest]).toEqual([true, null]);
+    expect(beyond.left).toBeGreaterThan(documents.left + 100);
+    expect(beyond.right).toBeCloseTo(documents.right, 0);
+    expect(await restAsync()).toBe(true);
+  });
+
+  it("opens again at rest once the pointer left the window, and at once when a finger or no pointer switched it", async () => {
+    const { restAsync } = await hidUnderPointerAsync();
+    document.documentElement.dispatchEvent(new PointerEvent("pointerleave"));
+    await settleAsync();
+
+    expect(DomFixture.maybe(root, ".nol-dock-outside")).toBeNull();
+    expect(await restAsync()).toBe(true);
+    TestBed.inject(AutoHideService).toggle(DockSide.Left);
+    await settleAsync();
+    document.documentElement.dispatchEvent(new PointerEvent("pointerleave"));
+    await switchAsync(DockSide.Left);
+    await settleAsync();
+    const group = DomFixture.one(root, groupSelector(DockSide.Left));
+    const box = group.getBoundingClientRect();
+    group.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: box.left + 50, clientY: box.top + 60, pointerType: "touch" }));
+    await switchAsync(DockSide.Left);
+    await settleAsync();
+
+    expect(DomFixture.maybe(root, ".nol-dock-outside")).toBeNull();
+    expect(await restAsync()).toBe(true);
+  });
+
+  it.each([[DockSide.Left, DockSide.Right], [DockSide.Right, DockSide.Bottom], [DockSide.Bottom, DockSide.Left]])("closes %s for good when %s is opened and everything outside is pressed before it is shut", async (first, second) => {
+    await renderAsync(closed(...sides));
+    const commands = TestBed.inject(CommandService);
+    await commands.runAsync(Resources.toggleDockCommands[first]);
+    await settleAsync();
+    await commands.runAsync(Resources.toggleDockCommands[second]);
+    await drawAsync();
+    const leaving = [...TestBed.inject(AutoHideService).leaving()];
+    press(DomFixture.one(root, "nol-tab-group:not([data-side])"));
+    await drawAsync();
+    const both = [first, second].map(t => TestBed.inject(AutoHideService).leaving().has(t) || !isOpen(t));
+    await settleAsync();
+
+    expect([leaving, both]).toEqual([[first], [true, true]]);
+    expect(sides.map(isOpen)).toEqual([false, false, false]);
+  });
+
+  it.each([false, true])("closes a dock that is opened and closed again before it was drawn, and opens it for input after, with less motion: %s", async isStill => {
+    if (isStill)
+      await MediaFixture.emulateAsync([new MediaFeature("prefers-reduced-motion", "reduce")]);
+    await renderAsync(closed(DockSide.Left));
+    const autoHide = TestBed.inject(AutoHideService);
+    autoHide.toggle(DockSide.Left);
+    autoHide.toggle(DockSide.Left);
+    await settleAsync();
+    const shut = [isOpen(DockSide.Left), layout.layout().dock(DockSide.Left).isExpanded];
+    await clickAsync(icon(DockSide.Left));
+
+    expect(shut).toEqual([false, false]);
+    expect([isOpen(DockSide.Left), DomFixture.one(root, groupSelector(DockSide.Left)).inert]).toEqual([true, false]);
+  });
+
+  it.each([true, false])("stays under a dialog the pointer went into, and after it closes only while the pointer is on the panel: %s", async isBack => {
+    await renderAsync(listed(2), "browser");
+    const group = await pointAsync();
+    const dialog = TestBed.inject(Dialog).open(TestPageComponent);
+    pointer("pointerleave", group);
+    advance(Resources.autoHideLeaveDelay * 3);
+    await settleAsync();
+    const under = isOpen(DockSide.Left);
+    dialog.close();
+    await settleAsync();
+    if (isBack)
+      pointer("pointerenter", group);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+
+    expect([under, isOpen(DockSide.Left)]).toEqual([true, isBack]);
+  });
+
+  it.each([false, true])("doesn't close another view that took the tabs' place before the pointer's leave counted, held by a rename: %s", async isHeld => {
+    await renderAsync(listed(2).openView(files, registry, false, DockSide.Left), "browser");
+    layout.openView(ShellViews.tabsTab);
+    await settleAsync();
+    const group = await pointAsync();
+    const renames = TestBed.inject(TabRenameService);
+    renames.onRenamed("notes.note", () => undefined);
+    if (isHeld)
+      renames.begin(note(0));
+    pointer("pointerleave", group);
+    if (isHeld)
+      advance(Resources.autoHideLeaveDelay);
+    layout.activate(files);
+    await settleAsync();
+    renames.cancel();
+    advance(Resources.autoHideLeaveDelay * 2);
+    await settleAsync();
+
+    expect([isOpen(DockSide.Left), layout.layout().dock(DockSide.Left).root?.groups[0]?.active?.key]).toEqual([true, files.key]);
+  });
+
+  it("leaves the keyboard where it is when the pointer opens it, and takes it when its image is pressed", async () => {
+    await renderAsync(listed(2), "browser");
+    const field = DomFixture.one(root, "nol-tab-group:not([data-side]) input");
+    field.focus();
+    const group = await pointAsync();
+    const focused = document.activeElement;
+    pointer("pointerleave", group);
+    advance(Resources.autoHideLeaveDelay);
+    await settleAsync();
+    const after = document.activeElement;
+    await clickAsync(icon(DockSide.Left));
+
+    expect([focused, after]).toEqual([field, field]);
+    expect(document.activeElement?.closest(groupSelector(DockSide.Left))).not.toBeNull();
   });
 });
