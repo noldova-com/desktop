@@ -174,7 +174,8 @@ describe("PlaceMenuComponent", () => {
       ["a leading note comes", "Week 2", [first, second], [note, first, second]],
       ["a note goes from between the rows", "Week 2", [first, note, second], [first, second]],
       ["the row before it goes", "Week 2", [first, second], [second]],
-      ["the rows change places", "Week 1", [first, second], [second, first]]
+      ["the rows change places", "Week 1", [first, second], [second, first]],
+      ["its own row moves up", "Week 2", [first, second], [second, first]]
     ])("keeps the focus on the same command, which Enter runs with its own arguments, when %s", (_change, label, before, after) => {
       items.set(before);
       const menu = open(fixture);
