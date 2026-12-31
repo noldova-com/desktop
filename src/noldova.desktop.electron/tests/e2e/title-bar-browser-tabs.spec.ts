@@ -408,7 +408,7 @@ mouseTest.describe("the browser's tabs in a panel with Auto-hide", () => {
     };
     await PageBridgeFixture.evaluateAsync(window, t => t.request("desktop.setSetting", { name: "desktop.tabsSide", value: "Panel" }));
     await expect(window.locator("nol-tab-group[data-side=Left] nol-tab-list nol-tab").first()).toBeVisible();
-    await window.locator("nol-tab-group[data-side=Left]").getByRole("button", { name: "Panel actions" }).click();
+    await window.locator("nol-tab-group[data-side=Left]").getByRole("tab", { name: "Tabs", exact: true }).click({ button: "right" });
     await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
     await expect(window.locator("nol-tab-group[data-side=Left]")).toHaveCount(0);
     const shown = await TabDragFixture.boxOfAsync(page);
