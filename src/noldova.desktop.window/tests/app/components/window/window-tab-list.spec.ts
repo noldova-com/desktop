@@ -280,26 +280,40 @@ describe("The document tabs of a window with browser-style tabs", () => {
       });
 
   for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
-    it(`lays the sash of the panel at ${side} over its edge with the page, as wide as the gap between two pages and three quarters of it on the panel, where its dots under forced colors stand whole, takes the pointer there and no further, and has none while the panel is maximized`, async () => {
+    it(`lays the sash of the panel at ${side} over its edge with the page, as wide as the gap between two pages and three quarters of it on the panel, where its dots stand whole, shown at rest under forced colors, takes the pointer there and no further, and has none while the panel is maximized`, async () => {
       await renderAsync(inPanel(notes(2), side, 16));
       const sash = DomFixture.one(root, "nol-sash");
       const box = sash.getBoundingClientRect();
-      const page = DomFixture.one(root, "nol-tab-group:not([data-side])").getBoundingClientRect();
       const isUpright = side !== DockSide.Bottom;
-      const edge = { [DockSide.Left]: page.left, [DockSide.Right]: page.right, [DockSide.Bottom]: page.bottom }[side];
+      const readEdge = (): number => {
+        const page = DomFixture.one(root, "nol-tab-group:not([data-side])").getBoundingClientRect();
+        return { [DockSide.Left]: page.left, [DockSide.Right]: page.right, [DockSide.Bottom]: page.bottom }[side];
+      };
+      const readDots = (): readonly number[] => DomFixture.all(sash, ".nol-sash-dot").map(t => t.getBoundingClientRect())
+        .flatMap(t => isUpright ? [t.left, t.right] : [t.top, t.bottom]).map(t => (t - readEdge()) * inward);
+      const edge = readEdge();
       const [start, thickness] = isUpright ? [box.left, box.width] : [box.top, box.height];
       const isTaken = (offset: number): boolean =>
         sash.contains(isUpright ? document.elementFromPoint(edge + offset, box.top + box.height / 3) : document.elementFromPoint(box.left + box.width / 3, edge + offset));
       const inward = side === DockSide.Left ? -1 : 1;
       const taken = [thickness * 0.75 + 1.5, 2, -0.5, thickness * -0.25 - 1.5].map(t => isTaken(t * inward));
-      const dots = DomFixture.all(sash, ".nol-sash-dot").map(t => t.getBoundingClientRect()).map(t => isUpright ? [t.left - edge, t.right - edge] : [t.top - edge, t.bottom - edge]);
+      const dots = [readDots()];
+      try {
+        await MediaFixture.forceColorsAsync("active");
+        await settleAsync();
+        await vi.waitFor(() => expect([".nol-sash-bar", ".nol-sash-grip"].map(t => getComputedStyle(DomFixture.one(sash, t)).opacity)).toEqual(["0", "1"]));
+        dots.push(readDots());
+      }
+      finally {
+        await MediaFixture.forceColorsAsync("none");
+      }
       layout.toggleMaximized(side);
       await settleAsync();
 
       AppearanceFixture.expectPixels(thickness, pixels(0.25));
       AppearanceFixture.expectPixels(start + thickness / 2, edge + inward * thickness / 4);
-      expect(dots).toHaveLength(3);
-      expect(dots.flat().every(t => t * inward > -0.05)).toBe(true);
+      expect(dots.map(t => t.length)).toEqual([6, 6]);
+      expect(Math.min(...dots.flat())).toBeGreaterThan(-0.05);
       expect(taken).toEqual([false, true, true, false]);
       expect(root.querySelector("nol-sash")).toBeNull();
     });
