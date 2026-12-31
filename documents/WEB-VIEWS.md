@@ -1654,6 +1654,7 @@ It counts for every such app that shows web pages, also one that names no `brows
   Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.
   The engine's own warnings, which it writes to standard error, leave the name and password out too.
   The host takes both out of everything it passes on: a module, its events and answers, a view's history and the one kept for the next start get the address without them, and so do the runtime and the log.
+  The window's `<webview>` element and the events the engine raises on it hold the address without them too; the element's own methods are the engine's, answer with the whole address, and are no module's to call.
   In a page's title and a link's text, each address loses its name and password; what the person selects in a page and the text of a box it shows stay as the page wrote them.
   Each load has its own: two views that open one address with two accounts sign in with their own ones, and the next load of that address has none.
   For a [new window](#new-windows) that a page asks for, `form` names them, and the module hands it back; without it the address opens without them.

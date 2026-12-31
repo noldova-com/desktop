@@ -140,7 +140,7 @@ test("neither a page's title, a view's history nor the session kept for the next
     expect(kept).toContain(title);
     expect(WebViewLoginsFixture.findHeld(kept)).toEqual([]);
 
-    await sessions.copyAsync("Account");
+    await sessions.copyAsync("Account", new URL(logins.shown("/")).origin);
     const copied = await logins.readEngineHistoryAsync(2);
     expect(copied.map(t => t.url)).toContain(logins.shown("/noted"));
     expect(WebViewLoginsFixture.findHeld(WebViewLoginsFixture.decode(JSON.stringify(copied)))).toEqual([]);

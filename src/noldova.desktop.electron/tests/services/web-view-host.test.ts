@@ -2465,7 +2465,7 @@ export class WebViewHostTests {
   @TestMethod
   @TestData("the first one first", 0, 1)
   @TestData("the second one first", 1, 0)
-  public async opensEachNewWindowsAddressWithItsOwnLoginOnce(_name: string, ...order: readonly number[]): Promise<void> {
+  public async opensEachNewWindowsAddressWithItsOwnLoginOnce(_name: string, first: number, second: number): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
     const process = new FakeMainProcessEnvironment("linux");
@@ -2489,7 +2489,7 @@ export class WebViewHostTests {
     await Condition.waitAsync(() => events().length === 2);
     const forms = events();
 
-    await Promise.all(order.map(t => navigateAsync(String(t + 2), forms[t])));
+    await Promise.all([first, second].map(t => navigateAsync(String(t + 2), forms[t])));
     const loads = [1, 2].map(t => WebViewHostTests.view(electron, t).contents.calls.filter(u => u.startsWith("load https:")).join());
     await navigateAsync("2", forms[1]);
 
