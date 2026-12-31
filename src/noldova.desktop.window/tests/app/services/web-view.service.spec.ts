@@ -1828,6 +1828,38 @@ describe("WebViewService", () => {
       expect([length, calls()]).toEqual([0, ["{\"id\":1,\"outcome\":\"Hidden\",\"text\":\"\",\"stops\":false}"]]);
     });
 
+    it("keeps the box of a page nobody has seen yet until its view first shows, unless the main process ends it or it asks to send a form again", async () => {
+      const unseen = await service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), "todo"), todo, "workspace-1", null, new WebViewDownloadRules(),
+        new WebViewHistoryRules(), TestBed.inject(Injector));
+      unseen.mount(host);
+      unseen.show();
+      const focused = document.activeElement;
+      calls();
+      ask(1, "Message", unseen);
+      const waiting = [boxes(unseen).length, calls(), document.activeElement === focused];
+      bridge.publishWebViewInput({ module: "notes", view: unseen.id, kind: WebViewInputKind.BoxEnded, id: 1 });
+      ask(2, "SendAgain", unseen);
+      const again = calls();
+      ask(3, "Message", unseen);
+      calls();
+      liveViews.hide(plan, slot);
+      liveViews.show(todo, slot, false);
+      TestBed.tick();
+      const shownBoxes = boxes(unseen).length;
+      const told = calls();
+      liveViews.hide(todo, slot);
+      TestBed.tick();
+      calls();
+      ask(4, "Message", unseen);
+      const left = [boxes(unseen).length, calls()];
+      unseen.close();
+
+      expect(waiting).toEqual([0, ["{\"id\":1,\"outcome\":\"Waiting\",\"text\":\"\",\"stops\":false}"], true]);
+      expect(again).toEqual(["{\"id\":2,\"outcome\":\"Hidden\",\"text\":\"\",\"stops\":false}"]);
+      expect([shownBoxes, told]).toEqual([1, ["{\"id\":3,\"outcome\":\"Shown\",\"text\":\"\",\"stops\":false}"]]);
+      expect(left).toEqual([0, ["{\"id\":4,\"outcome\":\"Hidden\",\"text\":\"\",\"stops\":false}"]]);
+    });
+
     it("ends the box when the view goes out of sight or closes, and answers only for the first", () => {
       ask(1);
       calls();

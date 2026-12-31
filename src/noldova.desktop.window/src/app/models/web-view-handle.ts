@@ -23,6 +23,7 @@ import type { IWebViewNavigateOptions } from "../interfaces/i-web-view-navigate-
 import type { WebViewService } from "../services/web-view.service.js";
 import type { DockedTools } from "./docked-tools.js";
 import type { Tab } from "./layout/tab.js";
+import type { PageBox } from "./page-box.js";
 import type { ShownPageBox } from "./shown-page-box.js";
 import { WebViewPageWait } from "./web-view-page-wait.js";
 import { Resources } from "../../resources.js";
@@ -49,9 +50,11 @@ export class WebViewHandle implements IOwnedWebView {
   public sitesNotice: IWebViewLayer<unknown> | null = null;
   public keyringNotice: IWebViewLayer<unknown> | null = null;
   public pageBox: ShownPageBox | null = null;
+  public waitingBox: PageBox | null = null;
   public swipeArrow: IWebViewLayer<unknown> | null = null;
   public isWanted: boolean = false;
   public isShown: boolean = false;
+  public wasShown: boolean = false;
   public isControlled: boolean = false;
   public isFullScreen: boolean = false;
   public wasFullScreen: boolean = false;
