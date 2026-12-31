@@ -63,6 +63,14 @@ export class DeveloperToolsFixture {
     }, [script, DeveloperToolsFixture.SCHEME] as const);
   }
 
+  public pressLinksAsync(addresses: readonly string[]): Promise<boolean> {
+    return this.mainProcess.application.evaluate(({ webContents }, urls) => {
+      const engineListeners = 1;
+      const pages = webContents.getAllWebContents().filter(t => t.getType() === "webview" && t.listenerCount("devtools-open-url") > engineListeners);
+      return pages.length === 1 && urls.every(t => pages[0]?.emit("devtools-open-url", {}, t) === true);
+    }, addresses);
+  }
+
   public async waitUntilOpenAsync(): Promise<void> {
     await expect.poll(() => this.countAsync(), { timeout: 20000 }).toBe(1);
     await expect.poll(() => this.findAsync(`all(document).filter(t => t.getAttribute("role") === "tab").length > 3`), { timeout: 60000 }).toBe(true);
@@ -149,6 +157,13 @@ export class DeveloperToolsFixture {
             return { ...view.getBounds(), isShown: view.getVisible(), index: window.contentView.children.indexOf(view), window: window.getTitle() };
       return null;
     }, DeveloperToolsFixture.SCHEME);
+  }
+
+  public async readLayoutAsync(): Promise<readonly number[]> {
+    const left = (await this.readBoxAsync())?.x ?? 0;
+    const [width, height, ...tabs] = await this.findAsync(`[document.documentElement.clientWidth, document.documentElement.clientHeight,
+      ...["tab-elements", "tab-console", "tab-sources"].map(t => all(document).find(u => u.id === t).getBoundingClientRect().left)]`) as readonly number[];
+    return [width ?? 0, height ?? 0, ...tabs.map(t => Math.round(t + left))];
   }
 
   public dockAsync(view: string, dock: string): Promise<boolean> {

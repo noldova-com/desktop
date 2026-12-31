@@ -127,6 +127,17 @@ export class RuntimePart implements IRuntimePart {
         return null;
       }
     });
+    context.registerMethod(Resources.watchRequestsMethod, {
+      handleAsync: async request => {
+        const view = RuntimePart.find(views, Number(request.payload));
+        views.relay.onProtocolEvent(view, t => this.reports.push(`${t.method} ${JSON.stringify(t.params)}`));
+        await views.relay.sendAsync(view, Resources.networkEnableMethod, {}, Resources.captureTimeout);
+        return null;
+      }
+    });
+    context.registerMethod(Resources.historyMethod, {
+      handleAsync: async request => JSON.stringify(await views.relay.sendAsync(RuntimePart.find(views, Number(request.payload)), Resources.navigationHistoryMethod, {}, Resources.captureTimeout))
+    });
     context.registerMethod(Resources.reportsMethod, { handleAsync: async () => [...this.reports] });
     context.registerMethod(Resources.protocolMethod, { handleAsync: async () => this.protocol.splice(0) });
     context.registerMethod(Resources.refusalsMethod, { handleAsync: async () => [...this.refusals] });

@@ -17,6 +17,7 @@ import {
 import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
 import { MarkComponent } from "../mark/mark.component";
+import { HandedLinks } from "./handed-links";
 import { ShownQuestion } from "./shown-question";
 import { ShownView } from "./shown-view";
 
@@ -96,6 +97,13 @@ export class PageComponent {
   protected goTo(address: string): void {
     this.handles[0]?.navigateAsync(address, { countsAsPress: true })
       .catch((error: unknown) => this.failure.set(`The address failed: ${String(error)}`));
+  }
+
+  protected openHanded(): void {
+    const address = HandedLinks.take(this.instance());
+    if (!Object.isNull(address))
+      this.handles[0]?.navigateAsync(address, { keepsAsking: true, opensLocal: true })
+        .catch((error: unknown) => this.failure.set(`The handed link failed: ${String(error)}`));
   }
 
   protected reply(question: string, answer: WebViewPermissionAnswer): void {

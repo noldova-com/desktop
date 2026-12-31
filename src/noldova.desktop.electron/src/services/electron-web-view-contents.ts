@@ -27,6 +27,7 @@ import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
+import type { WebViewEngineGate } from "./web-view-engine-gate.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 import { WebViewLinkSearch } from "./web-view-link-search.js";
 
@@ -34,12 +35,14 @@ export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
   private readonly history: NavigationHistory;
   private readonly events: EventEmitter;
+  private readonly gate: WebViewEngineGate;
 
   public readonly id: number;
   public readonly debugger: IWebViewDebugger;
 
-  public constructor(page: WebContents) {
+  public constructor(page: WebContents, gate: WebViewEngineGate) {
     this.page = page;
+    this.gate = gate;
     this.history = page.navigationHistory;
     this.events = page;
     this.id = page.id;
@@ -141,8 +144,8 @@ export class ElectronWebViewContents implements IWebViewContents {
     return WebViewFrameValues.read(() => this.page.mainFrame.framesInSubtree, t => t.origin);
   }
 
-  public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
-    return this.history.restore({ entries: [...history.entries], index: history.index });
+  public restoreHistoryAsync({ entries, index }: WebViewHistory): Promise<void> {
+    return this.history.restore({ entries: [...entries], index });
   }
 
   public goBack(): void {
@@ -196,7 +199,8 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
     this.page.setWindowOpenHandler(details => {
-      const open = handler(details).open;
+      const shown = this.gate.guard(details);
+      const open = handler({ ...shown, ...shown.url === details.url ? {} : { loginUrl: details.url } }).open;
       if (Object.isNull(open))
         return { action: Resources.denyWindowOpen };
       return {
@@ -204,7 +208,7 @@ export class ElectronWebViewContents implements IWebViewContents {
         outlivesOpener: false,
         overrideBrowserWindowOptions: { show: false, webPreferences: { ...Resources.popUpPreferences } },
         createWindow: options => {
-          const window = new ElectronPopUpWindow(options, this.page);
+          const window = new ElectronPopUpWindow(options, this.page, this.gate);
           open(window);
           return window.page;
         }
@@ -334,7 +338,7 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public async executeJavaScriptInFrame(url: string, code: string): Promise<unknown> {
     const main = this.page.mainFrame;
-    const [frame, another] = WebViewFrameValues.read(() => main.framesInSubtree, t => t.frameTreeNodeId !== main.frameTreeNodeId && t.url === url ? [t] : []).flat();
+    const [frame, another] = WebViewFrameValues.read(() => main.framesInSubtree, t => t.frameTreeNodeId !== main.frameTreeNodeId && this.gate.hide(t.url) === url ? [t] : []).flat();
     return Object.isUndefined(frame) || !Object.isUndefined(another) ? null : await frame.executeJavaScript(code);
   }
 

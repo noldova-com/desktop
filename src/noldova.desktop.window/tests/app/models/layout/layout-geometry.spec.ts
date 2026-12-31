@@ -11,6 +11,7 @@ import { DockSide } from "../../../../src/app/enums/dock-side";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { SplitAxis } from "../../../../src/app/enums/split-axis";
 import { Bounds } from "../../../../src/app/models/layout/bounds";
+import { DockTurn } from "../../../../src/app/models/layout/dock-turn";
 import { Layout } from "../../../../src/app/models/layout/layout";
 import { LayoutGeometry } from "../../../../src/app/models/layout/layout-geometry";
 import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
@@ -49,6 +50,53 @@ describe("LayoutGeometry", () => {
     expect(collapsed.frames.map(t => t.group.id)).toEqual([2, 0]);
     expect([empty.rail(DockSide.Right), empty.middle]).toEqual([null, new Bounds(29.5, 0, 90.25, 59.75)]);
     expect(new LayoutGeometry(120, 60, initial, registry, LayoutMetricsFixture.standard).rail(DockSide.Left)).toBeNull();
+  });
+
+  it("lays an open dock with Auto-hide over the documents, beside its strip, and leaves every other part where it is while the dock is closed", () => {
+    const all = initial.openView(LayoutFixture.terminal, registry);
+    for (const side of sides) {
+      const shut = new LayoutGeometry(120, 60, all.toggleDock(side), registry, LayoutMetricsFixture.standard);
+      const open = new LayoutGeometry(120, 60, all.toggleAutoHide(side), registry, LayoutMetricsFixture.standard);
+      const strip = shut.dock(side);
+      const over = open.dock(side);
+
+      expect([open.middle, open.rail(side), ...sides.filter(t => t !== side).map(t => open.dock(t))]).toEqual([shut.middle, strip, ...sides.filter(t => t !== side).map(t => shut.dock(t))]);
+      expect([shut.isOver(side), open.isOver(side), open.isCollapsed(side), open.coversStrip(side)]).toEqual([false, true, false, false]);
+      expect([side, over.x, over.y, over.right, over.bottom]).toEqual([side, ...{
+        [DockSide.Left]: [strip.right + 0.25, 0, strip.right + 26.25, 43.25],
+        [DockSide.Right]: [strip.x - 25.25, 0, strip.x - 0.25, 43.25],
+        [DockSide.Bottom]: [strip.x, strip.y - 16.5, strip.right, strip.y - 0.25]
+      }[side]]);
+      expect(open.frames.find(t => t.side === side)?.bounds).toEqual(over);
+      expect(open.maximumSize(side)).toBeGreaterThan(shut.maximumSize(side));
+    }
+  });
+
+  it("draws a dock that is being switched where it stands docked, over its strip, with the documents under as much of it as is asked", () => {
+    const all = initial.openView(LayoutFixture.terminal, registry);
+    const read = (isHiding: boolean, cover: number, side: DockSide, icons: ReadonlySet<DockSide> = new Set()): LayoutGeometry =>
+      new LayoutGeometry(120, 60, isHiding ? all.toggleAutoHide(side) : all, registry, LayoutMetricsFixture.standard, icons, undefined, new Map([[side, new DockTurn(isHiding, cover)]]));
+    for (const side of sides) {
+      const docked = new LayoutGeometry(120, 60, all, registry, LayoutMetricsFixture.standard);
+      const shut = new LayoutGeometry(120, 60, all.toggleDock(side), registry, LayoutMetricsFixture.standard);
+      const [on, off, half, none] = [read(true, 1, side), read(false, 1, side), read(false, 0.5, side), read(false, -1, side)];
+      const axis = side === DockSide.Bottom ? SplitAxis.Vertical : SplitAxis.Horizontal;
+
+      expect([on, off, half, none].map(t => t.dock(side))).toEqual([docked, docked, docked, docked].map(t => t.dock(side)));
+      expect([on.middle, off.middle, none.middle]).toEqual([shut.middle, shut.middle, docked.middle]);
+      expect(half.middle.length(axis)).toBeCloseTo((shut.middle.length(axis) + docked.middle.length(axis)) / 2);
+      expect([on.rail(side), off.rail(side)]).toEqual([shut.dock(side), shut.dock(side)]);
+      expect(sides.filter(t => t !== side).map(t => on.dock(t))).toEqual(sides.filter(t => t !== side).map(t => shut.dock(t)));
+      expect([on, off].map(t => [t.isOver(side), t.isTurned(side), t.isHiding(side), t.coversStrip(side), t.uncovers(side)])).toEqual([[true, true, true, false, false], [true, true, false, false, false]]);
+      expect(on.extentOf(side, on.dock(side))).toBeCloseTo(on.dock(side).length(axis));
+      expect(on.beyond(side, on.dock(side)).overlaps(on.dock(side))).toBe(false);
+    }
+    const icons = new Set([DockSide.Left]);
+    const maximized = all.toggleMaximized(DockSide.Left);
+
+    expect(read(true, 1, DockSide.Left, icons).middle).toEqual(new LayoutGeometry(120, 60, all.toggleDock(DockSide.Left), registry, LayoutMetricsFixture.standard, icons).middle);
+    for (const layout of [maximized, all.toggleDock(DockSide.Left)])
+      expect(new LayoutGeometry(120, 60, layout, registry, LayoutMetricsFixture.standard, new Set(), undefined, new Map([[DockSide.Left, new DockTurn(true)]])).isTurned(DockSide.Left)).toBe(false);
   });
 
   it("collapses a side shown as icons to its strip alone when the window is too narrow, and keeps its strip across a change of the bottom span", () => {

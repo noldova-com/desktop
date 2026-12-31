@@ -1390,6 +1390,29 @@ describe("WindowRowComponent", () => {
     expect(read()).toEqual(["Show the left dock", "left_panel_open", "Show the left dock (Ctrl+B)"]);
   });
 
+  it("shows the left dock's button as on exactly while a dock with Auto-hide is open, and moves nothing in the row", async () => {
+    PreloadBridgeFixture.install("win32");
+    apply();
+    const layout = await useLayout();
+    layout.toggleDock(DockSide.Left);
+    layout.toggleAutoHide(DockSide.Left);
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    const row: HTMLElement = DomFixture.host(fixture);
+    await refresh(fixture);
+    const button = DomFixture.oneOf(row, ".nol-window-row-left-dock", HTMLButtonElement);
+    const boxes = (): string => JSON.stringify([...row.querySelectorAll("button, .nol-window-row-search")].map(t => t.getBoundingClientRect()));
+    const read = (): readonly unknown[] => [button.getAttribute("aria-label"), layout.geometry().isOver(DockSide.Left)];
+    const [shut, places] = [read(), boxes()];
+    button.click();
+    await refresh(fixture);
+    const [open, openPlaces] = [read(), boxes()];
+    layout.hideDock(DockSide.Left);
+    await refresh(fixture);
+
+    expect([shut, open, read()]).toEqual([["Show the left dock", false], ["Hide the left dock", true], ["Show the left dock", false]]);
+    expect([openPlaces, boxes()]).toEqual([places, places]);
+  });
+
   it("brings back the panel closed last from the left dock's button and from each dock's row in the layout menu", async () => {
     PreloadBridgeFixture.install("win32");
     apply();

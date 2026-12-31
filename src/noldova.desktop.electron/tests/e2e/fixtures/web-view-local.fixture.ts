@@ -239,6 +239,12 @@ export class WebViewLocalFixture implements AsyncDisposable {
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address]) => bridge.navigateWebView("pages", id, address, false, true, false, true), [String(view), url] as const);
   }
 
+  public async openForPersonInBothAsync(first: string, second: string): Promise<unknown> {
+    const views = [await this.view.getAttribute("data-view"), await this.newTab.getAttribute("data-view")].map(String);
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [ids, addresses]) =>
+      Promise.all(ids.map((id, index) => bridge.navigateWebView("pages", id, String(addresses[index]), false, true, false, true))), [views, [first, second]] as const);
+  }
+
   public async actForPersonAsync(action: "Back" | "Forward" | "Reload"): Promise<unknown> {
     const view = await this.view.getAttribute("data-view");
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, name]) => bridge.actOnWebView("pages", id, name), [String(view), action] as const);
