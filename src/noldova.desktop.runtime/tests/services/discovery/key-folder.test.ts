@@ -23,6 +23,7 @@ import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-fo
 import { FolderHandleFixture } from "../../fixtures/folder-handle.fixture.js";
 import { OwnerlessVolumeFixture } from "../../fixtures/ownerless-volume.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { SystemCommandFixture } from "../../fixtures/system-command.fixture.js";
 
 @TestClass
 export class KeyFolderTests {
@@ -65,6 +66,17 @@ export class KeyFolderTests {
       { explainAsync: () => Promise.resolve(removed.length === 0 ? KeyFolderTests.ENTRY : null) }).closeAsync(true);
 
     Assert.areEqual(1, removed.length);
+  }
+
+  @TestMethod
+  @TestData("darwin", "/bin/chmod -N /data/discovery")
+  @TestData("linux", "")
+  public async asksTheSystemToRemoveEntriesOnMacOSAlone(platform: string, expected: string): Promise<void> {
+    const command = new SystemCommandFixture([]);
+
+    await KeyFolder.createRemoval(platform, command)("/data/discovery");
+
+    Assert.areEqual(expected, command.calls.map(t => t.join(" ")).join());
   }
 
   @TestMethod

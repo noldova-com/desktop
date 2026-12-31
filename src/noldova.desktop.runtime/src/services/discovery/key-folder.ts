@@ -50,10 +50,14 @@ export class KeyFolder {
       await KeyFolder.create(dataDirectory, platform).closeAsync(isMade);
   }
 
+  public static createRemoval(platform: string, command: SystemCommand): (folder: string) => Promise<unknown> {
+    return platform === Resources.macPlatform
+      ? t => command.runAsync(Resources.changeModeCommand, [Resources.removeAccessEntriesArgument, t])
+      : () => Promise.resolve();
+  }
+
   private static create(dataDirectory: DataDirectory, platform: string): KeyFolder {
-    return new KeyFolder(dataDirectory, FolderAccessFactory.create(platform), platform === Resources.macPlatform
-      ? t => new SystemCommand().runAsync(Resources.changeModeCommand, [Resources.removeAccessEntriesArgument, t])
-      : () => Promise.resolve());
+    return new KeyFolder(dataDirectory, FolderAccessFactory.create(platform), KeyFolder.createRemoval(platform, new SystemCommand()));
   }
 
   public async closeAsync(isMade: boolean): Promise<void> {

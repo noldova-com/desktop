@@ -402,6 +402,18 @@ export class RuntimeStartupTests {
   }
 
   @TestMethod
+  public async takesShowFolderAlsoWhereNothingCanShowIt(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher(new KeyFolderNotPrivateException("/Volumes/Shared/data", "its rights stayed 777", false));
+    const startup = new RuntimeStartup(launcher, () => undefined, () => false, RuntimeStartupTests.WAIT_INTERVAL, () => undefined, () => undefined, () => this.clock.now(),
+      (t, signal) => this.clock.waitAsync(t, signal), this.updates);
+
+    await startup.startAsync();
+
+    Assert.isTrue(await startup.actAsync("showFolder"));
+    Assert.areEqual("KeyFolderNotPrivate", startup.current.kind);
+  }
+
+  @TestMethod
   public async handsOverToANewerBuildOrSaysOneIsRunning(): Promise<void> {
     const handingOver = this.create(new FakeRuntimeLauncher(new RuntimeHandoverException(RuntimeStartupTests.HANDOVER)), true);
     const showing = this.create(new FakeRuntimeLauncher(new RuntimeHandoverException(RuntimeStartupTests.HANDOVER)));
