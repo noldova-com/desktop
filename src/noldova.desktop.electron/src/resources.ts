@@ -382,11 +382,10 @@ export class Resources {
   public static readonly dataScheme: string = "data:";
   public static readonly webViewSubresourceSchemes: readonly string[] = [Resources.dataScheme, "blob:"];
   public static readonly loginMark: string = "@";
-  public static readonly heldLoginPattern: RegExp = /(?:https?|wss?):\/\/[^\s\/?#"'<>]*@/i;
-  public static readonly loginInText: RegExp = /(?<=\b(?:https?|wss?):\/\/)[^\s\/?#"'<>]*@/gi;
-  public static readonly keptLogins: number = 100;
+  public static readonly heldLoginPattern: RegExp = /(?:https?|wss?):\/\/[^\s\/?#"<>]*@/i;
+  public static readonly loginInText: RegExp = /(?<=(?:https?|wss?):\/\/)[^\s\/?#"<>]*@/gi;
   public static readonly addressFields: readonly string[] = ["url", "redirectURL", "requestingUrl", "pageURL", "frameURL", "linkURL", "srcURL"];
-  public static readonly followedAddressFields: readonly string[] = ["linkURL", "srcURL"];
+  public static readonly pageTextFields: readonly string[] = ["linkText", "titleText", "altText"];
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";

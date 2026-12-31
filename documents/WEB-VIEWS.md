@@ -768,8 +768,8 @@ A link with `target="_blank"`, a form or a script's `window.open` in a view asks
   The host keeps the record in an isolated world of the page's main frame, which the page's scripts can't reach and the host reaches through the protocol, so it is there, and answers, while the page still loads: a listener there notes the last trusted click or middle click and the link it hit, and the host reads it, and uses it up, when a request comes after the person's press; such a request reaches the module once that read answers, in the order the requests came, and a request whose page has gone by then is dropped.
   The host puts the record in each page when it commits and again when it stops loading, so a click before that, or one the page stops before the record's listener sees it, gives `false`, the safe side.
   The protocol accepts an event without it until 0.1.0, read as `false`.
-- `form` names the form the page sends with the request, only for one to an address on this computer or its network, and without files and of at most 1 MB.
-  The module hands it back with [`pageOrigin`](#a-local-address-a-page-leads-to) when it opens the address in another view of the same module and profile, and that view sends the form; it counts once, for exactly that address, within a minute and while the view that asked is open.
+- `form` names what the page sends with the request: the user name and password in its address, in an app without agents, and its form, only for one to an address on this computer or its network, and without files and of at most 1 MB.
+  The module hands it back with [`pageOrigin`](#a-local-address-a-page-leads-to) when it opens the address in another view of the same module and profile, and that view sends them; it counts once, for exactly that address, within a minute and while the view that asked is open.
   Every other form that goes to a new window opens its address without what was filled in.
 - `hadRecentInput` is the host's own judgement, not the engine's user activation: it is true when the person's own key, mouse button or touch reached that view in the last 5 seconds, and input the runtime part relayed to the view never counts.
   A mouse button or a key counts wherever it lands in the page, a frame of another site included, since the host hears them through Electron's `before-mouse-event` and `before-input-event`, which the engine raises for each of the page's frames; a key the host keeps from the page, such as a shortcut it runs, doesn't count.
@@ -1624,7 +1624,10 @@ It counts for every such app that shows web pages, also one that names no `brows
   Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.
   The engine's own warnings, which it writes to standard error, leave the name and password out too.
   The host takes both out of everything it passes on: a module, its events and answers, a view's history and the one kept for the next start get the address without them, and so do the runtime and the log.
-  It keeps them in memory alone, at most the newest 100 of a profile, for a page that a module opens from a new-window request or a menu, and drops them when the profile's or a site's data is cleared.
+  In a page's title and a link's text, each address loses its name and password; what the person selects in a page and the text of a box it shows stay as the page wrote them.
+  Each load has its own: two views that open one address with two accounts sign in with their own ones, and the next load of that address has none.
+  For a [new window](#new-windows) that a page asks for, `form` names them, and the module hands it back; without it the address opens without them.
+  A module gets no such name for a link or a picture of the [context menu](#a-views-context-menu), so an address it opens from there opens without them, a stated limit.
   An entry of the kept history whose state still held them comes back without its scroll position and form texts, and asks for the sign-in again after a restart.
   A page's icon is asked for without them.
   A link from another app goes to the running app through the hand-over of its start, never through a file, and the module gets it whole, once, to open it: keep it nowhere.

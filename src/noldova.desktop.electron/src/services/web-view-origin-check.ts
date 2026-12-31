@@ -23,12 +23,15 @@ export class WebViewOriginCheck {
   private readonly waitForPortsAsync: () => Promise<void>;
 
   public readonly isUnlimited: boolean;
+  public readonly takesLogins: boolean;
 
   public constructor(localOrigins: readonly string[] = [], neverAllowedPorts: readonly number[] | (() => ReadonlySet<number> | null) = [],
-    areSitesOpen: boolean = true, isUnlimited: boolean = false, waitForPortsAsync: () => Promise<void> = () => Promise.resolve()) {
+    areSitesOpen: boolean = true, isUnlimited: boolean = false, waitForPortsAsync: () => Promise<void> = () => Promise.resolve(),
+    takesLogins: boolean = false) {
     this.localOrigins = new Set(localOrigins);
     this.areSitesOpen = areSitesOpen;
     this.isUnlimited = isUnlimited;
+    this.takesLogins = isUnlimited && takesLogins;
     this.waitForPortsAsync = waitForPortsAsync;
     if (Object.isFunction(neverAllowedPorts))
       this.readNeverAllowedPorts = neverAllowedPorts;
@@ -100,7 +103,7 @@ export class WebViewOriginCheck {
     const socketScheme = Resources.webViewSocketSchemes.get(parsed.protocol);
     if (!this.areSitesOpen || (!Resources.webViewSchemes.includes(parsed.protocol) && Object.isUndefined(socketScheme)))
       return false;
-    if (!this.isUnlimited && (parsed.username.length > 0 || parsed.password.length > 0))
+    if (!this.takesLogins && (parsed.username.length > 0 || parsed.password.length > 0))
       return false;
     const kind = WebViewOriginCheck.classifyHost(parsed);
     const origin = WebViewOriginCheck.originOf(parsed);

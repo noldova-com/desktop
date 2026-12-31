@@ -229,7 +229,7 @@ export class WebViewLocalFixture implements AsyncDisposable {
   }
 
   public async openFromLaunchAsync(url: string, opening: boolean = false): Promise<unknown> {
-    const view = await this.view.last().getAttribute("data-view");
+    const view = await this.view.getAttribute("data-view");
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address, initial]) =>
       bridge.navigateWebView("pages", id, address, initial, false, true, true), [String(view), url, opening] as const);
   }
@@ -237,6 +237,12 @@ export class WebViewLocalFixture implements AsyncDisposable {
   public async openForPersonAsync(url: string): Promise<unknown> {
     const view = await this.view.getAttribute("data-view");
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [id, address]) => bridge.navigateWebView("pages", id, address, false, true, false, true), [String(view), url] as const);
+  }
+
+  public async openForPersonInBothAsync(first: string, second: string): Promise<unknown> {
+    const views = [await this.view.getAttribute("data-view"), await this.newTab.getAttribute("data-view")].map(String);
+    return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, [ids, addresses]) =>
+      Promise.all(ids.map((id, index) => bridge.navigateWebView("pages", id, addresses[index], false, true, false, true))), [views, [first, second]] as const);
   }
 
   public async actForPersonAsync(action: "Back" | "Forward" | "Reload"): Promise<unknown> {

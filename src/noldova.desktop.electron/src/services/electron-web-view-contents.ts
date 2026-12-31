@@ -51,9 +51,8 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public loadURL(url: string, form: WebViewSentForm | null = null): Promise<void> {
-    const address = this.logins.reveal(url);
-    return Object.isNull(form) ? this.page.loadURL(address)
-      : this.page.loadURL(address, {
+    return Object.isNull(form) ? this.page.loadURL(url)
+      : this.page.loadURL(url, {
         postData: form.body.map(t => ({ type: Resources.rawDataType, bytes: Buffer.from(t) })),
         extraHeaders: `${Resources.contentTypeHeader}: ${form.contentType}`
       });
@@ -69,7 +68,7 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public getTitle(): string {
-    return this.page.getTitle();
+    return this.logins.hideText(this.page.getTitle());
   }
 
   public isLoading(): boolean {
@@ -146,8 +145,7 @@ export class ElectronWebViewContents implements IWebViewContents {
     return WebViewFrameValues.read(() => this.page.mainFrame.framesInSubtree, t => t.origin);
   }
 
-  public restoreHistoryAsync(history: WebViewHistory): Promise<void> {
-    const { entries, index } = this.logins.revealHistory(history);
+  public restoreHistoryAsync({ entries, index }: WebViewHistory): Promise<void> {
     return this.history.restore({ entries: [...entries], index });
   }
 
@@ -200,7 +198,8 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
     this.page.setWindowOpenHandler(details => {
-      const open = handler({ ...details, url: this.logins.keep(details.url) }).open;
+      const url = this.logins.hide(details.url);
+      const open = handler({ ...details, url, ...url === details.url ? {} : { loginUrl: details.url } }).open;
       if (Object.isNull(open))
         return { action: Resources.denyWindowOpen };
       return {
@@ -277,7 +276,7 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public hasLinkAsync(address: string, isFocusCounted: boolean, sessions: readonly string[]): Promise<boolean> {
-    return WebViewLinkSearch.findAsync(this.debugger, sessions, this.logins.reveal(address), isFocusCounted);
+    return WebViewLinkSearch.findAsync(this.debugger, sessions, address, isFocusCounted);
   }
 
   public insertText(text: string): Promise<void> {

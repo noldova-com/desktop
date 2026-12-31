@@ -90,7 +90,7 @@ export class WebViewBridge {
     const locateProfiles = (): string => join(app.getPath(Resources.sessionDataPath), Resources.partitionsFolder);
     this.sessions = new WebViewSessionStore(locateProfiles, storage, log);
     const { sites } = options;
-    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen, options.process.hasAgents?.() === false, () => this.portsRead.promise), () => this.readDeclarationsAsync(), options.settings.platform,
+    this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen, options.process.hasAgents?.() === false, () => this.portsRead.promise, webViews.takesLogins === true), () => this.readDeclarationsAsync(), options.settings.platform,
       (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press, isInPopUp) => this.sendShortcut(windowId, stroke, press, isInPopUp),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,

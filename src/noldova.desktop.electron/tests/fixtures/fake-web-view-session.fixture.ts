@@ -10,7 +10,6 @@ import type { IWebViewCookie, IWebViewDownloadItem, IWebViewHeadersAnswer, IWebV
 import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
 
 import { Resources } from "../../src/resources.js";
-import { WebViewLogins } from "../../src/services/web-view-logins.js";
 import { FakePreventableEvent } from "./fake-preventable-event.fixture.js";
 import { FakeWebViewStorageReader } from "./fake-web-view-storage-reader.fixture.js";
 import { ListenerRegistry } from "./listener-registry.fixture.js";
@@ -30,7 +29,6 @@ export class FakeWebViewSession implements IWebViewSession {
   public checkHandler: ((contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean) | null = null;
   public deviceHandler: (() => boolean) | null = null;
   public readonly userAgents: string[] = [];
-  public logins: WebViewLogins = new WebViewLogins(false);
   public readWorkerScript: ((scope: string) => string | null) | null = null;
   public failWorkerScript: (() => void) | null = null;
   public readonly addresses: Map<string, readonly string[]> = new Map();
@@ -162,10 +160,6 @@ export class FakeWebViewSession implements IWebViewSession {
 
   public setUserAgent(userAgent: string): void {
     this.userAgents.push(userAgent);
-  }
-
-  public keepLogin(url: string, isLed: boolean): string {
-    return this.logins.keep(url, isLed);
   }
 
   public resolveHostAsync(host: string, isFresh: boolean = false): Promise<readonly string[]> {

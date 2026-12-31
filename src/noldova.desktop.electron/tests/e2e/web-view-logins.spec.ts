@@ -8,9 +8,9 @@
 
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
-import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
 import { WebViewLoginsFixture } from "./fixtures/web-view-logins.fixture.ts";
+import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
 const test = base.extend<{ local: WebViewLocalFixture; logins: WebViewLoginsFixture; permissionsModule: string | null }>({
   permissionsModule: [null, { option: true }],
@@ -68,8 +68,8 @@ test("an address with a name and password signs in however the view gets there, 
 
   const told = await logins.readToldAsync();
   expect(told.filter(t => t.includes("/typed")).length).toBeGreaterThan(0);
-  expect(told.filter(t => t.includes(WebViewLoginsFixture.PASSWORD) || t.includes(WebViewLoginsFixture.NAME))).toEqual([]);
-  expect(await logins.readLogsAsync()).not.toContain(WebViewLoginsFixture.PASSWORD);
+  expect(told.filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
+  expect(WebViewLoginsFixture.findHeld(await logins.readLogsAsync())).toEqual([]);
   mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/);
   await mainProcess.checkpointAsync("web-view-logins");
 });
@@ -94,11 +94,77 @@ test("the engine's warning about a page that can't open holds no password", asyn
 test("a link with a name and password from another app signs in", async ({ local, logins, mainProcess }) => {
   await mainProcess.launchLinkAgainAsync(logins.whole("/handed"));
 
-  await expect(mainProcess.window.getByRole("tab", { name: logins.whole("/handed"), exact: true })).toBeVisible();
+  await expect(mainProcess.window.getByRole("tab", { name: logins.shown("/handed"), exact: true })).toBeVisible();
   await expect(local.view.last()).toHaveAttribute("data-view", /./);
-  await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [local.siteOrigin] });
-  expect(await local.openFromLaunchAsync(logins.whole("/handed"))).toMatchObject({ kind: "Started" });
+  await logins.allowAsync();
+  expect(logins.readEntered()).not.toContain("/handed");
+  const page = mainProcess.window.locator("nol-pages-page").filter({ has: mainProcess.window.locator("[data-fixture-content^=pages-page-link-]") });
+  await page.locator("[data-fixture-button=pages-open-handed]").dispatchEvent("click");
+
   await expect.poll(() => logins.readEntered()).toContain("/handed");
+  await expect(local.view.last()).toHaveAttribute("data-address", logins.shown("/handed"));
+  expect(WebViewLoginsFixture.findHeld(await mainProcess.window.content())).toEqual([]);
+  expect((await logins.readToldAsync()).filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
+  await expect.poll(() => logins.readStoredAsync(), "The saved layout names the tab.").toContain(logins.shown("/handed"));
+  expect(WebViewLoginsFixture.findHeld(await logins.readStoredAsync())).toEqual([]);
+  expect(WebViewLoginsFixture.findHeld(await logins.readLogsAsync())).toEqual([]);
+});
+
+test("two views that open one address with two accounts sign in with their own ones", async ({ local, logins }) => {
+  const { NAME, OTHER_NAME, OTHER_PASSWORD, PASSWORD } = WebViewLoginsFixture;
+  for (const [path, accounts] of [["/account", [[NAME, PASSWORD], [OTHER_NAME, OTHER_PASSWORD]]], ["/account-again", [[OTHER_NAME, OTHER_PASSWORD], [NAME, PASSWORD]]]] as const) {
+    const [first, second] = [accounts[0], accounts[1]];
+    await local.openForPersonInBothAsync(logins.whole(path, first[1], first[0]), logins.whole(path, second[1], second[0]));
+
+    await expect.poll(() => local.runAsync("document.body.textContent"), path).toBe(first[0]);
+    await expect.poll(() => local.runInNewTabAsync("document.body.textContent"), path).toBe(second[0]);
+  }
+});
+
+test("neither a page's title, a view's history nor the session kept for the next start holds a name and password, and a restart asks for them again", async ({ mainProcess }) => {
+  const sessions = await WebViewSessionsFixture.startAsync(mainProcess);
+  try {
+    await using logins = await WebViewLoginsFixture.openAsync(mainProcess);
+    await sessions.standInAsync();
+    await sessions.showTwoPagesAsync();
+    await logins.allowAsync();
+    const title = `Panel at ${logins.shown("/noted")} today`;
+
+    await sessions.typeAsync(logins.whole("/noted"));
+    await expect(sessions.title).toHaveText(title);
+    expect(WebViewLoginsFixture.findHeld(WebViewLoginsFixture.decode(JSON.stringify(await logins.readEngineHistoryAsync(0)))), "The engine itself holds them.").toHaveLength(2);
+    await sessions.typeAsync(logins.whole("/account"));
+    await expect(sessions.title).toHaveText("Account");
+    await expect.poll(() => logins.readKeptAsync(sessions)).toContain("/account");
+    const kept = await logins.readKeptAsync(sessions);
+    expect(kept).toContain(title);
+    expect(WebViewLoginsFixture.findHeld(kept)).toEqual([]);
+
+    await sessions.copyAsync("Account");
+    const copied = await logins.readEngineHistoryAsync(2);
+    expect(copied.map(t => t.url)).toContain(logins.shown("/noted"));
+    expect(WebViewLoginsFixture.findHeld(WebViewLoginsFixture.decode(JSON.stringify(copied)))).toEqual([]);
+    expect((await logins.readToldAsync()).filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
+
+    await mainProcess.reopenAsync();
+    await sessions.waitForViewsAsync();
+    await logins.listenAsync();
+    await logins.allowAsync();
+    logins.takeEntered();
+    await sessions.openAsync("first", true);
+    await expect(sessions.title).toHaveText("Locked");
+    expect((await logins.readEngineHistoryAsync(0)).map(t => new URL(t.url).pathname)).toEqual(["/first", "/second", "/noted", "/account"]);
+    expect(WebViewLoginsFixture.findHeld(WebViewLoginsFixture.decode(JSON.stringify(await logins.readEngineHistoryAsync(0))))).toEqual([]);
+    expect(logins.takeEntered()).toEqual([]);
+
+    await sessions.typeAsync(logins.whole("/noted"));
+    await expect(sessions.title).toHaveText(title);
+    expect((await logins.readToldAsync()).filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
+    expect(WebViewLoginsFixture.findHeld(await logins.readLogsAsync())).toEqual([]);
+  }
+  finally {
+    await sessions.stopAsync();
+  }
 });
 
 test.describe("an app with agents", () => {

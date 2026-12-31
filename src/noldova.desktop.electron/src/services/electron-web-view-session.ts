@@ -42,10 +42,6 @@ export class ElectronWebViewSession implements IWebViewSession {
     this.logins = logins;
   }
 
-  public keepLogin(url: string, isLed: boolean): string {
-    return this.logins.keep(url, isLed);
-  }
-
   public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
     request: IWebViewPermissionRequest) => void): void {
     this.profile.setPermissionRequestHandler((contents, permission, callback, request) => {
@@ -201,7 +197,6 @@ export class ElectronWebViewSession implements IWebViewSession {
   }
 
   public async clearStorageDataAsync(): Promise<void> {
-    this.logins.clear();
     try {
       await this.profile.clearStorageData();
       await this.clearFilesAsync();
@@ -212,7 +207,6 @@ export class ElectronWebViewSession implements IWebViewSession {
   }
 
   public async clearSiteDataAsync(origin: string): Promise<void> {
-    this.logins.clear();
     await this.clearOriginAsync(origin, Resources.siteDataTypes);
     try {
       await this.clearCompiledScriptsAsync();

@@ -8,6 +8,8 @@
 
 import { CommandContribution, DockSide, DocumentContribution, type IWindowPart, type IWindowPartContext, MenuRowContribution, ViewContribution } from "@noldova/desktop.window";
 
+import { HandedLinks } from "./components/page/handed-links";
+
 export class PagesWindowPart implements IWindowPart {
   private linkCount: number = 0;
   private isMarkAllowed: boolean = false;
@@ -21,7 +23,9 @@ export class PagesWindowPart implements IWindowPart {
     this.openBrowserLink = (address, isStartup, instance) => {
       if (instance !== undefined)
         lastFile = { address, instance };
-      context.openDocument("pages.page", instance ?? `link-${++this.linkCount}`, isStartup ? `Startup ${address}` : address);
+      const opened = instance ?? `link-${++this.linkCount}`;
+      const shown = HandedLinks.keep(opened, address);
+      context.openDocument("pages.page", opened, isStartup ? `Startup ${shown}` : shown);
     };
     context.registerCommand(new CommandContribution("pages.repeatFile", "Repeat the file instance", null, null, async () => {
       if (lastFile !== undefined)

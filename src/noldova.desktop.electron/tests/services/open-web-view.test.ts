@@ -35,7 +35,6 @@ import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdic
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { SiteGate } from "../../src/services/site-gate.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
-import { WebViewLogins } from "../../src/services/web-view-logins.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import type { WindowOpenAnswer } from "../../src/models/window-open-answer.js";
 import { WebViewPermissionBook } from "../../src/services/web-view-permission-book.js";
@@ -141,7 +140,8 @@ class OpenWebViewHarness {
   private markLost: () => void = () => undefined;
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
-    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false, waitForPortsAsync: (() => Promise<void>) | null = null) {
+    isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false, waitForPortsAsync: (() => Promise<void>) | null = null,
+    takesLogins: boolean = !Object.isNull(waitForPortsAsync)) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -150,7 +150,7 @@ class OpenWebViewHarness {
       };
     });
     this.open = new OpenWebView(new WebViewInfo("1", "browser", WebViewPane.fromJson({ name: "browser.pane" }), "workspace-1"), 3, OpenWebViewHarness.PARTITION, this.session,
-      new WebViewOriginCheck([], () => this.arePortsKnown ? new Set(this.ports) : null, true, !Object.isNull(waitForPortsAsync), waitForPortsAsync ?? undefined), declaration, t => this.report(t), t => this.shortcuts.includes(t.key), (t, answer) => this.press(t.key, answer), platform,
+      new WebViewOriginCheck([], () => this.arePortsKnown ? new Set(this.ports) : null, true, !Object.isNull(waitForPortsAsync), waitForPortsAsync ?? undefined, takesLogins), declaration, t => this.report(t), t => this.shortcuts.includes(t.key), (t, answer) => this.press(t.key, answer), platform,
       (t, signal) => this.waits.waitAsync(t, signal), () => this.time, () => this.markLost(), (t, details) => {
         this.inputs.push(t);
         if (t === "Box" || t === "BoxEnded")
@@ -7723,11 +7723,9 @@ export class OpenWebViewTests {
   @TestMethod
   public async opensAnAddressWithALoginInAnAppWithoutAgentsAndTellsNobodyTheLogin(): Promise<void> {
     const harness = await OpenWebViewTests.createUnlimitedHarness().startAsync();
-    const logins = harness.session.logins = new WebViewLogins(true);
     const [whole, shown] = ["https://person:word@example.com/page", "https://example.com/page"];
 
     const typed = await harness.open.navigateAsync(whole, false, undefined, true, false, true);
-    const kept = logins.reveal(shown);
     harness.contents.show(shown);
     harness.contents.inputInPage("mouseDown");
     harness.contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteLink", payload: whole });
@@ -7735,8 +7733,7 @@ export class OpenWebViewTests {
     const isAnswered = await OpenWebViewTests.allowsAsync(harness.open, { id: 1, url: shown, resourceType: "mainFrame" });
 
     Assert.areEqual("Started,false,true", [String(typed?.["kind"]), isPrevented, isAnswered].join(","));
-    Assert.areEqual(whole, kept);
-    Assert.isTrue(harness.contents.calls.includes(`load ${shown}`), harness.contents.calls.join());
+    Assert.isTrue(harness.contents.calls.includes(`load ${whole}`), harness.contents.calls.join());
     Assert.isTrue(harness.describe().includes(`LinkPressed {"address":"${shown}"}`), harness.describe());
     Assert.isFalse(harness.describe().includes("word"), harness.describe());
   }
@@ -7757,6 +7754,53 @@ export class OpenWebViewTests {
     const afterEnd = await harness.open.allowsResponseAsync({ ...page, statusCode: 200 });
 
     Assert.areEqual(expected, [first, signed, afterEnd].join(","));
+  }
+
+  @TestMethod
+  @TestData(0, 1)
+  @TestData(1, 0)
+  public async opensEachOfTwoWaitingViewsWithTheLoginItWasAskedWith(...order: readonly number[]): Promise<void> {
+    const harnesses = [OpenWebViewTests.createUnlimitedHarness(), OpenWebViewTests.createUnlimitedHarness()];
+    const shown = "https://example.com/page";
+    const asked = ["first", "second"].map(t => `https://${t}:word@example.com/page`);
+    const answers = harnesses.map((t, i) => t.open.navigateAsync(asked[i] ?? String.empty, false, undefined, true, false, true));
+
+    for (const index of order)
+      await harnesses[index]?.startAsync();
+    await Promise.all(answers);
+    const loads = harnesses.map(t => t.contents.calls.filter(u => u.startsWith("load https:")).join());
+    await harnesses[0]?.open.navigateAsync(shown, false, undefined, true, false, true);
+
+    Assert.areEqual(asked.map(t => `load ${t}`).join("|"), loads.join("|"));
+    Assert.areEqual(`load ${shown}`, harnesses[0]?.contents.calls.at(-1));
+  }
+
+  @TestMethod
+  public async opensAnAddressWithALoginOverTheKeptPagesAndSignsInOnlyThere(): Promise<void> {
+    const saved = new WebViewSavedSession(new WebViewHistory([{ url: "https://example.com/a", title: "A", pageState: "saved" }], 0), null);
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", saved, true, true, new SiteGate(), true, () => Promise.resolve());
+    harness.open.setAllowedOrigins([], true);
+    void harness.open.navigateAsync("https://example.com/a", true);
+    const answer = harness.open.navigateAsync("https://person:word@example.com/b", false, undefined, true, false, true);
+
+    await harness.startAsync();
+    await answer;
+    await Condition.waitAsync(() => harness.contents.calls.some(t => t.startsWith("restore")));
+
+    Assert.isTrue(harness.contents.calls.includes("restore 1 https://example.com/a saved https://person:word@example.com/b "), harness.contents.calls.join());
+    Assert.isFalse(harness.describe().includes("word"), harness.describe());
+  }
+
+  @TestMethod
+  public async refusesOnlyAnAddressWithALoginWhenTheEngineTakesNone(): Promise<void> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(), true, () => Promise.resolve(), false).startAsync();
+    harness.open.setAllowedOrigins([], true);
+
+    const refused = await harness.open.navigateAsync("https://person:word@example.com/page", false, undefined, true, false, true);
+    const opened = await harness.open.navigateAsync("https://example.com/page", false, undefined, true, false, true);
+
+    Assert.areEqual("Refused,Started", [refused, opened].map(t => String(t?.["kind"])).join(","));
+    Assert.areEqual("load https://example.com/page", harness.contents.calls.filter(t => t.startsWith("load https:")).join(","));
   }
 
   @TestMethod

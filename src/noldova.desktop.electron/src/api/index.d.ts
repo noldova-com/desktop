@@ -5264,6 +5264,12 @@ export interface IWebViewEngine {
   readonly cacheSize: number;
 
   /**
+   * Whether the engine opens an address with a user name or a password in it, and leaves both out of everything it reports.
+   * With an engine that doesn't say so, every such address is refused.
+   */
+  readonly takesLogins?: boolean;
+
+  /**
    * Reads a profile's session, persistent and with an HTTP cache of its own, unless the app's own switches turn off the feature that keeps the cache apart for each site.
    *
    * @param partition The profile's partition, `persist:<module>.<profile key>`, or without `persist:` for a session kept only in memory.
@@ -5504,9 +5510,14 @@ export interface ILoginDetails {
  */
 export interface IWindowOpenDetails {
   /**
-   * The address the page asked to open, resolved against the page.
+   * The address the page asked to open, resolved against the page, without the user name and password that `loginUrl` holds.
    */
   readonly url: string;
+
+  /**
+   * The whole address, only when a user name or a password was taken out of `url`; no module gets it.
+   */
+  readonly loginUrl?: string;
 
   /**
    * The referrer the engine would send with it; its address is empty when the page sends none.
@@ -7166,23 +7177,6 @@ export interface IWebViewSession extends ISpellCheckHost {
    * @returns Electron's own return value, which the main process does not use.
    */
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
-
-  /**
-   * Takes the user name and the password out of an address about to open, and keeps them in memory for the page that opens it, in an app without agents.
-   *
-   * @param url The address.
-   * @param isLed Whether a page chose the address. An address without a user name or a password that the person or the module chose drops the ones kept for it.
-   * @returns The address without its user name and password. In an app with agents it is the address as given, which the host then refuses.
-   * @example
-   * ```ts
-   * import type { IWebViewSession } from "@noldova/desktop.electron";
-   *
-   * export function showAddress(session: IWebViewSession, typed: string): string {
-   *   return session.keepLogin(typed, false);
-   * }
-   * ```
-   */
-  keepLogin(url: string, isLed: boolean): string;
 
   /**
    * Resolves a name through the session's own resolver.
@@ -12923,6 +12917,7 @@ export declare class WebViewOriginCheck {
    * @param areSitesOpen Whether sites may load at all: when `false`, every HTTP, HTTPS and WebSocket address is refused; `true` by default.
    * @param isUnlimited Whether no kind of address is refused but the app's own endpoints, as in an app without agents; `false` by default.
    * @param waitForPortsAsync Waits until the ports of the app's own endpoints are known, or can't be read; at once by default.
+   * @param takesLogins Whether an address with a user name or a password in it is allowed too, which counts only when `isUnlimited` is `true`; `false` by default.
    * @example
    * ```ts
    * import { WebViewOriginCheck } from "@noldova/desktop.electron";
@@ -12931,12 +12926,17 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public constructor(localOrigins?: readonly string[], neverAllowedPorts?: readonly number[] | (() => ReadonlySet<number> | null),
-    areSitesOpen?: boolean, isUnlimited?: boolean, waitForPortsAsync?: () => Promise<void>);
+    areSitesOpen?: boolean, isUnlimited?: boolean, waitForPortsAsync?: () => Promise<void>, takesLogins?: boolean);
 
   /**
    * Whether no kind of address is refused but the app's own endpoints.
    */
   public readonly isUnlimited: boolean;
+
+  /**
+   * Whether an address with a user name or a password in it is allowed too.
+   */
+  public readonly takesLogins: boolean;
 
   /**
    * Classifies an IP address, judging an IPv6 address that carries an IPv4 address, IPv4-mapped, IPv4-compatible or NAT64, as that IPv4

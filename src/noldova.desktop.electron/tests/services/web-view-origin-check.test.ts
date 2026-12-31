@@ -382,8 +382,20 @@ export class WebViewOriginCheckTests {
     const socket = check.allowsRequest("ws://192.168.1.2/", ["http://192.168.1.2"]);
     const others = ["not an address", "about:blank", "data:text/html,page"].map(t => check.isOwnEndpoint(t));
 
-    Assert.areEqual("true,false,false,false|false,true|true|false,false,false", [asked, listed, socket, others].join("|"));
+    Assert.areEqual("false,false,false,false|false,true|true|false,false,false", [asked, listed, socket, others].join("|"));
     Assert.isFalse(new WebViewOriginCheck([], [], false, true).allowsRequest("http://192.168.1.2/", [], true));
+  }
+
+  @TestMethod
+  @TestData(true, true, "true true")
+  @TestData(true, undefined, "false false")
+  @TestData(false, true, "false false")
+  public allowsAnAddressWithALoginOnlyInAnAppWithoutAgentsWhoseEngineTakesOne(isUnlimited: boolean, takesLogins: boolean | undefined, expected: string): void {
+    const check = new WebViewOriginCheck([], [], true, isUnlimited, undefined, takesLogins);
+
+    Assert.areEqual(expected, `${check.allowsRequest("https://user:secret@example.com/", [], true)} ${check.takesLogins}`);
+    Assert.isTrue(check.allowsRequest("https://example.com/", [], true));
+    Assert.isFalse(check.limited().allowsRequest("https://user:secret@example.com/", [], true));
   }
 
   @TestMethod

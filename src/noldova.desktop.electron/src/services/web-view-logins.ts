@@ -15,7 +15,6 @@ import { Resources } from "../resources.js";
 
 export class WebViewLogins {
   private readonly isOpen: boolean;
-  private readonly kept: Map<string, string> = new Map();
 
   public constructor(isOpen: boolean) {
     this.isOpen = isOpen;
@@ -42,20 +41,8 @@ export class WebViewLogins {
     return this.isOpen ? WebViewLogins.withoutLogin(address) : address;
   }
 
-  public keep(address: string, isLed: boolean = true): string {
-    const shown = this.hide(address);
-    if (shown !== address || !isLed)
-      this.kept.delete(shown);
-    if (shown === address)
-      return address;
-    this.kept.set(shown, address);
-    for (const oldest of [...this.kept.keys()].slice(0, -Resources.keptLogins))
-      this.kept.delete(oldest);
-    return shown;
-  }
-
-  public reveal(shown: string): string {
-    return this.kept.get(shown) ?? shown;
+  public hideText(text: string): string {
+    return this.isOpen ? text.replaceAll(Resources.loginInText, String.empty) : text;
   }
 
   public carry(asked: string, redirect: string): string {
@@ -72,7 +59,7 @@ export class WebViewLogins {
       return;
     for (const [index, value] of values.entries())
       if (Object.isString(value))
-        Reflect.set(values, index, WebViewLogins.withoutLogin(value));
+        Reflect.set(values, index, this.hideText(WebViewLogins.withoutLogin(value)));
       else if (Object.isObject(value))
         this.hideFields(value);
   }
@@ -81,27 +68,19 @@ export class WebViewLogins {
     return this.isOpen ? new WebViewHistory(history.entries.map(t => this.hideEntry(t)), history.index) : history;
   }
 
-  public revealHistory(history: WebViewHistory): WebViewHistory {
-    return new WebViewHistory(history.entries.map((t, i) => i === history.index && Object.isUndefined(t.pageState) ? { ...t, url: this.reveal(t.url) } : t), history.index);
-  }
-
-  public clear(): void {
-    this.kept.clear();
-  }
-
   private hideFields(value: object): void {
-    for (const field of Resources.addressFields) {
-      const address: unknown = Reflect.get(value, field);
-      if (!Object.isString(address))
+    for (const field of [...Resources.addressFields, ...Resources.pageTextFields]) {
+      const text: unknown = Reflect.get(value, field);
+      if (!Object.isString(text))
         continue;
-      const shown = Resources.followedAddressFields.includes(field) ? this.keep(address) : WebViewLogins.withoutLogin(address);
-      if (shown !== address)
+      const shown = Resources.addressFields.includes(field) ? WebViewLogins.withoutLogin(text) : this.hideText(text);
+      if (shown !== text)
         Reflect.set(value, field, shown);
     }
   }
 
   private hideEntry(entry: IWebViewHistoryEntry): IWebViewHistoryEntry {
-    const shown = { ...entry, url: WebViewLogins.withoutLogin(entry.url) };
+    const shown = { ...entry, url: WebViewLogins.withoutLogin(entry.url), title: this.hideText(entry.title) };
     if (Object.isUndefined(entry.pageState) || !Resources.heldLoginPattern.test(Buffer.from(entry.pageState, Resources.base64Encoding).toString(Resources.latin1Encoding).replaceAll(Resources.nullCharacter, String.empty)))
       return shown;
     return WebViewSavedSession.withState(shown, undefined);
