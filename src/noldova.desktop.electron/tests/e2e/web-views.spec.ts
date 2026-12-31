@@ -15,6 +15,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import type { Locator, Page } from "@playwright/test";
 
+import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { ClockWorkFixture } from "./fixtures/clock-work.fixture.ts";
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { CutServerFixture } from "./fixtures/cut-server.fixture.ts";
@@ -3406,42 +3407,51 @@ test.describe("web views", () => {
     }
   });
 
-  test("a module's web view refuses a page whose response came from a loopback address its allowed public name may not reach, judged by the address the engine reports for the response, after its server saw the request", async ({ mainProcess }) => {
-    const window = mainProcess.window;
-    const server = await startServerAsync();
-    try {
-      const port = portOf(server);
-      const origin = `http://${host}:${port}`;
-      const rebound = `http://${reboundName}:${port}`;
-      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-      await CommandSearchFixture.searchAsync(window, "Open the page");
-      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
-      await window.keyboard.press("Enter");
-      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
-      const id = await view(window, 0).getAttribute("data-view");
-      await requestAsync(window, "pages.allow", [origin, rebound]);
-      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
-      await expect(view(window, 0)).toHaveText("First page");
-      const script = `function FindProxyForURL(url, host) { return host === ${JSON.stringify(reboundName)} ? "PROXY ${host}:${port}" : "DIRECT"; }`;
-      expect(await mainProcess.application.evaluate(async ({ webContents }, pacScript) => {
-        const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-        if (Object.isUndefined(first))
-          return false;
-        await first.session.setProxy({ pacScript });
-        first.session.resolveProxy = () => Promise.resolve("DIRECT");
-        return true;
-      }, `data:application/x-ns-proxy-autoconfig;base64,${Buffer.from(script).toString("base64")}`)).toBe(true);
+  test.describe("in an app with agents", () => {
+    test.use({
+      mainProcessArguments: async ({}, use) => {
+        await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), permissionsModule: "notes" }));
+        await use([]);
+      }
+    });
 
-      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${rebound}/first` })).toEqual({ kind: "Started", origin: null });
+    test("a module's web view refuses a page whose response came from a loopback address its allowed public name may not reach, judged by the address the engine reports for the response, after its server saw the request", async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const server = await startServerAsync();
+      try {
+        const port = portOf(server);
+        const origin = `http://${host}:${port}`;
+        const rebound = `http://${reboundName}:${port}`;
+        await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+        await CommandSearchFixture.searchAsync(window, "Open the page");
+        await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+        await window.keyboard.press("Enter");
+        await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+        const id = await view(window, 0).getAttribute("data-view");
+        await requestAsync(window, "pages.allow", [origin, rebound]);
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/first` })).toEqual({ kind: "Started", origin: null });
+        await expect(view(window, 0)).toHaveText("First page");
+        const script = `function FindProxyForURL(url, host) { return host === ${JSON.stringify(reboundName)} ? "PROXY ${host}:${port}" : "DIRECT"; }`;
+        expect(await mainProcess.application.evaluate(async ({ webContents }, pacScript) => {
+          const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+          if (Object.isUndefined(first))
+            return false;
+          await first.session.setProxy({ pacScript });
+          first.session.resolveProxy = () => Promise.resolve("DIRECT");
+          return true;
+        }, `data:application/x-ns-proxy-autoconfig;base64,${Buffer.from(script).toString("base64")}`)).toBe(true);
 
-      await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} NavigationRefused`).length).toBe(1);
-      expect(proxiedRequests).toEqual([`GET ${rebound}/first`]);
-      await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origin}/first`, isLoading: false });
-      await expect(view(window, 0)).toHaveText("First page");
-    }
-    finally {
-      await stopServerAsync(server);
-    }
+        expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${rebound}/first` })).toEqual({ kind: "Started", origin: null });
+
+        await expect.poll(async () => (await eventsAsync(window)).filter(t => t === `${id} NavigationRefused`).length).toBe(1);
+        expect(proxiedRequests).toEqual([`GET ${rebound}/first`]);
+        await expect.poll(() => readFirstViewAddressAsync(mainProcess)).toEqual({ address: `${origin}/first`, isLoading: false });
+        await expect(view(window, 0)).toHaveText("First page");
+      }
+      finally {
+        await stopServerAsync(server);
+      }
+    });
   });
 
   test("a module's web view sends a frame of another allowed origin that navigates to an origin it doesn't allow to its own refused page, which names the view and ends the frame's scripts, reports FrameNavigationRefused, never NavigationRefused, and refuses that page when the page itself asks for it", async ({ mainProcess }) => {

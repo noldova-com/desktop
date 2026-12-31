@@ -3211,6 +3211,22 @@ export interface IMainProcessEnvironment {
   areWebConnectionsPartitioned(): boolean;
 
   /**
+   * Tells whether agents can act in the app, as `ProductInfo.permissionsModule` says. In an app without agents, web views open every address
+   * but the app's own endpoints. An app whose environment has no such method keeps the rules of an app with agents.
+   *
+   * @returns `true` when the app names a module that answers permission requests.
+   * @example
+   * ```ts
+   * import type { IMainProcessEnvironment } from "@noldova/desktop.electron";
+   *
+   * export function limitsAddresses(process: IMainProcessEnvironment): boolean {
+   *   return process.hasAgents?.() !== false;
+   * }
+   * ```
+   */
+  hasAgents?(): boolean;
+
+  /**
    * Reads which module may open addresses on this computer or its network for the person, as `ProductInfo.localAddressModule` says.
    *
    * @returns The module's id, or `null` when none may.
@@ -12963,7 +12979,8 @@ export declare class RuntimeStartup {
  * Judges a web view's addresses against its allowed origins. The address checks hold for every request of the view's profile: the URL
  * parses, is at most 32768 characters long, has a web scheme and no credentials, isn't link-local, unspecified or one of the app's own
  * loopback endpoints, and reaches a loopback or private host only when an exact allowed origin names it; a WebSocket connects only to an
- * allowed origin. The navigation checks add that a page or a frame loads only an allowed origin, or the empty page.
+ * allowed origin. An unlimited check, for an app without agents, refuses no kind of address but the app's own endpoints.
+ * The navigation checks add that a page or a frame loads only an allowed origin, or the empty page.
  */
 export declare class WebViewOriginCheck {
   /**
@@ -12974,6 +12991,8 @@ export declare class WebViewOriginCheck {
    * @param neverAllowedPorts The loopback ports of the app's own endpoints, refused even when an allowed origin names them, or a function
    * read at each check that answers them, or `null` while they are unknown, when every loopback port is refused; none by default.
    * @param areSitesOpen Whether sites may load at all: when `false`, every HTTP, HTTPS and WebSocket address is refused; `true` by default.
+   * @param isUnlimited Whether no kind of address is refused but the app's own endpoints, as in an app without agents; `false` by default.
+   * @param waitForPortsAsync Waits until the ports of the app's own endpoints are known, or can't be read; at once by default.
    * @example
    * ```ts
    * import { WebViewOriginCheck } from "@noldova/desktop.electron";
@@ -12982,7 +13001,12 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public constructor(localOrigins?: readonly string[], neverAllowedPorts?: readonly number[] | (() => ReadonlySet<number> | null),
-    areSitesOpen?: boolean);
+    areSitesOpen?: boolean, isUnlimited?: boolean, waitForPortsAsync?: () => Promise<void>);
+
+  /**
+   * Whether no kind of address is refused but the app's own endpoints.
+   */
+  public readonly isUnlimited: boolean;
 
   /**
    * Classifies an IP address, judging an IPv6 address that carries an IPv4 address, IPv4-mapped, IPv4-compatible or NAT64, as that IPv4
@@ -13031,9 +13055,9 @@ export declare class WebViewOriginCheck {
   public static isSiteOrigin(text: string): boolean;
 
   /**
-   * Finds the origin of an address on this computer or its network: one whose host is a loopback or private IP address, or a loopback name
+   * Finds the origin of an address on this computer or its network: one whose host is an IP address that isn't public, or a loopback name
    * such as `localhost`, or a name nobody owns on the internet: one without a dot, or one that ends in `.local`, `.home.arpa`, `.internal`,
-   * `.lan`, `.home` or `.localdomain`. A link-local or unspecified address has none, nor has any other name, whatever it resolves to.
+   * `.lan`, `.home` or `.localdomain`. No other name has one, whatever it resolves to.
    *
    * @param url The address; a WebSocket's counts as the `http:` or `https:` one of its host and port.
    * @returns The origin, or `null` when the address isn't such a one.
@@ -13098,6 +13122,64 @@ export declare class WebViewOriginCheck {
    * ```
    */
   public allowsLookup(url: string, allowed: readonly string[]): boolean;
+
+  /**
+   * Whether an address may be one of the app's own endpoints, in a check that refuses no other address: its port is one of theirs, and its
+   * host is any name, or a loopback or unspecified IP address. While the ports are unknown, every such host counts, whatever its port.
+   *
+   * @param url The address.
+   * @returns True when it may be one; always `false` in a check that isn't unlimited, which judges the endpoints in its other rules.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isOwn: boolean = new WebViewOriginCheck([], [4600], true, true).isOwnEndpoint("https://example.com:4600/");
+   * ```
+   */
+  public isOwnEndpoint(url: string): boolean;
+
+  /**
+   * Whether an address is refused since the app itself uses its port, as {@link WebViewOriginCheck.isOwnEndpoint} judges it with known ports.
+   *
+   * @param url The address.
+   * @returns True when the app uses the port; `false` while the ports are unknown.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isUsed: boolean = new WebViewOriginCheck([], [4600], true, true).usesPort("http://localhost:4600/");
+   * ```
+   */
+  public usesPort(url: string): boolean;
+
+  /**
+   * Waits until the ports of the app's own endpoints are known, then judges whether an address is none of them.
+   *
+   * @param url The address.
+   * @returns True when it is none of them; `false` for a name when the ports can't be read.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export function judgeAsync(check: WebViewOriginCheck): Promise<boolean> {
+   *   return check.isPastEndpointsAsync("https://example.com/");
+   * }
+   * ```
+   */
+  public isPastEndpointsAsync(url: string): Promise<boolean>;
+
+  /**
+   * Gives the check with every rule on addresses, for the HTTP cache, which keeps no answer of a local address in any app.
+   *
+   * @returns This check when it isn't unlimited, otherwise one with the same endpoints that is not.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const check: WebViewOriginCheck = new WebViewOriginCheck([], [4600], true, true).limited();
+   * ```
+   */
+  public limited(): WebViewOriginCheck;
 
   /**
    * Judges the address a request connected to, or its name resolved to: a public address passes, a loopback or private one only for a

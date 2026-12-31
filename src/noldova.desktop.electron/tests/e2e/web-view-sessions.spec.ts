@@ -287,16 +287,35 @@ test.describe("web view sessions in a browser app", () => {
   });
 });
 
-test("Back as the site of a reopened tab answers shows the site before it, and Forward returns", async ({ mainProcess }) => {
+test.describe("web view sessions in an app with agents", () => {
+  test.use({
+    mainProcessArguments: async ({}, use) => {
+      await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), permissionsModule: "notes" }));
+      await use([]);
+    }
+  });
+
+  test("Back as the site of a reopened tab answers shows the site before it, and Forward returns", async ({ mainProcess }) => {
+    await using reopened = await WebViewReopenedFixture.openAsync(mainProcess);
+    await reopened.reopenAsync();
+
+    expect(await reopened.goBackAsItAnswersAsync()).toMatchObject({ kind: "Started" });
+    await expect(reopened.view).toHaveAttribute("data-address", reopened.before);
+    await expect(reopened.view).toHaveText("First");
+    expect(await reopened.readStepsAsync()).toEqual(["asked", "answered", `shown ${reopened.shown}`, "back", `shown ${reopened.before}`]);
+    expect(await reopened.actAsync("Forward")).toMatchObject({ kind: "Started" });
+    await expect(reopened.view).toHaveAttribute("data-address", reopened.shown);
+    await expect(reopened.view).toHaveText("Second");
+    mainProcess.acceptFailures(unprotected);
+  });
+});
+
+test("Back before the site of a reopened tab answers shows the site before it", async ({ mainProcess }) => {
   await using reopened = await WebViewReopenedFixture.openAsync(mainProcess);
   await reopened.reopenAsync();
 
-  expect(await reopened.goBackAsItAnswersAsync()).toMatchObject({ kind: "Started" });
+  expect(await reopened.actAsync("Back")).toMatchObject({ kind: "Started" });
   await expect(reopened.view).toHaveAttribute("data-address", reopened.before);
   await expect(reopened.view).toHaveText("First");
-  expect(await reopened.readStepsAsync()).toEqual(["asked", "answered", `shown ${reopened.shown}`, "back", `shown ${reopened.before}`]);
-  expect(await reopened.actAsync("Forward")).toMatchObject({ kind: "Started" });
-  await expect(reopened.view).toHaveAttribute("data-address", reopened.shown);
-  await expect(reopened.view).toHaveText("Second");
   mainProcess.acceptFailures(unprotected);
 });

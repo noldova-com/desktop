@@ -1055,6 +1055,16 @@ export class WebViewHost {
     return { cancel: false, requestHeaders: lead.headersOf(request, answer.requestHeaders ?? request.requestHeaders ?? {}, cookies) };
   }
 
+  private async handOverAsync<T extends { readonly cancel: boolean }>(request: IWebViewRequest, answer: T, callback: (answer: T | { readonly cancel: true }) => void,
+    refuse?: () => void): Promise<void> {
+    if (!answer.cancel && this.check.isOwnEndpoint(request.url))
+      await this.check.isPastEndpointsAsync(request.url);
+    const isRefused = this.check.isOwnEndpoint(request.url);
+    if (isRefused && !answer.cancel)
+      refuse?.();
+    callback(isRefused ? { cancel: true } : answer);
+  }
+
   private judgeHeaders(partition: string, session: IWebViewSession, request: IWebViewRequest): IWebViewHeadersAnswer {
     if (this.serviceWorkerScripts.note(request))
       return { cancel: true };
@@ -1112,6 +1122,10 @@ export class WebViewHost {
         callback(false);
         return;
       }
+      if (this.reachesNetwork(permission)) {
+        callback(true);
+        return;
+      }
       if (permission === Resources.fullScreenPermission && !Object.isNull(open)) {
         open.askFullScreen(request);
         callback(true);
@@ -1131,6 +1145,8 @@ export class WebViewHost {
     });
     session.setPermissionCheckHandler((contents, permission, request) => {
       const open = this.findByContents(contents?.id);
+      if (this.reachesNetwork(permission))
+        return open?.showsFile !== true;
       return !Object.isNull(open) && !open.showsFile && (permission === Resources.copyPermission || open.permissions.allows(WebViewPermissionNames.read(permission, request.mediaTypes ?? []), request));
     });
     session.setDevicePermissionHandler(() => false);
@@ -1153,7 +1169,7 @@ export class WebViewHost {
       }
       const popUp = this.findPopUp(request.webContentsId);
       if (!Object.isNull(popUp)) {
-        void popUp.judgeRequestAsync(request).then(callback);
+        void popUp.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback));
         return;
       }
       const open = this.findByContents(request.webContentsId);
@@ -1162,9 +1178,11 @@ export class WebViewHost {
       if (Object.isNull(open) && this.allowsIconRequest(partition, request))
         callback({ cancel: false });
       else if (Object.isNull(open))
-        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(callback);
-      else
-        void open.judgeRequestAsync(request).then(callback);
+        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(t => this.handOverAsync(request, t, callback));
+      else {
+        const refuse = open.prepareRefusal(request);
+        void open.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback, refuse));
+      }
     });
     session.onBeforeSendHeaders((request, callback) => {
       const open = this.findByContents(request.webContentsId);
@@ -1173,8 +1191,9 @@ export class WebViewHost {
         callback(Object.isNullOrUndefined(ticket) ? { cancel: true } : { cancel: false, requestHeaders: { [Resources.savedPageTicket]: ticket } });
         return;
       }
+      const refuse = open?.prepareRefusal(request);
       void this.judgeHeadersAsync(partition, session, request)
-        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(callback);
+        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(request, t, callback, refuse));
     });
     session.onHeadersReceived((request, answer) => {
       if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
@@ -1182,9 +1201,11 @@ export class WebViewHost {
         answer({ cancel: !page?.access.active && !page?.isFailure(request.id, request.url) });
         return;
       }
-      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel).then(() => answer(this.serviceWorkerScripts.guard(request, response)));
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
+      const refuse = open?.prepareRefusal(request);
+      const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel)
+        .then(() => this.handOverAsync(request, this.serviceWorkerScripts.guard(request, response), answer, refuse));
       if (!Object.isNull(popUp))
         void popUp.judgeResponseAsync(request).then(callback);
       else if (Object.isNull(open) && (this.allowsIconRequest(partition, request) || this.isStoragePage(request)))
@@ -1195,6 +1216,7 @@ export class WebViewHost {
         void open.judgeResponseAsync(request).then(callback);
     });
     session.onResponseStarted(response => {
+      cache.noteStarted(response);
       if (cache.refusesStored(response))
         (this.findPopUp(response.webContentsId) ?? this.findByContents(response.webContentsId))?.contents?.stop();
     });
@@ -1291,6 +1313,10 @@ export class WebViewHost {
 
   private allowsIconRequest(partition: string, request: IWebViewRequest): boolean {
     return Object.isUndefined(request.webContentsId) && [...this.views.values()].some(t => t.partition === partition && t.allowsIconRequest(request));
+  }
+
+  private reachesNetwork(permission: string): boolean {
+    return this.check.isUnlimited && Resources.localNetworkPermissions.includes(permission);
   }
 
   private findPopUp(contentsId: number | null | undefined): WebViewPopUp | null {

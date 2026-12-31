@@ -22,6 +22,7 @@ export class WebViewEventTests {
     [WebViewEventKind.LinkPressed, { address: "https://example.net/" }],
     [WebViewEventKind.PageUsed, { origin: "https://example.net" }],
     [WebViewEventKind.NavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: true, fromPress: false, isUnreachable: true, isProxied: true }],
+    [WebViewEventKind.NavigationRefused, { address: "http://nas:4600/", origin: "http://nas:4600", isRedirect: false, fromPress: false, isAppPort: true }],
     [WebViewEventKind.FrameNavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: false, frameId: 7 }],
     [WebViewEventKind.PopUpRefused, { origin: "https://example.net" }],
     [WebViewEventKind.Crashed, {}],
@@ -192,7 +193,8 @@ export class WebViewEventTests {
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: null },
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: "yes" },
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false, fromPress: false, isUnreachable: "yes" },
-        { address: "http://nas/", origin: "http://nas", isRedirect: false, fromPress: false, isUnreachable: true, isProxied: "yes" }
+        { address: "http://nas/", origin: "http://nas", isRedirect: false, fromPress: false, isUnreachable: true, isProxied: "yes" },
+        { address: "http://nas:4600/", origin: "http://nas:4600", isRedirect: false, fromPress: false, isAppPort: "yes" }
       ]],
       [WebViewEventKind.Protocol, [
         { method: "Page.loadEventFired", params: [], isCut: false }

@@ -49,9 +49,14 @@ export class RuntimePart implements IRuntimePart {
         const publicOrigins = RuntimePart.field(payload, Resources.publicOriginsField);
         const list = Array.isArray(publicOrigins) ? publicOrigins : payload;
         const origins = Array.isArray(list) ? list.filter(Object.isString) : [];
-        await Promise.all(views.list().map(t => views.setAllowedOriginsAsync(t.id, origins, Array.isArray(publicOrigins))));
+        const view = RuntimePart.field(payload, Resources.viewField);
+        const chosen = views.list().filter((_info, index) => !Number.isInteger(view) || index === view);
+        await Promise.all(chosen.map(t => views.setAllowedOriginsAsync(t.id, origins, Array.isArray(publicOrigins))));
         return null;
       }
+    });
+    context.registerMethod(Resources.openEndpointMethod, {
+      handleAsync: async () => (await context.tools.openEndpointAsync({ handleAsync: () => Promise.resolve() })).url
     });
     context.registerMethod(Resources.navigateMethod, {
       handleAsync: async request => {

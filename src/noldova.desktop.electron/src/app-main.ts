@@ -199,6 +199,7 @@ await MainProcess.startAsync(
     readAccountHomeFolder: () => userInfo().homedir,
     isElevated: () => WindowsElevation.create()?.isElevated() ?? false,
     areWebConnectionsPartitioned: () => ModuleDeclarationReader.read(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)).some(t => t.webViews?.privacy?.partitionConnections === true),
+    hasAgents: () => !Object.isNull(ProductInfo.current.permissionsModule),
     readLocalAddressModule: () => ProductInfo.current.localAddressModule,
     readWebViewsAsync: async () => new Map((await ModuleDeclarationReader.readAsync(ModuleDeclarationReader.locate(RuntimeEntry.entryPath)))
       .flatMap(t => Object.isNull(t.webViews) ? [] : [[t.id, t.webViews] as const]))

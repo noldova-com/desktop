@@ -20,6 +20,7 @@ import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewCacheGuard {
   private readonly check: WebViewOriginCheck;
+  private readonly needsProof: boolean;
   private readonly log: (text: string) => void;
   private readonly sign: WebViewCacheSign | null;
   private readonly ready: Promise<void>;
@@ -34,7 +35,8 @@ export class WebViewCacheGuard {
 
   public constructor(session: IWebViewSession, check: WebViewOriginCheck, log: (text: string) => void, sign: WebViewCacheSign | null) {
     this.session = session;
-    this.check = check;
+    this.check = check.limited();
+    this.needsProof = check.isUnlimited;
     this.log = log;
     this.sign = sign;
     this.ready = Object.isNull(sign) ? Promise.resolve() : this.startAsync(sign);
@@ -73,6 +75,13 @@ export class WebViewCacheGuard {
       await this.clearAsync(new URL(address).origin);
     if (isAllowed)
       use?.pass();
+  }
+
+  public noteStarted(response: IWebViewRequest): void {
+    const address = WebViewCacheGuard.addressOf(response.url);
+    const isUnproven = this.needsProof && response.fromCache !== true && String.isNullOrWhitespace(response.ip ?? String.empty);
+    if (isUnproven && !Object.isNull(address) && this.running.get(response.id)?.goesPastCache !== true)
+      void this.clearAsync(new URL(address).origin);
   }
 
   public refusesStored(response: IWebViewRequest): boolean {
@@ -214,7 +223,7 @@ export class WebViewCacheGuard {
   private async isElsewhereAsync(url: string): Promise<boolean> {
     const host = new URL(url).hostname.replace(Resources.webViewBracketsPattern, String.empty);
     const [isProxied, addresses] = await Promise.all([this.isProxiedAsync(url), isIP(host) !== 0 ? [host] : this.session.resolveHostAsync(host).catch(() => [])]);
-    return isProxied || addresses.some(t => !this.check.allowsConnection(url, [], t));
+    return isProxied || (this.needsProof && addresses.length === 0) || addresses.some(t => !this.check.allowsConnection(url, [], t));
   }
 
   private async cameFromElsewhereAsync(request: IWebViewRequest): Promise<boolean> {

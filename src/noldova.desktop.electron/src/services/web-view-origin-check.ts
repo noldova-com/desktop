@@ -20,11 +20,16 @@ export class WebViewOriginCheck {
   private readonly localOrigins: ReadonlySet<string>;
   private readonly readNeverAllowedPorts: () => ReadonlySet<number> | null;
   private readonly areSitesOpen: boolean;
+  private readonly waitForPortsAsync: () => Promise<void>;
+
+  public readonly isUnlimited: boolean;
 
   public constructor(localOrigins: readonly string[] = [], neverAllowedPorts: readonly number[] | (() => ReadonlySet<number> | null) = [],
-    areSitesOpen: boolean = true) {
+    areSitesOpen: boolean = true, isUnlimited: boolean = false, waitForPortsAsync: () => Promise<void> = () => Promise.resolve()) {
     this.localOrigins = new Set(localOrigins);
     this.areSitesOpen = areSitesOpen;
+    this.isUnlimited = isUnlimited;
+    this.waitForPortsAsync = waitForPortsAsync;
     if (Object.isFunction(neverAllowedPorts))
       this.readNeverAllowedPorts = neverAllowedPorts;
     else {
@@ -82,7 +87,8 @@ export class WebViewOriginCheck {
       return null;
     const kind = WebViewOriginCheck.classifyHost(parsed);
     const origin = WebViewOriginCheck.originOf(parsed);
-    return kind === WebAddressKind.Loopback || kind === WebAddressKind.Private || (WebViewLocalNames.covers(parsed) && !this.localOrigins.has(origin)) ? origin : null;
+    const isLocal = kind === WebAddressKind.Loopback || kind === WebAddressKind.Private || (this.isUnlimited && kind !== WebAddressKind.Public);
+    return isLocal || (WebViewLocalNames.covers(parsed) && !this.localOrigins.has(origin)) ? origin : null;
   }
 
   public allowsRequest(url: string, allowed: readonly string[], allowPublicSockets: boolean = false): boolean {
@@ -97,12 +103,14 @@ export class WebViewOriginCheck {
     if (parsed.username.length > 0 || parsed.password.length > 0)
       return false;
     const kind = WebViewOriginCheck.classifyHost(parsed);
+    const origin = WebViewOriginCheck.originOf(parsed);
+    if (this.isUnlimited)
+      return !this.isKnownEndpoint(parsed, kind) && (Object.isUndefined(socketScheme) || allowPublicSockets || WebViewOriginCheck.matches(origin, allowed));
     if (kind === WebAddressKind.LinkLocal || kind === WebAddressKind.Unspecified)
       return false;
     const isNamed = WebViewLocalNames.covers(parsed);
     if ((kind === WebAddressKind.Loopback || isNamed) && this.isNeverAllowed(parsed))
       return false;
-    const origin = WebViewOriginCheck.originOf(parsed);
     if (kind === WebAddressKind.Loopback || kind === WebAddressKind.Private)
       return allowed.includes(origin);
     if (isNamed)
@@ -127,7 +135,30 @@ export class WebViewOriginCheck {
       || WebViewOriginCheck.matches(WebViewOriginCheck.originOf(parsed), allowed));
   }
 
+  public isOwnEndpoint(url: string): boolean {
+    const parsed = this.isUnlimited ? URL.parse(url) : null;
+    if (Object.isNull(parsed) || (!Resources.webViewSchemes.includes(parsed.protocol) && !Resources.webViewSocketSchemes.has(parsed.protocol)))
+      return false;
+    return WebViewOriginCheck.mayBeThisComputer(parsed, WebViewOriginCheck.classifyHost(parsed)) && this.isNeverAllowed(parsed);
+  }
+
+  public usesPort(url: string): boolean {
+    return !Object.isNull(this.readNeverAllowedPorts()) && this.isOwnEndpoint(url);
+  }
+
+  public async isPastEndpointsAsync(url: string): Promise<boolean> {
+    if (this.isOwnEndpoint(url))
+      await this.waitForPortsAsync();
+    return !this.isOwnEndpoint(url);
+  }
+
+  public limited(): WebViewOriginCheck {
+    return this.isUnlimited ? new WebViewOriginCheck([...this.localOrigins], this.readNeverAllowedPorts, this.areSitesOpen) : this;
+  }
+
   public allowsConnection(url: string, allowed: readonly string[], address: string | null): boolean {
+    if (this.isUnlimited)
+      return !this.isOwnEndpoint(url);
     const parsed = URL.parse(url);
     if (Object.isNull(parsed) || Object.isNull(address) || isIP(WebViewOriginCheck.plainHost(address)) === 0)
       return false;
@@ -152,6 +183,14 @@ export class WebViewOriginCheck {
   private static originOf(url: URL): string {
     const socketScheme = Resources.webViewSocketSchemes.get(url.protocol);
     return Object.isUndefined(socketScheme) ? url.origin : `${socketScheme}${Resources.webViewOriginSeparator}${url.host}`;
+  }
+
+  private static mayBeThisComputer(url: URL, kind: WebAddressKind): boolean {
+    return kind === WebAddressKind.Loopback || kind === WebAddressKind.Unspecified || isIP(WebViewOriginCheck.plainHost(url.hostname)) === 0;
+  }
+
+  private isKnownEndpoint(url: URL, kind: WebAddressKind): boolean {
+    return !Object.isNull(this.readNeverAllowedPorts()) && WebViewOriginCheck.mayBeThisComputer(url, kind) && this.isNeverAllowed(url);
   }
 
   private isNeverAllowed(url: URL): boolean {
