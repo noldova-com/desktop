@@ -253,7 +253,7 @@ export class NotificationBlockTests {
     const opened = await ipcMain.invoke("desktop:openNotificationSettings", event);
     const refused = [await ipcMain.invoke("desktop:readNotificationsBlocked", stranger), await ipcMain.invoke("desktop:openNotificationSettings", stranger)];
     notifications.readStatusAsync = () => Promise.resolve(NotificationBlockTests.ALLOWED);
-    window.focus();
+    window.gainFocus();
     await Condition.waitAsync(() => window.webContents.sent.filter(t => t[0] === "desktop:notificationsBlocked").length > 1);
 
     Assert.areEqual("[true,false]", JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:notificationsBlocked").map(t => t[1])));

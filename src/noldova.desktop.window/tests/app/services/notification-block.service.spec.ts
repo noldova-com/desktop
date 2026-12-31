@@ -66,25 +66,27 @@ describe("NotificationBlockService", () => {
   });
 
   it("keeps a change that comes before the first answer", async () => {
-    const first = Promise.withResolvers<boolean>();
-    bridge.notificationsBlocked = first.promise;
+    let answer: (isBlocked: boolean) => void = () => undefined;
+    const first = new Promise<boolean>(resolve => answer = resolve);
+    bridge.notificationsBlocked = first;
     TestBed.inject(NotificationBlockService);
     bridge.changeNotificationsBlocked(true);
-    first.resolve(false);
-    await first.promise;
+    answer(false);
+    await first;
     await Promise.resolve();
 
     expect(shown()).toEqual(blocked);
   });
 
   it("says nothing with a first answer that comes once the window has closed", async () => {
-    const first = Promise.withResolvers<boolean>();
-    bridge.notificationsBlocked = first.promise;
+    let answer: (isBlocked: boolean) => void = () => undefined;
+    const first = new Promise<boolean>(resolve => answer = resolve);
+    bridge.notificationsBlocked = first;
     TestBed.inject(NotificationBlockService);
     const notes = TestBed.inject(SettingNoteService);
     TestBed.resetTestingModule();
-    first.resolve(true);
-    await first.promise;
+    answer(true);
+    await first;
     await Promise.resolve();
 
     expect(notes.read("desktop.doNotDisturb")).toBeNull();
