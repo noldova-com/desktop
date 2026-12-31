@@ -66,10 +66,14 @@ export class HeldTerminals {
     handle(HeldTerminalMethods.start, async t => await this.startAsync(HeldTerminalStart.fromJson(t.payload), t.connection));
     handle(HeldTerminalMethods.list, async t => {
       const moduleId = HeldTerminals.readModule(t.payload);
-      await Promise.all([...this.spawning].filter(([, id]) => id === moduleId).map(([ready]) => ready));
+      await this.waitForSpawnsAsync(moduleId);
       return this.list(moduleId).map(u => u.toJson());
     });
-    handle(HeldTerminalMethods.attach, t => this.attach(HeldTerminalName.fromJson(t.payload), t.connection).toJson());
+    handle(HeldTerminalMethods.attach, async t => {
+      const name = HeldTerminalName.fromJson(t.payload);
+      await this.waitForSpawnsAsync(name.moduleId);
+      return this.attach(name, t.connection).toJson();
+    });
     handle(HeldTerminalMethods.detach, t => this.act(HeldTerminalName.fromJson(t.payload), u => u.detach(t.connection)));
     handle(HeldTerminalMethods.write, t => this.write(HeldTerminalText.fromJson(t.payload)));
     handle(HeldTerminalMethods.resize, t => this.resize(HeldTerminalSize.fromJson(t.payload)));
@@ -189,7 +193,12 @@ export class HeldTerminals {
     return this.act(signal.name, t => t.kill(signal.signal));
   }
 
+  private async waitForSpawnsAsync(moduleId: string): Promise<void> {
+    await Promise.all([...this.spawning].filter(([, id]) => id === moduleId).map(([ready]) => ready));
+  }
+
   private async forgetAsync(name: HeldTerminalName): Promise<string> {
+    await this.waitForSpawnsAsync(name.moduleId);
     const terminal = this.find(name);
     const unended = await this.endAsync([terminal]);
     if (unended.includes(terminal))

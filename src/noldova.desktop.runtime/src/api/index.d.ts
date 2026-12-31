@@ -10907,7 +10907,7 @@ export interface IRuntimePartContext {
    * @returns A promise of the records, empty while no terminal host runs;
    * it starts none.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10931,7 +10931,7 @@ export interface IRuntimePartContext {
    * @returns A promise of the terminal host, or `null` while none runs; it
    * starts none.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10959,7 +10959,7 @@ export interface IRuntimePartContext {
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10984,7 +10984,7 @@ export interface IRuntimePartContext {
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16196,7 +16196,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    *
    * @returns A promise of the module's lasting pseudo-terminals.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16215,7 +16215,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    *
    * @returns A promise of the terminal host, or `null` while none runs.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16237,7 +16237,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16260,7 +16260,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -18740,7 +18740,7 @@ export declare class ProcessSupervisor {
    * @param moduleId The module.
    * @returns A promise of the records, empty without a terminal host.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { LastingPseudoTerminalRecord, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18758,7 +18758,7 @@ export declare class ProcessSupervisor {
    *
    * @returns A promise of the terminal host, or `null` without one.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { LastingPseudoTerminalHost, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18780,7 +18780,7 @@ export declare class ProcessSupervisor {
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { AttachedPseudoTerminal, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18803,7 +18803,7 @@ export declare class ProcessSupervisor {
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached.
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";

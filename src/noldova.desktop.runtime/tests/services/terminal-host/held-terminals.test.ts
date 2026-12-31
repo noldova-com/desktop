@@ -199,6 +199,30 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
+  public async findsAShellToAttachToOrForgetWhileItsLibraryIsBeingCopied(): Promise<void> {
+    const copies = new FakeCopies();
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create());
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+    const name = HeldTerminalsTests.NAME.toJson();
+
+    const first = terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const attached = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, name, 2);
+    await first;
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, name, 1);
+    copies.handle = new FakeHandle(0);
+    const second = Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    const outcome = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, name, 1);
+    const refused = await second;
+
+    Assert.isNotNull(attached);
+    Assert.isNotNull(outcome);
+    Assert.areEqual(FailureCode.NotFound, refused.failure.code);
+    Assert.areEqual("kill default", copies.handle.calls.at(-1));
+    Assert.areEqual(0, terminals.count);
+  }
+
+  @TestMethod
   public async refusesASecondStartOfAKeyWhileTheFirstIsStillStarting(): Promise<void> {
     const terminals = new HeldTerminals(new FakeCopies(), "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
 

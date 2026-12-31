@@ -15,6 +15,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
 import { PseudoTerminalStopOutcome } from "../../../src/enums/pseudo-terminal-stop-outcome.js";
+import { CallUnansweredException } from "../../../src/exceptions/call-unanswered.exception.js";
 import { ConnectionClosedException } from "../../../src/exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../../src/exceptions/pseudo-terminal-key-taken.exception.js";
@@ -353,12 +354,29 @@ export class HeldTerminalLinkTests {
     await link.startAsync(fixture.createStart(name));
     const forgetting = link.forgetAsync(name);
     connector.latest?.close();
-    const failed = await Assert.throwsAsync(() => forgetting, ConnectionClosedException);
+    const failed = await Assert.throwsAsync(() => forgetting, TerminalHostUnreachableException);
     await other.forgetAsync(name);
     await link.closeAsync();
     await other.closeAsync();
 
-    Assert.isNotNull(failed);
+    Assert.isTrue(failed.cause instanceof ConnectionClosedException);
+  }
+
+  @TestMethod
+  public async failsAListWithItsOwnErrorWhenTheConnectionDropsBeforeTheAnswer(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const connector = new CapturingConnector(fixture.connector);
+    const link = new HeldTerminalLink(connector, new PassThrough());
+
+    await link.listAsync("notes");
+    const listing = link.listAsync("notes");
+    connector.latest?.close();
+    const failed = await Assert.throwsAsync(() => listing, TerminalHostUnreachableException);
+    const later = await link.listAsync("notes");
+    await link.closeAsync();
+
+    Assert.isTrue(failed.cause instanceof ConnectionClosedException);
+    Assert.areEqual(0, later.length);
   }
 
   @TestMethod
@@ -396,6 +414,22 @@ export class HeldTerminalLinkTests {
 
         Assert.areEqual(PseudoTerminalStopOutcome.MayStillRun, outcome);
         await link.closeAsync();
+      });
+  }
+
+  @TestMethod
+  public failsAListWithItsOwnErrorWhenTheTerminalHostGivesNoAnswer(): Promise<void> {
+    return RuntimeClientFixture.runRawAsync(
+      (_frame, index) => index === 0 ? [RuntimeClientFixture.AUTHENTICATED] : [],
+      async (server, listener) => {
+        const settings = new ClientSettings(undefined, 1, 1);
+        const client = await RuntimeClient.connectAsync(Endpoint.parse(server.endpoint.toString()), "token", RuntimeServerFixture.IDENTITY, "main", listener, settings);
+        const link = new HeldTerminalLink(new ScriptedConnectorFixture(() => Promise.resolve(client), () => Promise.resolve(client)), new PassThrough());
+
+        const failed = await Assert.throwsAsync(() => link.listAsync("notes"), TerminalHostUnreachableException);
+        await link.closeAsync();
+
+        Assert.isTrue(failed.cause instanceof CallUnansweredException);
       });
   }
 

@@ -173,9 +173,11 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     }
     catch (error) {
       if (error instanceof RuntimeUnreachableException) {
-        if (onlyFinds && TerminalHostConnector.isHeld(options))
+        const isRunning = ProcessSignals.isRunning(discovery.processId);
+        const mayHoldNoLock = isRunning && discovery.build !== this.identity.fingerprint;
+        if (onlyFinds && (mayHoldNoLock || TerminalHostConnector.isHeld(options)))
           throw error;
-        if (ProcessSignals.isRunning(discovery.processId))
+        if (isRunning)
           this.log(Resources.formatTerminalHostUnreachable(discovery.processId, String(error)));
         return null;
       }

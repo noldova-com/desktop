@@ -15,6 +15,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { type Event, type Failure, FailureCode, type QualifiedName, type Response } from "@noldova/desktop.protocol";
 
 import { PseudoTerminalStopOutcome } from "../../enums/pseudo-terminal-stop-outcome.js";
+import { CallUnansweredException } from "../../exceptions/call-unanswered.exception.js";
 import { ConnectionClosedException } from "../../exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
@@ -215,7 +216,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null, starts: boolean, checkCall?: () => void): Promise<JsonValue> {
     const client = await this.findClientAsync(starts);
     checkCall?.();
-    const response = Object.isNull(client) ? null : await this.answerAsync(client, method, payload);
+    const response = Object.isNull(client) ? null : await this.answerAsync(client, method, payload, starts);
     if (Object.isNull(response)) {
       if (Object.isNull(name))
         return null;
@@ -231,13 +232,15 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     throw new MethodFailureException(failure);
   }
 
-  private async answerAsync(client: RuntimeClient, method: QualifiedName, payload: JsonValue): Promise<Response | null> {
+  private async answerAsync(client: RuntimeClient, method: QualifiedName, payload: JsonValue, starts: boolean): Promise<Response | null> {
     try {
       return await client.callAsync(method, payload);
     }
     catch (error) {
       if (this.isEnding && error instanceof ConnectionClosedException)
         return null;
+      if (!starts && (error instanceof ConnectionClosedException || error instanceof CallUnansweredException))
+        throw HeldTerminalLink.unreachable(error);
       throw error;
     }
   }

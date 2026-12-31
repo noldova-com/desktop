@@ -250,6 +250,23 @@ export class TerminalHostConnectorTests {
   }
 
   @TestMethod
+  public async failsAFindOfAnotherBuildsHostWithoutALockWhileItsProcessRuns(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-thc-");
+    const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
+    const connector = TerminalHostConnectorTests.create(dataDirectory, new InProcessStarter(), 1_000);
+    const ended = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
+    await once(ended, "exit");
+
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, process.pid, "earlier-build");
+    const whenRunning = await Assert.throwsAsync(() => connector.findAsync(new ClientListenerFixture()), RuntimeUnreachableException);
+    await TerminalHostConnectorTests.publishAsync(dataDirectory, 1, ended.pid ?? 0, "earlier-build");
+    const whenEnded = await connector.findAsync(new ClientListenerFixture());
+
+    Assert.isNotNull(whenRunning);
+    Assert.isNull(whenEnded);
+  }
+
+  @TestMethod
   public async leavesAHostThatStillRunsButFailsTheHandshakeAndStartsNoOther(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-thc-");
     const dataDirectory = await TerminalHostConnectorTests.createDataDirectoryAsync(folder.path);
@@ -518,9 +535,9 @@ export class TerminalHostConnectorTests {
     return new ClosingListenerFixture(server);
   }
 
-  private static async publishAsync(dataDirectory: DataDirectory, port: number, processId: number): Promise<void> {
+  private static async publishAsync(dataDirectory: DataDirectory, port: number, processId: number, build: string = RuntimeBuild.identity.fingerprint): Promise<void> {
     const discovery = new RuntimeDiscovery(`tcp://127.0.0.1:${port}`, "host-token", processId, process.execPath, RuntimeBuild.identity.productVersion,
-      RuntimeBuild.identity.protocolVersion, RuntimeBuild.identity.fingerprint);
+      RuntimeBuild.identity.protocolVersion, build);
     await writeFile(dataDirectory.terminalHostFile, `${JSON.stringify(discovery.toJson())}\n`);
   }
 
