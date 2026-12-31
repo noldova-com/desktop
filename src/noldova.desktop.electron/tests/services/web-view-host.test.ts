@@ -2585,6 +2585,42 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("the first one first", 0, 1)
+  @TestData("the second one first", 1, 0)
+  public async opensEachNewWindowsAddressWithItsOwnLoginOnce(_name: string, first: number, second: number): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ newWindows: true })]]);
+    process.agents = false;
+    const fake = new FakeElectron();
+    fake.webViews.takesLogins = true;
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, fake, new FakeDeviceIdentity(), process);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const url = "https://example.com/next";
+    const logins = ["first", "second"].map(t => `https://${t}:word@example.com/next`);
+    const navigateAsync = (view: string, form: unknown): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", MainProcessStartFixture.trustedEvent("linux"), "browser",
+      view, url, false, false, false, false, "https://example.com", form));
+    for (const view of ["1", "2", "3"]) {
+      await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: view });
+      await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, view, []);
+    }
+    for (const login of logins)
+      WebViewHostTests.view(electron, 0).contents.openWindow(url, "https://example.com/", "foreground-tab", undefined, null, login);
+    const events = (): readonly unknown[] => WebViewHostTests.windowEvents(window).filter(t => t["kind"] === "NewWindowRequested").map(t => WebViewHostTests.details(t)["form"]);
+    await Condition.waitAsync(() => events().length === 2);
+    const forms = events();
+
+    await Promise.all([first, second].map(t => navigateAsync(String(t + 2), forms[t])));
+    const loads = [1, 2].map(t => WebViewHostTests.view(electron, t).contents.calls.filter(u => u.startsWith("load https:")).join());
+    await navigateAsync("2", forms[1]);
+
+    Assert.areEqual(logins.map(t => `load ${t}`).join("|"), loads.join("|"));
+    Assert.areEqual(`load ${url}`, WebViewHostTests.view(electron, 1).contents.calls.at(-1));
+    Assert.isFalse(JSON.stringify(WebViewHostTests.windowEvents(window)).includes("word"));
+  }
+
+  @TestMethod
   public async navigatesOnlyToAnAllowedOriginWhoseNameResolvesToAddressesTheCheckAllowsOrToNone(): Promise<void> {
     const [electron, launcher, connection] = await WebViewHostTests.startAsync();
     const event = MainProcessStartFixture.trustedEvent("linux");
