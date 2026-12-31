@@ -39,6 +39,9 @@ const hasRoomForAsync = (mainProcess: MainProcessFixture, bounds: Rectangle): Pr
     return width <= workArea.width && height <= workArea.height;
   }, bounds);
 
+const keepOnTopAsync = (mainProcess: MainProcessFixture): Promise<void> =>
+  mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setAlwaysOnTop(true));
+
 const placeAsync = (mainProcess: MainProcessFixture, bounds: Rectangle): Promise<void> =>
   mainProcess.application.evaluate(({ BrowserWindow, screen }, { x, y, width, height }) => {
     const { workArea } = screen.getPrimaryDisplay();
@@ -138,6 +141,7 @@ test.describe("a maximized window on Windows", () => {
           };
           await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
           expect(await readTouchControls(mainProcess)).toBe("disabled");
+          await keepOnTopAsync(mainProcess);
           const placedFirst = await placeAndReadAsync();
           expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
           await maximizeAsync(mainProcess, systemMouse);
@@ -152,6 +156,7 @@ test.describe("a maximized window on Windows", () => {
           await expect.poll(() => mainProcess.isVisibleAsync()).toBe(true);
           await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
           await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
+          await keepOnTopAsync(mainProcess);
 
           await test.step("opened maximized", async step => {
             step.skip(name === byFinger && !hasRoom,
