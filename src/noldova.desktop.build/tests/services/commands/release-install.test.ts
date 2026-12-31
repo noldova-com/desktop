@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { PackageContents } from "../../../src/models/packaging/package-contents.js";
+import { PackageReport } from "../../../src/models/packaging/package-report.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { Resources } from "../../../src/resources.js";
 import { ReleaseInstall } from "../../../src/services/commands/release-install.js";
@@ -40,6 +41,16 @@ export class ReleaseInstallTests {
     Assert.isTrue(result.output.startsWith(`Checked ${ReleaseInstallTests.NAME}, the file the release publishes: its SHA-256 is ${ReleaseInstallTests.SHA256}.\n`), result.output);
     Assert.isTrue(result.output.includes("installer: refused"), result.output);
     Assert.isTrue(runner.captured.some(t => t.startsWith("sudo --non-interactive installer -pkg ") && t.endsWith(`${ReleaseInstallTests.NAME} -target /`)), runner.captured.join("\n"));
+  }
+
+  @TestMethod
+  public async refusesAReleaseWithoutItsReportBeforeInstallationAsync(): Promise<void> {
+    await using app = await ReleaseInstallTests.createAppAsync(`${ReleaseInstallTests.SHA256}  ${ReleaseInstallTests.NAME}\n`, false);
+    const runner = new SmokeRunnerFixture();
+    const result = await ReleaseInstallTests.runAsync(app, "darwin", runner);
+    Assert.areEqual(1, result.exitCode);
+    Assert.isTrue(result.output.includes(Resources.formatReportMissing("macos-arm64")), result.output);
+    Assert.areEqual(0, runner.captured.length);
   }
 
   @TestMethod
@@ -92,9 +103,11 @@ export class ReleaseInstallTests {
     Assert.areEqual(Resources.releaseInstallUsage, result.output);
   }
 
-  private static async createAppAsync(checksum: string | null): Promise<InstalledAppFixture> {
+  private static async createAppAsync(checksum: string | null, withReport: boolean = true): Promise<InstalledAppFixture> {
     const app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
     await ReleaseInstallTests.writeContentsAsync(app);
+    if (withReport)
+      await new PackageReport("macos-arm64", true, true).writeAsync(new PackageLayout(app.path).report);
     await app.writeAppFileAsync(`_build/package/out/${ReleaseInstallTests.NAME}`, "package");
     if (!Object.isNull(checksum))
       await app.writeAppFileAsync(`_build/package/out/${ReleaseInstallTests.NAME}.sha256`, checksum);

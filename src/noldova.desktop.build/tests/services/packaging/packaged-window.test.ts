@@ -69,6 +69,20 @@ export class PackagedWindowTests {
   }
 
   @TestMethod
+  public async requiresTheAdministratorPrefixBeforeTheProductOrPageWhenElevatedAsync(): Promise<void> {
+    for (const title of ["Administrator: Atlas", "Administrator: Plan — Atlas"]) {
+      const wait = new WindowWaitFixture([WindowWaitFixture.answer(title, true, true)], 0);
+
+      Assert.areEqual(`The installed app's main window is shown, titled "${title}".`, await PackagedWindow.waitAsync(wait, "Atlas", true));
+    }
+    for (const title of ["Atlas", "Plan — Atlas", "Administrator:  — Atlas", "Administrator: Electron"]) {
+      const wait = new WindowWaitFixture([WindowWaitFixture.answer(title, true, true)], 0);
+
+      await Assert.throwsAsync(() => PackagedWindow.waitAsync(wait, "Atlas", true), BuildException);
+    }
+  }
+
+  @TestMethod
   public async refusesAWrongTitleAndNamesBoth(): Promise<void> {
     for (const title of ["Electron", "Atlas — Providers", "Providers - Atlas", " — Atlas", "Providers — Atlas Beta"]) {
       const error = await Assert.throwsAsync(() => Promise.resolve(PackagedWindow.verify({ window: { title, isVisible: true, isPainted: true } }, "Atlas")), BuildException);
