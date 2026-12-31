@@ -7,21 +7,26 @@
  */
 
 import { existsSync } from "node:fs";
-import { chmod, link, mkdir, readdir, rename, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, readdir, readFile, rename, stat, symlink, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { UpdateProcess } from "@noldova/desktop.protocol";
 import { DataDirectory } from "@noldova/desktop.runtime";
 
+import { OwnershipRecord } from "../../../src/models/ownership-record.js";
 import { FilePlace } from "../../../src/services/files/file-place.js";
+import { HeldOwnershipRecord } from "../../../src/services/ownership/held-ownership-record.js";
 import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
 import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
 import { OwnershipRecorder } from "../../../src/services/ownership/ownership-recorder.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { FailedSyncFixture } from "../../fixtures/failed-sync.fixture.js";
+import { OpeningPatchFixture } from "../../fixtures/opening-patch.fixture.js";
+import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 
 @TestClass
@@ -29,77 +34,150 @@ export class OwnershipRecorderTests {
   private static readonly USER: number = userInfo().uid;
   private static readonly STAMP: UpdateProcess = new UpdateProcess(process.pid, 1_000, 1_010, "runtime");
   private static readonly PRESENCE: { readonly stampAsync: () => Promise<readonly UpdateProcess[]> } = { stampAsync: () => Promise.resolve([OwnershipRecorderTests.STAMP]) };
+  private static readonly EARLIER: OwnershipRecord = new OwnershipRecord(new UpdateProcess(4_100, 1_000, 1_010, "runtime"), OwnershipRecorderTests.USER, "/opt/app", "0:0", "0:0", "earlier");
 
   @TestMethod
-  public async recordsWhoHoldsTheDirectoryUntilItIsForgotten(): Promise<void> {
+  public async recordsWhoHoldsTheDirectoryUntilItLetsGo(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
-    const { root, ownershipDatabase } = lock.dataDirectory;
-    const records = new OwnershipRecordFile(root, OwnershipRecorderTests.USER);
-    const recorder = OwnershipRecorderTests.create(lock);
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    const records = new OwnershipRecordFile(directory.root, OwnershipRecorderTests.USER);
+    const found: OwnershipRecord[] = [];
 
-    Assert.isNull(await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true));
-    const first = await records.readAsync();
-    Assert.isNull(await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true));
-    const second = await records.readAsync();
-    await recorder.forgetAsync();
+    for (let i = 0; i < 2; i++) {
+      using lock = OwnershipLock.acquire(directory);
+      const recorder = OwnershipRecorderTests.create(lock);
+      Assert.isNull(await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true));
+      const record = await records.readAsync();
+      Assert.isNotNull(record);
+      found.push(record);
+      await recorder.releaseAsync();
+      Assert.isFalse(lock.isHeld);
+      Assert.areEqual(String.empty, await records.readTextAsync());
+    }
 
+    const [first, second] = found;
     Assert.areEqual(JSON.stringify(OwnershipRecorderTests.STAMP.toJson()), JSON.stringify(first?.process.toJson()));
-    Assert.areEqual([OwnershipRecorderTests.USER, "/opt/app", await FilePlace.readAsync(root), await FilePlace.readAsync(ownershipDatabase)].join("|"),
+    Assert.areEqual([OwnershipRecorderTests.USER, "/opt/app", await FilePlace.readAsync(directory.root), await FilePlace.readAsync(directory.ownershipDatabase)].join("|"),
       [first?.user, first?.program, first?.folder, first?.lock].join("|"));
     Assert.areNotEqual(first?.generation, second?.generation);
     Assert.isNull(await records.readAsync());
-    Assert.areEqual(0, (await readdir(path.join(root, "ownership"))).length);
+    Assert.areEqual("holder.json", (await readdir(path.join(directory.root, "ownership"))).join());
   }
 
   @TestMethod
-  public async removesAnEarlierRecordWithoutANewOneWhenTheFolderIsNotPrivateOrTheProcessIsUnknown(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-    using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
-    const recorder = OwnershipRecorderTests.create(lock);
-    const attempts: readonly (() => Promise<string | null>)[] = [
-      () => recorder.recordAsync(OwnershipRecorderTests.PRESENCE, false),
-      () => recorder.recordAsync({ stampAsync: () => Promise.resolve([]) }, true),
-      () => new OwnershipRecorder(lock, "linux", OwnershipRecorderTests.USER, { readAsync: () => Promise.resolve(null) }).recordAsync(OwnershipRecorderTests.PRESENCE, true)
-    ];
-    const outcomes: string[] = [];
-
-    for (const attemptAsync of attempts) {
-      await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true);
-      const line = await attemptAsync();
-      outcomes.push(`${String(line)} ${String(existsSync(path.join(lock.dataDirectory.root, "ownership", "holder.json")))}`);
-    }
-
-    Assert.areEqual("null false,null false,null false", outcomes.join());
-  }
-
-  @TestMethod
-  public async marksTheFolderWhenARecordCannotBeWrittenOrRemovedSoAnEarlierOneIsNeverUsed(): Promise<void> {
+  public async emptiesAnEarlierRecordOnceItsProcessIsUnknownAndUsesNothingInAFolderThatIsNotPrivate(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
     const { root } = lock.dataDirectory;
-    const recorder = OwnershipRecorderTests.create(lock);
-    await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true);
-    await chmod(root, 0o700);
-    const modes: string[] = [];
-    const discarding = mock.method(OwnershipRecordFile.prototype, "discardAsync", () => Promise.reject(new Error("EBUSY: in use")));
-    try {
-      Assert.areEqual("The runtime could not record that it holds the data directory: Error: EBUSY: in use", await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true));
-      modes.push(((await stat(root)).mode & 0o7777).toString(8));
-      await chmod(root, 0o700);
-      await recorder.forgetAsync();
-      modes.push(((await stat(root)).mode & 0o7777).toString(8));
-      const gone = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "gone")));
-      gone.release();
-      await rename(gone.dataDirectory.root, path.join(folder.path, "moved"));
-      Assert.isTrue((await Assert.throwsAsync(() => OwnershipRecorderTests.create(gone).forgetAsync(), Error)).message.startsWith("ENOENT"));
-    }
-    finally {
-      discarding.mock.restore();
+    const records = new OwnershipRecordFile(root);
+    const attempts: readonly (() => Promise<OwnershipRecorder>)[] = [
+      () => OwnershipRecorderTests.recordAsync(OwnershipRecorderTests.create(lock), { stampAsync: () => Promise.resolve([]) }, true),
+      () => OwnershipRecorderTests.recordAsync(new OwnershipRecorder(lock, "linux", OwnershipRecorderTests.USER, { readAsync: () => Promise.resolve(null) }), OwnershipRecorderTests.PRESENCE, true),
+      () => OwnershipRecorderTests.recordAsync(OwnershipRecorderTests.create(lock), OwnershipRecorderTests.PRESENCE, false)
+    ];
+    const outcomes: boolean[] = [];
+
+    for (const attemptAsync of attempts) {
+      await OwnershipRecordFixture.writeAsync(root, OwnershipRecorderTests.EARLIER);
+      const recorder = await attemptAsync();
+      outcomes.push(Object.isNull(await records.readAsync()));
+      await recorder.releaseAsync();
     }
 
-    if (process.platform !== "win32")
-      Assert.areEqual("1700,1700", modes.join());
+    Assert.areEqual("true,true,false", outcomes.join());
+  }
+
+  @TestMethod
+  public async saysWhyARecordCannotBeWrittenAndKeepsTheDirectoryWhenItCannotBeEmptied(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
+    const recorder = OwnershipRecorderTests.create(lock);
+    const emptying = mock.method(HeldOwnershipRecord.prototype, "emptyAsync", () => Promise.reject(new Error("EIO: not emptied")));
+    try {
+      const line = await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true);
+      const failure = await Assert.throwsAsync(() => recorder.releaseAsync(), Error);
+
+      Assert.areEqual("The runtime could not record that it holds the data directory: Error: EIO: not emptied", line);
+      Assert.areEqual("EIO: not emptied", failure.message);
+      Assert.isTrue(OwnershipLock.isOwned(lock.dataDirectory));
+    }
+    finally {
+      emptying.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async keepsAFileThatArrivesInThePlaceOfTheRecordBeforeItIsOpenedOrWhileTheProcessIsRead(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const outcomes: string[] = [];
+
+    for (const isBefore of [true, false]) {
+      using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, String(isBefore))));
+      const { root } = lock.dataDirectory;
+      const file = path.join(root, "ownership", "holder.json");
+      await OwnershipRecordFixture.writeAsync(root, OwnershipRecorderTests.EARLIER);
+      const arriveAsync = async (): Promise<void> => {
+        await rename(file, path.join(root, "earlier.json"));
+        await writeFile(file, "mine", { mode: 0o600 });
+      };
+      using opening = isBefore ? new OpeningPatchFixture(file, arriveAsync) : null;
+      const recorder = OwnershipRecorderTests.create(lock);
+
+      const line = await recorder.recordAsync({ stampAsync: async () => {
+        await arriveAsync();
+        return [OwnershipRecorderTests.STAMP];
+      } }, true);
+      const arrived = await readFile(file, "utf8");
+      await recorder.releaseAsync();
+
+      const earlier = await readFile(path.join(root, "earlier.json"), "utf8");
+      outcomes.push([Object.isNull(opening), line === OwnershipRecorderTests.taken(root), arrived, await readFile(file, "utf8"), earlier === JSON.stringify(OwnershipRecorderTests.EARLIER.toJson()), earlier.length].join("|"));
+    }
+
+    const { length } = JSON.stringify(OwnershipRecorderTests.EARLIER.toJson());
+    Assert.areEqual([`false|true|mine|mine|true|${String(length)}`, "true|true|mine|mine|false|0"].join("\n"), outcomes.join("\n"));
+  }
+
+  @TestMethod
+  @TestData(3, true)
+  @TestData(5, false)
+  public async claimsNoRecordOnceAnotherFolderOrLockTookThePlaceOfItsOwn(changed: number, isEarlierKept: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
+    const { root } = lock.dataDirectory;
+    await OwnershipRecordFixture.writeAsync(root, OwnershipRecorderTests.EARLIER);
+    const recorder = OwnershipRecorderTests.create(lock);
+    let reads = 0;
+    const placing = mock.method(FilePlace, "readAsync", (file: string) => Promise.resolve(++reads < changed ? path.basename(file) : "another"));
+    let line: string | null;
+    try {
+      line = await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true);
+    }
+    finally {
+      placing.mock.restore();
+    }
+    const kept = (await new OwnershipRecordFile(root).readAsync())?.generation === "earlier";
+    await recorder.releaseAsync();
+
+    Assert.areEqual("The runtime could not record that it holds the data directory: another folder took its place", line);
+    Assert.areEqual(isEarlierKept, kept);
+  }
+
+  @TestMethod
+  public async keepsTheDirectoryWhenTheEmptiedRecordCannotBeWrittenToTheDiskHoweverOftenItIsAsked(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
+    const recorder = OwnershipRecorderTests.create(lock);
+    Assert.isNull(await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true));
+    const failures: string[] = [];
+    using syncing = await FailedSyncFixture.createAsync(path.join(folder.path, "probe"), "EIO: not flushed");
+    for (let i = 0; i < 2; i++) {
+      failures.push((await Assert.throwsAsync(() => recorder.releaseAsync(), Error)).message);
+      Assert.isTrue(OwnershipLock.isOwned(lock.dataDirectory));
+    }
+
+    Assert.areEqual(1, syncing.count);
+    Assert.areEqual("EIO: not flushed", failures[0]);
   }
 
   @TestMethod
@@ -126,30 +204,30 @@ export class OwnershipRecorderTests {
       const recorder = OwnershipRecorderTests.create(lock);
       const line = await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true);
       const record = await new OwnershipRecordFile(root, OwnershipRecorderTests.USER).readAsync();
-      await recorder.forgetAsync();
-      outcomes.push([name, existsSync(path.join(root, kept)), !Object.isNull(record), line].join("|"));
+      await recorder.releaseAsync();
+      outcomes.push([name, existsSync(path.join(root, kept)), !Object.isNull(record), line === (Object.isNull(record) ? OwnershipRecorderTests.taken(root) : null)].join("|"));
     }
 
-    const taken = "The runtime could not record that it holds the data directory: something else is in the place of its record";
-    Assert.areEqual(cases.map(([name, , isRecorded]) => [name, true, isRecorded, isRecorded ? null : taken].join("|")).join("\n"), outcomes.join("\n"));
+    Assert.areEqual(cases.map(([name, , isRecorded]) => [name, true, isRecorded, true].join("|")).join("\n"), outcomes.join("\n"));
   }
 
   @TestMethod
-  public async removesTheTemporaryFilesAnInterruptedWriteLeftAndNothingElse(): Promise<void> {
+  public async listsEverythingButItsRecordAndAnEmptyProbeAsUnrelated(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const ownership = path.join(folder.path, "ownership");
-    const temporary = "holder.json.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp";
+    const probe = "holder.json.0f8b2c1e-6a4d-4e2b-9c3f-1a2b3c4d5e6f.tmp";
     const records = new OwnershipRecordFile(folder.path);
-    Assert.isTrue(await records.discardAsync());
     Assert.areEqual(0, (await records.listUnrelatedAsync()).length);
-    await mkdir(ownership, { mode: 0o700 });
-    for (const name of [temporary, "holder.json.tmp", "holder.json.bak"])
-      await writeFile(path.join(ownership, name), "{");
+    await OwnershipRecordFixture.emptyAsync(folder.path);
+    await mkdir(path.join(ownership, probe));
+    await mkdir(path.join(ownership, "holder.json.d"));
+    await writeFile(path.join(ownership, "holder.json.bak"), "{");
 
-    Assert.isTrue(await records.discardAsync());
+    Assert.areEqual("ownership/holder.json.bak,ownership/holder.json.d", [...await records.listUnrelatedAsync()].sort().join());
+    await writeFile(path.join(ownership, "holder.json"), "mine");
+    await writeFile(path.join(ownership, probe, "deeds.txt"), "mine");
 
-    Assert.areEqual("holder.json.bak,holder.json.tmp", (await readdir(ownership)).sort().join());
-    Assert.areEqual("ownership/holder.json.bak,ownership/holder.json.tmp", [...await records.listUnrelatedAsync()].sort().join());
+    Assert.areEqual(["ownership/holder.json", `ownership/${probe}`, "ownership/holder.json.bak", "ownership/holder.json.d"].sort().join(), [...await records.listUnrelatedAsync()].sort().join());
   }
 
   @TestMethod
@@ -157,12 +235,14 @@ export class OwnershipRecorderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
     const { root } = lock.dataDirectory;
-    await OwnershipRecorderTests.create(lock).recordAsync(OwnershipRecorderTests.PRESENCE, true);
+    await OwnershipRecordFixture.writeAsync(root, OwnershipRecorderTests.EARLIER);
     const { uid } = await stat(root);
     const keepsRights = process.platform !== "win32";
 
     Assert.areEqual(keepsRights, !Object.isNull(await new OwnershipRecordFile(root, uid, "linux").readTextAsync()));
-    Assert.areEqual(keepsRights, await new OwnershipRecordFile(root, uid, "linux").discardAsync());
+    const held = await new OwnershipRecordFile(root, uid, "linux").takeAsync();
+    await held?.closeAsync();
+    Assert.areEqual(keepsRights, !Object.isNull(held));
   }
 
   @TestMethod
@@ -170,7 +250,7 @@ export class OwnershipRecorderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
     const { root } = lock.dataDirectory;
-    await OwnershipRecorderTests.create(lock).recordAsync(OwnershipRecorderTests.PRESENCE, true);
+    await OwnershipRecordFixture.writeAsync(root, OwnershipRecorderTests.EARLIER);
     const file = path.join(root, "ownership", "holder.json");
     const records = new OwnershipRecordFile(root, OwnershipRecorderTests.USER);
 
@@ -180,7 +260,7 @@ export class OwnershipRecorderTests {
     Assert.isNull(await records.readAsync());
     await writeFile(file, "x".repeat(70_000));
     Assert.isNull(await records.readTextAsync());
-    Assert.isFalse(await records.discardAsync());
+    Assert.isNull(await records.takeAsync());
   }
 
   @TestMethod
@@ -189,15 +269,14 @@ export class OwnershipRecorderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     using lock = OwnershipLock.acquire(new DataDirectory(path.join(folder.path, "data")));
     const { root } = lock.dataDirectory;
-    const recorder = OwnershipRecorderTests.create(lock);
-    await recorder.recordAsync(OwnershipRecorderTests.PRESENCE, true);
+    await OwnershipRecordFixture.writeAsync(root, OwnershipRecorderTests.EARLIER);
     const ownership = path.join(root, "ownership");
     const file = path.join(ownership, "holder.json");
     const other = path.join(folder.path, "other");
     const records = new OwnershipRecordFile(root);
     const outcomes: string[] = [];
     const addAsync = async (name: string): Promise<void> => {
-      outcomes.push([name, Object.isNull(await records.readTextAsync()), await records.discardAsync()].join());
+      outcomes.push([name, Object.isNull(await records.readTextAsync()), Object.isNull(await records.takeAsync())].join());
     };
 
     await chmod(file, 0o644);
@@ -218,8 +297,17 @@ export class OwnershipRecorderTests {
     await link(path.join(other, "holder.json"), file);
     await addAsync("second name of a record");
 
-    Assert.areEqual("open file,true,false|open folder,true,false|linked folder,true,false|linked file,true,false|second name of a record,true,true", outcomes.join("|"));
+    Assert.areEqual("open file,true,true|open folder,true,true|linked folder,true,true|linked file,true,true|second name of a record,true,true", outcomes.join("|"));
     Assert.areEqual("holder.json", (await readdir(other)).join());
+  }
+
+  private static taken(root: string): string {
+    return `The runtime could not record that it holds the data directory: something else is in the place of its record, ${path.join(root, "ownership", "holder.json")}; the first start after that is moved away records it again`;
+  }
+
+  private static async recordAsync(recorder: OwnershipRecorder, presence: { readonly stampAsync: () => Promise<readonly UpdateProcess[]> }, isPrivate: boolean): Promise<OwnershipRecorder> {
+    Assert.isNull(await recorder.recordAsync(presence, isPrivate));
+    return recorder;
   }
 
   private static create(lock: OwnershipLock): OwnershipRecorder {

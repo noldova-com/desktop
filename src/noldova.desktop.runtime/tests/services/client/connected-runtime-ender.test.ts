@@ -20,7 +20,7 @@ import { ProcessIdentity, ProcessTree } from "@noldova/context.processes";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StopPolicy, UpdateProcess } from "@noldova/desktop.protocol";
 import {
-  AttachOptions, ClientSettings, DataDirectory, DiscoveryReader, LaunchSettings, ModuleDatabase, type RuntimeClient, RuntimeEntry,
+  AttachOptions, ClientSettings, DataDirectory, DataDirectoryOwnedException, DiscoveryReader, LaunchSettings, ModuleDatabase, type RuntimeClient, RuntimeEntry,
   type RuntimeLauncher
 } from "@noldova/desktop.runtime";
 
@@ -34,6 +34,7 @@ import { OwnershipRecorder } from "../../../src/services/ownership/ownership-rec
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { HungRuntimeFixture } from "../../fixtures/hung-runtime.fixture.js";
+import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
@@ -349,8 +350,10 @@ export class ConnectedRuntimeEnderTests {
     await released.letGoAsync();
     using next = OwnershipLock.acquire(directory);
     const outcomes = [await launcher.endNowAsync()];
-    await new OwnershipRecorder(next, process.platform).recordAsync(UpdateBarrierFixture.PRESENCE, true);
+    const recorder = new OwnershipRecorder(next, process.platform);
+    await recorder.recordAsync(UpdateBarrierFixture.PRESENCE, true);
     outcomes.push(await launcher.endNowAsync());
+    await recorder.releaseAsync();
 
     Assert.areEqual("false,false", outcomes.join());
     Assert.isTrue(released.isRunning);
@@ -360,11 +363,37 @@ export class ConnectedRuntimeEnderTests {
   }
 
   @TestMethod
+  public async keepsTheDirectoryWithARuntimeThatCouldNotEmptyItsRecordUntilItsProcessEnds(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using kept = await HungRuntimeFixture.startAsync(directory.root);
+    const logs: string[] = [];
+    const launcher = ConnectedRuntimeEnderTests.launcher(directory, ConnectedRuntimeEnderTests.STOP_TIMEOUT, logs);
+    const client = await ConnectedRuntimeEnderTests.connectAsync(launcher);
+    await rename(directory.discoveryFile, path.join(folder.path, "withdrawn.json"));
+    const records = new OwnershipRecordFile(directory.root);
+    const before = await records.readAsync();
+
+    await kept.failToLetGoAsync();
+    Assert.throws(() => OwnershipLock.acquire(directory), DataDirectoryOwnedException);
+    await kept.giveUpAsync();
+    using next = OwnershipLock.acquire(directory);
+    const isEnded = await launcher.endNowAsync();
+
+    Assert.isTrue(next.isHeld);
+    Assert.areEqual(kept.processId, before?.process.processId);
+    Assert.areEqual(before?.generation, (await records.readAsync())?.generation);
+    Assert.isFalse(isEnded);
+    Assert.areEqual(ConnectedRuntimeEnderTests.left("the runtime this app was connected to is gone"), logs.join("\n"));
+    client.close();
+  }
+
+  @TestMethod
   public async leavesARuntimeWithoutARecordRunningOnceItsDiscoveryIsGone(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
-    await new OwnershipRecordFile(directory.root).discardAsync();
+    await OwnershipRecordFixture.emptyAsync(directory.root);
     const launcher = ConnectedRuntimeEnderTests.launcher(directory, ConnectedRuntimeEnderTests.STOP_TIMEOUT);
     const client = await ConnectedRuntimeEnderTests.connectAsync(launcher);
     const withdrawn = path.join(folder.path, "withdrawn.json");

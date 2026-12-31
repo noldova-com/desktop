@@ -19,7 +19,9 @@ import type { IFolderHandle } from "../../interfaces/i-folder-handle.js";
 import { Resources } from "../../resources.js";
 import { FilePlace } from "../files/file-place.js";
 import { FolderCreation } from "../files/folder-creation.js";
+import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { OwnershipRecordFile } from "../ownership/ownership-record-file.js";
+import { DataDirectory } from "./data-directory.js";
 
 export class PrivateFolder {
   private readonly folder: string;
@@ -87,12 +89,29 @@ export class PrivateFolder {
     const replaced = await this.explainPlaceAsync(handle);
     if (!Object.isNull(replaced))
       return replaced;
-    const records = new OwnershipRecordFile(this.folder);
-    await records.discardAsync();
-    if (!Object.isNull(await records.readAsync()))
-      return Resources.earlierRecordKept;
+    const kept = await this.emptyRecordAsync(handle);
+    if (!Object.isNull(kept))
+      return kept;
     await handle.sync();
     return await this.explainAccessAsync(handle);
+  }
+
+  private async emptyRecordAsync(handle: IFolderHandle): Promise<string | null> {
+    const records = new OwnershipRecordFile(this.folder);
+    const place = FilePlace.of(await handle.stat({ bigint: true }));
+    if ((await records.readAsync())?.folder !== place)
+      return null;
+    const lock = OwnershipLock.acquire(new DataDirectory(this.folder));
+    try {
+      const replaced = await this.explainPlaceAsync(handle);
+      if (!Object.isNull(replaced))
+        return replaced;
+      await records.emptyAsync(place);
+      return (await records.readAsync())?.folder === place ? Resources.earlierRecordKept : null;
+    }
+    finally {
+      lock.release();
+    }
   }
 
   private async openToOwnerAsync(handle: IFolderHandle): Promise<string | null> {

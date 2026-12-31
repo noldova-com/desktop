@@ -168,6 +168,7 @@ import { UpdateSavedMethod } from "./update-saved-method.js";
 
 export class RuntimeHost implements IIdleParticipant {
   private readonly lock: OwnershipLock;
+  private readonly recorder: OwnershipRecorder;
   private readonly timeline: StartupTimeline;
   private readonly progress: StartProgress;
   private readonly token: CapabilityToken = CapabilityToken.generate();
@@ -237,6 +238,7 @@ export class RuntimeHost implements IIdleParticipant {
     environment: NodeJS.ProcessEnv,
     presence: ProcessPresence,
     lock: OwnershipLock,
+    recorder: OwnershipRecorder,
     log: RuntimeLog,
     database: ShellDatabase | null,
     days: BackupDays,
@@ -247,6 +249,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.timeline = timeline;
     this.progress = progress;
     this.lock = lock;
+    this.recorder = recorder;
     this.declarations = declarations;
     this.platform = platform;
     this.presence = presence;
@@ -405,12 +408,11 @@ export class RuntimeHost implements IIdleParticipant {
       await steps.runAsync(() => progress.endAsync());
       await steps.runAsync(() => database?.close());
       await steps.runAsync(() => RuntimeHost.closeAsync(log, RuntimeHost.locateCopyRecord(options, lock)));
-      await steps.runAsync(() => recorder.forgetAsync());
-      await steps.runAsync(() => lock.release());
+      await steps.runAsync(() => recorder.releaseAsync());
       throw error;
     }
 
-    const host = new RuntimeHost(options, platform, environment, presence, lock, log, database, days, declarations, noldovaDesktop, timeline, progress);
+    const host = new RuntimeHost(options, platform, environment, presence, lock, recorder, log, database, days, declarations, noldovaDesktop, timeline, progress);
     try {
       await host.openAsync(platform);
     }
@@ -909,8 +911,7 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.database?.close());
     await steps.runAsync(() => this.unsaved?.saveAsync());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
-    await steps.runAsync(() => new OwnershipRecorder(this.lock, this.platform).forgetAsync());
-    await steps.runAsync(() => this.lock.release());
+    await steps.runAsync(() => this.recorder.releaseAsync());
     steps.complete();
   }
 }

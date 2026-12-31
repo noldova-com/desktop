@@ -14,7 +14,7 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
   A client told not to start a runtime makes no missing folder.
   The folder that data from before the shell is moved to is made private and checked in the same way, before anything is moved into it.
   When that isn't possible, such as on a disk that knows no such rights, the runtime starts all the same and writes it to its log, once at each start.
-- The runtime records that it holds the data directory as soon as it owns it, and removes the record right before it gives the directory up ([Who holds the data directory](#who-holds-the-data-directory)).
+- The runtime records that it holds the data directory as soon as it owns it, and empties the record right before it gives the directory up ([Who holds the data directory](#who-holds-the-data-directory)).
 - The runtime takes ownership before it opens a database, activates a module, cleans up programs or publishes its endpoint, and gives it up last, after closing its databases and its log.
 - Each step of the runtime's stop runs even when one before it failed, so a failed step never keeps a part from stopping or a database from closing; the runtime logs each failure and exits with its failure code.
 - A part's stop has no limit, since it may be saving: one still going on after 5 seconds is named in the runtime's log, and so is the time it took once it ends.
@@ -40,18 +40,25 @@ What a module declares and contributes is in [MODULES.md](MODULES.md); the windo
 
 ### Who holds the data directory
 
-The record `ownership/holder.json` says which runtime holds the data directory: its process id, start time, account and program, the data directory's and the ownership file's identity on the disk, and a random value.
+The record `ownership/holder.json` says which runtime holds the data directory, or held it when its process ended: its process id, start time, account and program, the data directory's and the ownership file's identity on the disk, and a random value.
 Identity on the disk means the device and the file ID, so a folder moved to the same path is another folder.
 The steps below run in this order, and a step begins only when what the one before it promises is true.
 
 #### What is the runtime's own
 
 The runtime uses the `ownership` folder only when it is a real folder of the person with mode `0700`.
-In it, only a `holder.json` that reads as a record, and the temporary files named after it, are the runtime's; it removes those and nothing else, and never removes the folder.
-Anything else at that place, such as a file, a link, a folder with other rights or a `holder.json` that isn't a record, stays as it is.
-While such a thing takes the record's place, the runtime starts without a record and writes it to its log.
-What stays can never be read as a record: a record counts only as a file of the person with mode `0600`, one name and at most 64 KiB, in that folder.
-Unrelated entries count as data from before the shell, as the rest of such a folder does.
+In it, a `holder.json` that reads as a record is the runtime's, and so is an empty folder that a launcher left when it tried the mark.
+The name `holder.json` is reserved while the file is empty: whoever made it, an empty one is the runtime's, never counts as data from before the shell, and is written.
+The runtime deletes, renames and replaces nothing there.
+It makes a missing `holder.json` only when nothing has that name, opens it, checks the open file itself and that the name still leads to it, and from then on empties and writes only that open file.
+It changes the file only while it holds the ownership file, so two starts never change it at once.
+A file that takes the name meanwhile keeps its contents, since the runtime's open file is another one.
+Anything else at that place, such as a file, a link, a folder with other rights or a `holder.json` that isn't a record, also one a crash left half written, stays as it is and is never trusted.
+While such a thing takes the record's place, the runtime starts without a record and writes the file's path to its log, and a hung runtime is ended only when the person says so.
+The first start after it is moved away records again.
+What stays is never read as a record: a record counts only as a file of the person with mode `0600`, one name and at most 64 KiB, in that folder.
+Unrelated entries, also an unrelated `holder.json`, count as data from before the shell, as the rest of such a folder does.
+On a disk that ignores case, a folder spelled another way, such as `Ownership`, is this same folder, and its entries are looked at once.
 On Windows, which has no such modes, the folder and the file need only be a real folder and a real file.
 
 #### Making the folder private, on macOS and Linux
@@ -62,14 +69,14 @@ Private means mode `0700`, the person as its owner and, on macOS, no entry that 
 |---|---|
 | 1. Open the folder and read its owner, rights and access entries | When it is private already, nothing else runs and its record stays |
 | 2. Set `1700` on the open folder | Other accounts are shut out, and the folder is marked as unfinished |
-| 3. Remove an earlier record | The path still names the open folder, before and after, and that folder holds no record |
-| 4. Write the folder to the disk | The mark and the removal last through a power loss |
+| 3. When a record names the open folder, take the ownership file, read the record again, empty it, write that to the disk and give the ownership file up | The path still names the open folder, before and after, and no record there names it. When a runtime holds the ownership file, the record is its own and stays, and the work stops. A record that names another folder, as one in a folder that took its place does, stays as it is |
+| 4. Write the folder to the disk | The mark and the emptied record last through a power loss |
 | 5. Read the access entries, then set `0700` on the open folder and write it to the disk | The path still names the open folder, and no entry gives another account access |
 | 6. Read owner, rights and access entries again | The folder is private, and the path still names it |
 
 When a step fails, or the path names another folder, the work stops: the other folder and its record stay as they are, and the opened folder keeps `1700` or gets it back, so the next start does the work again.
-When `1700` can't be set again after step 5, the folder can stay at `0700`; it holds no earlier record then, since step 3 came first, the runtime that found this writes none, and the next start reads the owner, rights and entries again.
-An app that ends in between leaves `1700`, or a folder that holds no earlier record.
+When `1700` can't be set again after step 5, the folder can stay at `0700`; no earlier record names it then, since step 3 came first, the runtime that found this writes none, and the next start reads the owner, rights and entries again.
+An app that ends in between leaves `1700`, or a folder that no earlier record names.
 On a disk that drops the mark, a stopped repair can leave the earlier record in a folder at `0700`; the launcher tries the disk before it uses any record, and ends nothing by itself there.
 
 #### Holding the folder
@@ -77,13 +84,15 @@ On a disk that drops the mark, a stopped repair can leave the earlier record in 
 | Step | What must be true when it is done |
 |---|---|
 | 1. Take the ownership file | No other runtime holds the directory |
-| 2. Remove the earlier record, and write the new one when the folder is private | The record names this process, or there is none |
+| 2. When the folder is private, open the record's file, empty it, write the new record and keep the file open | The path still names the same folder, ownership file and record's file, before and after. The record names this process, or a process that ended, or there is none |
 | 3. Open the log and databases, start the parts, publish the endpoint | The record is there before anyone can connect |
 | 4. Stop: withdraw the endpoint, close the databases, clean up, close the log | The record still names this process, however long a step takes |
-| 5. Remove the record | Nothing is left to save |
+| 5. Empty the record, through the file kept open, and write that to the disk | Nothing is left to save, and the emptied record lasts through a power loss |
 | 6. Give the ownership file up | The next runtime finds no record of this one |
 
-When the record can't be written or removed, the runtime sets `1700` on the data directory, so an earlier record is never used and the next start repairs the folder, and writes it to its log while that is open; a stop goes on, and fails only when it can't set `1700` either.
+When the record can't be emptied or that can't be written to the disk at the stop, the runtime doesn't give the ownership file up; the system does it when the process ends, and the stop fails.
+So a record always names a process that holds the directory or has ended, and one that has ended is never found running, on Windows too.
+When the record can't be opened or written at the start, the runtime starts without one and writes it to its log.
 
 #### Ending a runtime by its record, on macOS and Linux
 

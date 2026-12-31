@@ -13,6 +13,7 @@ import { DataDirectoryState } from "../../enums/data-directory-state.js";
 import { DataDirectoryInspection } from "../../models/data-directory-inspection.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
+import { FilePlace } from "../files/file-place.js";
 import { FilePresence } from "../files/file-presence.js";
 import type { OwnershipLock } from "../ownership/ownership-lock.js";
 import { OwnershipRecordFile } from "../ownership/ownership-record-file.js";
@@ -24,7 +25,7 @@ export class DataDirectoryInspector {
     const names = await FilePresence.unlessMissingAsync(readdir(dataDirectory.root));
     const entries = Object.isNull(names)
       ? []
-      : [...names.filter(t => !Resources.runtimeEntries.includes(t)), ...await DataDirectoryInspector.listEarlierBackupsAsync(dataDirectory),
+      : [...await DataDirectoryInspector.listOtherAsync(dataDirectory.root, names), ...await DataDirectoryInspector.listEarlierBackupsAsync(dataDirectory),
         ...await new OwnershipRecordFile(dataDirectory.root).listUnrelatedAsync()].sort();
     if (entries.includes(Resources.shellDatabaseFileName))
       return new DataDirectoryInspection(DataDirectoryState.Current, entries);
@@ -49,6 +50,11 @@ export class DataDirectoryInspector {
       await rename(path.join(root, entry), target);
     }
     return destination;
+  }
+
+  private static async listOtherAsync(root: string, names: readonly string[]): Promise<readonly string[]> {
+    const ownership = await FilePlace.findSpellingAsync(root, Resources.ownershipFolderName);
+    return names.filter(t => t !== ownership && !Resources.runtimeEntries.includes(t));
   }
 
   private static async listEarlierBackupsAsync(dataDirectory: DataDirectory): Promise<readonly string[]> {

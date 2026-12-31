@@ -22,6 +22,7 @@ import { LeftoverRuntimeEnder } from "../../src/services/client/leftover-runtime
 import { FilePlace } from "../../src/services/files/file-place.js";
 import { OwnershipRecordFile } from "../../src/services/ownership/ownership-record-file.js";
 import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folder-fixture.js";
+import { OwnershipRecordFixture } from "./ownership-record.fixture.js";
 
 export class LeftoverRuntimeFixture implements AsyncDisposable {
   public static readonly PROCESS_ID: number = 4_100;
@@ -77,9 +78,12 @@ export class LeftoverRuntimeFixture implements AsyncDisposable {
   }
 
   public async recordAsync(generation: string = "first", folder?: string, lock?: string, user: number = LeftoverRuntimeFixture.USER): Promise<void> {
-    await this.records.discardAsync();
-    await this.records.writeAsync(new OwnershipRecord(new UpdateProcess(LeftoverRuntimeFixture.PROCESS_ID, 1_000, 1_010, "runtime"), user, LeftoverRuntimeFixture.PROGRAM,
+    await OwnershipRecordFixture.writeAsync(this.directory.root, new OwnershipRecord(new UpdateProcess(LeftoverRuntimeFixture.PROCESS_ID, 1_000, 1_010, "runtime"), user, LeftoverRuntimeFixture.PROGRAM,
       folder ?? await FilePlace.readAsync(this.directory.root), lock ?? await FilePlace.readAsync(this.directory.ownershipDatabase), generation));
+  }
+
+  public forgetAsync(): Promise<void> {
+    return OwnershipRecordFixture.emptyAsync(this.directory.root);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

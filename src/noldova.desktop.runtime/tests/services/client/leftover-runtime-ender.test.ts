@@ -22,12 +22,12 @@ import {
 import type { OwnershipRecord } from "../../../src/models/ownership-record.js";
 import { LeftoverRuntimeEnder } from "../../../src/services/client/leftover-runtime-ender.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
-import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
 import { ProcessHold } from "../../../src/services/process/process-hold.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { FakeRuntimeFixture } from "../../fixtures/fake-runtime.fixture.js";
 import { HungRuntimeFixture } from "../../fixtures/hung-runtime.fixture.js";
 import { LeftoverRuntimeFixture } from "../../fixtures/leftover-runtime.fixture.js";
+import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
 import { PassedWaitsFixture } from "../../fixtures/passed-waits.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
@@ -59,7 +59,7 @@ export class LeftoverRuntimeEnderTests {
   public async leavesTheProcessRunningInEveryCaseTheRecordDoesNotProveIt(): Promise<void> {
     const later = new UpdateProcess(LeftoverRuntimeFixture.PROCESS_ID, 1_001, 1_011, "runtime");
     const cases: readonly (readonly [string, (fixture: LeftoverRuntimeFixture) => Promise<void> | void])[] = [
-      ["no record", t => t.records.discardAsync()],
+      ["no record", t => t.forgetAsync()],
       ["the folder is open", t => { t.isPrivate = () => Promise.resolve(false); }],
       ["the disk drops the mark", t => { t.keepsMark = () => Promise.resolve(false); }],
       ["another folder", t => t.recordAsync("first", "0:0")],
@@ -190,7 +190,7 @@ export class LeftoverRuntimeEnderTests {
   @TestMethod
   public async findsTheRuntimeItsDiscoveryNamesWhenThereIsNoRecordAndNoneWhenThatProcessCameLater(): Promise<void> {
     await using fixture = await LeftoverRuntimeFixture.createAsync();
-    await fixture.records.discardAsync();
+    await fixture.forgetAsync();
     const ender = fixture.createEnder();
     const found: (LeftoverRuntime | null)[] = [await ender.findAsync()];
 
@@ -227,7 +227,7 @@ export class LeftoverRuntimeEnderTests {
   @TestMethod
   public async namesAndEndsNothingWhenAnotherRuntimeTookTheDirectoryAndTheEarlierOneStillRuns(): Promise<void> {
     await using fixture = await LeftoverRuntimeFixture.createAsync();
-    await fixture.records.discardAsync();
+    await fixture.forgetAsync();
     fixture.lock.release();
     using next = OwnershipLock.acquire(fixture.directory);
     const ender = fixture.createEnder();
@@ -324,7 +324,7 @@ export class LeftoverRuntimeEnderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root, true);
-    await new OwnershipRecordFile(directory.root).discardAsync();
+    await OwnershipRecordFixture.emptyAsync(directory.root);
     const launcher = UpdateBarrierFixture.createLauncher(LeftoverRuntimeEnderTests.settings(directory, 5_000, LeftoverRuntimeEnderTests.LAUNCH_LIMIT), RuntimeServerFixture.IDENTITY,
       new ScriptedStarterFixture("process.exitCode = 1;"));
 

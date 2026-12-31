@@ -43,6 +43,7 @@ import type { UncheckedBackup } from "../../../src/services/database/unchecked-b
 import { LogFile } from "../../../src/services/diagnostics/log-file.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
+import { HeldOwnershipRecord } from "../../../src/services/ownership/held-ownership-record.js";
 import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
@@ -325,6 +326,29 @@ export class RuntimeHostTests {
       finally {
         flushed.resolve();
         flushing.mock.restore();
+      }
+    });
+  }
+
+  @TestMethod
+  public keepsTheDirectoryWhenItsRecordCannotBeEmptiedAtTheStop(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const records = new OwnershipRecordFile(fixture.dataDirectory.root);
+      const taking = mock.method(OwnershipLock, "acquire");
+      const host = await fixture.startAsync();
+      const emptying = mock.method(HeldOwnershipRecord.prototype, "emptyAsync", () => Promise.reject(new Error("EIO: not emptied")));
+      try {
+        host.requestStop("test");
+        const failure = await Assert.throwsAsync(() => host.waitForStopAsync(), Error);
+
+        Assert.areEqual("EIO: not emptied", failure.message);
+        Assert.areEqual(process.pid, (await records.readAsync())?.process.processId);
+        Assert.isTrue(OwnershipLock.isOwned(fixture.dataDirectory));
+      }
+      finally {
+        taking.mock.restore();
+        emptying.mock.restore();
+        taking.mock.calls.forEach(t => t.result?.release());
       }
     });
   }
