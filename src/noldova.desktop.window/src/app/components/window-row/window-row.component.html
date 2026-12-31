@@ -42,7 +42,8 @@ LICENSE file in the root directory of this source tree.
     @let isLeftShown = isLeftDockShown();
     @let leftDockLabel = isLeftShown ? resources.hideLeftDockLabel : resources.showLeftDockLabel;
     <button type="button" nol-icon-button class="nol-window-row-control nol-window-row-left-dock" [icon]="isLeftShown ? leftDockGlyph : resources.showLeftDockGlyph"
-      [label]="leftDockLabel" [nolTooltip]="withKey(leftDockCommand, leftDockLabel)" [nolTooltipSide]="below" (click)="run(leftDockCommand, null)"></button>
+      [label]="leftDockLabel" [attr.aria-disabled]="isAvailable(leftDockCommand, null) ? null : resources.trueValue"
+      [nolTooltip]="withKey(leftDockCommand, leftDockLabel)" [nolTooltipSide]="below" (click)="runAvailable(leftDockCommand, null)"></button>
   }
   @if (hasNavigation) {
     @let canGoBack = isAvailable(resources.goBackCommand, null);

@@ -961,6 +961,7 @@ describe("WindowPartHostService", () => {
     ]);
     expect(layout.layout().sideOf(layout.layout().groupOf(face)?.id ?? -1)).toBe(DockSide.Right);
     expect(layout.registry().view("clock.face")).toEqual(new ViewType("clock.face", DockSide.Left, false));
+    expect(layout.registry().canShowView("clock.face")).toBe(false);
     expect([labels.of(face).title, labels.of(face).icon]).toEqual(["Clock", "error"]);
     expect(host.findFailure(face)?.moduleId).toBe("clock");
     expect(host.findFailure(new DocumentTab("clock.page", "1"))).toBeNull();

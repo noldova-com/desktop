@@ -14,6 +14,7 @@ import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { ContrastFixture } from "./fixtures/contrast.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { MediaFixture } from "./fixtures/media.fixture.ts";
+import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
 
 const notes = "view/notes.list";
@@ -380,6 +381,33 @@ test.describe("docking", () => {
       await expect(TabDragFixture.tab(mainProcess.window, outline)).toBeVisible();
       await expect.poll(() => describePlacesAsync(mainProcess.window)).toEqual(before);
     });
+
+  test("a dock emptied by closing its tabs shows the panel closed there last again after a restart, by its button or its key, wherever it was docked", async ({ mainProcess }) => {
+    await TabDragFixture.startAsync(mainProcess.window, outline);
+    await TabDragFixture.moveOverAsync(mainProcess.window, mainProcess.window.locator("[data-drop-side=Bottom][data-drop-span=Between]"));
+    await mainProcess.window.mouse.up();
+    await expect(mainProcess.window.locator("nol-tab-group[data-side=Bottom] nol-tab")).toHaveAttribute("data-tab-key", outline);
+    for (const key of [notes, outline, clock]) {
+      await TabDragFixture.tab(mainProcess.window, key).focus();
+      await mainProcess.window.keyboard.press("ControlOrMeta+KeyW");
+      await expect(TabDragFixture.tab(mainProcess.window, key)).toHaveCount(0);
+    }
+
+    await mainProcess.restartAsync();
+    const window = mainProcess.window;
+    await expect(TabDragFixture.tab(window, firstNote)).toBeVisible();
+    await expect(window.locator("nol-tab-group:not([data-side])")).toHaveCount(1);
+    const button = window.locator(".nol-window-row-left-dock");
+    await expect(button).toHaveAccessibleName("Show the left dock");
+    await button.click();
+    await expect(window.locator("nol-tab-group[data-side=Left] nol-tab")).toHaveAttribute("data-tab-key", notes);
+    await window.keyboard.press(ShellKeysFixture.bottom.key);
+    await expect(window.locator("nol-tab-group[data-side=Bottom] nol-tab")).toHaveAttribute("data-tab-key", outline);
+    await window.keyboard.press(ShellKeysFixture.right.key);
+    await expect(window.locator("nol-tab-group[data-side=Right] nol-tab")).toHaveAttribute("data-tab-key", clock);
+    await expect(button).toHaveAccessibleName("Hide the left dock");
+    await mainProcess.checkpointAsync("emptied-docks-shown-again");
+  });
 
   test("a view whose module is absent keeps its place and returns there with its module", async ({ mainProcess }) => {
     await TabDragFixture.startAsync(mainProcess.window, clock);
