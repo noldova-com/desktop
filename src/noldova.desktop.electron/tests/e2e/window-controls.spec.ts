@@ -93,7 +93,7 @@ test.describe("a maximized window on Windows", () => {
   test.skip(process.platform !== "win32", "Only Windows draws the window's buttons over the page.");
   test.use({ mainProcessVariant: BuildVariantFixture.noModules, mainProcessWindowPlacement: true });
 
-  const placed: Rectangle = { x: 20, y: 20, width: 640, height: 480 };
+  const placed: Rectangle = { x: 20, y: 60, width: 640, height: 480 };
   const rounding = 2;
   const layoutsPart = 9;
   const size: readonly (keyof Rectangle)[] = ["width", "height"];
@@ -104,9 +104,10 @@ test.describe("a maximized window on Windows", () => {
     await mouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
     await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
   };
+  const byFinger = "a finger on the restore button";
   const ways: readonly (readonly [string, readonly (keyof Rectangle)[], (mainProcess: MainProcessFixture, mouse: SystemMouse) => Promise<void>])[] = [
     ["a press on the restore button", sizeAndPlace, async (mainProcess, mouse) => mouse.pressAsync(await findMaximizeButtonAsync(mainProcess))],
-    ["a finger on the restore button", sizeAndPlace, async (mainProcess, mouse) => mouse.tapOnWindowsAsync(await findMaximizeButtonAsync(mainProcess))],
+    [byFinger, sizeAndPlace, async (mainProcess, mouse) => mouse.tapOnWindowsAsync(await findMaximizeButtonAsync(mainProcess))],
     ["a double click on the title bar", sizeAndPlace, async (mainProcess, mouse) => {
       await mouse.pressTwiceAsync(await TitleRowFixture.findEmptyPartAsync(mainProcess.window));
     }],
@@ -145,14 +146,18 @@ test.describe("a maximized window on Windows", () => {
           await test.step("maximized while open", () => expectRestoredAsync(placedFirst, kept));
 
           const placedAgain = await placeAndReadAsync();
-          const keptOnReopen = await hasRoomForAsync(mainProcess, placedAgain) ? kept : size;
+          const hasRoom = await hasRoomForAsync(mainProcess, placedAgain);
           await maximizeAsync(mainProcess, systemMouse);
           await mainProcess.reopenAsync();
           await expect.poll(() => mainProcess.isVisibleAsync()).toBe(true);
           await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
           await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
 
-          await test.step("opened maximized", () => expectRestoredAsync(placedAgain, keptOnReopen));
+          await test.step("opened maximized", async step => {
+            step.skip(name === byFinger && !hasRoom,
+              "On so small a screen the window goes back to right under the finger, and Windows sends the finger's mouse release to its close button.");
+            await expectRestoredAsync(placedAgain, hasRoom ? kept : size);
+          });
         });
     });
 
