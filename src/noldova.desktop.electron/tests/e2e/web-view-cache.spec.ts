@@ -18,7 +18,7 @@ test.describe("the HTTP cache of web views", () => {
   test("answers a file a page asks for again, also after a restart, and each site on its own", async ({ mainProcess }) => {
     await using cache = await WebViewCacheFixture.openAsync(mainProcess);
 
-    expect([await cache.fetchAsync("/file"), await cache.fetchAsync("/file")]).toEqual(["200 4", "200 4"]);
+    expect([await cache.fetchAsync("/file"), await cache.fetchAsync("/file"), await cache.fetchAsync("/file")]).toEqual(["200 4", "200 4", "200 4"]);
     expect(cache.takeAsked()).toEqual(["GET /file"]);
 
     await mainProcess.reopenAsync();

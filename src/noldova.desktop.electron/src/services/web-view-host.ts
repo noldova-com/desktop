@@ -1197,6 +1197,7 @@ export class WebViewHost {
         void open.judgeResponseAsync(request).then(callback);
     });
     session.onResponseStarted(response => {
+      cache.noteStarted(response);
       if (cache.refusesStored(response))
         (this.findPopUp(response.webContentsId) ?? this.findByContents(response.webContentsId))?.contents?.stop();
     });
