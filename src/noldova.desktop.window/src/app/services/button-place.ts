@@ -91,22 +91,22 @@ export class ButtonPlace {
     });
   }
 
-  private watchPosition({ left, top, right, bottom }: DOMRect): boolean {
+  private watchPosition({ left, top, right, bottom }: DOMRect): void {
     const { clientWidth, clientHeight } = this.button.ownerDocument.documentElement;
     const outline = [top, clientWidth - right, clientHeight - bottom, left].map(t => `${-Math.floor(t)}px`).join(" ");
     if (outline === this.outline)
-      return false;
+      return;
     this.outline = outline;
     this.position?.disconnect();
     this.position = new IntersectionObserver(t => this.followPosition(t), { root: this.button.ownerDocument, rootMargin: outline, threshold: Resources.buttonPlaceThresholds });
     this.position.observe(this.button);
-    return true;
   }
 
   private followPosition(entries: readonly IntersectionObserverEntry[]): void {
-    if (!this.watchPosition(this.button.getBoundingClientRect()))
-      this.isWhole = entries.every(t => ButtonPlace.isUncut(t));
-    this.follow();
+    for (const entry of entries) {
+      this.isWhole = ButtonPlace.isUncut(entry);
+      this.follow();
+    }
   }
 
   private isShown({ left, top, right, bottom }: DOMRect, pointer?: PointerEvent): boolean {

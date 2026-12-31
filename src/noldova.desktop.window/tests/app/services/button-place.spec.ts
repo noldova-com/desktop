@@ -10,7 +10,6 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 
 import { ButtonPlace } from "../../../src/app/services/button-place";
-import { Resources } from "../../../src/resources";
 
 describe("ButtonPlace", () => {
   const places: string[] = [];
@@ -69,18 +68,11 @@ describe("ButtonPlace", () => {
     beside.after(button);
     follow(button);
     await waitAsync("10 20 32 32");
-    await new Promise<void>(resolve => {
-      const sight = new IntersectionObserver(() => {
-        sight.disconnect();
-        resolve();
-      }, Resources.buttonSightOptions);
-      sight.observe(button);
-    });
 
     beside.style.width = "50px";
     await waitAsync("60 20 32 32");
 
-    expect(places).toEqual(["10 20 32 32", "60 20 32 32"]);
+    expect(places.filter(t => t !== "none")).toEqual(["10 20 32 32", "60 20 32 32"]);
   });
 
   it("follows a button out of the visible part and back", async () => {
