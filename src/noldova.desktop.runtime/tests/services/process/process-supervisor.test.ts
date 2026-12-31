@@ -808,6 +808,7 @@ export class NodePtyTerminalsTests {
 
   @TestMethod
   public async givesTheExitCodeOfAProgramThatExitsByItselfAndSaysNothingOfIt(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -848,6 +849,7 @@ export class NodePtyTerminalsTests {
 
   @TestMethod
   public async endsARunningProgramItsOwnWayAndWhatAnEarlierRuntimeLeftRunning(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const earlier = ProcessSupervisorFixture.create(settings);
@@ -1632,6 +1634,7 @@ export class ProcessSupervisorTerminalsTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async killsATerminalThatIgnoresTheHangupAfterTheGraceAndGivesASecondCallerTheSameAnswer(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.createWith(settings, new ProcessSettings(300));
@@ -1727,6 +1730,7 @@ export class ProcessSupervisorTerminalsTests {
 
   @TestMethod
   public async stopsATerminalWhenItsSignalAbortsAndEndsWhatAnEarlierRuntimeLeftRunning(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const earlier = ProcessSupervisorFixture.create(settings);
@@ -1754,6 +1758,7 @@ export class ProcessSupervisorTerminalsTests {
 
   @TestMethod
   public async recordsThatAProgramRunsInATerminalAndSeesItWhileItRuns(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.createSeeing(settings);
@@ -2206,6 +2211,7 @@ export class ProcessSupervisorTerminalsTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async endsAStoppedTerminalWhoseOutputIsPausedWithoutACodeWhenTheLibraryNeverReportsItsExit(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisor.create(settings.database, process.platform, process.env, settings.diagnostics, new ProcessSettings(3_500, 500, 5_000, 100, 100));
@@ -2231,6 +2237,7 @@ export class ProcessSupervisorTerminalsTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async endsATerminalWhoseProgramExitsByItselfWithoutACodeWhenTheLibraryNeverReportsItsExit(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisor.create(settings.database, process.platform, process.env, settings.diagnostics, new ProcessSettings(300, 500, 5_000, 100, 100));

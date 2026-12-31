@@ -24,6 +24,7 @@ import { PackagedPath } from "../../models/packaged-path.js";
 export class TerminalLauncher {
   private static checkedHelper: string | null = null;
   private static readonly waiting: WeakMap<IPseudoTerminalHandle, () => void> = new WeakMap();
+
   public static spawn(library: IPseudoTerminalLibrary, file: string, args: string[] | string, options: IPseudoTerminalOptions,
     platform: string, report: (text: string) => void, checkLimit: number = Resources.terminalStartCheckMilliseconds,
     waitLimit: number = Resources.terminalStartWaitMilliseconds): IPseudoTerminalHandle {
