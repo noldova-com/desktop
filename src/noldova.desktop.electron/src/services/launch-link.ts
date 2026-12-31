@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { CommandLineResources } from "../command-line.resources.js";
 import { Resources } from "../resources.js";
 import { LaunchFile } from "./launch-file.js";
+import { WebViewLogins } from "./web-view-logins.js";
 
 export class LaunchLink {
   public readonly options: readonly string[];
@@ -29,7 +30,7 @@ export class LaunchLink {
     return separator >= 0 && separator + 1 < argv.length;
   }
 
-  public static read(argv: readonly string[]): LaunchLink | null {
+  public static read(argv: readonly string[], takesLogins: boolean = false): LaunchLink | null {
     const index = argv.indexOf(CommandLineResources.webLinkArgument);
     if (index < 0)
       return null;
@@ -40,7 +41,7 @@ export class LaunchLink {
 
     const addresses: string[] = [];
     for (const argument of argv.slice(index + 2)) {
-      const address = LaunchLink.accept(argument);
+      const address = LaunchLink.accept(argument, takesLogins);
       if (Object.isNull(address))
         return new LaunchLink(options, []);
       addresses.push(address);
@@ -48,15 +49,15 @@ export class LaunchLink {
     return new LaunchLink(options, addresses);
   }
 
-  public static accept(argument: string): string | null {
-    return LaunchLink.validate(argument) ?? LaunchFile.addressOf(argument);
+  public static accept(argument: string, takesLogins: boolean = false): string | null {
+    return LaunchLink.validate(argument, takesLogins) ?? LaunchFile.addressOf(argument);
   }
 
-  public static validate(address: string): string | null {
+  public static validate(address: string, takesLogins: boolean = false): string | null {
     if (address.length > Resources.webViewAddressLimit || address.trim() !== address || Resources.controlCharacterPattern.test(address))
       return null;
     const url = URL.parse(address);
-    if (Object.isNull(url) || url.href.length > Resources.webViewAddressLimit || !Resources.webViewSchemes.includes(url.protocol) || url.username.length > 0 || url.password.length > 0)
+    if (Object.isNull(url) || url.href.length > Resources.webViewAddressLimit || !Resources.webViewSchemes.includes(url.protocol) || (!takesLogins && WebViewLogins.holdsLogin(url.href)))
       return null;
     const prefix = url.protocol + Resources.webViewOriginSeparator;
     return address.slice(0, prefix.length).toLowerCase() === prefix ? url.href : null;

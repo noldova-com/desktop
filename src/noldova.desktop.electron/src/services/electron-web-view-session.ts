@@ -30,23 +30,33 @@ import { WebViewDownloadSource } from "../models/web-view-download-source.js";
 import { Resources } from "../resources.js";
 import { ElectronWebViewStoragePage } from "./electron-web-view-storage-page.js";
 import { FaviconFetch } from "./favicon-fetch.js";
+import type { WebViewLogins } from "./web-view-logins.js";
 import { WebViewStorageReader } from "./web-view-storage.reader.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
   private readonly profile: Session;
+  private readonly logins: WebViewLogins;
 
-  public constructor(profile: Session) {
+  public constructor(profile: Session, logins: WebViewLogins) {
     this.profile = profile;
+    this.logins = logins;
+  }
+
+  public keepLogin(url: string, isLed: boolean): string {
+    return this.logins.keep(url, isLed);
   }
 
   public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
     request: IWebViewPermissionRequest) => void): void {
-    this.profile.setPermissionRequestHandler(handler);
+    this.profile.setPermissionRequestHandler((contents, permission, callback, request) => {
+      this.logins.hideIn([request]);
+      handler(contents, permission, callback, request);
+    });
   }
 
   public setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean): void {
     this.profile.setPermissionCheckHandler((contents, permission, origin, { requestingUrl = origin, isMainFrame, mediaType }) =>
-      handler(contents, permission, { requestingUrl, isMainFrame, mediaTypes: Object.isUndefined(mediaType) ? [] : [mediaType] }));
+      handler(contents, permission, { requestingUrl: this.logins.hide(requestingUrl), isMainFrame, mediaTypes: Object.isUndefined(mediaType) ? [] : [mediaType] }));
   }
 
   public setDevicePermissionHandler(handler: () => boolean): void {
@@ -59,23 +69,39 @@ export class ElectronWebViewSession implements IWebViewSession {
   }
 
   public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void {
-    this.profile.webRequest.onBeforeRequest((details, callback) => listener(details, callback));
+    this.profile.webRequest.onBeforeRequest((details, callback) => {
+      const asked = details.url;
+      this.logins.hideIn([details]);
+      listener(details, answer => callback(details.url === asked || Object.isUndefined(answer.redirectURL) ? answer : { ...answer, redirectURL: this.logins.carry(asked, answer.redirectURL) }));
+    });
   }
 
   public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {
-    this.profile.webRequest.onBeforeSendHeaders((details, callback) => listener(details, callback));
+    this.profile.webRequest.onBeforeSendHeaders((details, callback) => {
+      this.logins.hideIn([details]);
+      listener(details, callback);
+    });
   }
 
   public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
-    this.profile.webRequest.onHeadersReceived((details, callback) => listener(details, callback));
+    this.profile.webRequest.onHeadersReceived((details, callback) => {
+      this.logins.hideIn([details]);
+      listener(details, callback);
+    });
   }
 
   public onResponseStarted(listener: (response: IWebViewRequest) => void): void {
-    this.profile.webRequest.onResponseStarted(details => listener(details));
+    this.profile.webRequest.onResponseStarted(details => {
+      this.logins.hideIn([details]);
+      listener(details);
+    });
   }
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
-    this.profile.webRequest.onBeforeRedirect(details => listener(details));
+    this.profile.webRequest.onBeforeRedirect(details => {
+      this.logins.hideIn([details]);
+      listener(details);
+    });
   }
 
   public onRequestEnded(listener: (webContentsId: number | undefined, requestId: number, isAborted: boolean, isBlocked: boolean, error: string | null) => void): void {
@@ -91,7 +117,12 @@ export class ElectronWebViewSession implements IWebViewSession {
   }
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
-    return this.profile.on(event, (download, item, contents) => listener(download, item, new WebViewDownloadSource(contents).contentsId));
+    return this.profile.on(event, (download, item, contents) => {
+      const address = this.logins.hide(item.getURL());
+      if (address !== item.getURL())
+        item.getURL = () => address;
+      listener(download, item, new WebViewDownloadSource(contents).contentsId);
+    });
   }
 
   public serveSavedPages(serve: (request: Request) => Promise<Response>): void {
@@ -170,6 +201,7 @@ export class ElectronWebViewSession implements IWebViewSession {
   }
 
   public async clearStorageDataAsync(): Promise<void> {
+    this.logins.clear();
     try {
       await this.profile.clearStorageData();
       await this.clearFilesAsync();
@@ -180,6 +212,7 @@ export class ElectronWebViewSession implements IWebViewSession {
   }
 
   public async clearSiteDataAsync(origin: string): Promise<void> {
+    this.logins.clear();
     await this.clearOriginAsync(origin, Resources.siteDataTypes);
     try {
       await this.clearCompiledScriptsAsync();

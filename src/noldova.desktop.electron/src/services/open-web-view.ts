@@ -108,6 +108,7 @@ import { WebViewMagnify } from "./web-view-magnify.js";
 import { WebViewMenu } from "./web-view-menu.js";
 import { WebViewMouseReports } from "./web-view-mouse-reports.js";
 import { WebViewLoads } from "./web-view-loads.js";
+import { WebViewLogins } from "./web-view-logins.js";
 import { WebViewLocalAccess } from "./web-view-local-access.js";
 import { WebViewLocalAddresses } from "./web-view-local-addresses.js";
 import { WebViewLocalNames } from "./web-view-local-names.js";
@@ -900,8 +901,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.emit(WebViewEventKind.Controlled, { [Resources.isControlledField]: isControlled });
   }
 
-  public navigateAsync(url: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false,
+  public navigateAsync(asked: string, isOpening: boolean = false, policy: WebViewNavigationPolicy = this.policy, countsAsPress: boolean = false,
     keepsAsking: boolean = false, opensLocal: boolean = false, lead: WebViewPageLead | null = null): Promise<JsonObject | null> {
+    const url = this.session.keepLogin(asked, !Object.isNull(lead));
     if (keepsAsking)
       this.permissions.noteControl();
     if (isOpening)
@@ -1403,7 +1405,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       await this.filtering.injectAsync(guest, request);
     const isForward = Resources.redirectStatuses.includes(request.statusCode ?? 0);
     const allowed = this.guest === guest && isCurrent();
-    if (!allowed || !isForward)
+    if (!allowed || (!isForward && !Resources.signInStatuses.includes(request.statusCode ?? 0)))
       this.pagePolicies.delete(request.id);
     if (this.answering.delete(request.id) && allowed && !isForward)
       this.startCommit(request);
@@ -3774,7 +3776,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return;
     if (method === Resources.bindingCalledEvent && fields[Resources.nameField] === Resources.linkBinding) {
       const address = fields[Resources.payloadField];
-      this.pressedLink = this.hasLinkPress() && Object.isString(address) ? address : null;
+      this.pressedLink = this.hasLinkPress() && Object.isString(address) ? this.check.isUnlimited ? WebViewLogins.withoutLogin(address) : address : null;
       return;
     }
     const shownFrame = method === Resources.frameNavigatedEvent ? OpenWebView.readMainFrameId(fields) : null;

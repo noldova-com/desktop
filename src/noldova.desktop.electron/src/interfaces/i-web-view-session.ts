@@ -39,6 +39,7 @@ export interface IWebViewSession extends ISpellCheckHost {
 
   prepareWorkers?(readScript: (scope: string) => string | null, noteFailure: () => void): void;
   setUserAgent(userAgent: string): void;
+  keepLogin(url: string, isLed: boolean): string;
   resolveHostAsync(host: string, isFresh?: boolean): Promise<readonly string[]>;
   resolveProxyAsync(url: string): Promise<string>;
   readPinnedIconAsync?(url: string, address: string, signal: AbortSignal): Promise<Uint8Array | null>;

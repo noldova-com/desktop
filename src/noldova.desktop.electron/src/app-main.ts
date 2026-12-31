@@ -64,9 +64,11 @@ import { SquirrelHandoff } from "./services/squirrel-handoff.js";
 import { TerminalRelaunch } from "./services/terminal-relaunch.js";
 import { UpdateCheckLock } from "./services/update-check-lock.js";
 import { UtilityProcessStarter } from "./services/utility-process-starter.js";
+import { WebViewLogins } from "./services/web-view-logins.js";
 
 OutputGuard.protect(process.stdout);
 OutputGuard.protect(process.stderr);
+process.prependListener(Resources.warningEvent, WebViewLogins.hideInWarning);
 
 if (process.platform === Resources.macPlatform)
   systemPreferences.registerDefaults(Resources.macWindowRestorationDefaults);
@@ -159,7 +161,7 @@ await MainProcess.startAsync(
     },
     shortcuts: globalShortcut,
     nativeUpdater: autoUpdater,
-    webViews: new ElectronWebViewEngine(ProductInfo.current.webCacheSize),
+    webViews: new ElectronWebViewEngine(ProductInfo.current.webCacheSize, Object.isNull(ProductInfo.current.permissionsModule)),
     safeStorage,
     powerSaveBlocker,
     powerMonitor,

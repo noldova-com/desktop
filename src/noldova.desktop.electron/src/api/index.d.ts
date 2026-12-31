@@ -7168,6 +7168,23 @@ export interface IWebViewSession extends ISpellCheckHost {
   on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown;
 
   /**
+   * Takes the user name and the password out of an address about to open, and keeps them in memory for the page that opens it, in an app without agents.
+   *
+   * @param url The address.
+   * @param isLed Whether a page chose the address. An address without a user name or a password that the person or the module chose drops the ones kept for it.
+   * @returns The address without its user name and password. In an app with agents it is the address as given, which the host then refuses.
+   * @example
+   * ```ts
+   * import type { IWebViewSession } from "@noldova/desktop.electron";
+   *
+   * export function showAddress(session: IWebViewSession, typed: string): string {
+   *   return session.keepLogin(typed, false);
+   * }
+   * ```
+   */
+  keepLogin(url: string, isLed: boolean): string;
+
+  /**
    * Resolves a name through the session's own resolver.
    *
    * @param host The name.

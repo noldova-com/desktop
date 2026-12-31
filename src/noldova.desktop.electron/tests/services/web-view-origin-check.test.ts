@@ -377,12 +377,12 @@ export class WebViewOriginCheckTests {
   public leavesAnAppWithoutAgentsTheRulesThatLookAtNoAddress(): void {
     const check = WebViewOriginCheckTests.unlimited([]);
 
-    const refused = ["https://user:secret@example.com/", "file:///etc/hosts", "chrome://settings", "ws://192.168.1.2/"].map(t => check.allowsRequest(t, []));
+    const asked = ["https://user:secret@example.com/", "file:///etc/hosts", "chrome://settings", "ws://192.168.1.2/"].map(t => check.allowsRequest(t, []));
     const listed = ["http://192.168.1.2/", "http://nas/"].map(t => check.allowsNavigation(t, ["http://nas"], false));
     const socket = check.allowsRequest("ws://192.168.1.2/", ["http://192.168.1.2"]);
     const others = ["not an address", "about:blank", "data:text/html,page"].map(t => check.isOwnEndpoint(t));
 
-    Assert.areEqual("false,false,false,false|false,true|true|false,false,false", [refused, listed, socket, others].join("|"));
+    Assert.areEqual("true,false,false,false|false,true|true|false,false,false", [asked, listed, socket, others].join("|"));
     Assert.isFalse(new WebViewOriginCheck([], [], false, true).allowsRequest("http://192.168.1.2/", [], true));
   }
 

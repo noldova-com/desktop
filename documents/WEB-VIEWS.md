@@ -803,7 +803,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
 - It loads only what its view's allowed sites allow, as they are at each request.
   When its page moves on to a site they don't allow, by a link, a script or a redirect, that page is refused, the pop-up closes, and the window part of the view's module gets `PopUpRefused` with the refused page's `origin`, never its address, so it can tell the person why; the person's next press can open another.
   The host never sends that event to the runtime part; the module must keep the site out of what a tool answers, so its window part mustn't pass it on.
-  A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
+  A stated limit: when a page is refused for another reason, such as a name that leads to an address on the person's network in a view opened to public pages, or, in an app with agents, a user name in its address, the pop-up stays open, empty or on the page before, with no word to the person or the module.
 - It gets its view's profile [privacy](#privacy) and the host's print rule before its first page, which waits until they are in place, as a view's does.
   The main process sends every call that sets the pop-up up at once, as the pop-up opens: once its first page is on its way, the engine holds back everything sent to it until that page's answer, so a later call would wait for the page that waits for it (#1670).
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
@@ -1620,7 +1620,14 @@ It counts for every such app that shows web pages, also one that names no `brows
 - What this leaves open, as in other browsers: a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
   The site can read the answer only where the device allows it.
 - One port of the app isn't on the list: on macOS, handing over an update opens one for a moment, which answers `404` to everything that doesn't bring its secret.
-- An address with a user name or a password in it is refused, as in every app.
+- An address with a user name or a password in it, such as `http://name:password@router/`, opens and signs in as the engine does it, however the view gets there; an app with agents refuses it.
+  Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.
+  The engine's own warnings, which it writes to standard error, leave the name and password out too.
+  The host takes both out of everything it passes on: a module, its events and answers, a view's history and the one kept for the next start get the address without them, and so do the runtime and the log.
+  It keeps them in memory alone, at most the newest 100 of a profile, for a page that a module opens from a new-window request or a menu, and drops them when the profile's or a site's data is cleared.
+  An entry of the kept history whose state still held them comes back without its scroll position and form texts, and asks for the sign-in again after a restart.
+  A page's icon is asked for without them.
+  A link from another app goes to the running app through the hand-over of its start, never through a file, and the module gets it whole, once, to open it: keep it nowhere.
 
 In an app with agents none of this holds, and the allowed origins decide on every address of this computer and its network, whoever asks.
 

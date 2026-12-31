@@ -100,7 +100,7 @@ export class WebViewOriginCheck {
     const socketScheme = Resources.webViewSocketSchemes.get(parsed.protocol);
     if (!this.areSitesOpen || (!Resources.webViewSchemes.includes(parsed.protocol) && Object.isUndefined(socketScheme)))
       return false;
-    if (parsed.username.length > 0 || parsed.password.length > 0)
+    if (!this.isUnlimited && (parsed.username.length > 0 || parsed.password.length > 0))
       return false;
     const kind = WebViewOriginCheck.classifyHost(parsed);
     const origin = WebViewOriginCheck.originOf(parsed);
