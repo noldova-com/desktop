@@ -13,8 +13,10 @@ import {
   BuildMismatchException,
   ConnectionException,
   DeclarationsFormatException,
+  EndpointRefusedException,
   LaunchException,
   NoRuntimeException,
+  PeerAccountException,
   PreShellDataFoundException,
   RuntimeHandoverException,
   UpdateInProgressException,
@@ -64,6 +66,8 @@ export class CliFailure {
       return new CliFailure(ExitCode.Updating, FailureCode.Updating, error.message);
     if (error instanceof PreShellDataFoundException)
       return new CliFailure(ExitCode.DataDirectoryUnusable, FailureCode.PreShellData, error.message, error.data.toJson());
+    if (error instanceof EndpointRefusedException || error instanceof PeerAccountException)
+      return new CliFailure(ExitCode.DataDirectoryUnusable, Resources.dataDirectoryUnusableCode, error.message);
     if (error instanceof ConnectionException)
       return CliFailure.fromConnection(error);
     if (error instanceof LaunchException || error instanceof DeclarationsFormatException || error instanceof MainProcessNotStartedException || error instanceof CliCommandsUnreadableException)

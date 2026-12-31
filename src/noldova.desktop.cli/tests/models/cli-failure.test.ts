@@ -14,8 +14,9 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity } from "@noldova/desktop.protocol";
-import { DataDirectory, RuntimeBuild } from "@noldova/desktop.runtime";
+import { DataDirectory, EndpointRefusedException, PeerAccountException, RuntimeBuild } from "@noldova/desktop.runtime";
 
+import { CliFailure } from "../../src/models/cli-failure.js";
 import { CliFixture } from "../fixtures/cli.fixture.js";
 import { ProbeBuildFixture } from "../fixtures/probe-build.fixture.js";
 
@@ -113,6 +114,16 @@ export class CliFailureTests {
 
     Assert.areEqual(5, result.code);
     Assert.areEqual("Unauthorized", JsonReader.parse(result.error).readString("code"));
+  }
+
+  @TestMethod
+  public reportsAConnectionThatWasRefusedForItsAddressOrAccount(): void {
+    for (const error of [new EndpointRefusedException("tcp://127.0.0.1:4100"), new PeerAccountException("Another account.")]) {
+      const failure = CliFailure.fromError(error);
+
+      Assert.areEqual(5, failure.exitCode);
+      Assert.areEqual(JSON.stringify({ code: "DataDirectoryUnusable", message: error.message }), JSON.stringify(failure.toJson()));
+    }
   }
 
   @TestMethod

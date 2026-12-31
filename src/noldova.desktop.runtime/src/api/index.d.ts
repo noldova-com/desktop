@@ -1673,6 +1673,11 @@ export declare class DataDirectory {
   public get discoveryFile(): string;
 
   /**
+   * The path of the runtime's local socket on macOS and Linux, `discovery/runtime.sock`.
+   */
+  public get runtimeSocket(): string;
+
+  /**
    * The path of the terminal host's discovery file, `discovery/terminal-host.json`.
    */
   public get terminalHostFile(): string;
@@ -4049,6 +4054,53 @@ export declare class RuntimeUnreachableException extends ConnectionException {
 }
 
 /**
+ * The exception thrown on macOS and Linux when the discovery file names another address than the socket in the client's own data directory, or that
+ * socket is a link. Nothing was connected to.
+ */
+export declare class EndpointRefusedException extends RuntimeException {
+  /**
+   * The address the discovery file names.
+   */
+  public readonly endpoint: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param endpoint The address the discovery file names.
+   * @example
+   * ```ts
+   * import { EndpointRefusedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new EndpointRefusedException("tcp://127.0.0.1:4100");
+   * }
+   * ```
+   */
+  public constructor(endpoint: string);
+}
+
+/**
+ * The exception thrown when the process at the other end of a connection runs as another account, or its account can't be read.
+ */
+export declare class PeerAccountException extends RuntimeException {
+  /**
+   * Creates the exception.
+   *
+   * @param message Why the connection was closed.
+   * @param options The error of the account's reading, when there was one.
+   * @example
+   * ```ts
+   * import { PeerAccountException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PeerAccountException("The other end runs as another account.");
+   * }
+   * ```
+   */
+  public constructor(message: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown when a runtime does not answer the handshake in time. Its `failure` is `null`.
  */
 export declare class HandshakeTimedOutException extends ConnectionException {
@@ -4952,6 +5004,28 @@ export declare class PseudoTerminalNotFoundException extends RuntimeException {
    * ```
    */
   public constructor(key: string);
+}
+
+/**
+ * The exception thrown when a module lists, attaches to or forgets a lasting
+ * pseudo-terminal while a terminal host runs that can't be reached. It says
+ * nothing about what the terminal host holds, so programs may still run.
+ */
+export declare class TerminalHostUnreachableException extends RuntimeException {
+  /**
+   * Creates the exception.
+   *
+   * @param options Why the terminal host can't be reached, as the cause.
+   * @example
+   * ```ts
+   * import { TerminalHostUnreachableException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new TerminalHostUnreachableException();
+   * }
+   * ```
+   */
+  public constructor(options?: ExceptionOptions);
 }
 
 /**
@@ -10877,10 +10951,15 @@ export interface IRuntimePartContext {
   /**
    * Lists the module's lasting pseudo-terminals the terminal host holds,
    * those whose program has exited and that the module has not forgotten
-   * included.
+   * included. One that is being ended stays in the list, with
+   * {@link LastingPseudoTerminalRecord.isEnding} set, until its end is known,
+   * so a key that isn't in the list has no program the terminal host still
+   * runs.
    *
    * @returns A promise of the records, empty while no terminal host runs;
    * it starts none.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10895,6 +10974,30 @@ export interface IRuntimePartContext {
   listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
 
   /**
+   * Reads which terminal host holds the lasting pseudo-terminals and how many
+   * runs of the runtime have connected to it. A module that keeps something
+   * about its lasting pseudo-terminals at its end keeps this with it: at the
+   * next start the same id with a number one higher says that no other run
+   * was connected in between. After a crash the number is higher than that.
+   *
+   * @returns A promise of the terminal host, or `null` while none runs; it
+   * starts none.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext, LastingPseudoTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(context: IRuntimePartContext): Promise<LastingPseudoTerminalHost | null> {
+   *   return context.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
+
+  /**
    * Attaches to the module's lasting pseudo-terminal with the key, such as
    * after the runtime restarted. The attachment's replay holds the output the
    * terminal host kept, and the terminal's output continues right after it,
@@ -10907,6 +11010,8 @@ export interface IRuntimePartContext {
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10930,6 +11035,8 @@ export interface IRuntimePartContext {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -14073,6 +14180,39 @@ export declare class LastingPseudoTerminalOptions {
 }
 
 /**
+ * The terminal host that holds the lasting pseudo-terminals, and how many runs
+ * of the runtime have connected to it. A module that keeps both at its end
+ * can tell at its next start whether another run was connected in between.
+ */
+export declare class LastingPseudoTerminalHost {
+  /**
+   * The terminal host's id, a new one each time a terminal host starts.
+   */
+  public readonly id: string;
+
+  /**
+   * How many runs of the runtime have connected to the terminal host, this
+   * one included. A run counts once, before it can do anything with a
+   * lasting pseudo-terminal, however often it connects.
+   */
+  public readonly runtimeRuns: number;
+
+  /**
+   * Creates the terminal host's description.
+   *
+   * @param id The terminal host's id.
+   * @param runtimeRuns How many runs of the runtime have connected to it.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export const host = new LastingPseudoTerminalHost("7b0c6d0e-6d0f-4b43-9d0b-3a3c0b5f1f5e", 2);
+   * ```
+   */
+  public constructor(id: string, runtimeRuns: number);
+}
+
+/**
  * A lasting pseudo-terminal the terminal host holds for a module.
  */
 export declare class LastingPseudoTerminalRecord {
@@ -14112,6 +14252,12 @@ export declare class LastingPseudoTerminalRecord {
   public readonly exit: PseudoTerminalExit | null;
 
   /**
+   * Whether the terminal host is ending the pseudo-terminal. It keeps its key
+   * and stays listed until its end is known, or until its end failed.
+   */
+  public readonly isEnding: boolean;
+
+  /**
    * Creates the record.
    *
    * @param key The key.
@@ -14121,6 +14267,7 @@ export declare class LastingPseudoTerminalRecord {
    * @param columns The width, in columns.
    * @param rows The height, in rows.
    * @param exit How the program ended, or `null`.
+   * @param isEnding Whether the terminal host is ending it, `false` by default.
    * @example
    * ```ts
    * import { LastingPseudoTerminalRecord } from "@noldova/desktop.runtime";
@@ -14128,7 +14275,8 @@ export declare class LastingPseudoTerminalRecord {
    * export const record = new LastingPseudoTerminalRecord("shell-1", "/bin/bash", 4120, new Date(), 80, 24, null);
    * ```
    */
-  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null);
+  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null,
+    isEnding?: boolean);
 }
 
 /**
@@ -14565,10 +14713,13 @@ export declare class RuntimeClient {
    * @param clientName The client's name.
    * @param listener Receives events and the disconnection.
    * @param settings The time limits. Defaults to {@link ClientSettings}' defaults.
+   * @param accounts Checks the account at the other end before anything is sent. Defaults to requiring the client's own account on macOS and Linux, and to no
+   * check on Windows.
    * @returns A promise of the connected client; its {@link handover} is set when the runtime belongs to another build, and its {@link preShellData} when the runtime refuses until old data is moved aside.
    * @throws {ArgumentException} Synchronously rejected when the client name is empty or whitespace, or longer than 239
    * characters, so each of its request ids fits the protocol's 256.
    * @throws {ConnectionException} Rejected when the runtime cannot be reached, closes, refuses the token or does not answer in time.
+   * @throws {PeerAccountException} Rejected when the other end runs as another account or its account can't be read; nothing was sent.
    * @example
    * ```ts
    * import { Endpoint, type IRuntimeClientListener, RuntimeBuild, RuntimeClient, type RuntimeDiscovery } from "@noldova/desktop.runtime";
@@ -14584,7 +14735,8 @@ export declare class RuntimeClient {
     identity: BuildIdentity,
     clientName: string,
     listener: IRuntimeClientListener,
-    settings?: ClientSettings): Promise<RuntimeClient>;
+    settings?: ClientSettings,
+    accounts?: IPeerAccountCheck): Promise<RuntimeClient>;
 
   /**
    * Sends a request and waits for its response.
@@ -15143,6 +15295,8 @@ export declare class RuntimeServer implements IEventSink {
    * program file, on Windows started before the connection. On Linux the program is not checked yet. A connection it refuses
    * gets `Unauthorized` with the runtime's handover and, like another build's client, may then only stop the runtime. On macOS a checked
    * connection on which another process sends since is ended. Other client names are not checked.
+   * @param accounts Checks the account at the other end of each connection before anything is read from it; one it refuses is closed without an answer,
+   * with a line in the diagnostics. Defaults to requiring the runtime's own account on macOS and Linux, and to no check on Windows.
    * @example
    * ```ts
    * import { RuntimeHandover } from "@noldova/desktop.protocol";
@@ -15162,7 +15316,8 @@ export declare class RuntimeServer implements IEventSink {
     settings: ServerSettings,
     changed: () => void,
     diagnostics: Writable,
-    mainProcessCheck?: IMainProcessCheck);
+    mainProcessCheck?: IMainProcessCheck,
+    accounts?: IPeerAccountCheck);
 
   /**
    * The number of open connections, authenticated or not.
@@ -15472,6 +15627,30 @@ export interface IEventSink {
    * ```
    */
   send(event: Event, connection: number): void;
+}
+
+/**
+ * Checks the account at the other end of a connection, for the {@link RuntimeServer} and the {@link RuntimeClient}.
+ */
+export interface IPeerAccountCheck {
+  /**
+   * Tells whether the other end runs as this process's own account. Any answer but `true` closes the connection, a promise too.
+   *
+   * @param socket The connection, just opened, before anything is read or sent.
+   * @returns Whether both ends run as the same account.
+   * @throws {PeerAccountException} When the account at the other end can't be read, which closes the connection as well.
+   * @example
+   * ```ts
+   * import type { Socket } from "node:net";
+   *
+   * import type { IPeerAccountCheck } from "@noldova/desktop.runtime";
+   *
+   * export const none: IPeerAccountCheck = {
+   *   isSameAccount: (_socket: Socket) => false
+   * };
+   * ```
+   */
+  isSameAccount(socket: Socket): boolean;
 }
 
 /**
@@ -16099,6 +16278,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}.
    *
    * @returns A promise of the module's lasting pseudo-terminals.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16113,12 +16294,33 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
   public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
 
   /**
+   * See {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}.
+   *
+   * @returns A promise of the terminal host, or `null` while none runs.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalHost, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(context: ModuleContext): Promise<LastingPseudoTerminalHost | null> {
+   *   return context.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
+
+  /**
    * See {@link IRuntimePartContext.attachPseudoTerminalAsync}.
    *
    * @param key The key the pseudo-terminal was started with.
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16140,6 +16342,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -18618,6 +18822,8 @@ export declare class ProcessSupervisor {
    *
    * @param moduleId The module.
    * @returns A promise of the records, empty without a terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { LastingPseudoTerminalRecord, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18630,6 +18836,24 @@ export declare class ProcessSupervisor {
   public listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]>;
 
   /**
+   * Reads which terminal host holds the lasting pseudo-terminals; see
+   * {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}.
+   *
+   * @returns A promise of the terminal host, or `null` without one.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalHost, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(processes: ProcessSupervisor): Promise<LastingPseudoTerminalHost | null> {
+   *   return processes.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
+
+  /**
    * Attaches to a module's lasting pseudo-terminal; see
    * {@link IRuntimePartContext.attachPseudoTerminalAsync}.
    *
@@ -18638,6 +18862,8 @@ export declare class ProcessSupervisor {
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { AttachedPseudoTerminal, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18659,6 +18885,8 @@ export declare class ProcessSupervisor {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";

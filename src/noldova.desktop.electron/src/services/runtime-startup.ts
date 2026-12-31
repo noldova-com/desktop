@@ -14,10 +14,12 @@ import {
 } from "@noldova/desktop.protocol";
 import {
   ConnectionException,
+  EndpointRefusedException,
   type IRuntimeClientListener,
   LaunchException,
   LaunchLimitReachedException,
   type LeftoverRuntime,
+  PeerAccountException,
   PreShellDataFoundException,
   RuntimeHandoverException,
   type UpdateBarrierStatus,
@@ -287,7 +289,7 @@ export class RuntimeStartup {
       this.log(Resources.formatRuntimeNotStarted(error.message));
       this.showLeftover(error.leftover);
     }
-    else if (error instanceof LaunchException || error instanceof ConnectionException) {
+    else if (error instanceof LaunchException || error instanceof ConnectionException || error instanceof EndpointRefusedException || error instanceof PeerAccountException) {
       this.log(Resources.formatRuntimeNotStarted(error.message));
       this.update(StartupState.failed(error.message));
     }

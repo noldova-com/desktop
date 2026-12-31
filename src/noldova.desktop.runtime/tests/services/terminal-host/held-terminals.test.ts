@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type Event, FailureCode, type QualifiedName } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
@@ -196,6 +196,31 @@ export class HeldTerminalsTests {
     await starting;
 
     Assert.isTrue(Array.isArray(listed) && listed.length === 1);
+  }
+
+  @TestMethod
+  public async findsAShellToAttachToOrForgetWhileItsLibraryIsBeingCopied(): Promise<void> {
+    const copies = new FakeCopies();
+    const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create());
+    const registry = new MethodRegistry();
+    terminals.register(registry);
+    const name = HeldTerminalsTests.NAME.toJson();
+    copies.handle.killsToEnd = 1;
+
+    const first = terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const attached = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, name, 2);
+    await first;
+    await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, name, 1);
+    copies.handle = new FakeHandle(0);
+    const second = Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    const outcome = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, name, 1);
+    const refused = await second;
+
+    Assert.isNotNull(attached);
+    Assert.isNotNull(outcome);
+    Assert.areEqual(FailureCode.NotFound, refused.failure.code);
+    Assert.areEqual("kill default", copies.handle.calls.at(-1));
+    Assert.areEqual(0, terminals.count);
   }
 
   @TestMethod
@@ -428,7 +453,7 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
-  public async countsATerminalThatIsEndingUntilItsEndIsOverAndRefusesItsKey(): Promise<void> {
+  public async keepsATerminalThatIsEndingListedAndItsKeyTakenUntilItsEndIsOver(): Promise<void> {
     const copies = new FakeCopies();
     const ender = new RecordingProcessEnderFixture(30_000);
     let changes = 0;
@@ -441,23 +466,27 @@ export class HeldTerminalsTests {
     const forgetting = HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
     while (copies.handle.calls.length === 0)
       await Promise.resolve();
-    const whileEnding = [terminals.count, terminals.list("notes").length];
-    const taken = await Assert.throwsAsync(() => HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, HeldTerminalsTests.NAME.toJson(), 1),
-      MethodFailureException);
+    const whileEnding = [terminals.count, ...terminals.list("notes").map(t => `${t.key} ${t.isEnding}`)];
+    const modules = await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.modules, null, 1);
+    const taken = await Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
+    const attached = HeldTerminalAttachment.fromJson(await HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.attach, HeldTerminalsTests.NAME.toJson(), 1));
+    const forgettingAgain = HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
     ender.release();
-    await forgetting;
+    const outcomes = await Promise.all([forgetting, forgettingAgain]);
 
-    Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify(whileEnding));
-    Assert.areEqual(FailureCode.NotFound, taken.failure.code);
+    Assert.areEqual(JSON.stringify([1, "shell-1 true"]), JSON.stringify(whileEnding));
+    Assert.areEqual("[\"notes\"]", JSON.stringify(modules));
+    Assert.areEqual(FailureCode.Conflict, taken.failure.code);
+    Assert.isTrue(attached.record.isEnding);
+    Assert.areEqual(outcomes[0], outcomes[1]);
+    Assert.areEqual(0, terminals.list("notes").length);
     Assert.areEqual("kill default", copies.handle.calls.join(","));
     Assert.areEqual(0, terminals.count);
-    Assert.areEqual(2, changes);
+    Assert.areEqual(3, changes);
   }
 
   @TestMethod
-  @TestData(false, "1 0")
-  @TestData(true, "1 1")
-  public async keepsATerminalItCouldNotEndUnlessItsKeyIsTakenAgain(isTaken: boolean, expected: string): Promise<void> {
+  public async keepsATerminalItCouldNotEndAndItsKeyTaken(): Promise<void> {
     const copies = new FakeCopies();
     const ender = new RecordingProcessEnderFixture();
     const terminals = new HeldTerminals(copies, "linux", () => false, () => undefined, HeldTerminalEnderFixture.create(ender));
@@ -467,21 +496,18 @@ export class HeldTerminalsTests {
     const forget = (): Promise<JsonValue> => HeldTerminalsTests.callAsync(registry, HeldTerminalMethods.forget, HeldTerminalsTests.NAME.toJson(), 1);
 
     const forgetting = Assert.throwsAsync(forget, MethodFailureException);
-    const unended = copies.handle;
-    copies.handle = new FakeHandle(43);
-    if (isTaken)
-      await terminals.startAsync(HeldTerminalsTests.start([]), 1);
+    const taken = await Assert.throwsAsync(() => terminals.startAsync(HeldTerminalsTests.start([]), 1), MethodFailureException);
     const failure = await forgetting;
-    const kept = terminals.list("notes").map(t => t.processId).join();
+    const kept = terminals.list("notes").map(t => `${t.processId} ${t.isEnding}`).join();
     const countKept = terminals.count;
-    unended.killsToEnd = 2;
-    copies.handle.killsToEnd = 1;
+    copies.handle.killsToEnd = 2;
     await forget();
 
     Assert.areEqual(FailureCode.Internal, failure.failure.code);
     Assert.areEqual("The pseudo-terminal shell-1 could not be ended, so its program may still run.", failure.failure.message);
-    Assert.areEqual(isTaken ? "43" : "42", kept);
-    Assert.areEqual(expected, `${countKept} ${copies.handle.calls.length}`);
+    Assert.areEqual(FailureCode.Conflict, taken.failure.code);
+    Assert.areEqual("42 false", kept);
+    Assert.areEqual(1, countKept);
     Assert.areEqual(0, terminals.count);
   }
 
@@ -499,7 +525,7 @@ export class HeldTerminalsTests {
     while (copies.handle.calls.length === 0)
       await Promise.resolve();
     const ending = terminals.endAllAsync();
-    const countWhileEnding = terminals.count;
+    const countWhileEnding = terminals.list("notes").filter(t => t.isEnding).length;
     ender.release();
     await ending;
     const countAfter = terminals.count;

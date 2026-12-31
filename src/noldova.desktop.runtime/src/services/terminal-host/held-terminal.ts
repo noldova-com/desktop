@@ -42,6 +42,7 @@ export class HeldTerminal {
   public readonly program: string;
   public readonly started: Date;
   public readonly libraryFolder: string;
+  public isEnding: boolean = false;
   public stopOutcome: PseudoTerminalStopOutcome = PseudoTerminalStopOutcome.MayStillRun;
 
   public constructor(name: HeldTerminalName, program: string, handle: IPseudoTerminalHandle, columns: number, rows: number, libraryFolder: string,
@@ -87,7 +88,7 @@ export class HeldTerminal {
   }
 
   public toRecord(): HeldTerminalRecord {
-    return new HeldTerminalRecord(this.name.key, this.program, this.handle.pid, this.started, this.columns, this.rows, this.exit);
+    return new HeldTerminalRecord(this.name.key, this.program, this.handle.pid, this.started, this.columns, this.rows, this.exit, this.isEnding);
   }
 
   public attach(connection: number): HeldTerminalAttachment {
