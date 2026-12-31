@@ -174,7 +174,7 @@ export class DeveloperToolsFixture {
       const inner = picture.getBoundingClientRect();
       return [
         inner.left - Math.ceil(outer.left), inner.top - Math.ceil(outer.top), Math.floor(outer.right) - inner.right, Math.floor(outer.bottom) - inner.bottom,
-        picture.naturalWidth - inner.width * devicePixelRatio, picture.naturalHeight - inner.height * devicePixelRatio
+        Math.min(picture.naturalWidth - inner.width, 0), inner.width * picture.naturalHeight / picture.naturalWidth - inner.height
       ].map(t => Math.abs(Math.round(t)));
     });
   }
