@@ -386,6 +386,36 @@ describe("A dock with Auto-hide", () => {
         expect(second).toEqual([false, false, true]);
       });
 
+  for (const [name, side, selector] of toggles)
+    for (const isAutoHide of [true, false])
+      it(`does what ${name} said when the press began, whatever moves the dock meanwhile: ${isAutoHide ? "Auto-hide" : "docked"}`, async () => {
+        await renderAsync(isAutoHide ? closed(...sides) : sides.reduce((current, t) => current.toggleAutoHide(t).toggleDock(t), closed(...sides)), "panel", ThemeMode.Light, true);
+        addToggles();
+        await settleAsync();
+        const button = DomFixture.one(root, selector);
+        const useKey = (): void => TestBed.inject(CommandService).run(Resources.toggleDockCommands[side]);
+        const pressAgain = (): void => {
+          press(button, 2);
+          release(button, 2);
+        };
+        const read: unknown[] = [];
+        for (const moves of [[], [useKey], [useKey, useKey], [pressAgain], [pressAgain, useKey]])
+          for (const waitAsync of [drawAsync, settleAsync])
+            for (const isShown of [false, true]) {
+              const before = layout.isDockShown(side);
+              press(button);
+              for (const move of moves) {
+                move();
+                await waitAsync();
+              }
+              release(button);
+              await settleAsync();
+              read.push([before === isShown, layout.isDockShown(side) === !isShown]);
+            }
+
+        expect(read).toEqual(read.map(() => [true, true]));
+      });
+
   it("closes on a press on another dock's button, which opens that dock", async () => {
     await renderAsync(closed(...sides), "panel", ThemeMode.Light, true);
     addToggles();

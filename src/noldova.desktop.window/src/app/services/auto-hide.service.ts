@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import { Resources } from "../../resources.js";
 import { DockSide } from "../enums/dock-side.js";
+import type { IDockPress } from "../interfaces/i-dock-press.js";
 import type { IFormerPlace } from "../interfaces/i-former-place.js";
 import type { Bounds } from "../models/layout/bounds.js";
 import { DockTurn } from "../models/layout/dock-turn.js";
@@ -43,8 +44,8 @@ export class AutoHideService {
   private fresh: ReadonlySet<DockSide> = new Set();
   private spot: DOMPointReadOnly | null = null;
   private slippedSide: DockSide | null = null;
-  private readonly hidingPresses: Map<number, DockSide> = new Map();
-  private hidingClick: DockSide | null = null;
+  private readonly presses: Map<number, IDockPress> = new Map();
+  private clicked: IDockPress | null = null;
   private isPressed: boolean = false;
   private restTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private leaveTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -63,17 +64,17 @@ export class AutoHideService {
     }, options);
     this.document.addEventListener(Resources.focusInEvent, event => this.closeOutside(event.target, new Set([...this.fresh, this.pointedState()])), options);
     this.document.addEventListener(Resources.pointerUpEvent, event => {
-      if (Object.isNull(this.hidingSideOf(event)))
-        this.hidingPresses.delete(event.pointerId);
+      if (Object.isNull(this.pressOf(event)))
+        this.presses.delete(event.pointerId);
     }, options);
-    this.document.addEventListener(Resources.pointerCancelEvent, event => this.hidingPresses.delete(event.pointerId), options);
+    this.document.addEventListener(Resources.pointerCancelEvent, event => this.presses.delete(event.pointerId), options);
     this.document.addEventListener(Resources.clickEvent, event => {
-      this.hidingClick = this.hidingSideOf(event);
-      this.hidingPresses.delete(event.pointerId);
+      this.clicked = this.pressOf(event);
+      this.presses.delete(event.pointerId);
     }, options);
     this.document.addEventListener(Resources.keyDownEvent, () => {
       this.fresh = new Set();
-      this.hidingClick = null;
+      this.clicked = null;
     }, options);
     for (const type of Resources.pointerPlaceEvents)
       this.document.addEventListener(type, event => this.notePointer(event), options);
@@ -136,15 +137,17 @@ export class AutoHideService {
   }
 
   public toggle(side: DockSide): void {
-    const hidesOnly = this.hidingClick === side;
-    this.hidingClick = null;
-    if (hidesOnly && !this.layout.isDockShown(side))
+    const press = this.clicked?.side === side ? this.clicked : null;
+    this.clicked = null;
+    if (!Object.isNull(press) && press.isShown !== this.layout.isDockShown(side)) {
+      this.stay(side);
       return;
+    }
     if (!this.layout.geometry().isHiding(side))
       this.layout.toggleDock(side);
     else if (this.slippedSide === side)
       this.slippedSide = null;
-    else if (this.leavingState().has(side) && !hidesOnly)
+    else if (this.leavingState().has(side) && Object.isNull(press))
       this.stay(side);
     else
       this.close(side);
@@ -291,16 +294,16 @@ export class AutoHideService {
   }
 
   private notePress(event: PointerEvent): void {
-    const side = Object.values(DockSide).find(t => AutoHideService.isToggle(t, event.target) && this.layout.isDockShown(t));
-    this.hidingClick = null;
-    this.hidingPresses.delete(event.pointerId);
+    const side = Object.values(DockSide).find(t => AutoHideService.isToggle(t, event.target));
+    this.clicked = null;
+    this.presses.delete(event.pointerId);
     if (!Object.isUndefined(side) && event.button === 0)
-      this.hidingPresses.set(event.pointerId, side);
+      this.presses.set(event.pointerId, { side, isShown: this.layout.isDockShown(side) });
   }
 
-  private hidingSideOf(event: PointerEvent): DockSide | null {
-    const side = this.hidingPresses.get(event.pointerId);
-    return Object.isUndefined(side) || !AutoHideService.isToggle(side, event.target) ? null : side;
+  private pressOf(event: PointerEvent): IDockPress | null {
+    const press = this.presses.get(event.pointerId);
+    return Object.isUndefined(press) || !AutoHideService.isToggle(press.side, event.target) ? null : press;
   }
 
   private notePointer(event: PointerEvent): void {
