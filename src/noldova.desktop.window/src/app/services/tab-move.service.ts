@@ -21,6 +21,7 @@ import type { ITabCarrier } from "../interfaces/i-tab-carrier.js";
 import type { ITabMovePlace } from "../interfaces/i-tab-move-place.js";
 import { CommandContribution } from "../models/command-contribution.js";
 import { Confirmation } from "../models/confirmation.js";
+import { ListedConfirmation } from "../models/listed-confirmation.js";
 import { DocumentLook } from "../models/document-look.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
 import { Layout } from "../models/layout/layout.js";
@@ -250,11 +251,14 @@ export class TabMoveService implements ITabCarrier {
   }
 
   private async canLoseAsync(losses: ReadonlyMap<DocumentTab, readonly WebViewSleepAnswer[]>, hasDownloads: boolean): Promise<boolean> {
-    const texts = [
-      ...[...losses].filter(([, t]) => t.length > 0).map(([tab, t]) => Resources.formatMoveQuestion(this.labels.of(tab).title, t)),
-      ...hasDownloads ? [Resources.moveDownloadQuestion] : []
-    ];
+    const losing = [...losses].filter(([, t]) => t.length > 0).map(([tab, t]) => ({ name: this.labels.of(tab).title, losses: t }));
     const title = losses.size > 1 ? Resources.moveQuestionManyTitle : Resources.moveQuestionTitle;
+    if (losing.length > 1) {
+      const rows = losing.map(t => ({ name: t.name, text: Resources.formatMoveLosses(t.losses) }));
+      const note = hasDownloads ? Resources.moveDownloadQuestion : null;
+      return await this.questions.confirmAsync(new ListedConfirmation(title, Resources.moveQuestionManyText, rows, note, Resources.moveQuestionConfirm), this.ending.signal);
+    }
+    const texts = [...losing.map(t => Resources.formatMoveQuestion(t.name, t.losses)), ...hasDownloads ? [Resources.moveDownloadQuestion] : []];
     return texts.length === 0 || await this.questions.confirmAsync(new Confirmation(title, texts.join(" "), Resources.moveQuestionConfirm), this.ending.signal);
   }
 
