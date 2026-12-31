@@ -31,15 +31,16 @@ export class WebViewAppLinks {
     this.emit = emit;
   }
 
-  public async followAsync(address: string, origin: string, press: WebViewPressProof, isPressedAsync: () => Promise<boolean>): Promise<boolean> {
+  public async followAsync(address: string, origin: string, press: WebViewPressProof): Promise<boolean> {
     this.leave();
-    const link = new WebViewAppLink(new URL(address).href, origin, press);
+    const link = new WebViewAppLink(new URL(address).href, origin);
     this.link = link;
-    if (!await isPressedAsync())
+    const isLinkPressed = await press.wasLinkPressedAsync();
+    if (press.needsLink && !isLinkPressed)
       return false;
-    const opensAtOnce = WebViewAppLinkPolicy.judge(link.address) === WebViewAppLinkKind.Opens && await press.isPages;
+    const opensAtOnce = isLinkPressed && WebViewAppLinkPolicy.judge(link.address) === WebViewAppLinkKind.Opens;
     const app = await this.shell.findAppAsync(link.address);
-    if (!link.isCurrent)
+    if (!link.isCurrent || !press.isRecent)
       return false;
     await this.finishAsync(link, app, opensAtOnce && press.isLast);
     return true;
@@ -48,7 +49,7 @@ export class WebViewAppLinks {
   public async answerAsync(question: string, isOpened: boolean): Promise<boolean> {
     const link = this.link;
     const asked = link?.takeAnswer(question) ?? null;
-    if (Object.isNull(link) || Object.isNull(asked) || !link.isCurrent)
+    if (Object.isNull(link) || Object.isNull(asked))
       return false;
     if (!isOpened) {
       this.leave();

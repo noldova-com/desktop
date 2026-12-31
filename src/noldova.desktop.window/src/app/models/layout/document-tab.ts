@@ -30,6 +30,10 @@ export class DocumentTab extends Tab {
     return false;
   }
 
+  public override get reopensInDock(): boolean {
+    return false;
+  }
+
   public override isAvailable(registry: ViewRegistry): boolean {
     return registry.showsDocument(this.name);
   }

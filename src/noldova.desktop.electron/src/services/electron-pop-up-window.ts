@@ -17,6 +17,7 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import { Resources } from "../resources.js";
 import { ElectronWebViewContents } from "./electron-web-view-contents.js";
 import { MessageBoxButtons } from "./message-box-buttons.js";
+import type { WebViewEngineGate } from "./web-view-engine-gate.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class ElectronPopUpWindow implements IPopUpWindow {
@@ -25,7 +26,7 @@ export class ElectronPopUpWindow implements IPopUpWindow {
   public readonly contents: IWebViewContents;
   public readonly openerOrigin: string | null;
 
-  public constructor(options: BrowserWindowConstructorOptions & { readonly webContents?: WebContents }, opener: WebContents) {
+  public constructor(options: BrowserWindowConstructorOptions & { readonly webContents?: WebContents }, opener: WebContents, gate: WebViewEngineGate) {
     const host = opener.hostWebContents;
     const parent = Object.isNullOrUndefined(host) ? null : BrowserWindow.fromWebContents(host);
     const engine = { webContents: options.webContents };
@@ -43,7 +44,7 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     this.window.removeMenu();
     this.window.on(Resources.pageTitleUpdatedEvent, event => event.preventDefault());
     this.window.webContents.on(Resources.willPreventUnloadEvent, event => event.preventDefault());
-    this.contents = new ElectronWebViewContents(this.window.webContents);
+    this.contents = gate.guard(new ElectronWebViewContents(this.window.webContents, gate));
     const origin = WebViewFrameValues.readOne(() => this.window.webContents.mainFrame.origin);
     this.openerOrigin = Object.isNull(origin) || origin === Resources.nullOrigin ? null : origin;
   }

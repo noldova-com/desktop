@@ -191,6 +191,11 @@ export class NotesWindowPart implements IWindowPart {
   private static closeWithLastNote(context: IWindowPartContext, counter: StatusBarItem): void {
     let isKeeping = false;
     let kept = 0;
+    let presses = 0;
+    document.addEventListener("keydown", event => {
+      if (event.code === "KeyW" && !event.altKey && (event.ctrlKey || event.metaKey))
+        presses++;
+    }, true);
     const closeAsync = async (): Promise<void> => {
       await Promise.all([context.closeWindowAsync(), context.closeWindowAsync()]);
     };
@@ -199,9 +204,9 @@ export class NotesWindowPart implements IWindowPart {
         counter.update(new StatusBarItemState(`Kept ${++kept}`));
       return !isKeeping;
     });
-    context.onDocumentClosed("notes.note", () => {
+    context.onDocumentClosed("notes.note", instance => {
       if (!context.hasDocuments())
-        void closeAsync();
+        void context.requestAsync("notes.recordLastClosed", { lastClosed: `note ${instance} after ${presses} presses` }).then(closeAsync);
     });
     context.registerCommand(new CommandContribution("notes.closeWindow", "Close the notes window", null, "Mod+Alt+W", async () => {
       await closeAsync();

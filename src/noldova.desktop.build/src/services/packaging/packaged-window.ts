@@ -22,10 +22,10 @@ export class PackagedWindow {
     return result;
   }
 
-  public static async waitAsync(wait: IWindowWait, productName: string): Promise<string> {
+  public static async waitAsync(wait: IWindowWait, productName: string, isElevated: boolean = false): Promise<string> {
     for (let poll = 1; ; poll++) {
       const status = await wait.queryAsync();
-      const failure = PackagedWindow.inspect(PackagedWindow.parse(status.output), productName);
+      const failure = PackagedWindow.inspect(PackagedWindow.parse(status.output), productName, isElevated);
       if (!(failure instanceof BuildException))
         return failure;
       if (wait.mainProcess.hasExited)
@@ -37,7 +37,7 @@ export class PackagedWindow {
     }
   }
 
-  private static inspect(status: unknown, productName: string): string | BuildException {
+  private static inspect(status: unknown, productName: string, isElevated: boolean = false): string | BuildException {
     let window: JsonValue = null;
     let title: string;
     let isVisible: boolean;
@@ -54,8 +54,10 @@ export class PackagedWindow {
       return new BuildException(Resources.formatWindowUnreported(window), new ExceptionOptions(error));
     }
     const pageSuffix = Resources.formatWindowPageSuffix(productName);
-    if (title !== productName && !(title.endsWith(pageSuffix) && title.length > pageSuffix.length))
-      return new BuildException(Resources.formatWindowMistitled(title, productName, pageSuffix));
+    const prefix = isElevated ? Resources.smokeAdministratorPrefix : String.empty;
+    const name = title.slice(prefix.length);
+    if (!title.startsWith(prefix) || (name !== productName && !(name.endsWith(pageSuffix) && name.length > pageSuffix.length)))
+      return new BuildException(Resources.formatWindowMistitled(title, prefix + productName, pageSuffix));
     if (!isVisible)
       return new BuildException(Resources.formatWindowHidden(title));
     if (!isPainted)

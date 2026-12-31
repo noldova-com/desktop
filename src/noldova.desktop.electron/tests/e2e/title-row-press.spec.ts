@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Page } from "@playwright/test";
 import type { Rectangle } from "electron";
 
 import "@noldova/context.core";
@@ -15,37 +14,11 @@ import { expect } from "./fixtures/main-process-test.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import type { IPoint } from "./fixtures/off-cursor-placement.ts";
 import { test } from "./fixtures/system-mouse-test.fixture.ts";
+import { TitleRowFixture } from "./fixtures/title-row.fixture.ts";
 import { WindowLayerFixture } from "./fixtures/window-layer.fixture.ts";
 
 const readBoundsAsync = async (mainProcess: MainProcessFixture): Promise<Rectangle | undefined> =>
   await mainProcess.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getBounds());
-
-const findEmptyPartAsync = async (window: Page): Promise<IPoint> => {
-  const parts: (IPoint | null)[] = [];
-  await expect.poll(async () => {
-    parts.push(await window.evaluate(() => {
-      const row = document.querySelector("nol-window-row");
-      if (row === null)
-        return null;
-      const { left, right, top, height } = row.getBoundingClientRect();
-      const { paddingLeft, paddingRight } = getComputedStyle(row);
-      const [start, end] = [left + Number.parseFloat(paddingLeft), right - Number.parseFloat(paddingRight)];
-      const y = Math.round(top + height / 2);
-      const isEmpty = (x: number): boolean => {
-        for (let element = document.elementFromPoint(x, y); element !== row; element = element.parentElement)
-          if (element === null || getComputedStyle(element).getPropertyValue("app-region") === "no-drag")
-            return false;
-        return true;
-      };
-      for (let x = Math.round(end) - 12; x > start + 12; x -= 4)
-        if ([-12, -6, 0, 6, 12].every(t => isEmpty(x + t)))
-          return { x, y };
-      return null;
-    }));
-    return parts.at(-1);
-  }, { message: "The title row should have a part that drags the window." }).not.toBeNull();
-  return parts.at(-1) ?? { x: 0, y: 0 };
-};
 
 test.describe("a press on the title row's empty part", () => {
   test.use({ mainProcessWindowPlacement: true });
@@ -56,7 +29,7 @@ test.describe("a press on the title row's empty part", () => {
     const window = mainProcess.window;
     const tab = window.locator("nol-tab[data-tab-key=\"view/notes.list\"]");
     await expect(tab).toBeVisible();
-    const at = await findEmptyPartAsync(window);
+    const at = await TitleRowFixture.findEmptyPartAsync(window);
 
     await tab.click({ button: "right" });
     await expect(window.locator(menu)).toHaveCount(1);
@@ -75,7 +48,7 @@ test.describe("a press on the title row's empty part", () => {
     const layer = new WindowLayerFixture(mainProcess);
     const tab = window.locator("nol-tab[data-tab-key=\"view/notes.list\"]");
     await expect(tab).toBeVisible();
-    const at = await findEmptyPartAsync(window);
+    const at = await TitleRowFixture.findEmptyPartAsync(window);
     await layer.coverAsync({ x: 60, y: 140, width: 500, height: 300 });
     await expect(async () => {
       await tab.click({ button: "right" });
@@ -93,7 +66,7 @@ test.describe("a press on the title row's empty part", () => {
       await mainProcess.useWindowAsync(width, height);
       const tab = window.locator("nol-tab[data-tab-key=\"document/notes.note/2\"]");
       await expect(tab).toBeVisible();
-      const at = await findEmptyPartAsync(window);
+      const at = await TitleRowFixture.findEmptyPartAsync(window);
 
       await tab.click({ button: "right" });
       await expect(window.locator(menu)).toHaveCount(1);
@@ -112,7 +85,7 @@ test.describe("a press on the title row's empty part", () => {
       const window = mainProcess.window;
       const tab = window.locator("nol-tab[data-tab-key=\"view/notes.list\"]");
       await expect(tab).toBeVisible();
-      at = await findEmptyPartAsync(window);
+      at = await TitleRowFixture.findEmptyPartAsync(window);
       await tab.click({ button: "right" });
       await expect(window.locator(menu)).toHaveCount(1);
       await systemMouse.pressAsync(at);

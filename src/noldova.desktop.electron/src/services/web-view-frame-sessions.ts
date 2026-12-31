@@ -78,10 +78,6 @@ export class WebViewFrameSessions {
     return WebViewPressRule.wasPressedAsync(guest, request, [...this.sessions]);
   }
 
-  public readPressAgeAsync(guest: IWebViewContents): Promise<number | null> {
-    return WebViewPressRule.readPressAgeAsync(guest);
-  }
-
   public hasLinkAsync(guest: IWebViewContents, address: string, isFocusCounted: boolean): Promise<boolean> {
     return guest.hasLinkAsync(address, isFocusCounted, [...this.sessions]);
   }

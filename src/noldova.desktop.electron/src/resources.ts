@@ -411,6 +411,14 @@ export class Resources {
   public static readonly webPageExtensions: readonly string[] = [".html", ".htm", ".xhtml"];
   public static readonly dataScheme: string = "data:";
   public static readonly webViewSubresourceSchemes: readonly string[] = [Resources.dataScheme, "blob:"];
+  public static readonly loginMark: string = "@";
+  public static readonly heldLoginPattern: RegExp = /(?:https?|wss?):\/\/[^\s\/?#"<>]*@/i;
+  public static readonly loginInText: RegExp = /(?<=(?:https?|wss?):\/\/)[^\s\/?#"<>]*@/gi;
+  public static readonly loginHeaderValue: RegExp = /^\s*(?:basic|digest|ntlm|negotiate)(?:\s|$)/i;
+  public static readonly loginHeaderLine: RegExp = /^authorization:[ \t]*(?:basic|digest|ntlm|negotiate)(?:[ \t][^\r\n]*)?(?:\r?\n|$)/gim;
+  public static readonly debuggerMember: string = "debugger";
+  public static readonly returnedHeaderFields: readonly string[] = ["requestHeaders", "responseHeaders"];
+  public static readonly wholeEngineMembers: readonly string[] = ["setWindowOpenHandler", "onBeforeRequest", "serveSavedPages", "executeJavaScript", "executeJavaScriptInIsolatedWorld", "executeJavaScriptInMainFrame", "executeJavaScriptInFrame", "executeJavaScriptInNamedWorld"];
   public static readonly webViewSocketSchemes: ReadonlyMap<string, string> = new Map([["ws:", "http:"], ["wss:", "https:"]]);
   public static readonly webViewLoopbackName: string = "localhost";
   public static readonly webViewLoopbackSuffix: string = ".localhost";
@@ -1056,6 +1064,7 @@ export class Resources {
   public static readonly maximumFilterBatchLength: number = 262_144;
   public static readonly webViewInjectTimeout: number = 1_500;
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
+  public static readonly signInStatuses: readonly number[] = [401, 407];
   public static readonly userCssOrigin: "user" = "user";
   public static readonly removeScriptMethod: string = "Page.removeScriptToEvaluateOnNewDocument";
   public static readonly exceptionDetailsField: string = "exceptionDetails";
@@ -1273,18 +1282,14 @@ export class Resources {
     isTold = true;
   };
   const press = event => {
-    if (!event.isTrusted)
-      return;
-    globalThis.noldovaPressedAt = performance.now();
-    if (event.type === "pointerdown" || (!event.repeat && !${JSON.stringify(Resources.nonActivatingKeys)}.includes(event.key)))
-      globalThis.noldovaPagePress = event.timeStamp;
+    if (event.isTrusted)
+      globalThis.noldovaPressedAt = performance.now();
   };
   const listeners = { pointerdown: press, keydown: press, dragstart: begin, dragend: end, mousedown: end, mousemove: end, mouseup: end, dragenter: refuse, dragover: refuse, dragleave: refuse, drop: refuse };
   for (const [type, listener] of Object.entries(listeners))
     addEventListener(type, listener, true);
 })()`;
   public static readonly framePressedScript: string = `performance.now() - globalThis.noldovaPressedAt <= ${Resources.recentInputMilliseconds}`;
-  public static readonly pagePressScript: string = "performance.now() - globalThis.noldovaPagePress";
   public static readonly readFileFieldScript: string = `function () {
   if (!(this instanceof HTMLInputElement) || this.type !== "file" || this.ownerDocument !== document)
     return undefined;
@@ -1357,7 +1362,7 @@ export class Resources {
   public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
   public static readonly executionContextNameField: string = "executionContextName";
   public static readonly linkRecordWorld: string = "noldova.linkRecord";
-  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; const matches = address => record !== null && !record.event.defaultPrevented && record.address === address; globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; })()`;
+  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; const plain = address => { const url = URL.parse(address); if (url === null) return address; url.username = url.password = ""; return url.href; }; const matches = address => record !== null && performance.now() - record.event.timeStamp <= span && !record.event.defaultPrevented && [record.address, plain(record.address)].includes(address); globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly downloadRequestLimit: number = 5;
@@ -2073,6 +2078,8 @@ export class Resources {
   public static readonly signInFeature: string = "FedCm";
   public static readonly featureDetailPattern: RegExp = /^\*|[<:].*$/gu;
   public static readonly cacheSizeSwitch: string = "disk-cache-size";
+  public static readonly touchControlsSwitch: string = "top-chrome-touch-ui";
+  public static readonly noTouchControls: string = "disabled";
   public static readonly partitionConnectionsFeature: string = "PartitionConnectionsByNetworkIsolationKey";
   public static readonly disableBlinkFeaturesSwitch: string = "disable-blink-features";
   public static readonly absentPageFeatures: string = "WebBluetooth,SharedWorker,FileSystemAccessLocal";
@@ -2624,6 +2631,7 @@ export class Resources {
   public static readonly windowStoppedAgainRecord: string = "The window's page stopped again within 10 s of a reload, so the person was offered the log folder instead of another reload.";
   public static readonly recordedFailureLimit: number = 100;
   public static readonly moreMainProcessFailures: string = "The main process failed again, and its further failures in this run are not logged.";
+  public static readonly warningEvent: "warning" = "warning";
   public static readonly uncaughtExceptionEvent: "uncaughtException" = "uncaughtException";
   public static readonly unhandledRejectionEvent: "unhandledRejection" = "unhandledRejection";
   public static readonly quitExitCode: number = 0;
@@ -2921,8 +2929,9 @@ export class Resources {
     if (links.length >= ${Resources.faviconCandidateLimit})
       break;
     const url = URL.parse(link.href);
-    if (!url || !${JSON.stringify(Resources.webViewSchemes)}.includes(url.protocol) || url.username || url.password || url.href.length > ${Resources.faviconLinkLimit})
+    if (!url || !${JSON.stringify(Resources.webViewSchemes)}.includes(url.protocol) || url.href.length > ${Resources.faviconLinkLimit})
       continue;
+    url.username = url.password = "";
     if (!links.includes(url.href))
       links.push(url.href);
   }

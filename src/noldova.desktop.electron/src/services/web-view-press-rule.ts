@@ -19,17 +19,6 @@ export class WebViewPressRule {
     return WebViewPressRule.findAsync(asked.map(t => WebViewPressRule.wasPressedInAsync(contents, request, t)));
   }
 
-  public static async readPressAgeAsync(contents: IWebViewContents): Promise<number | null> {
-    try {
-      const tree = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.getFrameTreeMethod, {})).readObject(Resources.frameTreeField);
-      const age = await WebViewPressRule.evaluateAsync(contents, tree.readObject(Resources.frameField).readString(Resources.idField), Resources.pagePressScript);
-      return Object.isNumber(age) ? age : null;
-    }
-    catch {
-      return null;
-    }
-  }
-
   public static findAsync(answers: readonly Promise<boolean>[]): Promise<boolean> {
     return new Promise(resolve => {
       const told = answers.map(t => t.then(isPressed => {
@@ -59,23 +48,19 @@ export class WebViewPressRule {
 
   private static async wasFramePressedAsync(contents: IWebViewContents, frame: string, session: string | undefined): Promise<boolean> {
     try {
-      return await WebViewPressRule.evaluateAsync(contents, frame, Resources.framePressedScript, session) === true;
+      const world = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.createIsolatedWorldMethod,
+        { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.fileWorld }, session));
+      const answer = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.evaluateMethod, {
+        [Resources.contextIdField]: world.readNumber(Resources.executionContextIdField),
+        [Resources.expressionField]: Resources.framePressedScript,
+        [Resources.returnByValueField]: true,
+        [Resources.silentField]: true
+      }, session));
+      return answer.readObject(Resources.resultField).readBoolean(Resources.valueField);
     }
     catch {
       return false;
     }
-  }
-
-  private static async evaluateAsync(contents: IWebViewContents, frame: string, script: string, session?: string): Promise<unknown> {
-    const world = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.createIsolatedWorldMethod,
-      { [Resources.frameIdField]: frame, [Resources.worldNameField]: Resources.fileWorld }, session));
-    const answer = JsonReader.fromValue(await contents.debugger.sendCommand(Resources.evaluateMethod, {
-      [Resources.contextIdField]: world.readNumber(Resources.executionContextIdField),
-      [Resources.expressionField]: script,
-      [Resources.returnByValueField]: true,
-      [Resources.silentField]: true
-    }, session));
-    return answer.readObject(Resources.resultField).readValue(Resources.valueField);
   }
 
   private static readInner(tree: JsonReader): readonly JsonReader[] {

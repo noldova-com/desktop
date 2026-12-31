@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { WebViewApp } from "../../src/models/web-view-app.js";
+import { WebViewLinkPress } from "../../src/models/web-view-link-press.js";
 import { WebViewAppLinks } from "../../src/services/web-view-app-links.js";
 import { WebViewPressProof } from "../../src/services/web-view-press-proof.js";
 
@@ -18,10 +19,10 @@ class AppLinksHarness {
   public readonly links: WebViewAppLinks;
   public app: string | null = "Example Meetings";
   public path: string = "/Applications/Example Meetings.app";
-  public isPages: boolean = true;
-  public isHeld: boolean = true;
+  public isLinkPressed: boolean = true;
+  public needsLink: boolean = false;
+  public isRecent: boolean = true;
   public isLast: boolean = true;
-  public isPressed: boolean = true;
   public isTaken: boolean = true;
   public onFind: () => void = () => undefined;
 
@@ -43,8 +44,7 @@ class AppLinksHarness {
   }
 
   public followAsync(address: string): Promise<boolean> {
-    return this.links.followAsync(address, "https://example.com", new WebViewPressProof(1, 0, Promise.resolve(this.isPages), () => this.isHeld, () => this.isLast),
-      () => Promise.resolve(this.isPressed));
+    return this.links.followAsync(address, "https://example.com", new WebViewPressProof(new WebViewLinkPress(1), this.needsLink, () => Promise.resolve(this.isLinkPressed), () => this.isRecent, () => this.isLast));
   }
 
   public change(way: string): void {
@@ -52,8 +52,6 @@ class AppLinksHarness {
       this.links.leave();
     if (way === "another link")
       void this.followAsync("other:open");
-    if (way === "the end of its page")
-      this.isHeld = false;
   }
 }
 
@@ -66,7 +64,7 @@ export class WebViewAppLinksTests {
   @TestMethod
   @TestData("mailto:ada@example.com")
   @TestData("tel:+15550100")
-  public async opensAMailOrAPhoneLinkAtOnceWhenThePressWasThePages(address: string): Promise<void> {
+  public async opensAMailOrAPhoneLinkAtOnceWhenThePersonPressedThatLink(address: string): Promise<void> {
     const harness = new AppLinksHarness();
 
     Assert.isTrue(await harness.followAsync(address));
@@ -77,9 +75,9 @@ export class WebViewAppLinksTests {
   @TestMethod
   @TestData(false, true)
   @TestData(true, false)
-  public async asksForAMailLinkWhenItIsNotClearWhosePressItWas(isPages: boolean, isLast: boolean): Promise<void> {
+  public async asksForAMailLinkWhenThePersonPressedSomethingElseOrPressedAgain(isLinkPressed: boolean, isLast: boolean): Promise<void> {
     const harness = new AppLinksHarness();
-    harness.isPages = isPages;
+    harness.isLinkPressed = isLinkPressed;
     harness.isLast = isLast;
 
     await harness.followAsync(WebViewAppLinksTests.MAIL);
@@ -125,9 +123,10 @@ export class WebViewAppLinksTests {
   }
 
   @TestMethod
-  public async followsNoLinkThePersonDidNotPress(): Promise<void> {
+  public async followsNoLinkThatNeedsAPressOnItWithoutOne(): Promise<void> {
     const harness = new AppLinksHarness();
-    harness.isPressed = false;
+    harness.isLinkPressed = false;
+    harness.needsLink = true;
 
     Assert.isFalse(await harness.followAsync(WebViewAppLinksTests.MAIL));
 
@@ -178,8 +177,6 @@ export class WebViewAppLinksTests {
   @TestMethod
   @TestData("the end of the link", "meetings:join?room=42")
   @TestData("the end of the link", "mailto:ada@example.com")
-  @TestData("the end of its page", "meetings:join?room=42")
-  @TestData("the end of its page", "mailto:ada@example.com")
   @TestData("another link", "meetings:join?room=42")
   @TestData("another link", "mailto:ada@example.com")
   public async opensAndAsksNothingForALinkThatEndedWhileItsAppWasLookedUp(way: string, address: string): Promise<void> {
@@ -197,7 +194,6 @@ export class WebViewAppLinksTests {
 
   @TestMethod
   @TestData("the end of the link")
-  @TestData("the end of its page")
   @TestData("another link")
   public async opensNothingForAnAnswerWhoseLinkEndedWhileItsAppWasLookedUp(way: string): Promise<void> {
     const harness = new AppLinksHarness();
@@ -217,11 +213,35 @@ export class WebViewAppLinksTests {
   public async takesNoAnswerOnceThePageIsNoLongerTheOneThatAsked(): Promise<void> {
     const harness = new AppLinksHarness();
     await harness.followAsync(WebViewAppLinksTests.LINK);
-    harness.isHeld = false;
+    harness.links.leave();
 
     Assert.isFalse(await harness.links.answerAsync("1", true));
+    Assert.isFalse(await harness.links.answerAsync("1", true));
 
-    Assert.areEqual(WebViewAppLinksTests.question("1"), harness.report);
+    Assert.areEqual(`${WebViewAppLinksTests.question("1")}|AppLinkSettled {"id":"1"}`, harness.report);
+  }
+
+  @TestMethod
+  @TestData("mailto:ada@example.com")
+  @TestData("meetings:join?room=42")
+  public async opensAndAsksNothingWhenThePressGotOldWhileTheAppWasLookedUp(address: string): Promise<void> {
+    const harness = new AppLinksHarness();
+    harness.onFind = () => harness.isRecent = false;
+
+    Assert.isFalse(await harness.followAsync(address));
+
+    Assert.areEqual(String.empty, harness.report);
+  }
+
+  @TestMethod
+  public async letsThePersonAnswerLongAfterThePress(): Promise<void> {
+    const harness = new AppLinksHarness();
+    await harness.followAsync(WebViewAppLinksTests.LINK);
+    harness.isRecent = false;
+
+    Assert.isTrue(await harness.links.answerAsync("1", true));
+
+    Assert.areEqual(`${WebViewAppLinksTests.question("1")}|opened ${WebViewAppLinksTests.LINK}`, harness.report);
   }
 
   private static question(id: string, scheme: string = "meetings", app: string = "Example Meetings"): string {

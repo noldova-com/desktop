@@ -8,25 +8,22 @@
 
 import "@noldova/context.core";
 
-import type { WebViewPressProof } from "../services/web-view-press-proof.js";
 import type { WebViewApp } from "./web-view-app.js";
 
 export class WebViewAppLink {
   public readonly address: string;
   public readonly origin: string;
-  public readonly press: WebViewPressProof;
   private question: string | null = null;
   private asked: WebViewApp | null = null;
   private isEnded: boolean = false;
 
-  public constructor(address: string, origin: string, press: WebViewPressProof) {
+  public constructor(address: string, origin: string) {
     this.address = address;
     this.origin = origin;
-    this.press = press;
   }
 
   public get isCurrent(): boolean {
-    return !this.isEnded && this.press.isHeld;
+    return !this.isEnded;
   }
 
   public ask(question: string, app: WebViewApp): void {

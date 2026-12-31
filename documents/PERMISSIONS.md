@@ -207,7 +207,7 @@ The module shows the question in its own window part, and the host remembers the
 ## A link that opens an app
 
 A link in a module's web view opens another app only when the module's `webViews.json` says `"appLinks": true` and the person pressed it themselves.
-The person is asked each time, for that site and that app, and no answer is kept; only a mail or phone link pressed in the page itself opens at once.
+The person is asked each time, for that site and that app, and no answer is kept; only a mail or phone link opens at once, when the person pressed that very link in the page.
 The module shows the question in its own window part; no agent can answer for the person, and no agent's press opens an app.
 [WEB-VIEWS.md](WEB-VIEWS.md#links-that-open-an-app) says how, and which links never open one.
 

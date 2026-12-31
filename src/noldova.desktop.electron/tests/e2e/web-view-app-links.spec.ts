@@ -23,14 +23,15 @@ const meeting = 150;
 const redirect = 250;
 const missing = 350;
 const settings = 450;
-const unlinked = 450;
+const write = 150;
+const scripted = 250;
 const frameLeft = 500;
 
 const test = base.extend<{ server: Server }>({
   server: async ({}, use) => {
     const server = createServer((request, response) => {
-      if (request.url === "/join")
-        response.writeHead(302, { Location: "meetings:join?room=2" }).end();
+      if (request.url === "/join" || request.url === "/write")
+        response.writeHead(302, { Location: request.url === "/join" ? "meetings:join?room=2" : "mailto:list@example.com" }).end();
       else
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(request.url === "/passing" ? passingPage : request.url === "/passed" ? passedPage : page(request.url === "/"));
     });
@@ -54,6 +55,8 @@ ${link(400, "Settings", "ms-settings:privacy")}${frame}</body>`;
 
 const passingPage = `<!doctype html><title>Links</title><body style="margin:0">
 <a style="position:absolute;left:0;top:0;width:95px;height:30px;background:#ddd" href="mailto:ada@example.com">Mail</a>
+<a style="position:absolute;left:100px;top:0;width:95px;height:30px;background:#ddd" href="/write">Write</a>
+<button style="position:absolute;left:200px;top:0;width:95px;height:30px" onclick="location.href = 'mailto:script@example.com'">Script</button>
 <iframe src="/passed" style="position:absolute;left:${frameLeft}px;top:0;width:200px;height:75px;border:0"></iframe>
 <script>addEventListener("message", () => { location.href = "mailto:frame@example.com"; });</script></body>`;
 
@@ -156,15 +159,18 @@ test.describe("links that open an app", () => {
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["meetings:join?room=1"]);
   });
 
-  test("a press in a frame that the page around it acts on asks, also after a press in the page", async ({ mainProcess, server }) => {
+  test("a mail link asks unless the person pressed that very link in the page", async ({ mainProcess, server }) => {
     await openAsync(mainProcess, server, "/passing");
-    await pressAsync(mainProcess, frameLeft + mail);
-    await expect(questions(mainProcess)).toHaveAttribute("data-origin", originOf(server));
-    await questions(mainProcess).getByRole("button", { name: "Cancel", exact: true }).click();
+    for (const place of [frameLeft + mail, write, scripted]) {
+      await pressAsync(mainProcess, place);
+      await expect(questions(mainProcess)).toHaveAttribute("data-origin", originOf(server));
+      await questions(mainProcess).getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(questions(mainProcess)).toHaveCount(0);
+    }
+    expect(await readOpenedAsync(mainProcess)).toEqual([]);
+
     await pressAsync(mainProcess, mail);
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["mailto:ada@example.com"]);
-
-    await pressAsync(mainProcess, unlinked);
     await pressAsync(mainProcess, frameLeft + mail);
 
     await expect(questions(mainProcess)).toHaveAttribute("data-origin", originOf(server));

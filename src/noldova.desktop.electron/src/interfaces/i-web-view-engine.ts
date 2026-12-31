@@ -20,6 +20,7 @@ export interface IWebViewEngine {
   readonly engineVersion: string;
   readonly userAgent: string;
   readonly cacheSize: number;
+  readonly takesLogins?: boolean;
   readSession(partition: string): IWebViewSession;
   setFallbackUserAgent(userAgent: string): void;
   findGuest(contentsId: number): IWebViewGuest | null;

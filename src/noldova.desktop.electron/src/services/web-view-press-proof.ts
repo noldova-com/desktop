@@ -6,23 +6,25 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WebViewLinkPress } from "../models/web-view-link-press.js";
+
 export class WebViewPressProof {
-  public readonly count: number;
-  public readonly pressedAt: number;
-  public readonly isPages: Promise<boolean>;
-  private readonly readHeld: () => boolean;
+  public readonly press: WebViewLinkPress;
+  public readonly needsLink: boolean;
+  public readonly wasLinkPressedAsync: () => Promise<boolean>;
+  private readonly readRecent: () => boolean;
   private readonly readLast: () => boolean;
 
-  public constructor(count: number, pressedAt: number, isPages: Promise<boolean>, readHeld: () => boolean, readLast: () => boolean) {
-    this.count = count;
-    this.pressedAt = pressedAt;
-    this.isPages = isPages;
-    this.readHeld = readHeld;
+  public constructor(press: WebViewLinkPress, needsLink: boolean, wasLinkPressedAsync: () => Promise<boolean>, readRecent: () => boolean, readLast: () => boolean) {
+    this.press = press;
+    this.needsLink = needsLink;
+    this.wasLinkPressedAsync = wasLinkPressedAsync;
+    this.readRecent = readRecent;
     this.readLast = readLast;
   }
 
-  public get isHeld(): boolean {
-    return this.readHeld();
+  public get isRecent(): boolean {
+    return this.readRecent();
   }
 
   public get isLast(): boolean {

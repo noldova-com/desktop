@@ -1344,10 +1344,10 @@ export interface IWebViewNavigateOptions {
   readonly pageOrigin?: string | null;
 
   /**
-   * The form of the new-window request, as its event names it. The view then sends the form to the address instead of only
-   * opening it. It counts once, together with {@link IWebViewNavigateOptions.pageOrigin}, for exactly the event's address
+   * What the page sent with the new-window request, as its event's `form` names it: a form, a user name and password in the
+   * address, or both. The view then sends them to the address instead of only opening it. It counts once, together with {@link IWebViewNavigateOptions.pageOrigin}, for exactly the event's address
    * and in a view of the same module and profile, while the view that asked is open. Without it, or when it no longer counts, the address opens
-   * without the form.
+   * without them.
    */
   readonly form?: string;
 }
@@ -1763,6 +1763,10 @@ export interface IWebViewHandle {
    * opens this once, and only when the system still opens the link with the app
    * the question named; otherwise a new `AppLinkRequested` event asks for the
    * other one. Nothing is kept, so the next link asks again.
+   *
+   * Give `true` only for the person's own press on this question's button, from
+   * its start to its release: draw a new button for each `id`, and don't count
+   * the repeats of a held key.
    *
    * The app always gives it; it is optional only so that a type written before
    * it, such as a test's stand-in, still implements this interface.

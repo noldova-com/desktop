@@ -67,7 +67,7 @@ export class PackageBuilder {
       await cp(source, path.join(output, name), { recursive: true });
     if (!buildsItself)
       await this.copyDeclarationsAsync(declarations, output);
-    await this.addons.buildAsync(manifest, output);
+    await this.addons.buildAsync(manifest, output, this.runner);
 
     await FolderCreation.createAsync(this.layout.archivesFolder);
     const packing = Resources.formatPackingOperation(manifest.name);

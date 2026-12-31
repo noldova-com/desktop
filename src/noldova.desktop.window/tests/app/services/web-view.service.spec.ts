@@ -189,6 +189,20 @@ describe("WebViewService", () => {
     expect([commit("about:blank"), attachAnew(), commit("https://ada.example/")]).toEqual([true, false, true]);
   });
 
+  it("keeps the names and passwords of addresses out of the view's element and the events the engine raises on it", async () => {
+    const { guest } = await openAsync();
+    const heard: unknown[] = [];
+    guest.addEventListener("load-commit", ({ type, isTrusted, ...details }) => heard.push([type, isTrusted, details]));
+    const whole = "https://ada:o'hara%20@ada.example/plan?by=ada@ada.example", shown = "https://ada.example/plan?by=ada@ada.example";
+
+    guest.setAttribute("src", whole);
+    guest.setAttribute("useragent", whole);
+    const wasHandled = guest.dispatchEvent(Object.assign(new Event("load-commit"), { url: whole, title: `Panel at ${whole} today`, isMainFrame: true, params: { linkURL: whole, x: 3 }, icons: [whole, shown], frame: null }));
+
+    expect([guest.getAttribute("src"), guest.getAttribute("useragent"), wasHandled]).toEqual([shown, whole, true]);
+    expect(heard).toEqual([["load-commit", false, { url: shown, title: `Panel at ${shown} today`, isMainFrame: true, params: { linkURL: shown, x: 3 }, icons: [shown, shown], frame: null }]]);
+  });
+
   it("tells which keys each open view's pane declares, until the view closes", async () => {
     bridge.openedViewKeys = ["Mod+L", "F6"];
     const handle = await openAsync();

@@ -28,7 +28,7 @@ export class WebViewSentFormsTests {
     const form = forms.take(id, WebViewSentFormsTests.URL, 60_000);
 
     Assert.areEqual("null,null", elsewhere.map(String).join(","));
-    Assert.areEqual(`${contentType} a=1`, `${form?.contentType} ${form?.body.map(t => new TextDecoder().decode(t)).join("|")}`);
+    Assert.areEqual(`${contentType} a=1`, `${form?.form?.contentType} ${form?.form?.body.map(t => new TextDecoder().decode(t)).join("|")}`);
     Assert.isNull(forms.take(id, WebViewSentFormsTests.URL, 60_000));
   }
 
@@ -48,6 +48,24 @@ export class WebViewSentFormsTests {
 
     Assert.areEqual("null,null,null,null,null", refused.map(String).join(","));
     Assert.areEqual("false,true,true,true,true,true", taken.join(","));
+  }
+
+  @TestMethod
+  @TestData(true, "a login and a form")
+  @TestData(false, "a login")
+  public givesAnAddressWithItsLoginOnceToTheTabThatOpensIt(sendsForm: boolean, expected: string): void {
+    const forms = new WebViewSentForms();
+    const [first, second] = ["first", "second"].map(t => `http://${t}:word@127.0.0.1/`);
+    const keep = (loginUrl: string | undefined): string => String(forms.keep({ url: WebViewSentFormsTests.URL, referrer: { url: String.empty }, ...Object.isUndefined(loginUrl) ? {} : { loginUrl },
+      postBody: { contentType: WebViewSentFormsTests.TYPE, data: [WebViewSentFormsTests.part("a=1")] } }, 0, sendsForm));
+    const ids = [keep(first), keep(second)];
+
+    const taken = ids.toReversed().map(t => forms.take(t, WebViewSentFormsTests.URL, 0));
+
+    Assert.areEqual([second, first].join(","), taken.map(t => t?.loginUrl).join(","));
+    Assert.areEqual(expected, Object.isNull(taken[0]?.form ?? null) ? "a login" : "a login and a form");
+    Assert.areEqual("null,null", ids.map(t => String(forms.take(t, WebViewSentFormsTests.URL, 0))).join(","));
+    Assert.areEqual(sendsForm, keep(undefined) !== "null");
   }
 
   @TestMethod

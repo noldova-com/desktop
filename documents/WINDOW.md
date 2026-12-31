@@ -120,6 +120,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The bottom dock opens at its default height, 12.5 rem in the default look, in a workspace at least 46.5 rem high, the default 1280×800 window's; in a shorter one that height gives way in proportion, down to the minimum, so a 905×616 window's bottom dock is 10 rem, and a height the person chose stays as it is.
   A dock opened from its strip or its toggle, or by showing one of its views, opening an instance in it or moving a view into it, whether the person or a window part does it, opens anyway, at what the document's minimum leaves, down to its groups' own minimum, such as 6.25 rem for a bottom dock of one group, and stays closed when even that doesn't fit.
   The window keeps one such dock open at a time, so opening another lets it close the one before, and it stops keeping it once the window has room for it.
+- Showing a dock that has no tab, by its button, its shortcut, the command palette or a menu, opens the view that was closed there last, in front, wherever the app puts that view at first.
+  When that view can't open there now, since its module is gone or failed or the view is open elsewhere, the one closed before it opens, and after those the first view the app has for that side, by its group and order.
+  A view with instances, such as a terminal, doesn't count, as only its module can open one, and neither does Tabs, which its setting shows.
+  The command is disabled while the dock has no tab and there is no such view, and it is checked exactly while the dock shows, so not while the dock's only tab is shown in a dialog.
+  Each dock's closed views are saved with the window's layout, and Reset the layout forgets them.
 - A view shows in a dock or in the middle, and a document in a tab of a document group.
 - A window part may ask for an accent edge on the group that holds one of its module's tabs, with the context's `showViewAccentEdge` for a view's tab or `showDocumentAccentEdge` for a document's, naming one or more sides, `Top`, `End`, `Bottom` or `Start`, each once; it gets a function that ends the ask.
   The group draws the accent colour, or the system's highlight colour under forced colors, over its card's border on those sides, with the card's corners and width, while that tab is the group's shown tab; `Start` and `End` follow the writing direction.
@@ -389,6 +394,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A module's action whose command has a checked state, on the window row as on a tab row, is a toggle button: marked `aria-pressed` and drawn as the kit's pressed button while its command is checked, and unpressed while it isn't, such as a terminal's broadcast input; a command with no checked state draws a plain button.
 - A row button whose command can't run stays in the tab order, marked `aria-disabled` and drawn as the kit's unavailable button; its tooltip shows why on keyboard focus as on hover, and a click, Enter or Space runs nothing.
   A module's action names why in its title, which is also its name; Back, Forward and Settings keep their names and show and are described by a reason instead of their key: "No earlier document to go back to", "No later document to go forward to", and "Settings opens once the window has started", since Settings can't run only until the modules' parts have started.
+  The left dock's button is the exception: while it is disabled, its tooltip keeps its name and its command's key.
 - Back and Forward step through the last 50 documents shown in the middle and places that views add to them, such as a list's items or a pane's pages, in one history; showing another document or adding a place after going back drops the entries ahead.
   A view adds a place with `recordPlace`, and one equal to the entry the person is on is ignored, so a view may add each place it shows; reaching a place shows the view, its instance's tab or the view in its dock, and then tells the view's `onPlaceShown` listeners which place to show, while the active document stays as it was.
   A pane that [moves through its own history](WEB-VIEWS.md#back-and-forward-in-a-pane), such as a browser's, takes the mouse's back and forward buttons over it and the keys of Back and Forward while it has the focus; the buttons do nothing anywhere else.
@@ -793,6 +799,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   So a move the person makes under Wayland isn't kept, and until the saved bounds have been read nothing is saved, so a failed read never erases the saved position.
 - The window has no system title bar, and the window row stands in its place.
   On macOS the system draws its traffic lights over the row's start; on Windows it draws Minimize, Maximize and Close over the row's end, in the row's colors and height.
+  The engine turns the Restore button off while it takes the computer for a tablet, which some laptops with touch look like to it, so Noldova Desktop starts it on Windows with `--top-chrome-touch-ui=disabled`, for every app and unless the person's own command line has that switch.
+  In Electron 45 only this overlay reads it on Windows, so scrolling, long presses, menus and the pages stay as they are.
+  A test keeps the switch on and expects the button off, so it fails when an engine update no longer reads the switch.
   While a modal dialog is open, Windows draws them in the row's colors as they show under the dialog's backdrop, so they dim with the rest of the window, and in the row's own colors again once it closes.
   Below 100 their ground is clear, so the row and the backdrop over it show through, and only their signs take a color of their own.
   They change when the overlay shows or hides the backdrop, and again when a fade of its opacity ends.
