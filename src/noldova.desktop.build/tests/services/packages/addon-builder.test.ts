@@ -293,7 +293,7 @@ export class AddonBuilderTests {
         Assert.isTrue(existsSync(path.join(native, target, "terminal-start")), target);
       await run("codesign", ["--verify", path.join(native, "darwin-arm64", "terminal-start")]);
       const program = path.join(native, `darwin-${process.arch}`, "terminal-start");
-      const result = await run(program, [String(process.pid), path.join(root, "released"), "/usr/bin/printf", "ready"]);
+      const result = await run(program, [String(process.pid), path.join(root, "released"), "500", "/usr/bin/printf", "ready"]);
       Assert.areEqual("ready", result.stdout);
     }
     finally {

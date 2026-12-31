@@ -1921,6 +1921,7 @@ export class Resources {
   public static readonly macTerminalDevicePattern: RegExp = /^\/dev\/ttys[0-9]+$/u;
   public static readonly terminalStartCheckExit: number = 73;
   public static readonly terminalStartCheckMilliseconds: number = 500;
+  public static readonly terminalStartWaitMilliseconds: number = 500;
   public static readonly terminalStartProgram: string = "terminal-start";
   public static readonly terminalStartPrefix: string = "terminal-start-";
   public static readonly terminalStartUnavailable: string = "The terminal start helper was unavailable. Starting the program directly.";

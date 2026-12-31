@@ -15,16 +15,17 @@
 int main(int argc, char **argv) {
   if (argc == 1)
     return 73;
-  if (argc < 4)
+  if (argc < 5)
     return 1;
   const pid_t parent = (pid_t)strtol(argv[1], NULL, 10);
   const char *gate = argv[2];
+  const uint64_t limit = strtoull(argv[3], NULL, 10) * 1000000ULL;
   const uint64_t started = clock_gettime_nsec_np(CLOCK_MONOTONIC);
   struct stat status;
   while (lstat(gate, &status) == 0) {
     if (getppid() != parent)
       return 1;
-    if (clock_gettime_nsec_np(CLOCK_MONOTONIC) - started >= 500000000) {
+    if (clock_gettime_nsec_np(CLOCK_MONOTONIC) - started >= limit) {
       rmdir(gate);
       break;
     }
@@ -32,6 +33,6 @@ int main(int argc, char **argv) {
   }
   if (getppid() != parent)
     return 1;
-  execvp(argv[3], argv + 3);
+  execvp(argv[4], argv + 4);
   return 1;
 }

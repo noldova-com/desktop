@@ -54,6 +54,7 @@ import type { ProcessRecord } from "../../models/process-record.js";
 import type { ProcessRequest } from "../../models/process-request.js";
 import { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import { PseudoTerminalConsole } from "../../models/pseudo-terminal-console.js";
+import { TerminalLauncher } from "./terminal-launcher.js";
 import { PseudoTerminalExit } from "../../models/pseudo-terminal-exit.js";
 import { PseudoTerminalOutputCloser } from "../../models/pseudo-terminal-output-closer.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
@@ -373,7 +374,7 @@ export class ProcessSupervisor {
     const handle = new WatchedPseudoTerminalHandle(library, this.terminalWatchMilliseconds, this.terminalReportMilliseconds, () => this.readExitCodeAsync(moduleId, program, library.pid));
     const terminal = new PseudoTerminal(handle, program, new Date(), t => this.stopTerminalAsync(t), this.readForegroundGroupAsync, this.readForegroundAsync,
       null, undefined, this.readFolderAsync, t => this.outcomes.get(t) ?? PseudoTerminalStopOutcome.MayStillRun);
-    PseudoTerminalConsole.keepOutputUntilExit(library, this.platform, terminal.exited);
+    TerminalLauncher.keepOutputUntilExit(library, this.platform, terminal.exited);
     const terminalConsole = new PseudoTerminalConsole(library, this.platform);
     const exitTime = terminal.exited.then(() => this.clock.now());
     await ProcessSupervisor.waitForProcessAsync(handle, terminal, request.signal);
@@ -514,7 +515,7 @@ export class ProcessSupervisor {
 
   private spawnTerminal(program: string, launch: ProcessLaunch, request: PseudoTerminalRequest): IPseudoTerminalHandle {
     try {
-      return PseudoTerminalConsole.spawn(request.library, launch.executable, request.commandLine ?? [...launch.arguments], {
+      return TerminalLauncher.spawn(request.library, launch.executable, request.commandLine ?? [...launch.arguments], {
         name: Resources.terminalName,
         cols: request.columns,
         rows: request.rows,

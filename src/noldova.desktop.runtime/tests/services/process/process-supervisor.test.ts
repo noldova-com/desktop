@@ -29,7 +29,7 @@ import {
 import { CrashingRuntimeFixture } from "../../fixtures/crashing-runtime.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
 import { Resources } from "../../../src/resources.js";
-import { PseudoTerminalConsole } from "../../../src/models/pseudo-terminal-console.js";
+import { TerminalLauncher } from "../../../src/services/process/terminal-launcher.js";
 import { NativeAddon } from "../../../src/services/native/native-addon.js";
 import { HeldTerminalEnder } from "../../../src/services/terminal-host/held-terminal-ender.js";
 import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
@@ -43,6 +43,7 @@ import type { ProcessTableEntry } from "../../../src/models/process-table-entry.
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
 import { ProgramEndFixture } from "../../fixtures/program-end.fixture.js";
 import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
+import { TerminalLaunchFixture } from "../../fixtures/terminal-launch.fixture.js";
 import { ProgramFixture } from "../../fixtures/program.fixture.js";
 import { PseudoTerminalHandleFixture } from "../../fixtures/pseudo-terminal-handle.fixture.js";
 import { PseudoTerminalLibraryFixture } from "../../fixtures/pseudo-terminal-library.fixture.js";
@@ -693,6 +694,7 @@ export class NodePtyTerminalsTests {
   @TestMethod
   @PlatformFixture.macOnly()
   public async keepsTheOutputWhenMacClosesTheProgramsTerminalBeforeTheFirstRead(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -731,6 +733,7 @@ export class NodePtyTerminalsTests {
   @TestMethod
   @PlatformFixture.macOnly()
   public async drainsTheWholeLastWriteFromOrdinaryAndHeldTerminals(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -774,8 +777,8 @@ export class NodePtyTerminalsTests {
     const program = process.execPath;
     const args = [ProgramFixture.file, ProgramFixture.EXIT, "17"];
     const environment = NodePtyTerminalsTests.ENVIRONMENT;
-    const spawn = PseudoTerminalConsole.spawn;
-    const mac = mock.method(PseudoTerminalConsole, "spawn", (...[copy, file, parameters, options, , report]: Parameters<typeof spawn>) =>
+    const spawn = TerminalLauncher.spawn;
+    const mac = mock.method(TerminalLauncher, "spawn", (...[copy, file, parameters, options, , report]: Parameters<typeof spawn>) =>
       spawn(copy, file, parameters, options, "darwin", report));
     const locate = NativeAddon.locate;
     const missing = mock.method(NativeAddon, "locate", (file: string, platform?: string, architecture?: string) =>
@@ -1526,6 +1529,7 @@ export class ProcessSupervisorTerminalsTests {
 
   @TestMethod
   public async startsAProgramInAPseudoTerminalWithTheWholeEnvironmentAndForgetsItOnceItExits(): Promise<void> {
+    using _ = new TerminalLaunchFixture();
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
@@ -1554,8 +1558,9 @@ export class ProcessSupervisorTerminalsTests {
     if (process.platform === "darwin") {
       const prefix = `${NativeAddon.locate(Resources.terminalStartProgram)} ${process.pid} `;
       Assert.isTrue(started.startsWith(prefix));
-      Assert.isTrue(started.endsWith(` ${command}`));
-      const gate = started.slice(prefix.length, -command.length - 1);
+      const suffix = ` ${TerminalLaunchFixture.WAIT_LIMIT} ${command}`;
+      Assert.isTrue(started.endsWith(suffix));
+      const gate = started.slice(prefix.length, -suffix.length);
       Assert.isTrue(path.basename(gate).startsWith(Resources.terminalStartPrefix));
       Assert.isFalse(existsSync(gate));
     }
