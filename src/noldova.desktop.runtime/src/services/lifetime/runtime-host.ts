@@ -72,6 +72,7 @@ import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
 import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js";
+import { KeyFolder } from "../discovery/key-folder.js";
 import { DiscardFileGrantsMethod } from "../files/discard-file-grants-method.js";
 import { EndFileGrantsMethod } from "../files/end-file-grants-method.js";
 import { FileFlush } from "../files/file-flush.js";
@@ -392,6 +393,7 @@ export class RuntimeHost implements IIdleParticipant {
       log = opened;
       for (const line of [unclosed, unrecorded].filter(t => !Object.isNull(t)))
         opened.writeLine(line);
+      await KeyFolder.requirePrivateAsync(lock.dataDirectory, true, platform);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));

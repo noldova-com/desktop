@@ -53,6 +53,10 @@ export class StartupState {
       : [Resources.formatLeftoverProcess(leftover.process.processId, StartupState.findOtherName(leftover.program)), leftover.program]);
   }
 
+  public static keyFolderNotPrivate(folder: string, isOfAnotherAccount: boolean): StartupState {
+    return new StartupState(isOfAnotherAccount ? StartupStateKind.KeyFolderOfAnotherAccount : StartupStateKind.KeyFolderNotPrivate, [folder]);
+  }
+
   public static failed(message: string): StartupState {
     return new StartupState(StartupStateKind.Failed, [message]);
   }

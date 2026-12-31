@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, renameSync, writeFileSync } from "node:fs";
-import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,7 +24,7 @@ import {
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
-  AppImageCopyRecord, ChangesNotSavedException, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, type IPermissionRequest, Migration,
+  AppImageCopyRecord, ChangesNotSavedException, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, type IPermissionRequest, KeyFolderNotPrivateException, Migration,
   ModuleDatabase, OwnershipLock, PermissionDecision, PermissionOption, type PermissionOutcome, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions,
   ServerSettings, ShellDatabase, ShellMigrations, ToolDescriptor, ToolRisk, ToolSession
 } from "@noldova/desktop.runtime";
@@ -45,6 +45,7 @@ import { RestoreRequest } from "../../../src/services/database/restore-request.j
 import { RestoreSource } from "../../../src/services/database/restore-source.js";
 import type { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
 import { LogFile } from "../../../src/services/diagnostics/log-file.js";
+import { KeyFolder } from "../../../src/services/discovery/key-folder.js";
 import { FilePlace } from "../../../src/services/files/file-place.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
@@ -1594,8 +1595,13 @@ export class RuntimeHostTests {
   public releasesOwnershipWhenItCannotPublish(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const otherPlatform = process.platform === "win32" ? "linux" : "win32";
-
-      await Assert.throwsAsync(() => RuntimeHost.startAsync(new RuntimeOptions(fixture.dataDirectory), otherPlatform, {}, ProcessPresence.create(otherPlatform)), Error);
+      const checking = mock.method(KeyFolder, "requirePrivateAsync", () => Promise.resolve());
+      try {
+        await Assert.throwsAsync(() => RuntimeHost.startAsync(new RuntimeOptions(fixture.dataDirectory), otherPlatform, {}, ProcessPresence.create(otherPlatform)), Error);
+      }
+      finally {
+        checking.mock.restore();
+      }
 
       Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isFalse(existsSync(fixture.dataDirectory.discoveryFile));
@@ -1890,6 +1896,24 @@ export class RuntimeHostTests {
       Assert.areNotEqual("earlier-token", discovery.token);
       if (process.platform !== "win32")
         Assert.areEqual(probed[1], discovery.endpoint);
+    });
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public refusesAKeyFolderThatIsNoFolderOfItsOwnBeforeItOpensAnything(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const elsewhere = path.join(fixture.dataDirectory.root, "..", "elsewhere");
+      await mkdir(elsewhere);
+      await writeFile(path.join(elsewhere, "runtime.json"), "{\"token\":\"earlier-token\"}");
+      await mkdir(fixture.dataDirectory.root, { recursive: true });
+      await symlink(elsewhere, fixture.dataDirectory.discoveryFolder);
+
+      await Assert.throwsAsync(() => fixture.startAsync(), KeyFolderNotPrivateException);
+
+      Assert.areEqual("{\"token\":\"earlier-token\"}", await readFile(path.join(elsewhere, "runtime.json"), "utf8"));
+      Assert.isFalse(existsSync(fixture.dataDirectory.shellDatabase));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
 

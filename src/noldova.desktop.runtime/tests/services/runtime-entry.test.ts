@@ -14,8 +14,10 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type DataDirectory, DiscoveryReader, type IPosixProcessAddon, NativeAddon, OwnershipLock, PosixResponsibilityApi, RuntimeEntry } from "@noldova/desktop.runtime";
+import { type DataDirectory, DiscoveryReader, type IPosixProcessAddon, KeyFolderNotPrivateException, NativeAddon, OwnershipLock, PosixResponsibilityApi, RuntimeEntry } from "@noldova/desktop.runtime";
 
+import { KeyFolderRefusal } from "../../src/models/key-folder-refusal.js";
+import { KeyFolder } from "../../src/services/discovery/key-folder.js";
 import { AddonModuleFixture } from "../fixtures/addon-module.fixture.js";
 import { CoverageEnvironmentFixture } from "../fixtures/coverage-environment.fixture.js";
 import { RuntimeHostFixture } from "../fixtures/runtime-host.fixture.js";
@@ -62,6 +64,22 @@ export class RuntimeEntryTests {
 
       Assert.areEqual(1, code);
       Assert.isTrue(RuntimeEntryTests.read(error).startsWith("Error: "));
+    });
+  }
+
+  @TestMethod
+  public writesTheRefusalOfItsKeyFolderForItsLauncher(): Promise<void> {
+    return RuntimeEntryTests.runAsync(async (fixture, signals, error) => {
+      const refusal = new KeyFolderNotPrivateException(fixture.dataDirectory.discoveryFolder, "it belongs to another user", true);
+      const checking = mock.method(KeyFolder, "requirePrivateAsync", () => Promise.reject(refusal));
+      try {
+        Assert.areEqual(1, await RuntimeEntry.runAsync(["--data-dir", fixture.dataDirectory.root], process.platform, process.env, signals, error));
+      }
+      finally {
+        checking.mock.restore();
+      }
+
+      Assert.areEqual(`${String(refusal)}\n${KeyFolderRefusal.format(refusal)}\n`, RuntimeEntryTests.read(error));
     });
   }
 

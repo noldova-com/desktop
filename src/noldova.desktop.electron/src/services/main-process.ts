@@ -188,7 +188,8 @@ export class MainProcess {
     const notifications = new SentNotificationHost(electron.notifications, () => void this.notificationBlock.noteSentAsync());
     this.notifier = new SystemNotifier(notifications, log, () => options.icons.notification, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
-    this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
+    this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost,
+      t => electron.shell.showItemInFolder(t));
     this.runtime = new RuntimeCaller(() => this.startup.connection);
     const createWindowState = (window: string): LocalWindowStateStore =>
       new LocalWindowStateStore(

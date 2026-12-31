@@ -908,6 +908,8 @@ export class Resources {
   public static readonly administratorAlias: string = "LA";
   public static readonly securityIdentifierPattern: RegExp = /"(S-1-[0-9-]+)"\s*$/;
   public static readonly listCommand: string = "/bin/ls";
+  public static readonly changeModeCommand: string = "/bin/chmod";
+  public static readonly removeAccessEntriesArgument: string = "-N";
   public static readonly listAccessArgument: string = "-led";
   public static readonly macPrivateModePattern: RegExp = /^drwx------[@+]? /;
   public static readonly macFolderListingPattern: RegExp = /^d[-a-zA-Z]{9}[@+]? /;
@@ -1455,6 +1457,9 @@ export class Resources {
   public static readonly startLogArgument: string = "--start-log";
   public static readonly startLogNamePattern: RegExp = /^start-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.log$/;
   public static readonly copyRecordNamePattern: RegExp = /^copy-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.log$/;
+  public static readonly keyFolderRefusalPrefix: string = "key-folder-not-private ";
+  public static readonly isOfAnotherAccountField: string = "isOfAnotherAccount";
+  public static readonly reasonField: string = "reason";
   public static readonly startLogTailLength: number = 4096;
   public static readonly homeAbbreviation: string = "~";
   public static readonly redactedValue: string = "[redacted]";
@@ -1673,6 +1678,7 @@ export class Resources {
   public static readonly refusedLinkCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unreadableLinkCodes: readonly string[] = ["EACCES", "EPERM", "ENOENT", "ELOOP"];
   public static readonly unreadableDescriptorCodes: readonly string[] = ["EINVAL", "ENOENT", "EACCES", "EPERM"];
+  public static readonly mountedOwnerDiskKinds: readonly number[] = [0x4d44, 0x2011bab0, 0x65735546];
   public static readonly missingPathCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly unreadablePathCodes: readonly string[] = ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"];
   public static readonly unwatchableFolderCodes: readonly string[] = ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ENOSPC", "EMFILE"];
@@ -2484,6 +2490,12 @@ export class Resources {
     if (!isOwn)
       return "it belongs to another user";
     return rights === Resources.privateFolderMode ? null : `its rights stayed ${rights.toString(8)}`;
+  }
+
+  public static formatKeyFolderNotPrivate(product: string, folder: string, isOfAnotherAccount: boolean): string {
+    return `${product} can't keep the folder ${folder} private. ${isOfAnotherAccount
+      ? `This folder belongs to another account on this computer. Make your account its owner, then open ${product} again.`
+      : `Other accounts on this computer could read what's in it. Move the folder back to its usual place, or to a disk that keeps files private. Then open ${product} again.`}`;
   }
 
   public static formatMarkNotRestored(reason: string, failure: string): string {

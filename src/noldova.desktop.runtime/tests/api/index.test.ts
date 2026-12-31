@@ -267,6 +267,7 @@ export class RuntimeApiTests {
       "ForegroundGroupReadFailedException",
       "ForegroundGroupUnreadableException",
       "JobAssignmentFailedException",
+      "KeyFolderNotPrivateException",
       "JobClosedBeforeExitException",
       "NoJobForExitCodeException",
       "ProcessTableRowUnreadableException",

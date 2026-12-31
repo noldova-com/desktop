@@ -59,6 +59,22 @@ LICENSE file in the root directory of this source tree.
         <p>{{ resources.leftoverRuntimeKept }}</p>
       }
     }
+    @case (kinds.KeyFolderNotPrivate) {
+      <h1 class="nol-startup-title">{{ resources.formatKeyFolderNotPrivateTitle(productName) }}</h1>
+      <p class="nol-startup-detail">{{ state().details[0] }}</p>
+      <p>{{ resources.formatKeyFolderNotPrivateText(productName) }}</p>
+      <div class="nol-startup-actions">
+        <button type="button" nol-button [disabled]="isActing()" (click)="act(resources.showFolderAction)">{{ resources.showFolder }}</button>
+      </div>
+    }
+    @case (kinds.KeyFolderOfAnotherAccount) {
+      <h1 class="nol-startup-title">{{ resources.formatKeyFolderNotPrivateTitle(productName) }}</h1>
+      <p class="nol-startup-detail">{{ state().details[0] }}</p>
+      <p>{{ resources.formatKeyFolderOfAnotherAccountText(productName) }}</p>
+      <div class="nol-startup-actions">
+        <button type="button" nol-button [disabled]="isActing()" (click)="act(resources.showFolderAction)">{{ resources.showFolder }}</button>
+      </div>
+    }
     @case (kinds.Failed) {
       <h1 class="nol-startup-title">{{ resources.formatFailedTitle(productName) }}</h1>
       <p class="nol-startup-detail">{{ state().details[0] }}</p>

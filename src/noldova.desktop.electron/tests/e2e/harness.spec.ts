@@ -179,6 +179,7 @@ test.describe("the workflows' checkpoints", () => {
     ["copy-image.spec.ts", "It fills the clipboard, which the window doesn't show."],
     ["dock-yield.spec.ts", "Its fixture takes the checkpoints."],
     ["error-output.spec.ts", "It reads made-up output and starts no app."],
+    ["key-folder.spec.ts", "Its app starts no runtime, and it takes its own pictures of the refusal."],
     ["launch-diagnostics.spec.ts", "The starts it makes fail, and it checks the pictures they leave."],
     ["live-folder-fixture.spec.ts", "It lists made-up folders and starts no app."],
     ["machine-state.spec.ts", "It lists the machine's programs and starts no app."],

@@ -1556,6 +1556,8 @@ export class Resources {
   public static readonly tryAgain: string = "Try again";
   public static readonly endLeftoverAction: string = "endLeftover";
   public static readonly cancelAction: string = "cancel";
+  public static readonly showFolderAction: string = "showFolder";
+  public static readonly showFolder: string = "Show folder";
   public static readonly endLeftover: string = "End it and open";
   public static readonly leftoverRuntimeText: string = "Ending it also stops what it was still doing. Cancel leaves it running.";
   public static readonly leftoverRuntimeKept: string = "Restart the computer, then open the app again. If you can't restart now, try again later. It may still finish by itself.";
@@ -1957,6 +1959,18 @@ export class Resources {
 
   public static formatLeftoverRuntimeTitle(productName: string): string {
     return `${productName} is still running in the background and doesn't answer`;
+  }
+
+  public static formatKeyFolderNotPrivateTitle(productName: string): string {
+    return `${productName} can't keep this folder private`;
+  }
+
+  public static formatKeyFolderNotPrivateText(productName: string): string {
+    return `Other accounts on this computer could read what's in it. Move the folder back to its usual place, or to a disk that keeps files private. Then open ${productName} again.`;
+  }
+
+  public static formatKeyFolderOfAnotherAccountText(productName: string): string {
+    return `This folder belongs to another account on this computer. Make your account its owner, then open ${productName} again.`;
   }
 
   public static formatFailedTitle(productName: string): string {

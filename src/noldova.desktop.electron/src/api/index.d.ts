@@ -71,6 +71,16 @@ export declare enum StartupStateKind {
   LeftoverRuntime = "LeftoverRuntime",
 
   /**
+   * The folder with the runtime's key can't be made private to the person's account, so nothing started; the person may show the data directory.
+   */
+  KeyFolderNotPrivate = "KeyFolderNotPrivate",
+
+  /**
+   * The folder with the runtime's key, or the data directory around it, belongs to another account, so nothing started; the person may show that folder.
+   */
+  KeyFolderOfAnotherAccount = "KeyFolderOfAnotherAccount",
+
+  /**
    * The runtime could not be started or reached; the person may try again.
    */
   Failed = "Failed",
@@ -10930,6 +10940,21 @@ export declare class StartupState {
   public static leftoverRuntime(leftover: LeftoverRuntime | null): StartupState;
 
   /**
+   * The state when the folder with the runtime's key can't be made private to the person's account. Its detail is the folder's full path.
+   *
+   * @param folder The folder's full path.
+   * @param isOfAnotherAccount Whether the folder belongs to another account.
+   * @returns The state.
+   * @example
+   * ```ts
+   * import { StartupState } from "@noldova/desktop.electron";
+   *
+   * export const state: StartupState = StartupState.keyFolderNotPrivate("/Volumes/Shared/data", false);
+   * ```
+   */
+  public static keyFolderNotPrivate(folder: string, isOfAnotherAccount: boolean): StartupState;
+
+  /**
    * The state when the runtime could not be started or reached.
    *
    * @param message Why.
@@ -13084,6 +13109,7 @@ export declare class RuntimeStartup {
    * @param now Reads the current time, in milliseconds.
    * @param wait Resolves after the given number of milliseconds, or rejects once the signal aborts.
    * @param updates Reads the launch barrier, saves the windows and quits, while it follows an update.
+   * @param showFolder Shows a folder in the system's file manager. Defaults to showing nothing.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -13106,7 +13132,8 @@ export declare class RuntimeStartup {
     log: (message: string) => void,
     now: () => number,
     wait: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    updates: IUpdateHost);
+    updates: IUpdateHost,
+    showFolder?: (folder: string) => void);
 
   /**
    * The latest state.
