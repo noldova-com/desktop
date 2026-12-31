@@ -280,7 +280,7 @@ describe("The document tabs of a window with browser-style tabs", () => {
       });
 
   for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
-    it(`lays the sash of the panel at ${side} over its edge with the page, as wide as the gap between two pages and three quarters of it on the panel, where its dots stand whole, takes the pointer there and no further, and has none while the panel is maximized`, async () => {
+    it(`lays the sash of the panel at ${side} over its edge with the page, as wide as the gap between two pages and three quarters of it on the panel, where its dots under forced colors stand whole, takes the pointer there and no further, and has none while the panel is maximized`, async () => {
       await renderAsync(inPanel(notes(2), side, 16));
       const sash = DomFixture.one(root, "nol-sash");
       const box = sash.getBoundingClientRect();
@@ -304,20 +304,20 @@ describe("The document tabs of a window with browser-style tabs", () => {
       expect(root.querySelector("nol-sash")).toBeNull();
     });
 
-  it("shows the dots of the panel's sash only while it is in use, and moves nothing for them", async () => {
+  it("shows nothing of the panel's sash at rest and its bar while it is in use, and moves nothing for it", async () => {
     await renderAsync(inPanel(notes(2)));
     const sash = DomFixture.one(root, "nol-sash");
-    const grip = DomFixture.one(sash, ".nol-sash-grip");
+    const readShown = (): readonly string[] => [".nol-sash-bar", ".nol-sash-grip"].map(t => getComputedStyle(DomFixture.one(sash, t)).opacity);
     const readPlaces = (): readonly number[] => ["nol-sash", "nol-tab-group[data-side]", "nol-tab-group:not([data-side])"].map(box).flatMap(t => [t.left, t.top, t.width, t.height]);
     const places = readPlaces();
-    await vi.waitFor(() => expect(getComputedStyle(grip).opacity).toBe("0"));
+    await vi.waitFor(() => expect(readShown()).toEqual(["0", "0"]));
     await userEvent.keyboard("{Shift}");
     sash.focus();
-    await vi.waitFor(() => expect(getComputedStyle(grip).opacity).toBe("1"));
+    await vi.waitFor(() => expect(readShown()).toEqual(["1", "0"]));
     const used = readPlaces();
     sash.blur();
 
-    await vi.waitFor(() => expect(getComputedStyle(grip).opacity).toBe("0"));
+    await vi.waitFor(() => expect(readShown()).toEqual(["0", "0"]));
     expect(used).toEqual(places);
   });
 

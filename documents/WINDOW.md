@@ -337,7 +337,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Such an app's window has no margin around its pages, docks and dock icons: what stands at the window's left, right or bottom edge touches it, with no border and no rounded corner there, with one page as with several, and the gap stays only between two pages.
   A dock, open or folded, stands right beside the pages there, with no gap and no line between them: its background, the shell's, and the pages' own keep them apart.
   Under forced colors, where both have the system's one background, the dock keeps its line.
-  Its sash lies over that edge, as wide as the gap between two pages, three quarters of it on the dock, so its dots stand on the dock's color and never over a page, and shows them only while the pointer rests on it, while it is dragged or while it has the keyboard focus, and always under forced colors; a maximized dock has none.
+  Its sash lies over that edge, as wide as the gap between two pages, three quarters of it on the dock.
+  It shows nothing at rest, and the kit's blue bar while the pointer rests on it, while it is dragged or while it has the keyboard focus; under forced colors its dots always show at rest, on the dock and never over a page; a maximized dock has none.
   With no status bar the pages end at the window's bottom edge, without the margin that stands in for the bar elsewhere.
 - In such an app the person may move the tabs into a panel, with the shared setting `desktop.tabsSide`, Tabs in Settings, Appearance, Layout: `Top`, the default, keeps them in the window row, and `Panel` shows them in the view Tabs, `desktop.tabs`, at the left until the person moves it to another dock; it never stands among the pages.
   Every other app has neither the setting nor the view, and a window whose tabs stay on top looks as before.
