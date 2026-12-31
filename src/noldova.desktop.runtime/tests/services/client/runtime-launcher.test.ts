@@ -916,17 +916,48 @@ export class RuntimeLauncherTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async protectsTheRuntimeItAttemptedAndNoOther(isTakenOver: boolean): Promise<void> {
+  @TestData("EPERM")
+  @TestData("ESRCH")
+  public async countsARecordWithAnotherAddressAsALeftoverOnlyWhenItsProcessIsGone(code: string): Promise<void> {
+    const processId = 999_999_999;
+    const signal = process.kill.bind(process);
+    const kill = mock.method(process, "kill", (asked: number, name?: string | number) => {
+      if (asked === processId)
+        throw Object.assign(new Error(`kill ${code}`), { code });
+      return signal(asked, name);
+    });
+    const resolving = mock.method(OwnEndpoint, "resolveAsync", () => Promise.reject(new EndpointRefusedException("/moved/runtime.sock")));
+    try {
+      await RuntimeLauncherTests.runWithFakeAsync(async fake => {
+        await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(fake.createSettings(300, 600), RuntimeServerFixture.IDENTITY).attachAsync("main", new ClientListenerFixture()),
+          code === "EPERM" ? EndpointRefusedException : LaunchLimitReachedException);
+      }, undefined, "/moved/runtime.sock", processId);
+    }
+    finally {
+      resolving.mock.restore();
+      kill.mock.restore();
+    }
+  }
+
+  @TestMethod
+  @TestData("unread after", false, "")
+  @TestData("taken over during", false, "second")
+  @TestData("unread before", false, "")
+  @TestData("unread before", true, "third")
+  @TestData("taken over before", false, "")
+  @TestData("taken over before", true, "third")
+  public async endsNoRuntimeThatMayHaveAnsweredButALaterOne(order: string, hasLaterOwner: boolean, expected: string): Promise<void> {
     const ended: string[] = [];
     let generation = "first";
-    let isUnread = false;
+    let isUnread = order === "unread before";
+    let reads = 0;
     let attempts = 0;
     const mocks = [
       mock.method(LeftoverRuntimeEnder.prototype, "readGenerationAsync", () => {
+        if (order === "taken over before" && ++reads === 3)
+          generation = "second";
         const read = isUnread ? String.empty : generation;
-        isUnread = false;
+        isUnread &&= attempts === 0;
         return Promise.resolve(read);
       }),
       mock.method(LeftoverRuntimeEnder.prototype, "endRecordedAsync", (t: string) => {
@@ -934,10 +965,13 @@ export class RuntimeLauncherTests {
         return Promise.resolve(false);
       }),
       mock.method(RuntimeClient, "connectAsync", () => {
-        if (attempts++ > 0)
+        attempts++;
+        if (attempts > 1) {
+          generation = hasLaterOwner && attempts > 2 ? "third" : generation;
           return Promise.reject(new RuntimeUnreachableException("runtime.sock"));
-        generation = isTakenOver ? "second" : generation;
-        isUnread = !isTakenOver;
+        }
+        generation = order === "taken over during" ? "second" : generation;
+        isUnread = order.startsWith("unread");
         return Promise.reject(new HandshakeClosedException());
       })
     ];
@@ -952,7 +986,7 @@ export class RuntimeLauncherTests {
         patched.mock.restore();
     }
 
-    Assert.areEqual(isTakenOver ? "second" : String.empty, ended.join());
+    Assert.areEqual(expected, ended.join());
   }
 
   @TestMethod

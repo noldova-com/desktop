@@ -52,6 +52,10 @@ export class LeftoverRuntimeEnder {
     });
   }
 
+  public static isWhole(generation: string): boolean {
+    return generation.split(Resources.lineSeparator).every(t => t !== String.empty);
+  }
+
   public async readGenerationAsync(): Promise<string> {
     const lock = await FilePlace.readAsync(this.dataDirectory.ownershipDatabase).catch(() => String.empty);
     const holder = this.platform === Resources.windowsPlatform

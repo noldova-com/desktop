@@ -61,6 +61,7 @@ import { ProcessPresence } from "../installation/process-presence.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { ChildProcessStarter } from "../process/child-process-starter.js";
 import { PosixProcessApi } from "../process/posix-process-api.js";
+import { ProcessSignals } from "../process/process-signals.js";
 import { AppImageCopyLaunch } from "./app-image-copy-launch.js";
 import { AppImageExtraction } from "./app-image-extraction.js";
 import { AppImageKeepalive } from "./app-image-keepalive.js";
@@ -83,6 +84,7 @@ export class RuntimeLauncher {
   private readonly connectedEnder: ConnectedRuntimeEnder;
   private readonly log: (text: string) => void;
   private readonly answering: Set<string> = new Set();
+  private isAnswerUnplaced: boolean = false;
   private isProgressFailureLogged: boolean = false;
   private progressWritten: number = 0;
 
@@ -186,6 +188,7 @@ export class RuntimeLauncher {
       const closing = new ClosingNotice(this.settings.launchLimit * Resources.closingNoticeShare, listener);
       for (;;) {
         const held = await this.leftovers.readGenerationAsync();
+        this.placeAnswer(held);
         if (held !== generation) {
           generation = held;
           waited = Math.max(waited, this.settings.launchLimit);
@@ -306,7 +309,14 @@ export class RuntimeLauncher {
   }
 
   private async isPassedAsync(generation: string): Promise<boolean> {
-    return !this.answering.has(generation) && await this.leftovers.endRecordedAsync(generation) || await this.leftovers.readGenerationAsync() !== generation;
+    return !this.isAnswerUnplaced && !this.answering.has(generation) && await this.leftovers.endRecordedAsync(generation) || await this.leftovers.readGenerationAsync() !== generation;
+  }
+
+  private placeAnswer(generation: string): void {
+    if (!this.isAnswerUnplaced || !LeftoverRuntimeEnder.isWhole(generation))
+      return;
+    this.answering.add(generation);
+    this.isAnswerUnplaced = false;
   }
 
   private static async removeAsync(waiting: readonly string[]): Promise<void> {
@@ -448,14 +458,16 @@ export class RuntimeLauncher {
   }
 
   private async tryConnectAsync(discovery: RuntimeDiscovery, generation: string, clientName: string, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+    const isAttempted = LeftoverRuntimeEnder.isWhole(generation) && await this.leftovers.readGenerationAsync() === generation;
     try {
       const endpoint = await OwnEndpoint.resolveAsync(discovery.endpoint, this.settings.dataDirectory.runtimeSocket);
       return await RuntimeClient.connectAsync(endpoint, discovery.token, this.identity, clientName, listener, this.settings.clientSettings);
     }
     catch (error) {
-      if (error instanceof HandshakeClosedException)
+      if (error instanceof HandshakeClosedException && isAttempted)
         this.answering.add(generation);
-      if (error instanceof EndpointRefusedException && !RuntimeLauncher.isRunning(discovery.processId))
+      this.isAnswerUnplaced ||= error instanceof HandshakeClosedException && !isAttempted;
+      if (error instanceof EndpointRefusedException && !ProcessSignals.isRunning(discovery.processId))
         return null;
       if (error instanceof ConnectionException && Object.isNull(error.failure))
         return null;
