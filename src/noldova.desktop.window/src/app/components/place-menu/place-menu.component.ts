@@ -30,7 +30,7 @@ export class PlaceMenuComponent {
   private readonly commands: CommandService = inject(CommandService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly shown: Signal<ElementRef<HTMLElement> | undefined> = viewChild<unknown, ElementRef<HTMLElement>>("shown", { read: ElementRef });
-  private focused: Element | null = null;
+  private focused: EventTarget | null = null;
 
   protected readonly menuCheck: typeof MenuCheck = MenuCheck;
   protected readonly sections: Signal<readonly MenuSection[]> = computed(() => this.rows() ?? this.menus.resolve(this.place(), this.context(), this.owner()));
@@ -55,8 +55,8 @@ export class PlaceMenuComponent {
     });
   }
 
-  protected keepFocused(): void {
-    this.focused = this.shown()?.nativeElement.ownerDocument.activeElement ?? null;
+  protected keepFocused(focused: EventTarget | null): void {
+    this.focused = focused;
   }
 
   protected run(row: CommandRow): void {
