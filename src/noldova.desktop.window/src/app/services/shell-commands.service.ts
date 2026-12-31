@@ -49,6 +49,7 @@ import { LayoutService } from "./layout.service.js";
 import { CloseCheckService } from "./close-check.service.js";
 import { ClosingService } from "./closing.service.js";
 import { WindowPartHostService } from "./window-part-host.service.js";
+import { NotificationBlockService } from "./notification-block.service.js";
 import { NotificationListService } from "./notification-list.service.js";
 import { RegionFocusService } from "./region-focus.service.js";
 import { SettingsPageService } from "./settings-page.service.js";
@@ -87,6 +88,7 @@ export class ShellCommandsService {
   private readonly settingsPages: SettingsPageService = inject(SettingsPageService);
   private readonly updates: UpdateService = inject(UpdateService);
   private readonly notifications: NotificationListService = inject(NotificationListService);
+  private readonly notificationBlock: NotificationBlockService = inject(NotificationBlockService);
   private readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
   private readonly isBrowserApp: boolean = inject(BuildTokens.isBrowserApp);
   private readonly support: SupportService = inject(SupportService);
@@ -221,6 +223,8 @@ export class ShellCommandsService {
       () => this.layout.registry().hasDocument(ShellDocuments.modules.name)),
     new CommandContribution(Resources.showNotificationsCommand, Resources.showNotificationsTitle, Resources.notificationsGlyph, null,
       () => this.done(() => this.notifications.ask()), () => true, null, () => !this.hasStatusBar),
+    new CommandContribution(Resources.openNotificationSettingsCommand, Resources.openNotificationSettingsTitle, Resources.notificationsGlyph, null,
+      () => this.notificationBlock.openSettingsAsync(), () => this.notificationBlock.isBlocked(), null, () => this.notificationBlock.isBlocked()),
     this.argumentCommand(Resources.showInDialogCommand, Resources.showInDialogTitle, Resources.showInDialogGlyph,
       commandArguments => this.showInDialogAsync(commandArguments),
       commandArguments => !Object.isNull(this.shownTabOf(commandArguments))),

@@ -353,6 +353,7 @@ Each target is packaged through electron-builder for its platform and processor,
   An unreadable report or one for a different target stops the check before installation.
   The test still reads the cookie encryption fuse from the packaged executable.
 - A macOS package's smoke fails when the installed app's log says that it doesn't hear when fingers leave the trackpad, so its `scroll-phase` addon loads on each processor the app is packaged for.
+- It fails in the same way when the log says that the app can't read whether the system blocks its notifications, for its `notification-status` addon.
 - Before it quits the app, a Windows package's smoke removes the app's Start menu shortcut and closes its window, so the app shows its first notification, "still running", and fails unless the shortcut is back within 60 seconds and starts the app.
   An app whose `desktop.settingDefaults` turn `desktop.trayIcon` off ends with its last window and shows no such notification.
   For it the smoke keeps the shortcut, closes the window and fails unless the main process ends by itself within 30 seconds with code 0.

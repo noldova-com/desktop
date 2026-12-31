@@ -104,6 +104,9 @@ describe("PreloadBridgeService", () => {
     answerQuit: (): Promise<boolean> => Promise.resolve(true),
     readTrayAvailable: (): Promise<unknown> => Promise.resolve(true),
     onTrayAvailable: (): (() => void) => () => undefined,
+    readNotificationsBlocked: (): Promise<unknown> => Promise.resolve(false),
+    onNotificationsBlocked: (): (() => void) => () => undefined,
+    openNotificationSettings: (): Promise<boolean> => Promise.resolve(true),
     readFullScreen: (): Promise<unknown> => Promise.resolve(false),
     onFullScreen: (): (() => void) => () => undefined,
     readMaximized: (): Promise<unknown> => Promise.resolve(false),
@@ -242,6 +245,9 @@ describe("PreloadBridgeService", () => {
     ["no answerQuit", { ...complete, answerQuit: null }],
     ["no readTrayAvailable", { ...complete, readTrayAvailable: null }],
     ["no onTrayAvailable", { ...complete, onTrayAvailable: null }],
+    ["no readNotificationsBlocked", { ...complete, readNotificationsBlocked: null }],
+    ["no onNotificationsBlocked", { ...complete, onNotificationsBlocked: null }],
+    ["no openNotificationSettings", { ...complete, openNotificationSettings: null }],
     ["no readFullScreen", { ...complete, readFullScreen: null }],
     ["no onFullScreen", { ...complete, onFullScreen: null }],
     ["no readMaximized", { ...complete, readMaximized: null }],
@@ -1510,6 +1516,25 @@ describe("PreloadBridgeService", () => {
 
     expect(reads).toEqual([true, false, true, true]);
     expect(reports).toEqual([false, true]);
+  });
+
+  it("reads whether the system blocks the app's notifications, counting anything but a yes as no, passes on each yes or no and opens the system's settings", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const [reports, reads]: [boolean[], boolean[]] = [[], []];
+
+    for (const value of [true, false, null]) {
+      bridge.notificationsBlocked = Promise.resolve(value);
+      reads.push(await service.readNotificationsBlockedAsync());
+    }
+    const stop = service.onNotificationsBlocked(t => reports.push(t));
+    for (const value of [true, "no", false])
+      bridge.changeNotificationsBlocked(value);
+    stop();
+    bridge.changeNotificationsBlocked(true);
+    const opened = await service.openNotificationSettingsAsync();
+
+    expect([reads, reports, opened, bridge.notificationSettingsOpened]).toEqual([[true, false, false], [true, false], true, 1]);
   });
 
   it("refuses a kept layout that is not a JSON object", async () => {

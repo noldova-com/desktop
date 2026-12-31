@@ -259,6 +259,7 @@ export class PackageSmoke {
       }
       if (target.platform === Resources.macosTarget) {
         this.output.write(Resources.formatOutputLine(await PackageSmoke.requireFingersHeardAsync(logs)));
+        this.output.write(Resources.formatOutputLine(await PackageSmoke.requireNotificationsReadAsync(logs)));
         await this.checkLinkedCommandAsync(path.join(installed.resources, Resources.commandFolder, product.slug), version, data, folder);
         await this.captureScreenAsync(target, folder);
       }
@@ -687,11 +688,22 @@ export class PackageSmoke {
   }
 
   private static async requireFingersHeardAsync(logs: readonly string[]): Promise<string> {
-    const texts = await Promise.all(logs.map(t => PackageSmoke.readOptionalAsync(t)));
-    const line = texts.flatMap(t => t?.split(Resources.lineSeparator) ?? []).find(t => t.includes(Resources.smokeFingersNotHeard));
+    const line = await PackageSmoke.findLineAsync(logs, Resources.smokeFingersNotHeard);
     if (!Object.isUndefined(line))
       throw new BuildException(Resources.formatSmokeFingersNotHeard(line));
     return Resources.smokeFingersHeard;
+  }
+
+  private static async requireNotificationsReadAsync(logs: readonly string[]): Promise<string> {
+    const line = await PackageSmoke.findLineAsync(logs, Resources.smokeNotificationsNotRead);
+    if (!Object.isUndefined(line))
+      throw new BuildException(Resources.formatSmokeNotificationsNotRead(line));
+    return Resources.smokeNotificationsRead;
+  }
+
+  private static async findLineAsync(logs: readonly string[], text: string): Promise<string | undefined> {
+    const texts = await Promise.all(logs.map(t => PackageSmoke.readOptionalAsync(t)));
+    return texts.flatMap(t => t?.split(Resources.lineSeparator) ?? []).find(t => t.includes(text));
   }
 
   private static readFuse(binary: string, content: Buffer, fuse: number): boolean {

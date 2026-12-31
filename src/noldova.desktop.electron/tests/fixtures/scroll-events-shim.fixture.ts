@@ -6,23 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-
-import "@noldova/context.core";
-import { Assert } from "@noldova/context.testing";
-import { TemporaryFolderFixture } from "@noldova/desktop.runtime/testing";
+import { AddonShimFixture } from "./addon-shim.fixture.js";
 
 export class ScrollEventsShimFixture {
-  private static readonly NODE_GYP_SEGMENTS: readonly string[] = ["..", "node_modules", "node-gyp", "bin", "node-gyp.js"];
-  private static readonly PACKAGE_SEGMENTS: readonly string[] = ["src", "noldova.desktop.electron", "package.json"];
-  private static readonly HEADERS_SEGMENTS: readonly string[] = ["_build", "node-gyp"];
-  private static readonly LOCAL_HEADERS_SEGMENTS: readonly string[] = ["include", "node", "common.gypi"];
-  private static readonly TARGET: string = "scroll_events";
   private static readonly SHIM: string = `
 #include <node_api.h>
 #include <Block.h>
@@ -112,40 +98,7 @@ drain(6, 100000, () => {
 });
 `;
 
-  public static async playAsync(addon: string): Promise<readonly string[]> {
-    const npm = process.env["npm_execpath"];
-    if (Object.isUndefined(npm) || npm.length === 0)
-      Assert.fail("npm_execpath is not set; run the tests through npm test.");
-    await using folder = await TemporaryFolderFixture.createAsync();
-    await writeFile(path.join(folder.path, "scroll-events.c"), ScrollEventsShimFixture.SHIM);
-    await writeFile(path.join(folder.path, "binding.gyp"), JSON.stringify({
-      targets: [{ target_name: ScrollEventsShimFixture.TARGET, sources: ["scroll-events.c"], defines: ["NAPI_VERSION=8"] }]
-    }));
-    const runAsync = promisify(execFile);
-    await runAsync(process.execPath, [
-      path.join(path.dirname(String(npm)), ...ScrollEventsShimFixture.NODE_GYP_SEGMENTS), "rebuild", "--loglevel=error", "--enable-lto=false", "--enable-thin-lto=false",
-      ...ScrollEventsShimFixture.locateHeaders()
-    ], { cwd: folder.path });
-    const shim = path.join(folder.path, "build", "Release", `${ScrollEventsShimFixture.TARGET}.node`);
-    const { stdout } = await runAsync(process.execPath, ["-e", ScrollEventsShimFixture.SCRIPT, shim, addon]);
-    return stdout.trim().split("\n");
-  }
-
-  private static locateHeaders(): readonly string[] {
-    const node = path.dirname(path.dirname(process.execPath));
-    return existsSync(path.join(node, ...ScrollEventsShimFixture.LOCAL_HEADERS_SEGMENTS))
-      ? ["--nodedir", node]
-      : ["--devdir", path.join(ScrollEventsShimFixture.findRoot(), ...ScrollEventsShimFixture.HEADERS_SEGMENTS)];
-  }
-
-  private static findRoot(): string {
-    let folder = path.dirname(fileURLToPath(import.meta.url));
-    while (!existsSync(path.join(folder, ...ScrollEventsShimFixture.PACKAGE_SEGMENTS))) {
-      const parent = path.dirname(folder);
-      if (parent === folder)
-        Assert.fail("The repository was not found above the tests.");
-      folder = parent;
-    }
-    return folder;
+  public static playAsync(addon: string): Promise<readonly string[]> {
+    return AddonShimFixture.playAsync(ScrollEventsShimFixture.SHIM, ScrollEventsShimFixture.SCRIPT, addon);
   }
 }

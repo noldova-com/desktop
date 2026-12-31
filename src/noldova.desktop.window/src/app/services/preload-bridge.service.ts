@@ -422,6 +422,21 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
+  public async readNotificationsBlockedAsync(): Promise<boolean> {
+    return await this.bridge.readNotificationsBlocked() === true;
+  }
+
+  public onNotificationsBlocked(listener: (isBlocked: boolean) => void): () => void {
+    return this.bridge.onNotificationsBlocked(t => {
+      if (Object.isBoolean(t))
+        listener(t);
+    });
+  }
+
+  public openNotificationSettingsAsync(): Promise<boolean> {
+    return this.bridge.openNotificationSettings();
+  }
+
   public async readFullScreenAsync(): Promise<boolean> {
     return await this.bridge.readFullScreen() === true;
   }
@@ -1035,6 +1050,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerQuit))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readTrayAvailable))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onTrayAvailable))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readNotificationsBlocked))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onNotificationsBlocked))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openNotificationSettings))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readFullScreen))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFullScreen))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readMaximized))) &&

@@ -27,6 +27,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly fieldMenuListeners: Set<(request: unknown) => void> = new Set();
   private readonly updateSaveListeners: Set<(requestId: string) => void> = new Set();
   private readonly trayListeners: Set<(isAvailable: unknown) => void> = new Set();
+  private readonly blockListeners: Set<(isBlocked: unknown) => void> = new Set();
   private readonly fullScreenListeners: Set<(isFullScreen: unknown) => void> = new Set();
   private readonly coveredListeners: Set<(areas: unknown) => void> = new Set();
   private readonly maximizedListeners: Set<(isMaximized: unknown) => void> = new Set();
@@ -69,6 +70,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
   public trayAvailable: Promise<unknown> = Promise.resolve(true);
+  public notificationsBlocked: Promise<unknown> = Promise.resolve(false);
+  public notificationSettingsOpened: number = 0;
   public fullScreen: Promise<unknown> = Promise.resolve(false);
   public maximized: Promise<unknown> = Promise.resolve(false);
   public inFront: Promise<unknown> = Promise.resolve(true);
@@ -538,6 +541,25 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public changeTrayAvailable(isAvailable: unknown): void {
     for (const listener of this.trayListeners)
       listener(isAvailable);
+  }
+
+  public readNotificationsBlocked(): Promise<unknown> {
+    return this.notificationsBlocked;
+  }
+
+  public onNotificationsBlocked(listener: (isBlocked: unknown) => void): () => void {
+    this.blockListeners.add(listener);
+    return () => this.blockListeners.delete(listener);
+  }
+
+  public changeNotificationsBlocked(isBlocked: unknown): void {
+    for (const listener of this.blockListeners)
+      listener(isBlocked);
+  }
+
+  public openNotificationSettings(): Promise<boolean> {
+    this.notificationSettingsOpened++;
+    return Promise.resolve(true);
   }
 
   public readFullScreen(): Promise<unknown> {

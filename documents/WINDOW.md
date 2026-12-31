@@ -965,6 +965,9 @@ A web view needs no layer: it is a part of the page.
   When the last window closes before it read them, those posted since the last read on that connection show; an answer that still comes for the closed window changes nothing.
 - Every notification but one shown only for the moment stays in the list, which marks them read when the person opens it.
 - The app never asks for permission to notify up front; a refusal leaves the notification in the list.
+- While macOS blocks the app's notifications, Settings says so under Do not disturb, with a button that opens the app's page in System Settings; the main process looks when a window opens and each time one gets the focus, so the line goes once the person comes back from allowing them.
+  A new app says nothing until it was allowed once or an earlier start sent a notification, as [ARCHITECTURE.md](ARCHITECTURE.md#code) says why.
+  On Windows the app doesn't look yet, and Linux has no common way to find out, so Settings says nothing there.
 
 ## Tray
 

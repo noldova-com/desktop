@@ -380,6 +380,9 @@ export class Resources {
   public static readonly updateFailureChannel: string = "desktop:updateFailure";
   public static readonly readTrayAvailableChannel: string = "desktop:readTrayAvailable";
   public static readonly trayAvailableChannel: string = "desktop:trayAvailable";
+  public static readonly readNotificationsBlockedChannel: string = "desktop:readNotificationsBlocked";
+  public static readonly notificationsBlockedChannel: string = "desktop:notificationsBlocked";
+  public static readonly openNotificationSettingsChannel: string = "desktop:openNotificationSettings";
   public static readonly readFullScreenChannel: string = "desktop:readFullScreen";
   public static readonly fullScreenChannel: string = "desktop:fullScreen";
   public static readonly readMaximizedChannel: string = "desktop:readMaximized";
@@ -544,6 +547,10 @@ export class Resources {
   public static readonly scrollPhaseAddonFile: string = "scroll-phase.node";
   public static readonly watchScrollsFunction: "watchScrolls" = "watchScrolls";
   public static readonly closeScrollWatchFunction: "closeWatch" = "closeWatch";
+  public static readonly notificationStatusAddonFile: string = "notification-status.node";
+  public static readonly readNotificationStatusFunction: "readStatus" = "readStatus";
+  public static readonly notificationsDeniedStatus: number = 1;
+  public static readonly notificationsAllowedStatus: number = 2;
   public static readonly scrollBeganBit: number = 1;
   public static readonly scrollEndedBit: number = 8;
   public static readonly scrollCancelledBit: number = 16;
@@ -1951,6 +1958,8 @@ export class Resources {
   public static readonly windowsField: string = "windows";
   public static readonly trayCloseHintKey: string = "trayCloseHintShown";
   public static readonly trayIconStateKey: string = "trayIcon";
+  public static readonly notificationsAllowedKey: string = "notificationsAllowed";
+  public static readonly notificationSentKey: string = "notificationSent";
   public static readonly keyringStateKey: string = "keyring";
   public static readonly fileNameParameter: string = "fileName";
   public static readonly executablePathParameter: string = "executablePath";
@@ -2190,6 +2199,9 @@ export class Resources {
     readSpelling: Resources.readSpellingChannel,
     readStartup: Resources.readStartupChannel,
     readTrayAvailable: Resources.readTrayAvailableChannel,
+    readNotificationsBlocked: Resources.readNotificationsBlockedChannel,
+    notificationsBlocked: Resources.notificationsBlockedChannel,
+    openNotificationSettings: Resources.openNotificationSettingsChannel,
     readUpdate: Resources.readUpdateChannel,
     ready: Resources.readyChannel,
     replaceMisspelling: Resources.replaceMisspellingChannel,
@@ -5273,6 +5285,22 @@ export class Resources {
 
   public static formatScrollPhaseAddonUrl(platform: string, architecture: string): string {
     return `../native/${platform}-${architecture}/${Resources.scrollPhaseAddonFile}`;
+  }
+
+  public static formatNotificationStatusAddonUrl(platform: string, architecture: string): string {
+    return `../native/${platform}-${architecture}/${Resources.notificationStatusAddonFile}`;
+  }
+
+  public static formatNotificationStatusNotRead(reason: string): string {
+    return `The app can't read whether the system blocks its notifications, so Settings says nothing about it: ${reason}`;
+  }
+
+  public static formatNotificationSettingsNotOpened(reason: string): string {
+    return `The system's notification settings did not open: ${reason}`;
+  }
+
+  public static formatMacNotificationSettings(applicationId: string): string {
+    return `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${applicationId}`;
   }
 
   public static formatScrollPhasesNotHeard(reason: string): string {
