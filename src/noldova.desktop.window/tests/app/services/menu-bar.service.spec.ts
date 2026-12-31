@@ -15,6 +15,7 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { BuildTokens } from "../../../src/app/models/build-tokens";
 import { CommandContribution } from "../../../src/app/models/command-contribution";
 import { MenuDeclarations } from "../../../src/app/models/menu-declarations";
+import { MenuItem } from "../../../src/app/models/menu-item";
 import { CommandService } from "../../../src/app/services/command.service";
 import { MenuBarService } from "../../../src/app/services/menu-bar.service";
 import { MenuService } from "../../../src/app/services/menu.service";
@@ -27,7 +28,7 @@ describe("MenuBarService", () => {
   let runs: string[];
   let sortBy: string;
 
-  function start(isDialogOpen: boolean = false, viewModule: string | null = null, toolsTitle: string = "Notes"): MenuBarService {
+  function start(isDialogOpen: boolean = false, viewModule: string | null = null, toolsTitle: string = "Notes", hasRecent: boolean = false): MenuBarService {
     runs = [];
     sortBy = "week";
     PreloadBridgeFixture.install();
@@ -39,7 +40,8 @@ describe("MenuBarService", () => {
             { name: "notes.create", place: "desktop.file", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
             { name: "notes.sorting", place: "notes.tools", exclusive: true, items: [{ command: "notes.sortBy", arguments: { by: "title" } }, { command: "notes.sortBy", arguments: { by: "week" } }] },
             { name: "notes.more", place: "notes.tools", exclusive: false, items: [{ submenu: "notes.templates" }, { command: "notes.locked", arguments: {} }] },
-            { name: "notes.fromTemplate", place: "notes.templates", exclusive: false, items: [{ command: "notes.newNote", arguments: { template: "plan" } }] }
+            { name: "notes.fromTemplate", place: "notes.templates", exclusive: false, items: [{ command: "notes.newNote", arguments: { template: "plan" } }] },
+            ...hasRecent ? [{ name: "notes.recent", place: "notes.tools", exclusive: false, dynamic: true }] : []
           ]
         })]
       }]
@@ -120,6 +122,22 @@ describe("MenuBarService", () => {
       place: "desktop.edit", title: "Edit", rows: [["undo", "Undo"], ["redo", "Redo"], ["cut", "Cut"], ["copy", "Copy"], ["paste", "Paste"], ["selectAll", "Select all"]]
         .map(([command, label], i) => ({ type: "Command", id: `desktop.edit/desktop.editing/${i}`, command: `desktop.${command}`, label, key: null, enabled: false, check: "None", checked: false }))
     });
+  });
+
+  it("describes a note as a row of its own without an id, and keeps the ids of the rows after it", async () => {
+    const bar = start(false, null, "Notes", true);
+    const items = [MenuItem.ofNote("No older notes"), MenuItem.ofCommand("notes.newNote", { template: "week" })];
+    TestBed.inject(MenuService).provideGroup("notes.recent", () => items);
+    const tools = JsonReader.fromValue(bar.tree()).readObjectArray("menus").map(t => t.toJson()).find(t => t["place"] === "notes.tools");
+
+    bar.run("notes.tools/notes.recent/0");
+    await Promise.resolve();
+
+    expect(tools?.["rows"]).toEqual(expect.arrayContaining([
+      { type: "Note", label: "No older notes" },
+      expect.objectContaining({ type: "Command", id: "notes.tools/notes.recent/0", command: "notes.newNote", label: "New note" })
+    ]));
+    expect(runs).toEqual([JSON.stringify({ template: "week" })]);
   });
 
   it("names the Undo row that replaces the native one while the window's undo provider takes Undo, greyed with nothing to undo, and runs it", async () => {

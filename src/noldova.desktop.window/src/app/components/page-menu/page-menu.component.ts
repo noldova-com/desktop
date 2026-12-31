@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { ContextMenuTriggerDirective } from "@noldova/ui.components.angular";
 
-import { MenuSection } from "../../models/menu-section.js";
+import type { MenuSection } from "../../models/menu-section.js";
 import type { PageMenu } from "../../models/page-menu.js";
 import { MenuService } from "../../services/menu.service.js";
 import { PageMenuService } from "../../services/page-menu.service.js";
@@ -44,8 +44,8 @@ export class PageMenuComponent {
     if (Object.isNull(shown))
       return [];
     return this.menus.resolve(Resources.pageMenu, shown.toContext(), shown.handle.moduleId)
-      .map(t => new MenuSection(t.group, t.rows.filter(u => u.isSubmenu || u.isEnabled)))
-      .filter(t => t.rows.length > 0);
+      .map(t => t.where(u => u.isNote || u.isSubmenu || u.isEnabled))
+      .filter(t => t.entries.length > 0);
   });
 
   public constructor() {

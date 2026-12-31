@@ -85,6 +85,7 @@ export { SettingsRow } from "../app/models/settings/settings-row.js";
 export { StatusBarItem } from "../app/models/status-bar-item.js";
 export { StatusBarItemContribution } from "../app/models/status-bar-item-contribution.js";
 export { StatusBarItemState } from "../app/models/status-bar-item-state.js";
+export { MenuNoteContribution } from "../app/models/menu-note-contribution.js";
 export { MenuRowContribution } from "../app/models/menu-row-contribution.js";
 export { TopBarAction } from "../app/models/top-bar-action.js";
 export { TopBarActionContribution } from "../app/models/top-bar-action-contribution.js";
