@@ -112,8 +112,9 @@ export class KeyFolder {
       await FolderCreation.createAsync(folder, Resources.privateFolderMode);
     const handle = await this.openFolderAsync(folder);
     try {
-      if (Object.isNull(await this.explainAsync(handle, folder)))
-        return null;
+      const reason = await this.explainAsync(handle, folder);
+      if (Object.isNull(reason) || !await this.isOwnAsync(handle))
+        return reason;
       await handle.chmod(Resources.privateFolderMode);
       await this.removeEntriesAsync(folder);
       return await this.explainAsync(handle, folder);
@@ -121,6 +122,10 @@ export class KeyFolder {
     finally {
       await handle.close();
     }
+  }
+
+  private async isOwnAsync(handle: IFolderHandle): Promise<boolean> {
+    return Number((await handle.stat({ bigint: true })).uid) === this.user;
   }
 
   private async explainAsync(handle: IFolderHandle, folder: string): Promise<string | null> {

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { statfs } from "node:fs/promises";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
@@ -26,10 +28,15 @@ export class DiskOwnersTests {
 
   @TestMethod
   public async takesADiskItCannotReadForOneThatKeepsOwners(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
-
     Assert.isTrue(await new DiskOwners("linux", () => Promise.reject(new Error("EIO"))).canChangeAsync("/media/disk"));
-    Assert.isTrue(await new DiskOwners("linux").canChangeAsync(folder.path));
-    Assert.isTrue(await new DiskOwners().canChangeAsync(folder.path));
+  }
+
+  @TestMethod
+  public async readsTheKindOfARealFoldersDisk(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const canChange = ![0x4d44, 0x2011bab0, 0x65735546].includes((await statfs(folder.path)).type);
+
+    Assert.areEqual(canChange, await new DiskOwners("linux").canChangeAsync(folder.path));
+    Assert.areEqual(process.platform !== "linux" || canChange, await new DiskOwners().canChangeAsync(folder.path));
   }
 }

@@ -1454,6 +1454,9 @@ export class Resources {
   public static readonly startLogArgument: string = "--start-log";
   public static readonly startLogNamePattern: RegExp = /^start-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.log$/;
   public static readonly copyRecordNamePattern: RegExp = /^copy-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.log$/;
+  public static readonly keyFolderRefusalPrefix: string = "key-folder-not-private ";
+  public static readonly isOfAnotherAccountField: string = "isOfAnotherAccount";
+  public static readonly reasonField: string = "reason";
   public static readonly startLogTailLength: number = 4096;
   public static readonly homeAbbreviation: string = "~";
   public static readonly redactedValue: string = "[redacted]";

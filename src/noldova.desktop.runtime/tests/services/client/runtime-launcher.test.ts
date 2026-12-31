@@ -90,6 +90,7 @@ import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { HandshakeClosedException } from "../../../src/exceptions/handshake-closed.exception.js";
 import { RuntimeUnreachableException } from "../../../src/exceptions/runtime-unreachable.exception.js";
+import { KeyFolderRefusal } from "../../../src/models/key-folder-refusal.js";
 import { LeftoverRuntimeEnder } from "../../../src/services/client/leftover-runtime-ender.js";
 import { KeyFolder } from "../../../src/services/discovery/key-folder.js";
 import { OwnEndpoint } from "../../../src/services/client/own-endpoint.js";
@@ -355,6 +356,40 @@ export class RuntimeLauncherTests {
       Assert.areEqual(0, starter.processIds.length);
       Assert.areEqual(0, fake.server.acceptedSockets.length);
     });
+  }
+
+  @TestMethod
+  public async readsTheRefusalARuntimeItStartedWrote(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const refusal = new KeyFolderNotPrivateException(launch.dataDirectory.discoveryFolder, "it belongs to another user", true);
+    const starter = await FinishedStarterFixture.prepareAsync(0, KeyFolderRefusal.format(refusal));
+
+    const refused = await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, starter).attachAsync("main", new ClientListenerFixture()),
+      KeyFolderNotPrivateException);
+
+    Assert.areEqual(JSON.stringify([refusal.message, refusal.folder, refusal.reason, true]), JSON.stringify([refused.message, refused.folder, refused.reason, refused.isOfAnotherAccount]));
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async keepsTheRefusalOfARuntimeWhoseOwnCheckOfTheKeyFolderFails(): Promise<void> {
+    await using launch = await RuntimeLaunchFixture.createAsync();
+    const folder = launch.dataDirectory.discoveryFolder;
+    const starter: IProcessStarter = {
+      startAsync: async (executable, launchArguments, environment, errorFile) => {
+        await rename(folder, `${folder}-moved`);
+        await symlink(`${folder}-moved`, folder);
+        return await launch.starter.startAsync(executable, launchArguments, environment, errorFile);
+      }
+    };
+
+    const refused = await Assert.throwsAsync(() => UpdateBarrierFixture.createLauncher(launch.createSettings(), RuntimeBuild.identity, starter).attachAsync("main", new ClientListenerFixture()),
+      KeyFolderNotPrivateException);
+
+    Assert.areEqual(launch.dataDirectory.root, refused.folder);
+    Assert.isFalse(refused.isOfAnotherAccount);
+    Assert.isTrue(refused.reason.startsWith("Error: E"), refused.reason);
+    Assert.isFalse(existsSync(launch.dataDirectory.shellDatabase));
   }
 
   @TestMethod

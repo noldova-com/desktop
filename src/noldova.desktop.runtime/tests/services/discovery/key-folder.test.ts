@@ -18,6 +18,7 @@ import { DataDirectory, KeyFolderNotPrivateException } from "@noldova/desktop.ru
 
 import type { IFolderAccess } from "../../../src/interfaces/i-folder-access.js";
 import { SystemErrorCode } from "../../../src/models/system-error-code.js";
+import type { DiskOwners } from "../../../src/services/discovery/disk-owners.js";
 import { KeyFolder } from "../../../src/services/discovery/key-folder.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { FolderHandleFixture } from "../../fixtures/folder-handle.fixture.js";
@@ -28,6 +29,7 @@ import { SystemCommandFixture } from "../../fixtures/system-command.fixture.js";
 @TestClass
 export class KeyFolderTests {
   private static readonly ENTRY: string = "0: group:everyone inherited allow list";
+  private static readonly DISKS: Pick<DiskOwners, "canChangeAsync"> = { canChangeAsync: () => Promise.resolve(true) };
 
   @TestMethod
   public async leavesAPrivateFolderAsItIs(): Promise<void> {
@@ -100,6 +102,24 @@ export class KeyFolderTests {
   }
 
   @TestMethod
+  @TestData(0o700)
+  @TestData(0o755)
+  @TestData(0o777)
+  public async changesNothingInAnotherAccountsFolder(mode: number): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const foreign = new FolderHandleFixture(mode);
+    foreign.user = 502;
+    const removed: string[] = [];
+
+    const refused = await Assert.throwsAsync(() => KeyFolderTests.create(folder.path, foreign, removed).closeAsync(true), KeyFolderNotPrivateException);
+
+    Assert.areEqual("close", foreign.steps.join());
+    Assert.areEqual(0, removed.length);
+    Assert.areEqual(mode, foreign.mode);
+    Assert.areEqual("it belongs to another user true", `${refused.reason} ${refused.isOfAnotherAccount}`);
+  }
+
+  @TestMethod
   public async refusesWhenARepairOrACheckFails(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const failure = new Error("EIO: not read");
@@ -138,7 +158,7 @@ export class KeyFolderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const locked = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER,
       () => Promise.reject(new Error("EACCES: permission denied")),
-      t => Promise.resolve(foreign.split(" ").includes(path.relative(folder.path, t) || ".") ? 502 : FolderHandleFixture.USER));
+      t => Promise.resolve(foreign.split(" ").includes(path.relative(folder.path, t) || ".") ? 502 : FolderHandleFixture.USER), KeyFolderTests.DISKS);
 
     const refused = await Assert.throwsAsync(() => locked.closeAsync(true), KeyFolderNotPrivateException);
 
@@ -167,7 +187,7 @@ export class KeyFolderTests {
     await using folder = await TemporaryFolderFixture.createAsync();
     const unknown = new KeyFolder(new DataDirectory(folder.path), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER,
       () => Promise.reject(new Error("EIO: not read")),
-      t => isRootOfAnotherAccount && t === folder.path ? Promise.resolve(502) : Promise.reject(new Error("EIO: not read")));
+      t => isRootOfAnotherAccount && t === folder.path ? Promise.resolve(502) : Promise.reject(new Error("EIO: not read")), KeyFolderTests.DISKS);
 
     const refused = await Assert.throwsAsync(() => unknown.closeAsync(true), KeyFolderNotPrivateException);
 
@@ -185,7 +205,7 @@ export class KeyFolderTests {
     await writeFile(file, "not a folder");
     const root = path.join(file, "data");
     const refused = new KeyFolder(new DataDirectory(root), KeyFolderTests.closed(), () => Promise.resolve(), FolderHandleFixture.USER, () => Promise.reject(new Error("Never opened.")),
-      t => t === root && isRootOfAnotherAccount ? Promise.resolve(502) : Promise.reject(Object.assign(new Error(code), { code })));
+      t => t === root && isRootOfAnotherAccount ? Promise.resolve(502) : Promise.reject(Object.assign(new Error(code), { code })), KeyFolderTests.DISKS);
 
     const failure = await Assert.throwsAsync(() => refused.closeAsync(true), Error);
 
@@ -242,9 +262,12 @@ export class KeyFolderTests {
 
     await KeyFolder.requirePrivateAsync(open, true);
     await Assert.throwsAsync(() => KeyFolder.requirePrivateAsync(linked, true), KeyFolderNotPrivateException);
+    const made = (await stat(open.discoveryFolder)).mode & 0o7777;
+    await chmod(open.discoveryFolder, 0o755);
     const foreign = await Assert.throwsAsync(() => new KeyFolder(open, KeyFolderTests.closed(), () => Promise.resolve(), userInfo().uid + 1).closeAsync(true), KeyFolderNotPrivateException);
 
-    Assert.areEqual(0o700, (await stat(open.discoveryFolder)).mode & 0o7777);
+    Assert.areEqual(0o700, made);
+    Assert.areEqual(0o755, (await stat(open.discoveryFolder)).mode & 0o7777);
     Assert.areEqual("it belongs to another user", foreign.reason);
   }
 
@@ -276,6 +299,6 @@ export class KeyFolderTests {
 
   private static create(root: string, handle: FolderHandleFixture, removed: string[] = [], access: IFolderAccess = KeyFolderTests.closed()): KeyFolder {
     return new KeyFolder(new DataDirectory(root), access, t => Promise.resolve(removed.push(t)), FolderHandleFixture.USER, t => handle.openAsync(t),
-      t => Promise.resolve(t === root ? FolderHandleFixture.USER : handle.user));
+      t => Promise.resolve(t === root ? FolderHandleFixture.USER : handle.user), KeyFolderTests.DISKS);
   }
 }

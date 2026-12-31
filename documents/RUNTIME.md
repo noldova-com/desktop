@@ -138,6 +138,8 @@ Windows keeps the record for this comparison only.
   A folder that isn't gets mode `0700` and, on macOS, loses its access control entries, also those inherited from a parent folder, and is then checked again; one that is private already isn't changed.
   A launcher told not to start a runtime makes no missing folder.
   When the folder still isn't private, or a repair or a check fails, nothing starts and nothing is connected to: the window names the folder and shows it on request ([WINDOW.md](WINDOW.md#when-the-runtime-starts-again)), and the command line ends with the same sentences and exit code 5, `DataDirectoryUnusable`.
+  The runtime's own refusal stands in its start log with the folder and the reason, and the launcher reads it there, so both say the same when only the runtime's check refuses.
+  A folder that belongs to another account is refused as it is: neither its mode nor its entries are changed.
   A folder that isn't there and can't be made, as on a disk that takes no writes, stops the start with the system's own reason, unless the data directory belongs to another account.
   On macOS every line after the folder's own must read as an entry, so a line in another form refuses the folder, and so does a folder marked as having entries when none is read.
   A folder on a volume mounted with ownership ignored is refused as well, where every account acts as the owner of every file, and the log names the volume, which is read with `statfs` through the POSIX addon.
