@@ -26,13 +26,14 @@ export class PackageManifest {
   public readonly peerDependencies: readonly string[];
   public readonly windowsAddons: readonly string[];
   public readonly posixAddons: readonly string[];
+  public readonly macosPrograms: readonly string[];
   public readonly externalDependencies: ReadonlyMap<string, string>;
   public readonly files: readonly string[] | null;
   public readonly optionalPeers: readonly string[];
 
   public constructor(directory: string, name: string, dependencies: readonly string[], coverageExclusions: string = Resources.packageNoCoverageExclusions, peerDependencies: readonly string[] = [],
     windowsAddons: readonly string[] = [], posixAddons: readonly string[] = [], externalDependencies: ReadonlyMap<string, string> = new Map(), files: readonly string[] | null = null,
-    modulesPrefix: string = Resources.modulesPrefix, optionalPeers: readonly string[] = []) {
+    modulesPrefix: string = Resources.modulesPrefix, optionalPeers: readonly string[] = [], macosPrograms: readonly string[] = []) {
     const expected = PackageManifest.formatName(directory, modulesPrefix);
     if (name !== expected)
       throw new BuildException(PackageManifest.isFixtureDirectory(directory)
@@ -46,6 +47,7 @@ export class PackageManifest {
     this.peerDependencies = [...peerDependencies].sort();
     this.windowsAddons = windowsAddons;
     this.posixAddons = posixAddons;
+    this.macosPrograms = [...new Set(macosPrograms)];
     this.externalDependencies = externalDependencies;
     this.files = files;
     this.optionalPeers = [...optionalPeers].sort();
@@ -112,14 +114,15 @@ export class PackageManifest {
     const exclusions = settings.hasField(Resources.coverageExclusionsField) ? settings.readValue(Resources.coverageExclusionsField) : [];
     if (!Array.isArray(exclusions))
       throw new BuildException(Resources.formatManifestExclusionsInvalid(file));
-    const windowsAddons = PackageManifest.readAddons(file, settings, Resources.windowsAddonsField, Resources.addonKindWindows);
-    const posixAddons = PackageManifest.readAddons(file, settings, Resources.posixAddonsField, Resources.addonKindPosix);
+    const windowsAddons = PackageManifest.readNativeNames(file, settings, Resources.windowsAddonsField, Resources.addonKindWindows);
+    const posixAddons = PackageManifest.readNativeNames(file, settings, Resources.posixAddonsField, Resources.addonKindPosix);
+    const programs = PackageManifest.readNativeNames(file, settings, Resources.macosProgramsField);
     const files = manifest.hasField(Resources.manifestFilesField) ? manifest.readValue(Resources.manifestFilesField) : null;
     if (!Object.isNull(files) && (!Array.isArray(files) || !files.every(t => Object.isString(t))))
       throw new BuildException(Resources.formatManifestFilesInvalid(file));
     return new PackageManifest(directory, packageName, [...new Set(own.map(([name]) => name))], JSON.stringify(exclusions), Object.keys(peers), windowsAddons, posixAddons,
       new Map(Object.entries(dependencies).filter(([name]) => !PackageNaming.isOwn(name, modulesPrefix)).map(([name, version]) => [name, String(version)])), files, modulesPrefix,
-      optionalPeers);
+      optionalPeers, programs);
   }
 
   public static isAngular(peerDependencies: readonly string[]): boolean {
@@ -147,11 +150,11 @@ export class PackageManifest {
     return PackageManifest.isFixtureDirectory(this.directory);
   }
 
-  private static readAddons(file: string, settings: JsonReader, key: string, kind: string): readonly string[] {
-    const addons = settings.hasField(key) ? settings.readValue(key) : [];
-    if (!Array.isArray(addons) || !addons.every(t => Object.isString(t) && Resources.packageAddonNamePattern.test(t)))
-      throw new BuildException(Resources.formatManifestAddonsInvalid(file, kind));
-    return addons;
+  private static readNativeNames(file: string, settings: JsonReader, key: string, addonKind?: string): readonly string[] {
+    const names = settings.hasField(key) ? settings.readValue(key) : [];
+    if (!Array.isArray(names) || !names.every(t => Object.isString(t) && Resources.packageAddonNamePattern.test(t)))
+      throw new BuildException(Object.isUndefined(addonKind) ? Resources.formatManifestProgramsInvalid(file) : Resources.formatManifestAddonsInvalid(file, addonKind));
+    return names;
   }
 
   private static isFixtureDirectory(directory: string): boolean {

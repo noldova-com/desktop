@@ -341,6 +341,12 @@ export class SmokeRunnerFixture extends ProcessRunner {
 
   private async copyBundleAsync(application: string): Promise<void> {
     const contents = path.join(application, "Contents");
+    const folder = path.join(contents, "Resources", "app.asar.unpacked", "node_modules", "@noldova", "desktop.runtime", "native", "darwin-x64");
+    await mkdir(folder, { recursive: true });
+    const helper = Buffer.alloc(64);
+    helper.set(SmokeRunnerFixture.MACH_HEADER);
+    helper.writeUInt32LE(2, 12);
+    await writeFile(path.join(folder, "terminal-start"), helper, { mode: 0o755 });
     await this.writeAppAsync(path.join(contents, "MacOS", SmokeRunnerFixture.PRODUCT_NAME), path.join(contents, "Resources"),
       path.join(contents, "Frameworks", "Electron Framework.framework", "Electron Framework"));
   }

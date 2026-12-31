@@ -138,6 +138,10 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
 - Each addon's build goes to `native/<platform>-<arch>/<addon>.node` in its package, named by Node.js's `process.platform` and the target's processor, `NOLDOVA_DESKTOP_ARCHITECTURE` when it is set and `process.arch` otherwise, such as `native/win32-arm64/windows-process.node`.
 - When `RELEASE_ADDONS` names a folder, as the organization's shared npm release sets it, the build compiles no addon and copies each declared addon's builds from `RELEASE_ADDONS/<package path>/<platform>-<arch>/<addon>.node`, such as `src/noldova.desktop.runtime/linux-arm64/posix-process.node`, for each Windows addon `win32-x64` and `win32-arm64` and for each POSIX addon `linux-x64`, `linux-arm64`, `darwin-x64` and `darwin-arm64`.
   It fails when any of them is missing, naming the package, the addon and the target, and it ignores the folder's other files.
+- A package lists standalone macOS programs in `noldova.macosPrograms`.
+  On a Mac the local build compiles each `src/native/<name>.c` with Apple clang for the current processor.
+  With `RELEASE_ADDONS` set, the build copies both `darwin-x64` and `darwin-arm64` programs from the same target folders as the addons, keeping their execute permissions.
+  The packaged app check on macOS looks for the runtime's `terminal-start` under `native/<target>/` outside the archive and checks its execute permission and Mach-O header.
 - The runtime loads the build for the platform and processor it runs on, and refuses with a message naming them when its package has no such build.
 
 ## Development builds
