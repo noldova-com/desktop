@@ -81,6 +81,7 @@ test.describe("developer tools", () => {
   });
 
   test("the tools stand beside their page in the app's window, behind its menus, go away with the page, and move to a window of their own and back", async ({ mainProcess }) => {
+    await mainProcess.fitViewportAsync();
     const tools = new DeveloperToolsFixture(mainProcess);
     const window = mainProcess.window;
     await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
@@ -125,15 +126,10 @@ test.describe("developer tools", () => {
       await expectPlaceAsync();
     }
 
-    await window.evaluate(() => {
-      const backdrop = document.createElement("div");
-      backdrop.className = "cdk-overlay-backdrop";
-      backdrop.style.cssText = "position: fixed; inset: 0; pointer-events: none;";
-      document.body.append(backdrop);
-    });
+    await tools.coverAsync();
     await expect(area.locator("img")).toBeVisible();
     await expect.poll(async () => ((await tools.readBoxAsync())?.x ?? 0) < 0).toBe(true);
-    await window.evaluate(() => document.querySelector("body > .cdk-overlay-backdrop")?.remove());
+    await tools.uncoverAsync();
     await expect(area.locator("img")).toBeHidden();
     await expectPlaceAsync();
 
@@ -151,6 +147,35 @@ test.describe("developer tools", () => {
     await tools.waitUntilClosedAsync();
   });
 
+  test("a picture of the tools fills their place when they open or change their size under a dialog", async ({ mainProcess }, testInfo) => {
+    await mainProcess.fitViewportAsync();
+    const tools = new DeveloperToolsFixture(mainProcess);
+    const window = mainProcess.window;
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+    expect(await menus.readAsync("document.title")).toBe("Menus");
+    const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+    const area = window.locator(".nol-web-view-tools");
+    const expectPictureAsync = (): Promise<void> => expect.poll(() => tools.readPictureGapsAsync()).toEqual([0, 0, 0, 0, 0, 0]);
+
+    await tools.coverAsync();
+    expect(await tools.dockAsync(id, "Right")).toBe(true);
+    await expectPictureAsync();
+    expect((await tools.readBoxAsync())?.x).toBeLessThan(0);
+    await testInfo.attach("tools-opened-under-a-dialog", { body: await area.screenshot(), contentType: "image/png" });
+
+    const before = await area.boundingBox();
+    expect(before).not.toBeNull();
+    await area.getByRole("separator").press("ArrowLeft");
+    await expect.poll(async () => (await area.boundingBox())?.width ?? 0).toBeGreaterThan(before?.width ?? 0);
+    await expectPictureAsync();
+    await expect.poll(async () => (await tools.readBoxAsync())?.x ?? 0).toBeLessThan(0);
+
+    await tools.uncoverAsync();
+    await expect(area.locator("img")).toBeHidden();
+    await expect.poll(async () => Number(await tools.readAsync("innerWidth")) - ((await tools.readBoxAsync())?.width ?? 0)).toBe(0);
+    expect((await tools.readBoxAsync())?.x).toBeGreaterThan(0);
+  });
+
   test.describe("on a display with two pixels to a point", () => {
     test.use({ mainProcessArguments: ["--force-device-scale-factor=2"] });
 
@@ -165,12 +190,7 @@ test.describe("developer tools", () => {
       await tools.waitUntilOpenAsync();
       await expect.poll(async () => (await tools.readBoxAsync())?.isShown).toBe(true);
 
-      await window.evaluate(() => {
-        const backdrop = document.createElement("div");
-        backdrop.className = "cdk-overlay-backdrop";
-        backdrop.style.cssText = "position: fixed; inset: 0; pointer-events: none;";
-        document.body.append(backdrop);
-      });
+      await tools.coverAsync();
       await expect(picture).toBeVisible();
       const [across, down] = await picture.evaluate(t => t instanceof HTMLImageElement ? [t.naturalWidth / t.clientWidth, t.naturalHeight / t.clientHeight] : [0, 0]);
       expect(across).toBeCloseTo(2, 1);

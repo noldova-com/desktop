@@ -214,6 +214,18 @@ describe("DockedTools", () => {
     expect(DomFixture.one(area(), "img").hidden).toBe(true);
   });
 
+  it("takes the picture later, while something is still drawn over the tools, when there was none at first", async () => {
+    const picture = bridge.developerToolsPicture;
+    bridge.developerToolsPicture = String.empty;
+    open(WebViewToolsDock.Bottom);
+    add({ left: "150px", top: "200px", width: "80px", height: "80px" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    bridge.developerToolsPicture = picture;
+
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(false), { timeout: 5000 });
+    expect(boxOf(DomFixture.one(area(), "img"))).toEqual(boxOf(DomFixture.one(area(), ":scope > :last-child")));
+  });
+
   it("goes away behind a damaged picture too, and reports nothing", async () => {
     bridge.developerToolsPicture = "data:image/png;base64,AAAA";
     open(WebViewToolsDock.Bottom);

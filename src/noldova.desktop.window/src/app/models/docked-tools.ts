@@ -38,6 +38,7 @@ export class DockedTools {
   private hasEnded: boolean = false;
   private turn: Promise<void> = Promise.resolve();
   private isWaiting: boolean = false;
+  private again: ReturnType<typeof setTimeout> | undefined;
 
   public constructor(handle: WebViewHandle, dock: WebViewToolsDock, share: number, application: ApplicationRef, bridge: PreloadBridgeService, cover: PageCoverService,
     fail: (error: unknown) => void) {
@@ -105,6 +106,7 @@ export class DockedTools {
     if (this.hasEnded)
       return;
     this.hasEnded = true;
+    clearTimeout(this.again);
     this.unwatch();
     this.sizes.disconnect();
     this.sash.destroy();
@@ -116,6 +118,7 @@ export class DockedTools {
 
   private async settleAsync(): Promise<void> {
     this.isWaiting = false;
+    clearTimeout(this.again);
     const place = this.wanted;
     const isCovered = !Object.isNull(place) && this.cover.isCovered(this.area, place);
     if (isCovered && DockedTools.sizeOf(place) !== this.placed)
@@ -124,6 +127,8 @@ export class DockedTools {
       await this.showPictureAsync(place);
     this.isAway = isCovered;
     await this.tellAsync(place, isCovered);
+    if (isCovered && DockedTools.sizeOf(place) !== this.pictured && !this.hasEnded)
+      this.again = setTimeout(() => this.update(), Resources.toolsPictureWait);
     if (isCovered || this.picture.hidden)
       return;
     await DockedTools.framesAsync();
@@ -132,7 +137,7 @@ export class DockedTools {
 
   private async showPictureAsync(place: DOMRectReadOnly): Promise<void> {
     const picture = await this.bridge.captureDeveloperToolsAsync(this.handle.moduleId, this.handle.id);
-    this.pictured = DockedTools.sizeOf(place);
+    this.pictured = String.isNullOrEmpty(picture) ? null : DockedTools.sizeOf(place);
     if (String.isNullOrEmpty(picture))
       return;
     const box = this.place.getBoundingClientRect();

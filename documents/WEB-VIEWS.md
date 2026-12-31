@@ -1020,6 +1020,8 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
 - Docked tools are a native view above what the window's page draws, so the window makes room for what must show over them.
   Menus, lists, dialogs, tooltips, notifications and a dragged tab with its guides show [in a layer above them](WINDOW.md#menus-above-a-native-view).
   A dialog that shows a module's view stays in the page, since the engine would load a web page in it again if it moved: the window then puts a still picture of the tools in their place and moves the tools away until the dialog closes, and they take no keyboard.
+  The picture is taken again when the place changes its size, and tried again twice a second while none can be taken, such as while the tools still load.
+  The engine gives a view that is wholly outside the window no new size, so for that picture the tools stand with one point in the window's corner.
   The same holds for anything else the page itself draws over them, such as while the layer can't be opened.
   A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.

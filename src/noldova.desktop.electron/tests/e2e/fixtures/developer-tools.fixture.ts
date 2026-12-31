@@ -151,6 +151,34 @@ export class DeveloperToolsFixture {
     }, DeveloperToolsFixture.SCHEME);
   }
 
+  public coverAsync(): Promise<void> {
+    return this.mainProcess.window.evaluate(() => {
+      const backdrop = document.createElement("div");
+      backdrop.className = "cdk-overlay-backdrop";
+      backdrop.style.cssText = "position: fixed; inset: 0; pointer-events: none;";
+      document.body.append(backdrop);
+    });
+  }
+
+  public uncoverAsync(): Promise<void> {
+    return this.mainProcess.window.evaluate(() => document.querySelector("body > .cdk-overlay-backdrop")?.remove());
+  }
+
+  public readPictureGapsAsync(): Promise<readonly number[]> {
+    return this.mainProcess.window.evaluate(() => {
+      const place = document.querySelector(".nol-web-view-tools > :last-child");
+      const picture = place?.querySelector("img");
+      if (place === null || !(picture instanceof HTMLImageElement) || picture.hidden)
+        return [];
+      const outer = place.getBoundingClientRect();
+      const inner = picture.getBoundingClientRect();
+      return [
+        inner.left - Math.ceil(outer.left), inner.top - Math.ceil(outer.top), Math.floor(outer.right) - inner.right, Math.floor(outer.bottom) - inner.bottom,
+        picture.naturalWidth - inner.width * devicePixelRatio, picture.naturalHeight - inner.height * devicePixelRatio
+      ].map(t => Math.abs(Math.round(t)));
+    });
+  }
+
   public dockAsync(view: string, dock: string): Promise<boolean> {
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, side]) => t.openDeveloperTools("pages", id, side), [view, dock] as const);
   }

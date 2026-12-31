@@ -146,17 +146,15 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   }
 
   public async captureAsync(): Promise<string> {
-    for (let turn = 0; turn < Resources.developerToolsPictureTurns && !this.isEnded; turn++) {
-      const { width, height } = this.view.getBounds();
-      const picture = await this.view.webContents.capturePage();
-      const pictureScale = Math.max(...picture.getScaleFactors());
-      const size = picture.getSize(pictureScale);
-      const scale = this.readScale() / pictureScale;
-      if (!picture.isEmpty() && Math.abs(size.width - width * scale) <= scale + 1 && Math.abs(size.height - height * scale) <= scale + 1)
-        return picture.toDataURL({ scaleFactor: pictureScale });
-      await delay(Resources.developerToolsPictureWait);
+    const corner = this.view.getBounds().x === Resources.developerToolsAway ? this.putInCorner() : null;
+    try {
+      return await this.takePictureAsync();
     }
-    return String.empty;
+    finally {
+      const bounds = this.view.getBounds();
+      if (!Object.isNull(corner) && !this.isEnded && bounds.x === corner.x && bounds.y === corner.y)
+        this.putAway(bounds);
+    }
   }
 
   public setTitle(title: string): void {
@@ -184,6 +182,31 @@ export class ElectronDeveloperToolsWindow implements IDeveloperToolsWindow {
   public on<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {
     const emitter: NodeJS.EventEmitter = event === Resources.beforeInputEvent ? this.view.webContents : this.events;
     return emitter.on(event, listener);
+  }
+
+  private async takePictureAsync(): Promise<string> {
+    const page = this.view.webContents;
+    for (let turn = 0; turn < Resources.developerToolsPictureTurns && !this.isEnded && !page.isLoadingMainFrame(); turn++) {
+      const { width, height } = this.view.getBounds();
+      const picture = await page.capturePage();
+      const pictureScale = Math.max(...picture.getScaleFactors());
+      const size = picture.getSize(pictureScale);
+      const scale = this.readScale() / pictureScale;
+      if (!picture.isEmpty() && Math.abs(size.width - width * scale) <= scale + 1 && Math.abs(size.height - height * scale) <= scale + 1)
+        return picture.toDataURL({ scaleFactor: pictureScale });
+      await delay(Resources.developerToolsPictureWait);
+    }
+    return String.empty;
+  }
+
+  private putInCorner(): Rectangle | null {
+    const app = this.app;
+    if (Object.isNull(app) || app.isDestroyed())
+      return null;
+    const { width, height } = app.contentView.getBounds();
+    const corner = { ...this.view.getBounds(), x: width - 1, y: height - 1 };
+    this.view.setBounds(corner);
+    return corner;
   }
 
   private readScale(): number {

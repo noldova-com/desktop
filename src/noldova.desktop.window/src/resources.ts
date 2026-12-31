@@ -1644,6 +1644,7 @@ export class Resources {
   ];
   public static readonly noLength: string = "0";
   public static readonly toolsLeastShare: number = 0.1;
+  public static readonly toolsPictureWait: number = 500;
   public static readonly dockField: string = "dock";
   public static readonly shareField: string = "share";
   public static readonly visibleVisibility: string = "visible";
