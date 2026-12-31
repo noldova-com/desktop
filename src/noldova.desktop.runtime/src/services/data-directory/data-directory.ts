@@ -44,6 +44,10 @@ export class DataDirectory {
     return path.join(this.discoveryFolder, Resources.terminalHostFileName);
   }
 
+  public get runtimeSocket(): string {
+    return path.join(this.discoveryFolder, Resources.socketFileName);
+  }
+
   public get terminalHostSocket(): string {
     return path.join(this.discoveryFolder, Resources.terminalHostSocketName);
   }

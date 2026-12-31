@@ -27,4 +27,5 @@ export class ShellEvents {
   public static readonly trashCommand: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.trashCommandMember);
   public static readonly agentControlChanged: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.agentControlChangedMember);
   public static readonly webViewBlockedPorts: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.webViewBlockedPortsMember);
+  public static readonly microphoneReceiverLost: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.microphoneReceiverLostMember);
 }

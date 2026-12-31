@@ -37,6 +37,7 @@ export class ProductInfo {
   public readonly updateFeed: string | null;
   public readonly permissionsModule: string | null;
   public readonly browserModule: string | null;
+  public readonly microphoneModule: string | null;
   public readonly webCacheSize: number;
   public readonly updateExplanation: string | null;
   public readonly installFolder: string | null;
@@ -68,6 +69,7 @@ export class ProductInfo {
     this.updateFeed = reader.readNullableString(Resources.updateFeedField);
     this.permissionsModule = reader.readOptionalString(Resources.permissionsModuleField) ?? null;
     this.browserModule = reader.readOptionalString(Resources.browserModuleField) ?? null;
+    this.microphoneModule = reader.readOptionalString(Resources.microphoneModuleField) ?? null;
     this.updateExplanation = reader.readOptionalString(Resources.updateExplanationField) ?? null;
     this.webCacheSize = reader.hasField(Resources.webCacheSizeField) ? reader.readInteger(Resources.webCacheSizeField) : Resources.defaultWebCacheSize;
     this.installFolder = reader.readOptionalString(Resources.installFolderField) ?? null;

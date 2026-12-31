@@ -420,6 +420,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A choice shows its place's checked row's title and icon, or its place's title and icon when no row is checked, and its place's icon when the checked row has none.
 - A row in a menu or a submenu may show a count after its title, at the row's end in the muted text, such as "26 machines" on an SSH submenu: a `MenuRowContribution` gives its own row's `count`, and a window part fills the count of the row that opens one of its places as a submenu or a choice with `provideMenuCount(place, provider)`, which gets the same context object as the place's rows and is asked again whenever the menu is built, so a provider that reads signals keeps it current.
   A null or blank count shows none, and a row without one keeps its layout; the menu bar's native menus and a tab row's buttons show no count.
+- A window part's dynamic group may hold notes, each a `MenuNoteContribution`, among its rows or alone: a short text that is no row, such as "No commands yet", drawn with the kit's `nol-menu-note` on the edge of the rows' labels.
+  A group with only a note shows, and the menu, submenu or choice that holds it opens; the arrow keys pass over a note, a screen reader reads it with its menu, and nothing runs it.
+  While a menu is open, a focused command keeps the focus as notes and other rows come and go; when that command itself goes, the first row takes the focus, or the menu when only a note remains.
+  In macOS's own menu bar, which the system draws, a note is a greyed row of its own on one line, in its place among the rows, since the system has no part for a text that is no row; it can't be chosen.
+  A toolbar, its overflow menu, a tab row's buttons and search show no notes, so a toolbar's group with only a note shows nothing there.
 - The layout menu, the place `desktop.layoutMenu`, shows or hides each dock and each view the window lists, except views with instances, a view opening in its dock, and resets the layout.
 - A window part opens its own palette just under the window row, centred across the window, with its context's `openBelowWindowRowAsync`.
   The window shows one palette at a time: the call answers null without a window row, while a palette is open, or when the part is withdrawn while the component loads, which is then never created; the search's keys close a module's palette and open the search.
@@ -886,6 +891,24 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It refuses while encryption isn't available and, on Linux, while `safeStorage` would use its own fixed key, and it answers a decrypted value only to the runtime, as [RUNTIME.md](RUNTIME.md#secrets) says.
   A window saves, removes and checks a module's secrets through the runtime, which the main process forwards, and never reads one.
 - The window sends each error it doesn't handle to the main process once, which redacts it and writes at most ten a minute from each window to its log.
+
+## The app's own microphone
+
+An app that names a module for it takes the microphone for its own window ([MODULES.md](MODULES.md#the-apps-own-microphone)); in every other app none of this is there.
+
+- The window's page never gets the microphone: its session refuses it, and a hidden page of the main process's own, in a session of its own, opens it.
+- The microphone starts only once the person said yes, which the main process keeps in `microphone.json` in the device folder, for that module, that account and that folder alone, where Windows' security identifier tells the account, so another account of the same name doesn't count; without that file, with a copy from elsewhere, or with one it can't read, it stays off.
+- It starts at a press of the left mouse button and its release, both inside the button's place, which the page told before.
+  The place counts when it is at most 64 pixels wide and high, lies wholly in the window, and neither it nor the window moved, zoomed or changed its size for a second.
+  A button that is hidden, mostly transparent, covered at its middle or under the pointer, or cut off by a pixel or more has no place, and once it is back it waits a whole second again.
+  The page notices this from changes to the button, to what is around it and to the page's styles, from running animations, and from the engine's own report of what is in sight, which comes at most ten times a second.
+  So it can miss a button that is out of sight for less than about a tenth of a second when nothing it follows changes.
+  A press counts only when the microphone could start as it began, and every start and every end drops the presses under way.
+  A press is dropped when the pointer leaves the place, another key or button comes between, the window leaves the front, or the page goes; a touch and what the system makes of it count for nothing.
+- One window at a time has the microphone in the whole app, and the runtime part must take the start before the microphone opens.
+- It ends when a window asks, when its window is hidden, minimized, closed or no longer in front, when its page reloads or crashes, when the screen locks or the computer sleeps, when the runtime part stops receiving or falls behind, when the runtime's connection ends, when it fails, and after five minutes.
+  Nothing starts it again but another press.
+- It is there on macOS and Windows, not on Linux, where Electron doesn't report a locked screen.
 
 ## Menus above a native view
 

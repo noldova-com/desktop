@@ -21,7 +21,7 @@ import { inspect } from "node:util";
 import { type ArgumentException, type ArgumentOutOfRangeException, Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
-  AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, LauncherEntry, LauncherReport, MainWindow, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
+  AppShortcut, AppShortcutList, AppWindow, AppWindowList, BuildIdentity, CommandInfo, CommandList, Event, Failure, FailureCode, FileGrant, KeyChord, LauncherEntry, LauncherReport, MainWindow, MicrophoneEvent, ModuleStatus, ModuleStatusList, Notification, NotificationList, NotificationPost, PreShellData, ProgramStatus, ProgramStatusList, QualifiedName, Response,
   RunningWork, RuntimeHandover, SettingChange, SettingDefinition, SettingEntry, SettingKey, SettingScope, SettingValue, SettingsSnapshot, StopPolicy, UpdateProcess, WaitingItem, WebViewAction,
   WebViewAnswered, WebViewBlockedPorts, WebViewCutAddress, WebViewDataKind, WebViewDeclaration, WebViewDocument, WebViewDownloadPermit, WebViewEvent, WebViewEvents, WebViewFailure, WebViewInfo, WebViewInjection, WebViewNavigation, WebViewPrivacy, WebViewRequest, WebViewVerdict, WorkKind, WorkReport
 } from "@noldova/desktop.protocol";
@@ -1671,6 +1671,11 @@ export declare class DataDirectory {
    * The path of the discovery file, `discovery/runtime.json`.
    */
   public get discoveryFile(): string;
+
+  /**
+   * The path of the runtime's local socket on macOS and Linux, `discovery/runtime.sock`.
+   */
+  public get runtimeSocket(): string;
 
   /**
    * The path of the terminal host's discovery file, `discovery/terminal-host.json`.
@@ -3814,6 +3819,44 @@ export declare class PosixFolderProtector implements IFolderProtector {
 }
 
 /**
+ * Tells the current user's account on Windows by its security identifier,
+ * which no other account has, also one made later under the same name.
+ */
+export declare class WindowsAccount {
+  /**
+   * Creates the reader.
+   *
+   * @param command Runs `whoami.exe` from `%SystemRoot%\System32`.
+   * @param environment Supplies `SystemRoot`.
+   * @example
+   * ```ts
+   * import { SystemCommand, WindowsAccount } from "@noldova/desktop.runtime";
+   *
+   * export const account: WindowsAccount = new WindowsAccount(new SystemCommand(), { SystemRoot: "C:\\Windows" });
+   * ```
+   */
+  public constructor(command: SystemCommand, environment: NodeJS.ProcessEnv);
+
+  /**
+   * Reads the current user's security identifier.
+   *
+   * @returns A promise that resolves with the identifier, such as
+   * `S-1-5-21-1004336348-1177238915-682003330-1001`.
+   * @throws {SystemCommandException} The promise rejects when `SystemRoot` is
+   * not set, `whoami.exe` fails or its answer has no identifier.
+   * @example
+   * ```ts
+   * import type { WindowsAccount } from "@noldova/desktop.runtime";
+   *
+   * export function readAsync(account: WindowsAccount): Promise<string> {
+   *   return account.readIdentifierAsync();
+   * }
+   * ```
+   */
+  public readIdentifierAsync(): Promise<string>;
+}
+
+/**
  * Restricts a folder to the current user on Windows: it removes inherited
  * permissions and grants the user full control, inherited by files and folders
  * created inside.
@@ -4046,6 +4089,53 @@ export declare class RuntimeUnreachableException extends ConnectionException {
    * ```
    */
   public constructor(endpoint: string, options?: ExceptionOptions);
+}
+
+/**
+ * The exception thrown on macOS and Linux when the discovery file names another address than the socket in the client's own data directory, or that
+ * socket is a link. Nothing was connected to.
+ */
+export declare class EndpointRefusedException extends RuntimeException {
+  /**
+   * The address the discovery file names.
+   */
+  public readonly endpoint: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param endpoint The address the discovery file names.
+   * @example
+   * ```ts
+   * import { EndpointRefusedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new EndpointRefusedException("tcp://127.0.0.1:4100");
+   * }
+   * ```
+   */
+  public constructor(endpoint: string);
+}
+
+/**
+ * The exception thrown when the process at the other end of a connection runs as another account, or its account can't be read.
+ */
+export declare class PeerAccountException extends RuntimeException {
+  /**
+   * Creates the exception.
+   *
+   * @param message Why the connection was closed.
+   * @param options The error of the account's reading, when there was one.
+   * @example
+   * ```ts
+   * import { PeerAccountException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PeerAccountException("The other end runs as another account.");
+   * }
+   * ```
+   */
+  public constructor(message: string, options?: ExceptionOptions);
 }
 
 /**
@@ -4952,6 +5042,28 @@ export declare class PseudoTerminalNotFoundException extends RuntimeException {
    * ```
    */
   public constructor(key: string);
+}
+
+/**
+ * The exception thrown when a module lists, attaches to or forgets a lasting
+ * pseudo-terminal while a terminal host runs that can't be reached. It says
+ * nothing about what the terminal host holds, so programs may still run.
+ */
+export declare class TerminalHostUnreachableException extends RuntimeException {
+  /**
+   * Creates the exception.
+   *
+   * @param options Why the terminal host can't be reached, as the cause.
+   * @example
+   * ```ts
+   * import { TerminalHostUnreachableException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new TerminalHostUnreachableException();
+   * }
+   * ```
+   */
+  public constructor(options?: ExceptionOptions);
 }
 
 /**
@@ -10251,6 +10363,91 @@ export interface IModuleSettings {
 }
 
 /**
+ * The app's own microphone, as {@link IRuntimePartContext.microphone} gives it. The person starts and ends it in a window;
+ * no part can start it.
+ */
+export interface IRuntimeMicrophone {
+  /**
+   * Takes the microphone's sound until the function it returns runs or the part deactivates. While nothing takes it, a
+   * microphone that starts is ended at once.
+   *
+   * @param receiver What takes the sound.
+   * @returns A function that ends the receiving.
+   * @throws {ArgumentException} When the app doesn't name this module in `desktop.product.microphoneModule`, or the
+   * module already takes the sound.
+   * @throws {ModuleDeactivatedException} When the part has deactivated.
+   *
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function countSamples(context: IRuntimePartContext, tell: (count: number) => void): () => void {
+   *   let count = 0;
+   *   return context.microphone.receive({
+   *     onStarted: () => { count = 0; },
+   *     onSound: samples => { count += samples.length; },
+   *     onEnded: () => tell(count)
+   *   });
+   * }
+   * ```
+   */
+  receive(receiver: IMicrophoneReceiver): () => void;
+}
+
+/**
+ * What a runtime part gives {@link IRuntimeMicrophone.receive}. The calls of one start come in order: `onStarted`, any
+ * number of `onSound`, then `onEnded` once. When `onStarted` or `onSound` throws, or the receiving ends during a start,
+ * that start ends and nothing more of it comes, `onEnded` included: the receiver then cleans up itself.
+ */
+export interface IMicrophoneReceiver {
+  /**
+   * The microphone started.
+   *
+   * @param window The id of the window the person started it in.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver } from "@noldova/desktop.runtime";
+   *
+   * export function start(receiver: IMicrophoneReceiver): void {
+   *   receiver.onStarted(3);
+   * }
+   * ```
+   */
+  onStarted(window: number): void;
+
+  /**
+   * The next piece of sound.
+   *
+   * @param samples Signed 16-bit samples, one channel, 16,000 a second; the array is the receiver's to keep.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver } from "@noldova/desktop.runtime";
+   *
+   * export function hearSilence(receiver: IMicrophoneReceiver): void {
+   *   receiver.onSound(new Int16Array(1_600));
+   * }
+   * ```
+   */
+  onSound(samples: Int16Array): void;
+
+  /**
+   * The microphone ended: the person ended it, its window or the screen went, its time was over, or it failed.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver } from "@noldova/desktop.runtime";
+   *
+   * export function end(receiver: IMicrophoneReceiver): void {
+   *   receiver.onEnded();
+   * }
+   * ```
+   */
+  onEnded(): void;
+}
+
+/**
  * A runtime part's secrets in this machine's secret store: tokens and keys
  * its module keeps by name, which the main process encrypts with the
  * system's keyring, as `documents/MODULES.md` says. A part saves, reads,
@@ -10606,6 +10803,12 @@ export interface IRuntimePartContext {
   readonly secrets: IModuleSecrets;
 
   /**
+   * The sound of the app's own microphone, for the one module the app names when it is built, as `documents/MODULES.md`
+   * says.
+   */
+  readonly microphone: IRuntimeMicrophone;
+
+  /**
    * Moves the module's own files to the system's trash, as
    * `documents/MODULES.md` says.
    */
@@ -10877,10 +11080,15 @@ export interface IRuntimePartContext {
   /**
    * Lists the module's lasting pseudo-terminals the terminal host holds,
    * those whose program has exited and that the module has not forgotten
-   * included.
+   * included. One that is being ended stays in the list, with
+   * {@link LastingPseudoTerminalRecord.isEnding} set, until its end is known,
+   * so a key that isn't in the list has no program the terminal host still
+   * runs.
    *
    * @returns A promise of the records, empty while no terminal host runs;
    * it starts none.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10895,6 +11103,30 @@ export interface IRuntimePartContext {
   listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
 
   /**
+   * Reads which terminal host holds the lasting pseudo-terminals and how many
+   * runs of the runtime have connected to it. A module that keeps something
+   * about its lasting pseudo-terminals at its end keeps this with it: at the
+   * next start the same id with a number one higher says that no other run
+   * was connected in between. After a crash the number is higher than that.
+   *
+   * @returns A promise of the terminal host, or `null` while none runs; it
+   * starts none.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext, LastingPseudoTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(context: IRuntimePartContext): Promise<LastingPseudoTerminalHost | null> {
+   *   return context.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
+
+  /**
    * Attaches to the module's lasting pseudo-terminal with the key, such as
    * after the runtime restarted. The attachment's replay holds the output the
    * terminal host kept, and the terminal's output continues right after it,
@@ -10907,6 +11139,8 @@ export interface IRuntimePartContext {
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -10930,6 +11164,8 @@ export interface IRuntimePartContext {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -12671,6 +12907,12 @@ export declare class RuntimeOptions {
   public readonly permissionsModule: string | null;
 
   /**
+   * The id of the module that takes the sound of the app's own microphone, as the build's
+   * `desktop.product.microphoneModule` names it, or `null` when the app names none.
+   */
+  public readonly microphoneModule: string | null;
+
+  /**
    * Creates the options.
    *
    * @param dataDirectory The data directory.
@@ -12683,6 +12925,7 @@ export declare class RuntimeOptions {
    * @param launchTimeoutMilliseconds How long to wait for the first client after publishing discovery, in milliseconds. Defaults to 20 seconds.
    * @param settingsSource The data directory whose settings a new data directory starts with, or `null`. Defaults to `null`.
    * @param permissionsModule The id of the module that answers permission requests, or `null`. Defaults to `ProductInfo.current.permissionsModule`.
+   * @param microphoneModule The id of the module that takes the sound of the app's own microphone, or `null`. Defaults to `ProductInfo.current.microphoneModule`.
    * @throws {ArgumentException} When the start log's name is not of that form.
    * @example
    * ```ts
@@ -12692,7 +12935,7 @@ export declare class RuntimeOptions {
    * ```
    */
   public constructor(dataDirectory: DataDirectory, idleGraceMilliseconds?: number, serverSettings?: ServerSettings, declarationsFile?: string, startLogName?: string | null, takeoverMilliseconds?: number, installationFolder?: string | null, launchTimeoutMilliseconds?: number,
-    settingsSource?: DataDirectory | null, permissionsModule?: string | null);
+    settingsSource?: DataDirectory | null, permissionsModule?: string | null, microphoneModule?: string | null);
 
   /**
    * Reads the options from entry arguments.
@@ -13205,6 +13448,12 @@ export declare class ProductInfo {
    * `desktop.product.permissionsModule`, or `null` when the app names none and every request is denied.
    */
   public readonly permissionsModule: string | null;
+
+  /**
+   * The id of the module that takes the sound of the app's own microphone, from `desktop.product.microphoneModule`, or
+   * `null` when the app names none and never uses it.
+   */
+  public readonly microphoneModule: string | null;
 
   /**
    * The id of the module that makes the app a web browser, from `desktop.product.browserModule`, or `null`
@@ -14073,6 +14322,39 @@ export declare class LastingPseudoTerminalOptions {
 }
 
 /**
+ * The terminal host that holds the lasting pseudo-terminals, and how many runs
+ * of the runtime have connected to it. A module that keeps both at its end
+ * can tell at its next start whether another run was connected in between.
+ */
+export declare class LastingPseudoTerminalHost {
+  /**
+   * The terminal host's id, a new one each time a terminal host starts.
+   */
+  public readonly id: string;
+
+  /**
+   * How many runs of the runtime have connected to the terminal host, this
+   * one included. A run counts once, before it can do anything with a
+   * lasting pseudo-terminal, however often it connects.
+   */
+  public readonly runtimeRuns: number;
+
+  /**
+   * Creates the terminal host's description.
+   *
+   * @param id The terminal host's id.
+   * @param runtimeRuns How many runs of the runtime have connected to it.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export const host = new LastingPseudoTerminalHost("7b0c6d0e-6d0f-4b43-9d0b-3a3c0b5f1f5e", 2);
+   * ```
+   */
+  public constructor(id: string, runtimeRuns: number);
+}
+
+/**
  * A lasting pseudo-terminal the terminal host holds for a module.
  */
 export declare class LastingPseudoTerminalRecord {
@@ -14112,6 +14394,12 @@ export declare class LastingPseudoTerminalRecord {
   public readonly exit: PseudoTerminalExit | null;
 
   /**
+   * Whether the terminal host is ending the pseudo-terminal. It keeps its key
+   * and stays listed until its end is known, or until its end failed.
+   */
+  public readonly isEnding: boolean;
+
+  /**
    * Creates the record.
    *
    * @param key The key.
@@ -14121,6 +14409,7 @@ export declare class LastingPseudoTerminalRecord {
    * @param columns The width, in columns.
    * @param rows The height, in rows.
    * @param exit How the program ended, or `null`.
+   * @param isEnding Whether the terminal host is ending it, `false` by default.
    * @example
    * ```ts
    * import { LastingPseudoTerminalRecord } from "@noldova/desktop.runtime";
@@ -14128,7 +14417,8 @@ export declare class LastingPseudoTerminalRecord {
    * export const record = new LastingPseudoTerminalRecord("shell-1", "/bin/bash", 4120, new Date(), 80, 24, null);
    * ```
    */
-  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null);
+  public constructor(key: string, program: string, processId: number, started: Date, columns: number, rows: number, exit: PseudoTerminalExit | null,
+    isEnding?: boolean);
 }
 
 /**
@@ -14565,10 +14855,13 @@ export declare class RuntimeClient {
    * @param clientName The client's name.
    * @param listener Receives events and the disconnection.
    * @param settings The time limits. Defaults to {@link ClientSettings}' defaults.
+   * @param accounts Checks the account at the other end before anything is sent. Defaults to requiring the client's own account on macOS and Linux, and to no
+   * check on Windows.
    * @returns A promise of the connected client; its {@link handover} is set when the runtime belongs to another build, and its {@link preShellData} when the runtime refuses until old data is moved aside.
    * @throws {ArgumentException} Synchronously rejected when the client name is empty or whitespace, or longer than 239
    * characters, so each of its request ids fits the protocol's 256.
    * @throws {ConnectionException} Rejected when the runtime cannot be reached, closes, refuses the token or does not answer in time.
+   * @throws {PeerAccountException} Rejected when the other end runs as another account or its account can't be read; nothing was sent.
    * @example
    * ```ts
    * import { Endpoint, type IRuntimeClientListener, RuntimeBuild, RuntimeClient, type RuntimeDiscovery } from "@noldova/desktop.runtime";
@@ -14584,7 +14877,8 @@ export declare class RuntimeClient {
     identity: BuildIdentity,
     clientName: string,
     listener: IRuntimeClientListener,
-    settings?: ClientSettings): Promise<RuntimeClient>;
+    settings?: ClientSettings,
+    accounts?: IPeerAccountCheck): Promise<RuntimeClient>;
 
   /**
    * Sends a request and waits for its response.
@@ -15143,6 +15437,8 @@ export declare class RuntimeServer implements IEventSink {
    * program file, on Windows started before the connection. On Linux the program is not checked yet. A connection it refuses
    * gets `Unauthorized` with the runtime's handover and, like another build's client, may then only stop the runtime. On macOS a checked
    * connection on which another process sends since is ended. Other client names are not checked.
+   * @param accounts Checks the account at the other end of each connection before anything is read from it; one it refuses is closed without an answer,
+   * with a line in the diagnostics. Defaults to requiring the runtime's own account on macOS and Linux, and to no check on Windows.
    * @example
    * ```ts
    * import { RuntimeHandover } from "@noldova/desktop.protocol";
@@ -15162,7 +15458,8 @@ export declare class RuntimeServer implements IEventSink {
     settings: ServerSettings,
     changed: () => void,
     diagnostics: Writable,
-    mainProcessCheck?: IMainProcessCheck);
+    mainProcessCheck?: IMainProcessCheck,
+    accounts?: IPeerAccountCheck);
 
   /**
    * The number of open connections, authenticated or not.
@@ -15472,6 +15769,30 @@ export interface IEventSink {
    * ```
    */
   send(event: Event, connection: number): void;
+}
+
+/**
+ * Checks the account at the other end of a connection, for the {@link RuntimeServer} and the {@link RuntimeClient}.
+ */
+export interface IPeerAccountCheck {
+  /**
+   * Tells whether the other end runs as this process's own account. Any answer but `true` closes the connection, a promise too.
+   *
+   * @param socket The connection, just opened, before anything is read or sent.
+   * @returns Whether both ends run as the same account.
+   * @throws {PeerAccountException} When the account at the other end can't be read, which closes the connection as well.
+   * @example
+   * ```ts
+   * import type { Socket } from "node:net";
+   *
+   * import type { IPeerAccountCheck } from "@noldova/desktop.runtime";
+   *
+   * export const none: IPeerAccountCheck = {
+   *   isSameAccount: (_socket: Socket) => false
+   * };
+   * ```
+   */
+  isSameAccount(socket: Socket): boolean;
 }
 
 /**
@@ -15827,6 +16148,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * @param openDailyBackup Opens the daily backup of a module's database; one that is never made by default.
    * @param launcher The modules' launcher entries, which its `setLauncherEntries`
    * sets; a list no one hears by default.
+   * @param microphone The app's microphone, which its `microphone` receives; one
+   * no module may receive by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -15873,7 +16196,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
     trash?: IModuleTrash,
     updates?: AppUpdates,
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
-    launcher?: LauncherEntries);
+    launcher?: LauncherEntries,
+    microphone?: MicrophoneCenter);
 
   /**
    * The module's id.
@@ -15928,6 +16252,11 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.secrets}.
    */
   public readonly secrets: IModuleSecrets;
+
+  /**
+   * See {@link IRuntimePartContext.microphone}.
+   */
+  public readonly microphone: IRuntimeMicrophone;
 
   /**
    * See {@link IRuntimePartContext.trash}.
@@ -16099,6 +16428,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.listLastingPseudoTerminalsAsync}.
    *
    * @returns A promise of the module's lasting pseudo-terminals.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16113,12 +16444,33 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
   public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
 
   /**
+   * See {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}.
+   *
+   * @returns A promise of the terminal host, or `null` while none runs.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalHost, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(context: ModuleContext): Promise<LastingPseudoTerminalHost | null> {
+   *   return context.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
+
+  /**
    * See {@link IRuntimePartContext.attachPseudoTerminalAsync}.
    *
    * @param key The key the pseudo-terminal was started with.
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16140,6 +16492,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -17057,6 +17411,7 @@ export declare class ModuleHost {
    * @param stopNoticeLimit How long a module's stop may take, in milliseconds, before `diagnostics` names it; 5 seconds by default.
    * @param launcher The modules' launcher entries, which every module's `setLauncherEntries` sets; a list no one hears by
    * default.
+   * @param microphone The app's microphone, which every module's `microphone` receives; one no module may receive by default.
    * @example
    * ```ts
    * import { randomUUID } from "node:crypto";
@@ -17101,7 +17456,8 @@ export declare class ModuleHost {
     updates?: AppUpdates,
     openDailyBackup?: (moduleId: string) => IModuleDailyBackup & Disposable,
     stopNoticeLimit?: number,
-    launcher?: LauncherEntries);
+    launcher?: LauncherEntries,
+    microphone?: MicrophoneCenter);
 
   /**
    * Where every module stands, in activation order, as `desktop.modules`
@@ -18147,6 +18503,66 @@ export declare class LauncherEntries {
 }
 
 /**
+ * Passes the sound of the app's microphone to the one module that may receive it.
+ */
+export declare class MicrophoneCenter {
+  /**
+   * Creates the center, which has no receiver.
+   *
+   * @param moduleId The id of the module that may receive the microphone, or `null` when none may.
+   * @param closures The runtime's closed connections; a microphone ends with the connection it came by.
+   * @param diagnostics The stream a receiver's error is written to.
+   * @param lost The event that tells the main process that a start lost its receiver; none by default.
+   * @example
+   * ```ts
+   * import { ClientClosures, MicrophoneCenter } from "@noldova/desktop.runtime";
+   *
+   * export function createMicrophone(): MicrophoneCenter {
+   *   return new MicrophoneCenter("notes", new ClientClosures(process.stderr), process.stderr);
+   * }
+   * ```
+   */
+  public constructor(moduleId: string | null, closures: ClientClosures, diagnostics: Writable, lost?: EventChannel | null);
+
+  /**
+   * Makes a module's receiver the one that hears the microphone, until the registration is disposed.
+   *
+   * @param moduleId The module's id.
+   * @param receiver What hears the microphone.
+   * @returns The registration, which ends the receiving.
+   * @throws {ArgumentException} When another module may receive the microphone, or a receiver is there already.
+   * @example
+   * ```ts
+   * import type { IMicrophoneReceiver, MicrophoneCenter, Registration } from "@noldova/desktop.runtime";
+   *
+   * export function receive(microphone: MicrophoneCenter, receiver: IMicrophoneReceiver): Registration {
+   *   return microphone.receive("notes", receiver);
+   * }
+   * ```
+   */
+  public receive(moduleId: string, receiver: IMicrophoneReceiver): Registration;
+
+  /**
+   * Passes one event of the microphone to the receiver.
+   *
+   * @param connection The number of the connection the event came by.
+   * @param event The event.
+   * @returns `true` when the receiver took it; `false` when there is none, when the event belongs to no start the
+   * receiver still hears, or when the receiver failed, which ends the hearing.
+   * @example
+   * ```ts
+   * import type { MicrophoneEvent } from "@noldova/desktop.protocol";
+   * import type { MicrophoneCenter } from "@noldova/desktop.runtime";
+   *
+   * export function pass(microphone: MicrophoneCenter, event: MicrophoneEvent): boolean {
+   *   return microphone.hear(1, event);
+   * }
+   * ```
+   */
+  public hear(connection: number, event: MicrophoneEvent): boolean;
+}
+
+/**
  * Tracks the work in progress.
  */
 export declare class WorkTracker {
@@ -18618,6 +19034,8 @@ export declare class ProcessSupervisor {
    *
    * @param moduleId The module.
    * @returns A promise of the records, empty without a terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { LastingPseudoTerminalRecord, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18630,6 +19048,24 @@ export declare class ProcessSupervisor {
   public listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]>;
 
   /**
+   * Reads which terminal host holds the lasting pseudo-terminals; see
+   * {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}.
+   *
+   * @returns A promise of the terminal host, or `null` without one.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminalHost, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function readHostAsync(processes: ProcessSupervisor): Promise<LastingPseudoTerminalHost | null> {
+   *   return processes.readLastingPseudoTerminalHostAsync();
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
+
+  /**
    * Attaches to a module's lasting pseudo-terminal; see
    * {@link IRuntimePartContext.attachPseudoTerminalAsync}.
    *
@@ -18638,6 +19074,8 @@ export declare class ProcessSupervisor {
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { AttachedPseudoTerminal, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -18659,6 +19097,8 @@ export declare class ProcessSupervisor {
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
    * @example
    * ```ts
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";

@@ -256,7 +256,7 @@ export class ModuleCatalog {
 
   private static checkProductModules(manifest: JsonReader, listed: readonly IListedModule[]): void {
     const product = ModuleCatalog.readProduct(manifest);
-    for (const field of [Resources.permissionsModuleField, Resources.browserModuleField]) {
+    for (const field of [Resources.permissionsModuleField, Resources.browserModuleField, Resources.microphoneModuleField]) {
       const name = product.hasField(field) ? product.readValue(field) : undefined;
       if (!Object.isUndefined(name) && !listed.some(t => t.id === name))
         throw new BuildException(Resources.formatCatalogProductModuleInvalid(field, name));

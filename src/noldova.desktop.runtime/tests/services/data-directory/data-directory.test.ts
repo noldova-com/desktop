@@ -26,6 +26,7 @@ export class DataDirectoryTests {
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "desktop.sqlite"), directory.shellDatabase);
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "discovery"), directory.discoveryFolder);
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "discovery", "runtime.json"), directory.discoveryFile);
+    Assert.areEqual(path.join(DataDirectoryTests.ROOT, "discovery", "runtime.sock"), directory.runtimeSocket);
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "logs"), directory.logsFolder);
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "logs", "runtime.log"), directory.runtimeLog);
     Assert.areEqual(path.join(DataDirectoryTests.ROOT, "logs", "start-progress.txt"), directory.startProgressFile);

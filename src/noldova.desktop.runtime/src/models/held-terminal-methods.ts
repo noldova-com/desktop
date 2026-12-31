@@ -22,6 +22,7 @@ export class HeldTerminalMethods {
   public static readonly kill: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.killMember);
   public static readonly forget: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.forgetMember);
   public static readonly modules: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.modulesMember);
+  public static readonly host: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.hostMember);
   public static readonly end: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.endMember);
   public static readonly output: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.outputMember);
   public static readonly exited: QualifiedName = new QualifiedName(Resources.heldTerminalsOwner, Resources.exitedMember);

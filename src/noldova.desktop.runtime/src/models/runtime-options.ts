@@ -28,6 +28,7 @@ export class RuntimeOptions {
   public readonly launchTimeoutMilliseconds: number;
   public readonly settingsSource: DataDirectory | null;
   public readonly permissionsModule: string | null;
+  public readonly microphoneModule: string | null;
 
   public constructor(
     dataDirectory: DataDirectory,
@@ -39,7 +40,8 @@ export class RuntimeOptions {
     installationFolder: string | null = null,
     launchTimeoutMilliseconds: number = Resources.launchTimeout,
     settingsSource: DataDirectory | null = null,
-    permissionsModule: string | null = ProductInfo.current.permissionsModule) {
+    permissionsModule: string | null = ProductInfo.current.permissionsModule,
+    microphoneModule: string | null = ProductInfo.current.microphoneModule) {
     if (!Object.isNull(startLogName) && !Resources.startLogNamePattern.test(startLogName))
       throw new ArgumentException(Resources.formatStartLogNameInvalid(startLogName), Resources.startLogNameParameterName);
 
@@ -53,6 +55,7 @@ export class RuntimeOptions {
     this.launchTimeoutMilliseconds = launchTimeoutMilliseconds;
     this.settingsSource = settingsSource;
     this.permissionsModule = permissionsModule;
+    this.microphoneModule = microphoneModule;
   }
 
   public static parse(entryArguments: readonly string[]): RuntimeOptions {

@@ -13,6 +13,7 @@ import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.
 @TestClass
 export class MenuBarRowTests {
   @TestMethod
+  @TestData("{\"menus\":[{\"place\":\"desktop.file\",\"title\":\"File\",\"rows\":[{\"type\":\"Note\",\"label\":\" \"}]}]}", "label")
   @TestData("{\"menus\":[{\"place\":\"desktop.file\",\"title\":\"File\",\"rows\":[{\"type\":\"button\"}]}]}", "$: The menu bar is not valid.")
   @TestData("{\"menus\":[{\"place\":\"desktop.file\",\"title\":\"File\",\"rows\":[{\"type\":\"Command\",\"id\":\"a\",\"label\":\"A\",\"key\":null,\"enabled\":true,\"check\":\"Toggle\",\"checked\":false}]}]}", "$: The menu bar is not valid.")
   @TestData("{\"menus\":[{\"place\":\"desktop.file\",\"title\":\"File\",\"rows\":[{\"type\":\"Command\",\"id\":\"a\",\"label\":\"A\",\"key\":\"Mod+Nope\",\"enabled\":true,\"check\":\"None\",\"checked\":false}]}]}", "Mod+Nope")

@@ -28,6 +28,8 @@
     "preload.cjs.map",
     "developer-tools-preload.cjs",
     "developer-tools-preload.cjs.map",
+    "microphone-preload.cjs",
+    "microphone-preload.cjs.map",
     "worker-preload.cjs",
     "worker-preload.cjs.map",
     "api/index.d.ts"
@@ -99,6 +101,10 @@
       {
         "file": "services/electron-web-view-storage-page.ts",
         "reason": "Adapts a page without a window and its debugger, which load only inside Electron; the desktop UI workflows run it."
+      },
+      {
+        "file": "services/electron-microphone.ts",
+        "reason": "Opens a page without a window and its session for the app's own microphone, which load only inside Electron; no check has a microphone to open."
       },
       {
         "file": "services/product-app-adapter.ts",

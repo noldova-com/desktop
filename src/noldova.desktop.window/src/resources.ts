@@ -174,6 +174,13 @@ export class Resources {
   public static readonly dropPlateSelector: string = "[data-drop-plate]";
   public static readonly directionSelector: string = "[data-direction]";
   public static readonly scrollEvent: "scroll" = "scroll";
+  public static readonly pointerOverEvent: "pointerover" = "pointerover";
+  public static readonly buttonPlaceThresholds: number[] = Array.from({ length: 101 }, (_, t) => t / 100);
+  public static readonly buttonSightOptions: IntersectionObserverInit & { readonly delay: number; readonly trackVisibility: boolean } = { delay: 100, trackVisibility: true };
+  public static readonly buttonChanges: MutationObserverInit = { attributes: true, childList: true };
+  public static readonly buttonAnimationEvents: readonly string[] = ["animationstart", "transitionrun"];
+  public static readonly buttonOpacity: number = 0.5;
+  public static readonly runningAnimation: string = "running";
   public static readonly directionData: string = "direction";
   public static readonly tabIndexSelector: string = "[data-tab-index]";
   public static readonly tabIndexData: string = "tabIndex";
@@ -830,7 +837,7 @@ export class Resources {
   public static readonly exclusiveField: string = "exclusive";
   public static readonly itemsField: string = "items";
   public static readonly submenuField: string = "submenu";
-  public static readonly commandField: string = "command";
+  public static readonly commandField: "command" = "command";
   public static readonly argumentsField: string = "arguments";
   public static readonly menusField: string = "menus";
   public static readonly undoField: string = "undo";
@@ -845,6 +852,7 @@ export class Resources {
   public static readonly commandRowType: string = "Command";
   public static readonly submenuRowType: string = "Submenu";
   public static readonly separatorRowType: string = "Separator";
+  public static readonly noteRowType: string = "Note";
   public static readonly menuRowPathSeparator: string = "/";
   public static readonly undoRowId: string = "desktop.undo";
   public static readonly undoKey: string = "Mod+Z";
@@ -1470,6 +1478,7 @@ export class Resources {
   public static readonly settingsKind: string = "settings";
   public static readonly notificationsKind: string = "notifications";
   public static readonly toolsKind: string = "tools";
+  public static readonly noteIdentity: string = "note";
   public static readonly agentsStoppedLabel: string = "Agents are stopped";
   public static readonly resumeAgentsLabel: string = "Resume";
   public static readonly resumeAgentControlCommand: string = "desktop.resumeAgentControl";

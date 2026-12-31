@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm } from "node:fs/promises";
 import path from "node:path";
 
 import { BuildIdentity } from "@noldova/desktop.protocol";
@@ -14,7 +13,6 @@ import {
   ClientSettings,
   DataDirectory,
   DiscoveryPublisher,
-  FolderCreation,
   LaunchSettings,
   OwnershipLock,
   RuntimeDiscovery,
@@ -22,44 +20,46 @@ import {
 } from "@noldova/desktop.runtime";
 
 import { FolderProtectorFixture } from "./folder-protector.fixture.js";
+import { LocalEndpointFixture } from "./local-endpoint.fixture.js";
 import { RuntimeServerFixture } from "./runtime-server.fixture.js";
+import { SocketFolderFixture } from "./socket-folder.fixture.js";
 
 export class FakeRuntimeFixture implements AsyncDisposable {
   public static readonly NEWER: BuildIdentity = new BuildIdentity("2.0.0", BuildIdentity.supportedProtocolVersion, "newer-build");
 
-  private readonly root: string;
+  private readonly folder: SocketFolderFixture;
   private lock: OwnershipLock;
 
   public readonly server: RuntimeServerFixture;
   public readonly dataDirectory: DataDirectory;
 
-  private constructor(root: string, dataDirectory: DataDirectory, lock: OwnershipLock, server: RuntimeServerFixture) {
-    this.root = root;
+  private constructor(folder: SocketFolderFixture, dataDirectory: DataDirectory, lock: OwnershipLock, server: RuntimeServerFixture) {
+    this.folder = folder;
     this.dataDirectory = dataDirectory;
     this.lock = lock;
     this.server = server;
   }
 
-  public static async startAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string): Promise<FakeRuntimeFixture> {
+  public static async startAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string, processId: number = process.pid): Promise<FakeRuntimeFixture> {
     const fake = await FakeRuntimeFixture.ownAsync();
-    await fake.publishAsync(token, endpoint);
+    await fake.publishAsync(token, endpoint, processId);
     return fake;
   }
 
   public static async ownAsync(): Promise<FakeRuntimeFixture> {
-    const root = await FolderCreation.createTemporaryAsync("nol-fake-");
-    const dataDirectory = new DataDirectory(path.join(root, "data"));
+    const folder = await SocketFolderFixture.createAsync("nol-fake-");
+    const dataDirectory = new DataDirectory(path.join(folder.path, "data"));
     const lock = OwnershipLock.acquire(dataDirectory);
-    const server = await RuntimeServerFixture.startAsync();
-    return new FakeRuntimeFixture(root, dataDirectory, lock, server);
+    return new FakeRuntimeFixture(folder, dataDirectory, lock, new RuntimeServerFixture());
   }
 
-  public async publishAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string): Promise<void> {
+  public async publishAsync(token: string = RuntimeServerFixture.TOKEN, endpoint?: string, processId: number = process.pid): Promise<void> {
     const identity = RuntimeServerFixture.IDENTITY;
+    this.server.endpoint ??= await LocalEndpointFixture.listenAsync(this.server.server, this.dataDirectory.runtimeSocket);
     const discovery = new RuntimeDiscovery(
       endpoint ?? String(this.server.endpoint),
       token,
-      process.pid,
+      processId,
       process.execPath,
       identity.productVersion,
       identity.protocolVersion,
@@ -93,6 +93,6 @@ export class FakeRuntimeFixture implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.server[Symbol.asyncDispose]();
     this.lock.release();
-    await rm(this.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 25 });
+    await this.folder[Symbol.asyncDispose]();
   }
 }

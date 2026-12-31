@@ -89,8 +89,10 @@ export class MenuBarService {
   private rowsOf(path: readonly string[]): JsonValue[] {
     return this.menus.resolve(String(path.at(-1))).flatMap((section, index) => [
       ...index === 0 ? [] : [{ [Resources.typeField]: Resources.separatorRowType }],
-      ...section.rows.map((row, position) => {
-        const rowPath = [...path, section.group, String(position)];
+      ...section.entries.map(row => {
+        if (row.isNote)
+          return { [Resources.typeField]: Resources.noteRowType, [Resources.labelField]: row.text };
+        const rowPath = [...path, section.group, String(section.rows.indexOf(row))];
         return row.isSubmenu
           ? { [Resources.typeField]: Resources.submenuRowType, [Resources.labelField]: row.title, [Resources.rowsField]: this.rowsOf([...rowPath, row.place]) }
           : {

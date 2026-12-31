@@ -8,4 +8,6 @@
 
 export interface IPowerMonitorHost {
   on(event: "shutdown", listener: () => void): unknown;
+  on(event: "lock-screen", listener: () => void): unknown;
+  on(event: "suspend", listener: () => void): unknown;
 }

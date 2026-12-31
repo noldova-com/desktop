@@ -48,6 +48,7 @@ import type { IViewInstanceOptions } from "../interfaces/i-view-instance-options
 import type { IViewUpdate } from "../interfaces/i-view-update.js";
 import type { IOwnedWebView } from "../interfaces/i-owned-web-view.js";
 import type { IWindowDialog } from "../interfaces/i-window-dialog.js";
+import type { IWindowMicrophone } from "../interfaces/i-window-microphone.js";
 import type { IWindowPalette } from "../interfaces/i-window-palette.js";
 import type { IWindowPartHost } from "../interfaces/i-window-part-host.js";
 import type { CommandContribution } from "./command-contribution.js";
@@ -61,6 +62,7 @@ import type { Tab } from "./layout/tab.js";
 import { TabKey } from "./layout/tab-key.js";
 import { ViewTab } from "./layout/view-tab.js";
 import { MenuItem } from "./menu-item.js";
+import type { MenuNoteContribution } from "./menu-note-contribution.js";
 import type { MenuRowContribution } from "./menu-row-contribution.js";
 import { NotificationHandle } from "./notification-handle.js";
 import type { PlaceholderContribution } from "./placeholder-contribution.js";
@@ -121,6 +123,7 @@ export class WindowPartContext implements IWindowPartContext {
   public readonly moduleId: string;
   public readonly webViews: WindowWebViews;
   public readonly secrets: WindowSecrets;
+  public readonly microphone: IWindowMicrophone;
   public readonly timeFormats: TimeFormatService;
   public readonly agentControl: Signal<AgentControlState | null>;
   public readonly maximizedDock: Signal<DockSide | null>;
@@ -140,6 +143,7 @@ export class WindowPartContext implements IWindowPartContext {
       (pane, profileKey, name, downloads, history, allowsDeveloperTools) =>
         untracked(() => this.openWebViewAsync(pane, profileKey, name, downloads, history, allowsDeveloperTools)));
     this.secrets = new WindowSecrets(source.moduleId, (method, payload) => untracked(() => host.requestAsync(method, payload)));
+    this.microphone = host.microphone;
     this.timeFormats = host.timeFormats;
     this.agentControl = host.agentControl;
     this.maximizedDock = host.maximizedDock;
@@ -387,15 +391,18 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
-  public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void {
+  public provideMenuGroup(group: string, provider: (context: JsonObject) => readonly (MenuRowContribution | MenuNoteContribution)[]): () => void {
     return WindowPartContext.untrack(untracked(() => {
       this.requireOwn(group);
       if (!this.host.declaresDynamicMenuGroup(this.moduleId, group))
         throw new ContributionNotDeclaredException(this.moduleId, group, Resources.dynamicMenuGroupKind);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
-      const withdraw = this.host.provideMenuGroup(group, context => provider(context).filter(t => this.isAllowed(t.command))
+      const withdraw = this.host.provideMenuGroup(group, context => provider(context)
+        .filter(t => !(Resources.commandField in t) || this.isAllowed(t.command))
         .map(t => {
+          if (!(Resources.commandField in t))
+            return MenuItem.ofNote(t.text);
           this.noteIcon(t.icon);
           return MenuItem.ofCommand(t.command, t.commandArguments, t.label, t.icon, t.count);
         }));

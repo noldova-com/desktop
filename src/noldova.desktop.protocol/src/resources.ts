@@ -537,6 +537,11 @@ export class Resources {
   public static readonly webViewAnsweredMember: string = "webViewAnswered";
   public static readonly webViewEventsMember: string = "webViewEvents";
   public static readonly webViewBlockedPortsMember: string = "webViewBlockedPorts";
+  public static readonly microphoneMember: string = "microphone";
+  public static readonly microphoneReceiverLostMember: string = "microphoneReceiverLost";
+  public static readonly attemptField: string = "attempt";
+  public static readonly samplesField: string = "samples";
+  public static readonly maximumSamplesLength: number = 131_072;
   public static readonly webViewPortsBlockedMember: string = "webViewPortsBlocked";
   public static readonly readWebViewBlockedPortsMember: string = "readWebViewBlockedPorts";
   public static readonly webViewFilterRequestsMember: string = "webViewFilterRequests";
@@ -614,6 +619,8 @@ export class Resources {
   public static readonly idTooLong: string = "An id is at most 256 characters.";
   public static readonly timeoutInvalid: string = "The time limit must be a positive integer of milliseconds.";
   public static readonly windowInvalid: string = "A window must be a positive integer, the id its main process gives it.";
+  public static readonly attemptInvalid: string = "An attempt must be a positive integer, the number the main process gives it.";
+  public static readonly samplesInvalid: string = "Only sound that was heard has samples, at most 131,072 characters of them.";
   public static readonly pageInvalid: string = "A page must be a positive integer, the number its main process gives the page its window loaded.";
   public static readonly windowKeyInvalid: string = "A window key must be text that isn't blank, of at most 64 characters, sent with its window.";
   public static readonly grantInvalid: string = "A file grant must be 32 lowercase hexadecimal digits.";

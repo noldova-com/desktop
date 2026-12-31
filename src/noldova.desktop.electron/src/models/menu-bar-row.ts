@@ -43,6 +43,8 @@ export class MenuBarRow {
     const type = json.readString(Resources.typeField);
     if (type === MenuBarRowType.Separator)
       return new MenuBarRow(MenuBarRowType.Separator, null, null, String.empty, null, false, MenuCheck.None, false, []);
+    if (type === MenuBarRowType.Note)
+      return new MenuBarRow(MenuBarRowType.Note, null, null, json.readNonBlankString(Resources.labelField), null, false, MenuCheck.None, false, []);
     if (type === MenuBarRowType.Submenu)
       return new MenuBarRow(MenuBarRowType.Submenu, null, null, json.readNonBlankString(Resources.labelField), null, true, MenuCheck.None, false,
         json.readObjectArray(Resources.rowsField).map(t => MenuBarRow.fromJson(t.toJson())));

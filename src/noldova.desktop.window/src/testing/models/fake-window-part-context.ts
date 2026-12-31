@@ -20,6 +20,7 @@ import type { IWindowPartContext } from "../../app/interfaces/i-window-part-cont
 import type { TimeFormatService } from "../../app/services/time-format.service.js";
 import { FakeNamedListener } from "./fake-named-listener.js";
 import { FakeTimeFormats } from "./fake-time-formats.js";
+import { FakeWindowMicrophone } from "./fake-window-microphone.js";
 import { FakeWindowSecrets } from "./fake-window-secrets.js";
 import { FakeWindowWebViews } from "./fake-window-web-views.js";
 
@@ -35,6 +36,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
 
   public readonly webViews: FakeWindowWebViews = new FakeWindowWebViews();
   public readonly secrets: FakeWindowSecrets = new FakeWindowSecrets();
+  public readonly microphone: FakeWindowMicrophone = new FakeWindowMicrophone();
   public readonly formats: FakeTimeFormats = new FakeTimeFormats();
   public readonly timeFormats: TimeFormatService = this.formats.service;
   public readonly registerView: IWindowPartContext["registerView"] = (...args) => this.tell("registerView", args, this.answers.registerView);
@@ -198,6 +200,6 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   }
 
   protected override parts(): readonly Pick<Fake<object>, "beStrict">[] {
-    return [this.webViews, this.secrets];
+    return [this.webViews, this.secrets, this.microphone];
   }
 }

@@ -24,6 +24,7 @@ import { FakeModuleSettings } from "./fake-module-settings.js";
 import { FakeModuleTrash } from "./fake-module-trash.js";
 import { FakePermissionsContext } from "./fake-permissions-context.js";
 import { FakeRuntimeFiles } from "./fake-runtime-files.js";
+import { FakeRuntimeMicrophone } from "./fake-runtime-microphone.js";
 import { FakeRuntimeWebViews } from "./fake-runtime-web-views.js";
 import { FakeToolsContext } from "./fake-tools-context.js";
 
@@ -42,6 +43,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly webViews: FakeRuntimeWebViews = new FakeRuntimeWebViews();
   public readonly files: FakeRuntimeFiles = new FakeRuntimeFiles();
   public readonly secrets: FakeModuleSecrets = new FakeModuleSecrets();
+  public readonly microphone: FakeRuntimeMicrophone = new FakeRuntimeMicrophone();
   public readonly trash: FakeModuleTrash = new FakeModuleTrash();
   public readonly appWindows: FakeAppWindows = new FakeAppWindows();
   public readonly shortcuts: FakeAppShortcuts = new FakeAppShortcuts();
@@ -55,6 +57,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   public readonly startProcessAsync: IRuntimePartContext["startProcessAsync"] = (...args) => this.respondAsync("startProcessAsync", args, this.answers.startProcessAsync);
   public readonly startPseudoTerminalAsync: IRuntimePartContext["startPseudoTerminalAsync"] = (...args) => this.respondAsync("startPseudoTerminalAsync", args, this.answers.startPseudoTerminalAsync);
   public readonly listLastingPseudoTerminalsAsync: IRuntimePartContext["listLastingPseudoTerminalsAsync"] = (...args) => this.respondAsync("listLastingPseudoTerminalsAsync", args, this.answers.listLastingPseudoTerminalsAsync);
+  public readonly readLastingPseudoTerminalHostAsync: IRuntimePartContext["readLastingPseudoTerminalHostAsync"] = (...args) => this.respondAsync("readLastingPseudoTerminalHostAsync", args, this.answers.readLastingPseudoTerminalHostAsync);
   public readonly attachPseudoTerminalAsync: IRuntimePartContext["attachPseudoTerminalAsync"] = (...args) => this.respondAsync("attachPseudoTerminalAsync", args, this.answers.attachPseudoTerminalAsync);
   public readonly forgetPseudoTerminalAsync: IRuntimePartContext["forgetPseudoTerminalAsync"] = (...args) => this.respondAsync("forgetPseudoTerminalAsync", args, this.answers.forgetPseudoTerminalAsync);
   public readonly registerMethod: IRuntimePartContext["registerMethod"] = (...args) => this.tell("registerMethod", args, this.answers.registerMethod);
@@ -104,7 +107,7 @@ export class FakeRuntimePartContext extends Fake<IRuntimePartContext> implements
   }
 
   protected override parts(): readonly Pick<Fake<object>, "beStrict">[] {
-    return [this.database, this.dailyBackup, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.trash,
+    return [this.database, this.dailyBackup, this.settings, this.log, this.tools, this.permissions, this.webViews, this.files, this.secrets, this.microphone, this.trash,
       this.appWindows, this.shortcuts, this.updates];
   }
 }

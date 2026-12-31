@@ -20,6 +20,7 @@ import type { AccentEdgeReach } from "../../src/app/enums/accent-edge-reach";
 import type { AccentEdgeSide } from "../../src/app/enums/accent-edge-side";
 import type { DockSide } from "../../src/app/enums/dock-side";
 import { FileSaveOutcome } from "../../src/app/enums/file-save-outcome";
+import { MicrophoneState } from "../../src/app/enums/microphone-state";
 import type { ISelectionSource } from "../../src/app/interfaces/i-selection-source";
 import type { ICommandKey } from "../../src/app/interfaces/i-command-key";
 import type { IDocumentUpdate } from "../../src/app/interfaces/i-document-update";
@@ -33,6 +34,7 @@ import type { ILinkOpenOptions } from "../../src/app/interfaces/i-link-open-opti
 import type { IUndoProvider } from "../../src/app/interfaces/i-undo-provider";
 import type { IOwnedWebView } from "../../src/app/interfaces/i-owned-web-view";
 import type { IWindowDialog } from "../../src/app/interfaces/i-window-dialog";
+import type { IWindowMicrophone } from "../../src/app/interfaces/i-window-microphone";
 import type { IWindowPalette } from "../../src/app/interfaces/i-window-palette";
 import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-context";
 import type { IWindowPartHost } from "../../src/app/interfaces/i-window-part-host";
@@ -64,6 +66,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly agentControl: WritableSignal<AgentControlState | null> = signal(null);
   public readonly maximizedDock: WritableSignal<DockSide | null> = signal(null);
   public readonly hasDocuments: WritableSignal<boolean> = signal(false);
+  public readonly microphone: IWindowMicrophone = { state: signal(MicrophoneState.Off), loudness: signal(0), placeButton: () => () => undefined, stop: () => undefined };
   public readonly timeFormats: TimeFormatService = new FakeTimeFormats().service;
   public platform: string = "linux";
   public windowKey: string = "main";

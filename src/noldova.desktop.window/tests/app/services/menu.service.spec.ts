@@ -21,6 +21,7 @@ import { MenuGroup } from "../../../src/app/models/menu-group";
 import { MenuItem } from "../../../src/app/models/menu-item";
 import { MenuPlace } from "../../../src/app/models/menu-place";
 import type { MenuSection } from "../../../src/app/models/menu-section";
+import { NoteRow } from "../../../src/app/models/note-row";
 import { SubmenuRow } from "../../../src/app/models/submenu-row";
 import { CommandService } from "../../../src/app/services/command.service";
 import { MenuService } from "../../../src/app/services/menu.service";
@@ -297,6 +298,25 @@ describe("MenuService", () => {
       [new SubmenuRow("notes.shellChoice", "Bash", "terminal")],
       [new SubmenuRow("notes.shellChoice", "Shell", "terminal")]
     ]);
+  });
+
+  it("shows a group whose only content is a note, and the submenu and the choice that hold it, and none of them once the note is gone", () => {
+    const menus = start(MenuDeclarations.fromJson("notes", {
+      places: [{ name: "notes.main", title: "Main" }, { name: "notes.recent", title: "Recent" }],
+      groups: [
+        { name: "notes.mainRecent", place: "notes.main", exclusive: false, items: [{ submenu: "notes.recent" }, { choice: "notes.recent" }] },
+        { name: "notes.recentNotes", place: "notes.recent", exclusive: false, dynamic: true }
+      ]
+    }));
+    menus.setActiveModules(["notes"]);
+    const withdraw = menus.provideGroup("notes.recentNotes", () => [MenuItem.ofNote("No notes yet")]);
+    const recent = menus.resolve("notes.recent");
+    const main = menus.resolve("notes.main");
+    withdraw();
+
+    expect(recent.map(t => [t.entries, t.rows])).toEqual([[[new NoteRow("No notes yet")], []]]);
+    expect(main.flatMap(t => t.rows)).toEqual([new SubmenuRow("notes.recent", "Recent"), new SubmenuRow("notes.recent", "Recent")]);
+    expect(menus.resolve("notes.main")).toEqual([]);
   });
 
   it("tells which dynamic groups a module declares", () => {
