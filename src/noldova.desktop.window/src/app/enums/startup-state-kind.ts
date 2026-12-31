@@ -14,6 +14,7 @@ export enum StartupStateKind {
   WaitingForWork = "WaitingForWork",
   NewerBuild = "NewerBuild",
   LeftoverRuntime = "LeftoverRuntime",
+  KeyFolderNotPrivate = "KeyFolderNotPrivate",
   Failed = "Failed",
   Updating = "Updating",
   Ready = "Ready"

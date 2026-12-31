@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity } from "@noldova/desktop.protocol";
-import { DataDirectory, EndpointRefusedException, PeerAccountException, RuntimeBuild } from "@noldova/desktop.runtime";
+import { DataDirectory, EndpointRefusedException, KeyFolderNotPrivateException, PeerAccountException, RuntimeBuild } from "@noldova/desktop.runtime";
 
 import { CliFailure } from "../../src/models/cli-failure.js";
 import { CliFixture } from "../fixtures/cli.fixture.js";
@@ -117,8 +117,8 @@ export class CliFailureTests {
   }
 
   @TestMethod
-  public reportsAConnectionThatWasRefusedForItsAddressOrAccount(): void {
-    for (const error of [new EndpointRefusedException("tcp://127.0.0.1:4100"), new PeerAccountException("Another account.")]) {
+  public reportsARefusalForTheAddressTheAccountOrTheKeyFolder(): void {
+    for (const error of [new EndpointRefusedException("tcp://127.0.0.1:4100"), new PeerAccountException("Another account."), new KeyFolderNotPrivateException("/data", "its rights stayed 777")]) {
       const failure = CliFailure.fromError(error);
 
       Assert.areEqual(5, failure.exitCode);

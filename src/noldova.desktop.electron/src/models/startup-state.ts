@@ -53,6 +53,10 @@ export class StartupState {
       : [Resources.formatLeftoverProcess(leftover.process.processId, StartupState.findOtherName(leftover.program)), leftover.program]);
   }
 
+  public static keyFolderNotPrivate(dataDirectory: string): StartupState {
+    return new StartupState(StartupStateKind.KeyFolderNotPrivate, [dataDirectory]);
+  }
+
   public static failed(message: string): StartupState {
     return new StartupState(StartupStateKind.Failed, [message]);
   }

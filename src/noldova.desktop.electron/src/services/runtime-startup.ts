@@ -16,6 +16,7 @@ import {
   ConnectionException,
   EndpointRefusedException,
   type IRuntimeClientListener,
+  KeyFolderNotPrivateException,
   LaunchException,
   LaunchLimitReachedException,
   type LeftoverRuntime,
@@ -44,6 +45,7 @@ export class RuntimeStartup {
   private readonly now: () => number;
   private readonly wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly updates: IUpdateHost;
+  private readonly showFolder: (folder: string) => void;
   private readonly closing: AbortController = new AbortController();
   private state: StartupState = StartupState.connecting();
   private beforeUpdate: StartupState = StartupState.ready();
@@ -67,7 +69,8 @@ export class RuntimeStartup {
     log: (message: string) => void,
     now: () => number,
     wait: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    updates: IUpdateHost) {
+    updates: IUpdateHost,
+    showFolder: (folder: string) => void = () => undefined) {
     this.launcher = launcher;
     this.publish = publish;
     this.handOver = handOver;
@@ -77,6 +80,7 @@ export class RuntimeStartup {
     this.now = now;
     this.wait = wait;
     this.updates = updates;
+    this.showFolder = showFolder;
   }
 
   public get current(): StartupState {
@@ -103,6 +107,8 @@ export class RuntimeStartup {
       await this.endLeftoverAsync(this.leftover);
     else if (action === Resources.cancelAction && kind === StartupStateKind.LeftoverRuntime)
       this.updates.quit();
+    else if (action === Resources.showFolderAction && kind === StartupStateKind.KeyFolderNotPrivate)
+      this.state.details.forEach(t => this.showFolder(t));
     else if (action === Resources.retryAction && kind === StartupStateKind.Failed) {
       this.unstableEnds = 0;
       await this.attachAsync(StopPolicy.IfIdle);
@@ -288,6 +294,10 @@ export class RuntimeStartup {
     else if (error instanceof LaunchLimitReachedException) {
       this.log(Resources.formatRuntimeNotStarted(error.message));
       this.showLeftover(error.leftover);
+    }
+    else if (error instanceof KeyFolderNotPrivateException) {
+      this.log(Resources.formatKeyFolderRefused(error.message, error.reason));
+      this.update(StartupState.keyFolderNotPrivate(error.dataDirectory));
     }
     else if (error instanceof LaunchException || error instanceof ConnectionException || error instanceof EndpointRefusedException || error instanceof PeerAccountException) {
       this.log(Resources.formatRuntimeNotStarted(error.message));

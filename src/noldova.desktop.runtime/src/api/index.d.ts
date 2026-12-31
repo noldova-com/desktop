@@ -4054,6 +4054,39 @@ export declare class RuntimeUnreachableException extends ConnectionException {
 }
 
 /**
+ * The exception thrown on macOS and Linux when the folder with the runtime's key can't be made private to the person's account, or that can't be told.
+ * Nothing was started or connected to. Its message says what the person can do.
+ */
+export declare class KeyFolderNotPrivateException extends RuntimeException {
+  /**
+   * The data directory whose `discovery` folder isn't private.
+   */
+  public readonly dataDirectory: string;
+
+  /**
+   * What the check found.
+   */
+  public readonly reason: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param dataDirectory The data directory whose `discovery` folder isn't private.
+   * @param reason What the check found.
+   * @param options The error that stopped the check, when there was one.
+   * @example
+   * ```ts
+   * import { KeyFolderNotPrivateException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new KeyFolderNotPrivateException("/Volumes/Shared/data", "it belongs to another user");
+   * }
+   * ```
+   */
+  public constructor(dataDirectory: string, reason: string, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown on macOS and Linux when the discovery file names another address than the socket in the client's own data directory, or that
  * socket is a link. Nothing was connected to.
  */

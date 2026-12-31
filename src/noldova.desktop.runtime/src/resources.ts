@@ -904,6 +904,8 @@ export class Resources {
   public static readonly administratorAlias: string = "LA";
   public static readonly securityIdentifierPattern: RegExp = /"(S-1-[0-9-]+)"\s*$/;
   public static readonly listCommand: string = "/bin/ls";
+  public static readonly changeModeCommand: string = "/bin/chmod";
+  public static readonly removeAccessEntriesArgument: string = "-N";
   public static readonly listAccessArgument: string = "-led";
   public static readonly macPrivateModePattern: RegExp = /^drwx------[@+]? /;
   public static readonly macFolderListingPattern: RegExp = /^d[-a-zA-Z]{9}[@+]? /;
@@ -2472,6 +2474,11 @@ export class Resources {
     if (!isOwn)
       return "it belongs to another user";
     return rights === Resources.privateFolderMode ? null : `its rights stayed ${rights.toString(8)}`;
+  }
+
+  public static formatKeyFolderNotPrivate(product: string, folder: string): string {
+    return `${product} can't keep its key private in ${folder}. Other accounts on this computer could read it. ` +
+      `Move the folder back to its usual place, or to a disk that keeps files private. Then open ${product} again.`;
   }
 
   public static formatMarkNotRestored(reason: string, failure: string): string {

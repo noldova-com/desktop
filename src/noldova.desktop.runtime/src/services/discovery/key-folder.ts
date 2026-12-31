@@ -1,0 +1,88 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
+import { userInfo } from "node:os";
+
+import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
+
+import { KeyFolderNotPrivateException } from "../../exceptions/key-folder-not-private.exception.js";
+import type { IFolderAccess } from "../../interfaces/i-folder-access.js";
+import type { IFolderHandle } from "../../interfaces/i-folder-handle.js";
+import { SystemErrorCode } from "../../models/system-error-code.js";
+import { Resources } from "../../resources.js";
+import { SystemCommand } from "../commands/system-command.js";
+import type { DataDirectory } from "../data-directory/data-directory.js";
+import { FolderCreation } from "../files/folder-creation.js";
+import { FolderAccessFactory } from "./folder-access-factory.js";
+
+export class KeyFolder {
+  private readonly dataDirectory: DataDirectory;
+  private readonly access: IFolderAccess;
+  private readonly removeEntriesAsync: (folder: string) => Promise<unknown>;
+  private readonly user: number;
+  private readonly openFolderAsync: (folder: string) => Promise<IFolderHandle>;
+
+  public constructor(dataDirectory: DataDirectory, access: IFolderAccess, removeEntriesAsync: (folder: string) => Promise<unknown>, user: number = userInfo().uid,
+    openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)) {
+    this.dataDirectory = dataDirectory;
+    this.access = access;
+    this.removeEntriesAsync = removeEntriesAsync;
+    this.user = user;
+    this.openFolderAsync = openFolderAsync;
+  }
+
+  public static async requirePrivateAsync(dataDirectory: DataDirectory, isMade: boolean, platform: string = process.platform): Promise<void> {
+    if (platform !== Resources.windowsPlatform)
+      await KeyFolder.create(dataDirectory, platform).closeAsync(isMade);
+  }
+
+  private static create(dataDirectory: DataDirectory, platform: string): KeyFolder {
+    return new KeyFolder(dataDirectory, FolderAccessFactory.create(platform), platform === Resources.macPlatform
+      ? t => new SystemCommand().runAsync(Resources.changeModeCommand, [Resources.removeAccessEntriesArgument, t])
+      : () => Promise.resolve());
+  }
+
+  public async closeAsync(isMade: boolean): Promise<void> {
+    let reason: string | null;
+    try {
+      reason = await this.repairAsync(isMade);
+    }
+    catch (error) {
+      if (!isMade && SystemErrorCode.is(error, Resources.missingFileCode))
+        return;
+      throw new KeyFolderNotPrivateException(this.dataDirectory.root, String(error), new ExceptionOptions(error));
+    }
+    if (!Object.isNull(reason))
+      throw new KeyFolderNotPrivateException(this.dataDirectory.root, reason);
+  }
+
+  private async repairAsync(isMade: boolean): Promise<string | null> {
+    const folder = this.dataDirectory.discoveryFolder;
+    if (isMade)
+      await FolderCreation.createAsync(folder, Resources.privateFolderMode);
+    const handle = await this.openFolderAsync(folder);
+    try {
+      if (Object.isNull(await this.explainAsync(handle, folder)))
+        return null;
+      await handle.chmod(Resources.privateFolderMode);
+      await this.removeEntriesAsync(folder);
+      return await this.explainAsync(handle, folder);
+    }
+    finally {
+      await handle.close();
+    }
+  }
+
+  private async explainAsync(handle: IFolderHandle, folder: string): Promise<string | null> {
+    const { mode, uid } = await handle.stat({ bigint: true });
+    return Resources.explainFolderRights(Number(uid) === this.user, Number(mode) & Resources.allRightsMask) ?? await this.access.explainAsync(folder);
+  }
+}

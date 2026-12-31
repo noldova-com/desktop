@@ -14,6 +14,7 @@ import {
   ConnectionException,
   DeclarationsFormatException,
   EndpointRefusedException,
+  KeyFolderNotPrivateException,
   LaunchException,
   NoRuntimeException,
   PeerAccountException,
@@ -66,7 +67,7 @@ export class CliFailure {
       return new CliFailure(ExitCode.Updating, FailureCode.Updating, error.message);
     if (error instanceof PreShellDataFoundException)
       return new CliFailure(ExitCode.DataDirectoryUnusable, FailureCode.PreShellData, error.message, error.data.toJson());
-    if (error instanceof EndpointRefusedException || error instanceof PeerAccountException)
+    if (error instanceof EndpointRefusedException || error instanceof PeerAccountException || error instanceof KeyFolderNotPrivateException)
       return new CliFailure(ExitCode.DataDirectoryUnusable, Resources.dataDirectoryUnusableCode, error.message);
     if (error instanceof ConnectionException)
       return CliFailure.fromConnection(error);

@@ -131,11 +131,15 @@ Windows keeps the record for this comparison only.
   The endpoint is never offered as a remote service.
 - Besides its own endpoint, the runtime listens only where an app's runtime part opens a tool endpoint for its agents, on `127.0.0.1` with a token for each agent session, as [TOOLS.md](TOOLS.md#serving-agents-over-loopback) says.
 - Clients authenticate with a token that the runtime makes for each start and keeps with its endpoint, readable only by the person's account.
-  Its folder is the person's alone: on Windows the runtime replaces the folder's permissions with the person's, and on macOS and Linux it sets mode `0700`.
-  On macOS it also reads the access back and refuses to start when an access control entry, such as one inherited from a parent folder, still opens the folder to another account; it never removes such an entry, which whoever set it owns.
-  Every line after the folder's own must read as an entry, so a line in another form refuses the folder, and so does a folder marked as having entries when none is read.
-  It refuses as well a folder on a volume mounted with ownership ignored, where every account acts as the owner of every file, and names the volume, which it reads with `statfs` through its POSIX addon.
+  Its folder is the person's alone: on Windows the runtime replaces the folder's permissions with the person's, and on macOS and Linux it is private as the next point says.
   Binding to loopback alone is not authentication.
+- On macOS and Linux the launcher makes that folder private before it reads the token, connects or starts a runtime, and the runtime makes it private again before it opens a database, starts a part or listens.
+  Private means a real folder, no link, that belongs to the person, with mode `0700` and, on macOS, no access control entry that lets another account in.
+  A folder that isn't gets mode `0700` and, on macOS, loses its access control entries, also those inherited from a parent folder, and is then checked again; one that is private already isn't changed.
+  A launcher told not to start a runtime makes no missing folder.
+  When the folder still isn't private, or a repair or a check fails, nothing starts and nothing is connected to: the window names the data directory and shows it on request ([WINDOW.md](WINDOW.md#when-the-runtime-starts-again)), and the command line ends with the same sentences and exit code 5, `DataDirectoryUnusable`.
+  On macOS every line after the folder's own must read as an entry, so a line in another form refuses the folder, and so does a folder marked as having entries when none is read.
+  A folder on a volume mounted with ownership ignored is refused as well, where every account acts as the owner of every file, and the log names the volume, which is read with `statfs` through the POSIX addon.
 - On macOS and Linux each end asks the system which account the other end's process runs as, right after the connection opens and before it sends or reads a byte.
   Only the person's own account passes: root doesn't, nor does an account that can't be read, or a process whose real and effective accounts differ.
   The runtime closes such a connection without an answer and writes why to its diagnostics, and a client or a launcher ends with that reason and neither tries again nor starts or ends a runtime.

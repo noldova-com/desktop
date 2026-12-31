@@ -18,6 +18,7 @@ import {
   ConnectionClosedException,
   ConnectionRefusedException,
   EndpointRefusedException,
+  KeyFolderNotPrivateException,
   LaunchLimitReachedException,
   LaunchTimedOutException,
   LeftoverRuntime,
@@ -49,6 +50,7 @@ export class RuntimeStartupTests {
   private readonly handedOver: string[] = [];
   private readonly events: string[] = [];
   private readonly logged: string[] = [];
+  private readonly shown: string[] = [];
   private readonly clock: FakeClock = new FakeClock();
   private readonly updates: FakeUpdateHost = new FakeUpdateHost();
 
@@ -378,6 +380,23 @@ export class RuntimeStartupTests {
     await startup.actAsync("retry");
 
     Assert.areEqual(JSON.stringify(errors.map(t => ({ kind: "Failed", details: [t.message] }))), JSON.stringify([first, startup.current.toJson()]));
+  }
+
+  @TestMethod
+  public async namesTheFolderThatCannotBeKeptPrivateAndShowsIt(): Promise<void> {
+    const error = new KeyFolderNotPrivateException("/Volumes/Shared/data", "its rights stayed 777");
+    const startup = this.create(new FakeRuntimeLauncher(error, new LaunchTimedOutException()));
+
+    await startup.startAsync();
+    const state = startup.current.toJson();
+    const isRetried = await startup.actAsync("retry");
+    const isShown = await startup.actAsync("showFolder");
+
+    Assert.areEqual(JSON.stringify({ kind: "KeyFolderNotPrivate", details: ["/Volumes/Shared/data"] }), JSON.stringify(state));
+    Assert.isFalse(isRetried);
+    Assert.isTrue(isShown);
+    Assert.areEqual("/Volumes/Shared/data", this.shown.join());
+    Assert.areEqual(`${error.message} What the check found: its rights stayed 777`, this.logged.join());
   }
 
   @TestMethod
@@ -979,6 +998,7 @@ export class RuntimeStartupTests {
       t => this.logged.push(t),
       () => this.clock.now(),
       wait,
-      this.updates);
+      this.updates,
+      t => this.shown.push(t));
   }
 }

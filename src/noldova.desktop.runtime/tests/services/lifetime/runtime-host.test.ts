@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, renameSync, writeFileSync } from "node:fs";
-import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,7 +24,7 @@ import {
   UpdateProcess, WebViewBlockedPorts
 } from "@noldova/desktop.protocol";
 import {
-  AppImageCopyRecord, ChangesNotSavedException, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, type IPermissionRequest, Migration,
+  AppImageCopyRecord, ChangesNotSavedException, DataDirectory, DataDirectoryOwnedException, DeclarationsUnreadableException, Endpoint, IdleMonitor, type IPermissionRequest, KeyFolderNotPrivateException, Migration,
   ModuleDatabase, OwnershipLock, PermissionDecision, PermissionOption, type PermissionOutcome, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeHost, RuntimeLog, RuntimeOptions,
   ServerSettings, ShellDatabase, ShellMigrations, ToolDescriptor, ToolRisk, ToolSession
 } from "@noldova/desktop.runtime";
@@ -1890,6 +1890,24 @@ export class RuntimeHostTests {
       Assert.areNotEqual("earlier-token", discovery.token);
       if (process.platform !== "win32")
         Assert.areEqual(probed[1], discovery.endpoint);
+    });
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public refusesAKeyFolderThatIsNoFolderOfItsOwnBeforeItOpensAnything(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const elsewhere = path.join(fixture.dataDirectory.root, "..", "elsewhere");
+      await mkdir(elsewhere);
+      await writeFile(path.join(elsewhere, "runtime.json"), "{\"token\":\"earlier-token\"}");
+      await mkdir(fixture.dataDirectory.root, { recursive: true });
+      await symlink(elsewhere, fixture.dataDirectory.discoveryFolder);
+
+      await Assert.throwsAsync(() => fixture.startAsync(), KeyFolderNotPrivateException);
+
+      Assert.areEqual("{\"token\":\"earlier-token\"}", await readFile(path.join(elsewhere, "runtime.json"), "utf8"));
+      Assert.isFalse(existsSync(fixture.dataDirectory.shellDatabase));
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
 

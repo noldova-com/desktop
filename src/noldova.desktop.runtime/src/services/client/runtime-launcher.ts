@@ -53,6 +53,7 @@ import { Resources } from "../../resources.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
+import { KeyFolder } from "../discovery/key-folder.js";
 import { FolderWatch } from "../files/folder-watch.js";
 import { FullDisk } from "../files/full-disk.js";
 import type { Installation } from "../installation/installation.js";
@@ -160,6 +161,7 @@ export class RuntimeLauncher {
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
     DataFolder.close(this.settings.dataDirectory.root, this.settings.platform, options.start);
+    await KeyFolder.requirePrivateAsync(this.settings.dataDirectory, options.start);
     const waiting: string[] = [];
     let isTaken = false;
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);

@@ -74,6 +74,7 @@ export { HandshakeIdentityMismatchException } from "../exceptions/handshake-iden
 export { HandshakeTimedOutException } from "../exceptions/handshake-timed-out.exception.js";
 export { JobAssignmentFailedException } from "../exceptions/job-assignment-failed.exception.js";
 export { JobClosedBeforeExitException } from "../exceptions/job-closed-before-exit.exception.js";
+export { KeyFolderNotPrivateException } from "../exceptions/key-folder-not-private.exception.js";
 export { LaunchDescriptorsUnavailableException } from "../exceptions/launch-descriptors-unavailable.exception.js";
 export { LaunchException } from "../exceptions/launch.exception.js";
 export { LaunchLimitReachedException } from "../exceptions/launch-limit-reached.exception.js";

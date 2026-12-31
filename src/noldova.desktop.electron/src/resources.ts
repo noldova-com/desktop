@@ -1750,6 +1750,7 @@ export class Resources {
   public static readonly waitAction: string = "wait";
   public static readonly retryAction: string = "retry";
   public static readonly endLeftoverAction: string = "endLeftover";
+  public static readonly showFolderAction: string = "showFolder";
   public static readonly programFolderPattern: RegExp = /^.*[/\\]/u;
   public static readonly programSuffixPattern: RegExp = /\.(?:exe|appimage)$/iu;
   public static readonly nameSeparatorsPattern: RegExp = /[^\p{L}\p{N}]/gu;
@@ -4230,6 +4231,10 @@ export class Resources {
 
   public static formatUpdateSavedUnsent(message: string): string {
     return `The runtime was not told that the windows had saved for the update: ${message}`;
+  }
+
+  public static formatKeyFolderRefused(message: string, reason: string): string {
+    return `${message} What the check found: ${reason}`;
   }
 
   public static formatRuntimeNotStarted(reason: string): string {

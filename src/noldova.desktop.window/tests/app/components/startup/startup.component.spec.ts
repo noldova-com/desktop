@@ -168,6 +168,19 @@ describe("StartupComponent", () => {
     expect(bridge.actions).toEqual(["endLeftover", "cancel"]);
   });
 
+  it("names the folder that can't be kept private and offers to show it", async () => {
+    const fixture = await renderAsync("KeyFolderNotPrivate", ["/Volumes/Shared/data"]);
+
+    expect(texts(fixture, "h1")).toEqual(["Noldova Desktop Sample can't keep its key private"]);
+    expect(texts(fixture, "p")).toEqual(["/Volumes/Shared/data",
+      "Other accounts on this computer could read it. Move the folder back to its usual place, or to a disk that keeps files private. Then open Noldova Desktop Sample again."]);
+    expect(texts(fixture, "button")).toEqual(["Show folder"]);
+    buttons(fixture)[0]?.click();
+    await fixture.whenStable();
+
+    expect(bridge.actions).toEqual(["showFolder"]);
+  });
+
   it("shows the program's full path only in the process's tooltip", async () => {
     const fixture = await renderAsync("LeftoverRuntime", ["Process 4100 (sample-2)", "/opt/sample/sample-2"]);
     const directive = fixture.debugElement.query(By.directive(TooltipDirective)).injector.get(TooltipDirective);
@@ -203,6 +216,20 @@ describe("StartupComponent", () => {
         const [end, cancel] = buttons(fixture).map(t => t.getBoundingClientRect());
         expect(end?.top).toBe(cancel?.top);
         expect(end?.height).toBe(cancel?.height);
+      });
+
+  for (const mode of AppearanceFixture.modes)
+    for (const theme of AppearanceFixture.themes)
+      it(`keeps a long folder path and its button inside the card in ${theme.id} and ${mode}`, async () => {
+        AppearanceFixture.apply(theme, mode);
+        const fixture = await renderAsync("KeyFolderNotPrivate", [`/Volumes/Shared/${"Sample".repeat(20)}/data`]);
+        const host = DomFixture.host(fixture);
+        const card = DomFixture.one(host, "section").getBoundingClientRect();
+
+        for (const element of host.querySelectorAll("h1, p, button")) {
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          expect([left >= card.left, right <= card.right, top >= card.top, bottom <= card.bottom, element.scrollWidth <= element.clientWidth]).toEqual([true, true, true, true, true]);
+        }
       });
 
   for (const mode of AppearanceFixture.modes)
