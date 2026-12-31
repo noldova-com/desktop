@@ -75,10 +75,6 @@ export class WebViewBoxes {
     if (Object.isNull(open) || open.box.id !== id)
       return false;
     const isPages = open.box.kind !== WebViewBoxKind.SendAgain;
-    if (outcome === WebViewBoxOutcome.Waiting) {
-      open.confirmed.abort();
-      return true;
-    }
     if (outcome === WebViewBoxOutcome.Shown) {
       this.shownCount += open.isShown || !isPages ? 0 : 1;
       open.isShown = true;

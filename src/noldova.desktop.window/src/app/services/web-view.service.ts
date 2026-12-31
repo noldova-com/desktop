@@ -547,8 +547,6 @@ export class WebViewService {
       return;
     }
     if (input.kind === WebViewInputKind.BoxEnded) {
-      if (handle.waitingBox?.id === input.id)
-        handle.waitingBox = null;
       if (handle.pageBox?.id === input.id)
         this.closePageBox(handle);
       return;
@@ -646,9 +644,8 @@ export class WebViewService {
 
   private showPageBox(handle: WebViewHandle, box: PageBox): void {
     this.closePageBox(handle);
-    handle.waitingBox = !handle.wasShown && handle.isWanted && !box.isSendAgain ? box : null;
     if (!handle.isShown) {
-      this.answerPageBox(handle, box.id, new PageBoxAnswer(Object.isNull(handle.waitingBox) ? PageBoxOutcome.Hidden : PageBoxOutcome.Waiting));
+      this.answerPageBox(handle, box.id, new PageBoxAnswer(PageBoxOutcome.Hidden));
       return;
     }
     const layer = new WebViewLayer(handle, PageBoxComponent, this.application, () => {
@@ -1006,7 +1003,6 @@ export class WebViewService {
     if (isShown === handle.isShown)
       return;
     handle.isShown = isShown;
-    handle.wasShown ||= isShown;
     this.bridge.setWebViewShown(handle.moduleId, handle.id, isShown);
     if (!isShown) {
       this.leaveFullScreen(handle);
@@ -1017,8 +1013,6 @@ export class WebViewService {
     this.applyPointerEvents(handle);
     handle.dockedTools?.update();
     this.offerFocus(handle);
-    if (isShown && !Object.isNull(handle.waitingBox))
-      this.showPageBox(handle, handle.waitingBox);
   }
 
   private showsNoticeAlone(handle: WebViewHandle): boolean {

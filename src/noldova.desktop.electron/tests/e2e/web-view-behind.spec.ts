@@ -26,7 +26,7 @@ const grabbing = `<!doctype html><title>Behind</title><input id="field" autofocu
   grab();
   setInterval(grab, 20);
 </script>`;
-const asking = "<!doctype html><title>Asking</title><script>alert(\"Welcome\"); document.title = \"Answered\";</script>";
+const asking = "<!doctype html><title>Asking</title><script>alert(\"Welcome\"); document.title = `Told ${String(confirm(\"Go on?\"))}`;</script>";
 
 class BehindPage {
   private readonly mainProcess: MainProcessFixture;
@@ -136,28 +136,17 @@ test("a page made behind another tab that keeps asking for the focus gets no key
   expect(await page.readAsync("document.getElementById(\"field\").value")).toBe(String.empty);
 });
 
-test("a box of a page nobody has seen yet waits for its tab, takes no key before that, and holds only its own page", async ({ mainProcess }) => {
+test("a page made behind another tab gets no for its boxes at once, so it loads to its end and holds no page that shares its process", async ({ mainProcess }) => {
   const { window } = mainProcess;
-  mainProcess.application.context().on("dialog", () => undefined);
   await using page = await BehindPage.openAsync(mainProcess, asking);
   await page.enterFrontPageAsync();
-  const box = window.locator(".nol-page-box-cover");
 
   await page.loadAsync();
-  await expect(page.title).toHaveText("Asking");
+  await expect(page.title).toHaveText("Told false");
   await window.keyboard.type("typed", { delay: 30 });
-  await window.keyboard.press("Escape");
   await expect.poll(async () => (await page.sessions.readStateAsync()).text).toBe("typed");
-  const whileBehind = [await box.count(), await page.title.textContent()];
   await page.showAsync();
-  await expect(box.locator(".nol-page-box-text")).toHaveText("Welcome");
-  await expect(async () => {
-    if (await box.count() > 0)
-      await box.getByRole("button", { name: "OK", exact: true }).click({ timeout: 1000 });
-    expect(await box.count()).toBe(0);
-  }).toPass({ timeout: 10_000 });
+  await expect(page.content.locator("webview").first()).toBeVisible();
 
-  await expect(page.title).toHaveText("Answered");
-  expect(whileBehind).toEqual([0, "Asking"]);
-  expect(page.asked).toEqual(["/behind"]);
+  await expect(window.locator(".nol-page-box-cover")).toHaveCount(0);
 });

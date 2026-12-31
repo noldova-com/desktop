@@ -51,33 +51,6 @@ export class WebViewBoxesTests {
   }
 
   @TestMethod
-  public keepsABoxThatWaitsForItsPageToBeSeenAndTakesNoAnswerBeforeItIsShown(): void {
-    this.ask(new WebViewBoxRequestFixture(WebViewBoxKind.Confirm, WebViewBoxesTests.PAGE, true));
-
-    const waiting = this.boxes.receive(1, WebViewBoxOutcome.Waiting, String.empty, false);
-    const pending = this.clock.pending;
-    const early = this.boxes.receive(1, WebViewBoxOutcome.Accepted, String.empty, false);
-    const isOpen = this.boxes.isOpen;
-    this.boxes.receive(1, WebViewBoxOutcome.Shown, String.empty, false);
-    this.boxes.receive(1, WebViewBoxOutcome.Accepted, String.empty, false);
-
-    Assert.areEqual("true,0,false,true", [waiting, pending, early, isOpen].join(","));
-    Assert.areEqual("true ", this.answers.join("|"));
-    Assert.areEqual(0, this.refused.length);
-  }
-
-  @TestMethod
-  public endsABoxThatWaitsForItsPageToBeSeen(): void {
-    this.ask(new WebViewBoxRequestFixture(WebViewBoxKind.Confirm, WebViewBoxesTests.PAGE, true));
-    this.boxes.receive(1, WebViewBoxOutcome.Waiting, String.empty, false);
-
-    this.boxes.end();
-
-    Assert.areEqual("false ", this.answers.join("|"));
-    Assert.areEqual("1", this.hidden.join(","));
-  }
-
-  @TestMethod
   @TestData("https://example.com", "https://example.com", false, true, "example.com")
   @TestData("https://example.net", "https://example.com", false, false, null)
   @TestData("null", "null", false, false, null)

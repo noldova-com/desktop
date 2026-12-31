@@ -1827,8 +1827,6 @@ It covers only that view's page, below the address and beside everything else in
 - A page in full screen leaves it before its box shows, and doesn't go back by itself.
   Its box holds the page while the window goes back, and on Linux the engine can then go on sending every press in the window to the page behind the box; so once the document has left, the window makes the view one pixel shorter for two frames, which ends that and which the held page never sees.
 - A box closes its page's open menu and takes the focus from the menu or the page, so its keys work at once.
-- A page nobody has seen yet, such as one [made behind another tab](#the-window-bridge), waits with its box: it shows, and takes the keys, once the view shows for the first time, and no window, tab or focus changes before that.
-  The page's script waits with it, as it does under an open box, so the page may not finish loading before that.
 - A view keeps one box at a time.
   Closing the view, Reload, Back and another address always work while a box is open: the page gets "no" for it first, and shows no other box until the next page is there.
 
@@ -1837,7 +1835,7 @@ The host answers at once, `false` for `confirm()` and `null` for `prompt()`, wit
 | What asks | Why |
 |---|---|
 | A page of a view an agent controls | Only a person answers a box; when an agent takes the view, its open box ends the same way. |
-| A page the person has left, such as one in another tab, or in a view its pane doesn't show | A box shows only over a page in view; hiding the view ends its open box. |
+| A page the person doesn't see, such as one in another tab | A box shows only over a page in view; hiding the view ends its open box. |
 | A frame of another site, or one without an origin | The box would name the wrong site. |
 | A page the person told to show no more boxes | It was their choice. |
 

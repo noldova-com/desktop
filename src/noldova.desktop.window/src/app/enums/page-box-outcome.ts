@@ -7,7 +7,6 @@
  */
 
 export enum PageBoxOutcome {
-  Waiting = "Waiting",
   Shown = "Shown",
   Hidden = "Hidden",
   Accepted = "Accepted",

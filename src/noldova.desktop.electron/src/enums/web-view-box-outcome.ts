@@ -7,7 +7,6 @@
  */
 
 export enum WebViewBoxOutcome {
-  Waiting = "Waiting",
   Shown = "Shown",
   Hidden = "Hidden",
   Accepted = "Accepted",
