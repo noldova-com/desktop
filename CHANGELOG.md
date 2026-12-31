@@ -16,6 +16,10 @@ This is the first version whose last number has three digits; compare versions a
 - `openDeveloperToolsAsync()` opens a page's developer tools where the person had them last, and beside the page the first time, where it always opened a window (#1874).
   Pass `WebViewToolsDock.Window` for a window.
 - A document's tabs can move to another window only once their module listens with `onDocumentLeaving`; until then they stay where they are (#1796).
+- After a change to `Ask` or `Block`, a page that used the camera or the microphone loads again by itself, and it can't hold that back with `beforeunload` (#1904).
+  An app that loads the page itself afterwards can leave that out, and the event `DevicesEnded` tells it when the device has ended.
+- On macOS, a test that lists every page of the app, such as with Playwright's `windows()`, finds one more once a window's first web view has opened: the plain dark page that covers a page's way into and out of full screen (#1877).
+  It isn't a window of its own.
 - On macOS and Linux an app's data folder is private to the person at every start, with mode `0700` (#1869).
   A tool of the app's own that runs as another user has to get what it needs from there in another way.
 - Code with a `switch` or a `Record` over every value of one of these gets new ones: `StartupStateKind` with `Closing` and `LeftoverRuntime` (#1899), `WebViewEventKind` with `DevicesEnded` (#1904), and `WebViewSleepAnswer` with `SavedPage`, which only a move between windows gives (#1796).
