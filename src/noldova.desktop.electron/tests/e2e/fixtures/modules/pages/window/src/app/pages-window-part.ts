@@ -45,11 +45,10 @@ export class PagesWindowPart implements IWindowPart {
       await context.showInDialogAsync("pages.page", { instance: "1", title: "Page" });
       return null;
     }));
-    context.registerCommand(new CommandContribution("pages.openBehind", "Open the page behind", null, null, async () => {
+    addEventListener("pages-open-behind", () => {
       context.openDocument("pages.page", "behind", "Behind", { activate: false });
       context.prepareDocument("pages.page", "behind");
-      return null;
-    }));
+    });
     context.registerCommand(new CommandContribution("pages.openSide", "Open the side page", null, null, async () => {
       context.openView("pages.side", "1", "Side page");
       return null;

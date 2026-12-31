@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Locator, Page } from "@playwright/test";
+import type { JSHandle, Locator } from "@playwright/test";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 
-import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
@@ -26,27 +26,29 @@ const grabbing = `<!doctype html><title>Behind</title><input id="field" autofocu
   grab();
   setInterval(grab, 20);
 </script>`;
-const asking = "<!doctype html><title>Asking</title><script>alert(\"Welcome\"); document.title = `Told ${String(confirm(\"Go on?\"))}`;</script>";
+const asking = `<!doctype html><title>Asking</title><script>
+  alert("Welcome");
+  document.title = \`Told \${confirm("Go on?")} \${prompt("Name?")}\`;
+</script>`;
 
 class BehindPage {
   private readonly mainProcess: MainProcessFixture;
-  private readonly view: string;
+  private readonly events: JSHandle<unknown[]>;
   public readonly sessions: WebViewSessionsFixture;
   public readonly asked: readonly string[];
   public readonly content: Locator;
   public readonly title: Locator;
 
-  private constructor(mainProcess: MainProcessFixture, sessions: WebViewSessionsFixture, asked: readonly string[], view: string) {
+  private constructor(mainProcess: MainProcessFixture, sessions: WebViewSessionsFixture, asked: readonly string[], events: JSHandle<unknown[]>) {
     this.mainProcess = mainProcess;
+    this.events = events;
     this.sessions = sessions;
     this.asked = asked;
-    this.view = view;
-    this.content = BehindPage.contentOf(mainProcess.window);
+    this.content = mainProcess.window.locator(`[data-tab-content="${behind}"]`);
     this.title = this.content.locator("[data-fixture-content=pages-view-0]");
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture, html: string): Promise<BehindPage> {
-    const { window } = mainProcess;
+  public static async startAsync(mainProcess: MainProcessFixture, html: string): Promise<BehindPage> {
     const asked: string[] = [];
     const sessions = await WebViewSessionsFixture.startAsync(mainProcess, (request, response) => {
       if (request.url !== "/behind")
@@ -55,14 +57,20 @@ class BehindPage {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
       return true;
     });
-    await sessions.showTwoPagesAsync();
-    await CommandSearchFixture.searchAsync(window, "Open the page behind");
-    await window.keyboard.press("Enter");
-    const title = BehindPage.contentOf(window).locator("[data-fixture-content=pages-view-0]");
-    await expect(title).toHaveAttribute("data-view", /./);
-    await expect(TabDragFixture.tab(window, front)).toHaveAttribute("aria-selected", "true");
-    await PageBridgeFixture.payloadAsync(window, "pages.allow", [sessions.origin]);
-    return new BehindPage(mainProcess, sessions, asked, await title.getAttribute("data-view") ?? String.empty);
+    try {
+      await sessions.showTwoPagesAsync();
+      await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", [sessions.origin]);
+      const events = await mainProcess.window.evaluateHandle(() => {
+        const kept: unknown[] = [];
+        globalThis.desktop?.onWebViewEvent(t => kept.push(t));
+        return kept;
+      });
+      return new BehindPage(mainProcess, sessions, asked, events);
+    }
+    catch (error) {
+      await sessions.stopAsync();
+      throw error;
+    }
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
@@ -70,8 +78,17 @@ class BehindPage {
     await this.sessions.stopAsync();
   }
 
-  public async loadAsync(): Promise<void> {
-    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [id, url]) => t.navigateWebView("pages", id, url, false), [this.view, `${this.sessions.origin}/behind`] as const);
+  public async openAsync(): Promise<void> {
+    const { window } = this.mainProcess;
+    await window.evaluate(() => dispatchEvent(new Event("pages-open-behind")));
+    await expect(this.title).toHaveAttribute("data-view", /./);
+    const view = await this.title.getAttribute("data-view") ?? String.empty;
+    await PageBridgeFixture.evaluateAsync(window, (t, [id, url]) => t.navigateWebView("pages", id, url, false), [view, `${this.sessions.origin}/behind`] as const);
+  }
+
+  public async readRefusedAsync(): Promise<readonly string[]> {
+    const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t)).filter(t => t.readString("kind") === "RequestRefused");
+    return kept.map(t => t.readObject("details")).map(t => `${t.readString("request")} ${t.readString("origin")}`);
   }
 
   public async enterFrontPageAsync(): Promise<void> {
@@ -89,15 +106,11 @@ class BehindPage {
   public showAsync(): Promise<void> {
     return TabDragFixture.tab(this.mainProcess.window, behind).click();
   }
-
-  private static contentOf(window: Page): Locator {
-    return window.locator(`[data-tab-content="${behind}"]`);
-  }
 }
 
 test("a web page made behind another tab loads there out of sight, and shows without another load", async ({ mainProcess }) => {
-  await using page = await BehindPage.openAsync(mainProcess, grabbing);
-  await page.loadAsync();
+  await using page = await BehindPage.startAsync(mainProcess, grabbing);
+  await page.openAsync();
   await expect(page.title).toHaveText("Behind");
   await page.readAsync("globalThis.isKept = true");
   const places = [await TabDragFixture.boxOfAsync(page.content), await TabDragFixture.boxOfAsync(mainProcess.window.locator(`[data-tab-content="${front}"]`))];
@@ -113,38 +126,41 @@ test("a web page made behind another tab loads there out of sight, and shows wit
   await mainProcess.checkpointAsync("web-view-behind");
 });
 
-test("a page made behind another tab that keeps asking for the focus gets no key the person types in the page in front or in the app's own field", async ({ mainProcess }) => {
+for (const place of ["the page in front", "the app's own field"]) {
+  test(`${place} keeps the keyboard and every key while a page that keeps asking for the focus is made and loads behind it`, async ({ mainProcess }) => {
+    const { window } = mainProcess;
+    await using page = await BehindPage.startAsync(mainProcess, grabbing);
+    const inPage = `${page.sessions.origin}/second`;
+    const address = window.locator(`[data-tab-content="${front}"] [data-fixture-content=pages-address]`);
+    await page.enterFrontPageAsync();
+    if (place !== "the page in front") {
+      await address.click();
+      await expect.poll(() => mainProcess.readKeyboardFrameAsync()).not.toBe(inPage);
+    }
+    const owner = await mainProcess.readKeyboardFrameAsync();
+
+    await Promise.all([window.keyboard.type("typed while the page is made and loads", { delay: 30 }), page.openAsync()]);
+    await expect(page.title).toHaveText("Behind");
+    await expect.poll(async () => Number(await page.readAsync("globalThis.grabs"))).toBeGreaterThan(5);
+    await window.keyboard.type(", and after it", { delay: 30 });
+
+    const texts = async (): Promise<readonly string[]> => [(await page.sessions.readStateAsync()).text, await address.inputValue()];
+    const typed = "typed while the page is made and loads, and after it";
+    await expect.poll(texts).toEqual(place === "the page in front" ? [typed, String.empty] : [String.empty, typed]);
+    expect(await mainProcess.readKeyboardFrameAsync()).toBe(owner);
+    expect(await page.readAsync("document.getElementById(\"field\").value")).toBe(String.empty);
+  });
+}
+
+test("a page made behind another tab gets no for its alert, confirm and prompt at once, while the person types in the page in front", async ({ mainProcess }) => {
   const { window } = mainProcess;
-  await using page = await BehindPage.openAsync(mainProcess, grabbing);
-  await page.enterFrontPageAsync();
-  await window.keyboard.type("before ");
-
-  await page.loadAsync();
-  await expect(page.title).toHaveText("Behind");
-  await expect.poll(async () => Number(await page.readAsync("globalThis.grabs"))).toBeGreaterThan(5);
-  await window.keyboard.type("in the page", { delay: 30 });
-  await expect.poll(async () => (await page.sessions.readStateAsync()).text).toBe("before in the page");
-  const inPage = await mainProcess.readKeyboardFrameAsync();
-  const address = window.locator(`[data-tab-content="${front}"] [data-fixture-content=pages-address]`);
-  await address.click();
-  await window.keyboard.type("in the app", { delay: 30 });
-
-  await expect(address).toHaveValue("in the app");
-  await expect(address).toBeFocused();
-  expect(inPage).toBe(`${page.sessions.origin}/second`);
-  expect((await page.sessions.readStateAsync()).text).toBe("before in the page");
-  expect(await page.readAsync("document.getElementById(\"field\").value")).toBe(String.empty);
-});
-
-test("a page made behind another tab gets no for its boxes at once, so it loads to its end and holds no page that shares its process", async ({ mainProcess }) => {
-  const { window } = mainProcess;
-  await using page = await BehindPage.openAsync(mainProcess, asking);
+  await using page = await BehindPage.startAsync(mainProcess, asking);
   await page.enterFrontPageAsync();
 
-  await page.loadAsync();
-  await expect(page.title).toHaveText("Told false");
-  await window.keyboard.type("typed", { delay: 30 });
-  await expect.poll(async () => (await page.sessions.readStateAsync()).text).toBe("typed");
+  await Promise.all([window.keyboard.type("typed while the page asks", { delay: 30 }), page.openAsync()]);
+  await expect(page.title).toHaveText("Told false null");
+  await expect.poll(() => page.readRefusedAsync()).toEqual(new Array<string>(3).fill(`box ${page.sessions.origin}`));
+  await expect.poll(async () => (await page.sessions.readStateAsync()).text).toBe("typed while the page asks");
   await page.showAsync();
   await expect(page.content.locator("webview").first()).toBeVisible();
 
