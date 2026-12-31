@@ -49,6 +49,8 @@ export class ConnectedRuntimeEnder {
     if (Object.isNull(found))
       return this.leave(this.unconfirmed);
     const identity = await ProcessIdentity.readAsync(found.process.processId);
+    if (!OwnershipLock.isOwned(this.dataDirectory))
+      return false;
     const doubt = await this.findDoubtAsync(found);
     if (!Object.isNull(doubt))
       return this.leave(doubt);
@@ -72,9 +74,13 @@ export class ConnectedRuntimeEnder {
   private async findDoubtAsync(found: ConnectedRuntime): Promise<string | null> {
     try {
       const discovery = await DiscoveryReader.readAsync(this.dataDirectory, this.platform);
-      if (!Object.isNull(discovery) && discovery.token !== found.token || await this.reader.readOwnershipAsync() !== found.ownership)
+      const isAnother = Object.isNull(discovery) ? Object.isNull(found.generation) : discovery.token !== found.token;
+      if (isAnother || await this.reader.readOwnershipAsync() !== found.ownership)
         return Resources.runtimeReplaced;
-      return await this.reader.isRunningAsync(found) ? null : Resources.runtimeGone;
+      if (!await this.reader.isRunningAsync(found))
+        return Resources.runtimeGone;
+      const isHeld = Object.isNull(found.generation) || await this.reader.readGenerationAsync(found.process.processId) === found.generation;
+      return isHeld ? null : Resources.runtimeReplaced;
     }
     catch (error) {
       return String(error);

@@ -11,50 +11,28 @@ import { userInfo } from "node:os";
 
 import "@noldova/context.core";
 
-import { AddonIncompleteException } from "../../exceptions/addon-incomplete.exception.js";
 import { FolderNotPrivateException } from "../../exceptions/folder-not-private.exception.js";
 import type { IFolderProtector } from "../../interfaces/i-folder-protector.js";
 import type { IPosixProcessAddon } from "../../interfaces/i-posix-process-addon.js";
 import { Resources } from "../../resources.js";
 import type { SystemCommand } from "../commands/system-command.js";
 import type { NativeAddon } from "../native/native-addon.js";
+import { MacFolderAccess } from "./mac-folder-access.js";
 
 export class MacFolderProtector implements IFolderProtector {
-  private readonly command: SystemCommand;
-  private readonly addon: NativeAddon<IPosixProcessAddon>;
-  private readonly user: string;
+  private readonly access: MacFolderAccess;
 
   public constructor(command: SystemCommand, addon: NativeAddon<IPosixProcessAddon>, user: string = userInfo().username) {
-    this.command = command;
-    this.addon = addon;
-    this.user = user;
-  }
-
-  private static isVolume(value: unknown): value is readonly [string, boolean] {
-    return Array.isArray(value) && value.length === 2 && Object.isString(value[0]) && Object.isBoolean(value[1]);
+    this.access = new MacFolderAccess(command, addon, user);
   }
 
   public async protectAsync(folder: string): Promise<void> {
-    const addon = this.addon.load();
-    if (Object.isUndefined(addon.readVolume))
-      throw new AddonIncompleteException(this.addon.name);
-    const [volume, isOwnershipIgnored] = this.addon.expect(addon.readVolume(folder), MacFolderProtector.isVolume);
-    if (isOwnershipIgnored)
-      throw new FolderNotPrivateException(folder, Resources.formatOwnershipIgnored(volume));
+    const ignored = this.access.explainVolume(folder);
+    if (!Object.isNull(ignored))
+      throw new FolderNotPrivateException(folder, ignored);
     await chmod(folder, Resources.privateFolderMode);
-    const listing = await this.command.runAsync(Resources.listCommand, [Resources.listAccessArgument, folder]);
-    if (!Resources.macPrivateModePattern.test(listing) || !this.isOwnersAlone(listing))
+    const listing = await this.access.listAsync(folder);
+    if (!Resources.macPrivateModePattern.test(listing) || !this.access.isOwnersAlone(listing))
       throw new FolderNotPrivateException(folder, listing.trim());
-  }
-
-  private isOwnersAlone(listing: string): boolean {
-    const owner = `${Resources.macUserQualifier}${this.user}`;
-    const entries = listing.split(Resources.lineBreakPattern).slice(1).filter(t => t.trim().length > 0);
-    if (entries.length === 0 && Resources.macAccessListModePattern.test(listing))
-      return false;
-    return entries.every(t => {
-      const entry = Resources.macAccessEntryPattern.exec(t);
-      return !Object.isNull(entry) && (entry[2] === Resources.macDenyKind || entry[1] === owner);
-    });
   }
 }

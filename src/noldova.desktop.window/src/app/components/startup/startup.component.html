@@ -46,6 +46,19 @@ LICENSE file in the root directory of this source tree.
       <h1 class="nol-startup-title">{{ resources.formatUpdatingTitle(productName, state().details[0] ?? "") }}</h1>
       <p class="nol-startup-detail">{{ resources.formatUpdatingText(productName) }}</p>
     }
+    @case (kinds.LeftoverRuntime) {
+      <h1 class="nol-startup-title">{{ resources.formatLeftoverRuntimeTitle(productName) }}</h1>
+      @if (state().details[0]) {
+        <p class="nol-startup-detail"><span [nolTooltip]="state().details[1] ?? ''">{{ state().details[0] }}</span></p>
+        <p>{{ resources.leftoverRuntimeText }}</p>
+        <div class="nol-startup-actions">
+          <button type="button" nol-button [disabled]="isActing()" (click)="act(resources.endLeftoverAction)">{{ resources.endLeftover }}</button>
+          <button type="button" nol-button [variant]="secondary" [disabled]="isActing()" (click)="act(resources.cancelAction)">{{ resources.cancel }}</button>
+        </div>
+      } @else {
+        <p>{{ resources.leftoverRuntimeKept }}</p>
+      }
+    }
     @case (kinds.Failed) {
       <h1 class="nol-startup-title">{{ resources.formatFailedTitle(productName) }}</h1>
       <p class="nol-startup-detail">{{ state().details[0] }}</p>
@@ -56,9 +69,9 @@ LICENSE file in the root directory of this source tree.
     @default {
       @if (state().details[0]) {
         <h1 class="nol-startup-title">{{ state().details[0] }}@if (state().details[1]) {<span aria-hidden="true"> · {{ state().details[1] }}</span>}</h1>
-        <p class="nol-startup-detail nol-startup-duration" [attr.data-reserve]="state().details[3] || (state().details[2] ? resources.startupDuration : null)"><span>{{ state().details[2] || resources.startupDuration }}</span></p>
+        <p class="nol-startup-detail nol-startup-reserved" [attr.data-reserve]="state().details[3] || (state().details[2] ? resources.startupDuration : null)"><span>{{ state().details[2] || resources.startupDuration }}</span></p>
       } @else {
-        <p class="nol-startup-quiet">{{ resources.formatStartingTitle(productName) }}</p>
+        <p class="nol-startup-quiet nol-startup-reserved" [attr.data-reserve]="resources.formatClosingText(productName)"><span>{{ state().kind === kinds.Closing ? resources.formatClosingText(productName) : resources.formatStartingTitle(productName) }}</span></p>
       }
     }
   }

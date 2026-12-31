@@ -12,12 +12,14 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   BuildIdentity, Event, Failure, FailureCode, PreShellData, QualifiedName, Response, RunningWork, RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest,
-  UpdateSaved
+  UpdateProcess, UpdateSaved
 } from "@noldova/desktop.protocol";
 import {
   ConnectionClosedException,
   ConnectionRefusedException,
+  LaunchLimitReachedException,
   LaunchTimedOutException,
+  LeftoverRuntime,
   PreShellDataFoundException,
   RuntimeHandoverException,
   StartExplanation,
@@ -38,6 +40,7 @@ import { FakeUpdateHost } from "../fixtures/fake-update-host.fixture.js";
 export class RuntimeStartupTests {
   private static readonly HANDOVER: RuntimeHandover = new RuntimeHandover(new BuildIdentity("2.0.0", 1, "newer"), "/opt/noldova-desktop/noldova-desktop");
   private static readonly WAIT_INTERVAL: number = 2000;
+  private static readonly LEFTOVER: LeftoverRuntime = new LeftoverRuntime(new UpdateProcess(4100, 1, 2, "runtime"), "/opt/app");
   private static readonly INVALID: Failure = new Failure(FailureCode.InvalidMessage, "A frame is not a valid message.");
 
   private readonly published: string[] = [];
@@ -118,6 +121,92 @@ export class RuntimeStartupTests {
   }
 
   @TestMethod
+  public async saysThatAnEarlierRuntimeIsStillClosingUntilItIsGoneOrTheStartNamesAnOperation(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    const kinds: string[] = [];
+    launcher.onListening = listener => {
+      for (const act of [
+        () => listener.onClosing?.(true),
+        () => listener.onClosing?.(false),
+        () => listener.onClosing?.(true),
+        () => listener.onStartProgress?.("Copying your data", "1 s")
+      ]) {
+        act();
+        kinds.push(startup.current.kind);
+      }
+    };
+
+    await startup.startAsync();
+    launcher.listener?.onClosing?.(true);
+
+    Assert.areEqual("Closing,Connecting,Closing,Connecting", kinds.join());
+    Assert.areEqual("Ready", startup.current.kind);
+  }
+
+  @TestMethod
+  public async endsTheRuntimeThatDoesNotAnswerOnlyWhenThePersonChoosesToAndThenOpens(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher(new LaunchLimitReachedException(60_000, RuntimeStartupTests.LEFTOVER));
+    const startup = this.create(launcher);
+
+    await startup.startAsync();
+    Assert.areEqual(JSON.stringify({ kind: "LeftoverRuntime", details: ["Process 4100 (app)", "/opt/app"] }), JSON.stringify(startup.current.toJson()));
+    Assert.isTrue(this.logged.includes("The person is asked whether to end the runtime that did not answer: process 4100, /opt/app"));
+    Assert.isFalse(await startup.actAsync("retry"));
+    Assert.isTrue(await startup.actAsync("endLeftover"));
+
+    Assert.areEqual(JSON.stringify(["attach main IfIdle", "endLeftover 4100", "attach main IfIdle"]), JSON.stringify(launcher.calls));
+    Assert.areEqual("Ready", startup.current.kind);
+    Assert.isFalse(await startup.actAsync("endLeftover"));
+    Assert.isFalse(await startup.actAsync("cancel"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async offersNoButtonOnceTheRuntimeCouldNotBeEnded(isFailed: boolean): Promise<void> {
+    const launcher = new FakeRuntimeLauncher(new LaunchLimitReachedException(60_000, RuntimeStartupTests.LEFTOVER));
+    launcher.onEndLeftover = () => isFailed ? Promise.reject(new Error("still running")) : Promise.resolve(false);
+    const startup = this.create(launcher);
+
+    await startup.startAsync();
+    Assert.isTrue(await startup.actAsync("endLeftover"));
+
+    Assert.areEqual(JSON.stringify({ kind: "LeftoverRuntime", details: [] }), JSON.stringify(startup.current.toJson()));
+    Assert.isFalse(await startup.actAsync("endLeftover"));
+    Assert.areEqual(isFailed, this.logged.includes("The runtime that did not answer could not be ended: Error: still running"));
+    Assert.areEqual(1, launcher.calls.filter(t => t.startsWith("endLeftover")).length);
+  }
+
+  @TestMethod
+  public async leavesTheRuntimeRunningAndQuitsWhenThePersonCancels(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher(new LaunchLimitReachedException(60_000));
+    const startup = this.create(launcher);
+
+    await startup.startAsync();
+    Assert.areEqual(0, startup.current.details.length);
+    Assert.isTrue(await startup.actAsync("cancel"));
+
+    Assert.areEqual(JSON.stringify(["attach main IfIdle"]), JSON.stringify(launcher.calls));
+    Assert.areEqual(1, this.updates.quitCount);
+  }
+
+  @TestMethod
+  public async opensNothingWhenTheAppQuitsWhileTheRuntimeIsEnded(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher(new LaunchLimitReachedException(60_000, RuntimeStartupTests.LEFTOVER));
+    const startup = this.create(launcher);
+    launcher.onEndLeftover = () => {
+      startup.close();
+      return Promise.resolve(true);
+    };
+
+    await startup.startAsync();
+    await startup.actAsync("endLeftover");
+
+    Assert.areEqual(JSON.stringify(["attach main IfIdle", "endLeftover 4100"]), JSON.stringify(launcher.calls));
+  }
+
+  @TestMethod
   public async stopsAnOlderBuildsWorkWhenThePersonChoosesTo(): Promise<void> {
     const launcher = new FakeRuntimeLauncher(new WorkInProgressException(new RunningWork(["A reply"])));
     const startup = this.create(launcher);
@@ -141,6 +230,8 @@ export class RuntimeStartupTests {
     let cancellations = 0;
     launcher.onListening = listener => {
       listener.onStartProgress?.(String.empty, String.empty);
+      Assert.areEqual("WaitingForWork", startup.current.kind);
+      listener.onClosing?.(true);
       Assert.areEqual("WaitingForWork", startup.current.kind);
       listener.onStartProgress?.("Copying your data", "1 min");
       Assert.areEqual("Connecting", startup.current.kind);

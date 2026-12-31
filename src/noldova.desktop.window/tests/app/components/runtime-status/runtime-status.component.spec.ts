@@ -48,22 +48,26 @@ describe("RuntimeStatusComponent", () => {
 
     const shown = [
       read(fixture, "Connecting", []),
+      read(fixture, "Closing", []),
       read(fixture, "PreShellData", ["/home/person/.noldova/desktop"]),
       read(fixture, "WorkInProgress", ["Notes is saving", "Clock is ticking"]),
       read(fixture, "WaitingForWork", ["Notes is saving"]),
       read(fixture, "NewerBuild", ["2.1.0"]),
       read(fixture, "Updating", ["2.1.0"]),
+      read(fixture, "LeftoverRuntime", ["Process 4100", "/opt/app"]),
       read(fixture, "Failed", ["The data folder is read-only."]),
       read(fixture, "Failed", [])
     ];
 
     expect(shown).toEqual([
       ["Not connected", "Starting Noldova Desktop Sample…"],
+      ["Not connected", "Noldova Desktop Sample is still closing. It opens as soon as that's done."],
       ["Not connected", "Data from an earlier Noldova Desktop Sample", "/home/person/.noldova/desktop"],
       ["Not connected", "An older Noldova Desktop Sample is still working", "Notes is saving", "Clock is ticking"],
       ["Not connected", "Waiting for the older Noldova Desktop Sample", "Notes is saving"],
       ["Not connected", "A newer Noldova Desktop Sample is running", "Noldova Desktop Sample 2.1.0 is using this data folder. Use that Noldova Desktop Sample instead."],
       ["Not connected", "Installing Noldova Desktop Sample 2.1.0"],
+      ["Not connected", "Noldova Desktop Sample is still running in the background and doesn't answer", "Process 4100"],
       ["Not connected", "Noldova Desktop Sample could not start", "The data folder is read-only."],
       ["Not connected", "Noldova Desktop Sample could not start"]
     ]);

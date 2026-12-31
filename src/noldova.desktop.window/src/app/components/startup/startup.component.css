@@ -52,16 +52,16 @@ ul {
   color: var(--nol-text-muted);
 }
 
-.nol-startup-duration {
+.nol-startup-reserved {
   display: grid;
 }
 
-.nol-startup-duration span,
-.nol-startup-duration::after {
+.nol-startup-reserved span,
+.nol-startup-reserved::after {
   grid-area: 1 / 1;
 }
 
-.nol-startup-duration::after {
+.nol-startup-reserved::after {
   content: attr(data-reserve);
   visibility: hidden;
 }

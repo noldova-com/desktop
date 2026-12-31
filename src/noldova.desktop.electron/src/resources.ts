@@ -1740,6 +1740,11 @@ export class Resources {
   public static readonly stopWorkAction: string = "stopWork";
   public static readonly waitAction: string = "wait";
   public static readonly retryAction: string = "retry";
+  public static readonly endLeftoverAction: string = "endLeftover";
+  public static readonly programFolderPattern: RegExp = /^.*[/\\]/u;
+  public static readonly programSuffixPattern: RegExp = /\.(?:exe|appimage)$/iu;
+  public static readonly nameSeparatorsPattern: RegExp = /[^\p{L}\p{N}]/gu;
+  public static readonly cancelAction: string = "cancel";
   public static readonly kindField: string = "kind";
   public static readonly detailsField: string = "details";
   public static readonly updateVersionField: string = "version";
@@ -3950,6 +3955,18 @@ export class Resources {
 
   public static formatRuntimeNotStopped(reason: string): string {
     return `The runtime could not be stopped as ${Resources.applicationName} quits: ${reason}`;
+  }
+
+  public static formatLeftoverProcess(processId: number, name: string): string {
+    return name === String.empty ? `Process ${processId}` : `Process ${processId} (${name})`;
+  }
+
+  public static formatLeftoverShown(processId: number, program: string): string {
+    return `The person is asked whether to end the runtime that did not answer: process ${processId}, ${program}`;
+  }
+
+  public static formatLeftoverNotEnded(reason: string): string {
+    return `The runtime that did not answer could not be ended: ${reason}`;
   }
 
   public static formatRuntimeNotEnded(reason: string): string {

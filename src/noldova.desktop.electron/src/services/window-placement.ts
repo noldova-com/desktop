@@ -54,7 +54,7 @@ export class WindowPlacement {
 
   public async prepareAsync(open: OpenWindow): Promise<void> {
     const kind = this.startup.current.kind;
-    if (kind === StartupStateKind.Connecting)
+    if (kind === StartupStateKind.Connecting || kind === StartupStateKind.Closing)
       return;
     if (kind === StartupStateKind.Ready && this.restored.has(open))
       await open.bounds.saveUnsavedAsync().catch((error: unknown) => this.logUnsaved(error));
