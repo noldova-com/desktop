@@ -28,7 +28,7 @@ This is the first version whose last number has three digits; compare versions a
   - `IMainProcessWindow`: `destroy` (#1796).
   - `IElectron`: `createCover`, which gives an `IWindowCover` (#1877).
   - `IRuntimeLauncher`: `endLeftoverAsync` (#1899).
-  - `IDeveloperToolsWindow`, `IDeveloperToolsOptions` and `IWindowLayer`: the members for docked tools (#1874).
+  - `IDeveloperToolsWindow`, `IDeveloperToolsOptions` and `IWindowLayer`: the members for docked tools (#1874); `IDeveloperToolsWindow` also has `showPartAsync` (#1920).
 - A host with its own `IWebViewSession` passes the asking frame's `origin` to the listener of `onKeyAccounts`; accounts without it are refused (#1863).
   One with its own `IMainProcessEnvironment` says with the optional `hasAgents` whether the app has agents; without it, the rules for an app with agents hold (#1902).
 
@@ -41,6 +41,10 @@ This is the first version whose last number has three digits; compare versions a
   The command `desktop.moveTabToWindow` has no default key.
 - In an app with browser-style tabs, a panel at a side stands right beside the page, with no line and no gap; with forced colors it keeps its line (#1881).
   The panel's edge shows a blue bar while the pointer is on it, while it is dragged and while it has the keyboard (#1916).
+- A dock can hide by itself: with Auto-hide, in the menu of its panel, it stays closed to its strip and opens over the documents, so nothing else changes its size or place (#1920).
+  It opens on a press on a view in the strip, on the dock's button or on its shortcut, and closes on a press outside it or on Escape.
+  It is off until the person turns it on for a dock, in every app without a change of its own; the command is `desktop.autoHideDock`.
+  With the tabs in a panel, the pointer resting on their strip opens it too.
 - Showing a dock whose tabs are all closed brings back the panel that was closed there last (#1928).
   A panel with instances, such as a terminal, isn't brought back.
 - A tab scrolled into view stops before the row's buttons, not under them (#1889).
