@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
@@ -14,11 +15,83 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { RuntimeException } from "@noldova/desktop.runtime";
 
+import type { IPseudoTerminalLibrary } from "../../src/interfaces/i-pseudo-terminal-library.js";
 import { PseudoTerminalConsole } from "../../src/models/pseudo-terminal-console.js";
+import { Resources } from "../../src/resources.js";
 import { PseudoTerminalHandleFixture } from "../fixtures/pseudo-terminal-handle.fixture.js";
 
 @TestClass
 export class PseudoTerminalConsoleTests {
+  @TestMethod
+  public startsDirectlyIfTheHelperIsMissingOrCannotStartAndReportsAnExpiredWait(): void {
+    const calls: string[] = [];
+    const removed: string[] = [];
+    const reports: string[] = [];
+    const handle = new PseudoTerminalHandleFixture();
+    const options = { name: "xterm", cols: 80, rows: 24, cwd: "/work", env: { A: "a" }, useConptyDll: true, conptyInheritCursor: false };
+    let missing = true;
+    let refused = true;
+    const library: IPseudoTerminalLibrary = {
+      spawn(file, args, given) {
+        Assert.isTrue(given === options);
+        const direct = file === "/program";
+        calls.push(direct ? "direct" : "helper");
+        if (direct)
+          Assert.isTrue(args === "line" || JSON.stringify(args) === '["one","two words"]');
+        else {
+          Assert.areEqual(JSON.stringify([String(process.pid), "gate", "/program", "one", "two words"]), JSON.stringify(args));
+          if (refused)
+            throw new Error("Unavailable");
+        }
+        return handle;
+      }
+    };
+    const access = mock.method(fs, "accessSync", () => {
+      if (missing)
+        throw new Error("Missing");
+    });
+    const stat = mock.method(fs, "statSync", () => ({ ino: 1n, ctimeNs: 2n }));
+    let checks = 0;
+    const probe = mock.method(childProcess, "spawnSync", () => ({ status: ++checks === 1 ? null : Resources.terminalStartCheckExit }));
+    const create = mock.method(fs, "mkdtempSync", () => "gate");
+    const remove = mock.method(fs, "rmdirSync", (folder: string) => {
+      removed.push(folder);
+      if (!refused)
+        throw new Error("Already removed");
+    });
+    syncBuiltinESMExports();
+    try {
+      const start = (platform: string, args: string[] | string = ["one", "two words"]) =>
+        PseudoTerminalConsole.spawn(library, "/program", args, options, platform, text => reports.push(text));
+      start("linux");
+      start("win32", "line");
+      start("darwin", "line");
+      start("darwin");
+      missing = false;
+      start("darwin");
+      start("darwin");
+      refused = false;
+      const terminal = start("darwin");
+      Assert.areEqual("gate", removed.join());
+      PseudoTerminalConsole.keepOutputUntilExit(terminal, "darwin", Promise.resolve());
+      PseudoTerminalConsole.keepOutputUntilExit(terminal, "darwin", Promise.resolve());
+
+      Assert.areEqual(2, checks);
+      Assert.areEqual("direct,direct,direct,direct,direct,helper,direct,helper", calls.join());
+      Assert.areEqual("gate,gate", removed.join());
+      Assert.areEqual([Resources.terminalStartUnavailable, Resources.terminalStartUnavailable,
+        Resources.terminalStartUnavailable, Resources.terminalStartExpired].join(), reports.join());
+    }
+    finally {
+      probe.mock.restore();
+      stat.mock.restore();
+      access.mock.restore();
+      create.mock.restore();
+      remove.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+
   @TestMethod
   public async keepsOnlyTheMacTerminalOpenUntilExitAndLeavesUnavailableDevicesAlone(): Promise<void> {
     const handle = new PseudoTerminalHandleFixture();

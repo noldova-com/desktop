@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
+import { promisify } from "node:util";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
@@ -24,6 +26,7 @@ import { KeptAddons } from "../../../src/services/packages/kept-addons.js";
 import { NodeGyp } from "../../../src/services/toolchain/node-gyp.js";
 import { VisualStudio } from "../../../src/services/toolchain/visual-studio.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { RecordingRunnerFixture } from "../../fixtures/recording-runner.fixture.js";
 import { VisualStudioFixture } from "../../fixtures/visual-studio.fixture.js";
 
@@ -253,6 +256,104 @@ export class AddonBuilderTests {
 
       Assert.areEqual(0, runner.calls.length);
       Assert.isFalse(existsSync(output));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async startsTheRuntimeProgramFromThePackedReleaseAsync(): Promise<void> {
+    const root = await FolderCreation.createTemporaryAsync("runtime-release-");
+    try {
+      const run = promisify(execFile);
+      const directory = "src/noldova.desktop.runtime";
+      const manifest = await PackageManifest.readAsync(process.cwd(), directory);
+      const releases = path.join(root, "releases");
+      const output = path.join(root, "out");
+      const source = path.resolve(directory, "src", "native", "terminal-start.c");
+      for (const build of AddonBuilder.listReleaseBuilds(manifest).filter(t => t.endsWith(".node")))
+        await AddonBuilderTests.writeAsync(path.join(releases, directory, build), "addon");
+      for (const architecture of ["arm64", "x64"]) {
+        const folder = path.join(releases, directory, `darwin-${architecture}`);
+        await FolderFixture.ensureAsync(folder);
+        await run("xcrun", Resources.formatMacosProgramArguments(architecture, path.join(folder, "terminal-start"), source));
+      }
+      const builder = new AddonBuilder(new BuildLayout(root), AddonBuilderTests.createNodeGyp(root, new RecordingRunnerFixture()), "linux", "x64", releases);
+      await builder.buildAsync(manifest, output);
+      const json = await readFile(path.join(directory, "package.json"), "utf8");
+      await writeFile(path.join(output, "package.json"), json.replaceAll("__VERSION__", "1.0.0"));
+      await run("npm", ["pack", "--ignore-scripts", "--pack-destination", root], { cwd: output });
+      await run("tar", ["-xzf", "noldova-desktop.runtime-1.0.0.tgz"], { cwd: root });
+
+      const native = path.join(root, "package", "native");
+      for (const target of ["darwin-arm64", "darwin-x64"])
+        Assert.isTrue(existsSync(path.join(native, target, "terminal-start")), target);
+      await run("codesign", ["--verify", path.join(native, "darwin-arm64", "terminal-start")]);
+      const program = path.join(native, `darwin-${process.arch}`, "terminal-start");
+      const result = await run(program, [String(process.pid), path.join(root, "released"), "/usr/bin/printf", "ready"]);
+      Assert.areEqual("ready", result.stdout);
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async includesOnlyTheTwoMacProgramsInAReleaseWithoutAddonsAsync(): Promise<void> {
+    const root = await AddonBuilderTests.createRootAsync();
+    try {
+      const folder = path.join(root, AddonBuilderTests.DIRECTORY);
+      await writeFile(path.join(folder, "package.json"), JSON.stringify({
+        name: AddonBuilderTests.NAME, version: "__VERSION__", noldova: { macosPrograms: ["terminal-start"] }
+      }));
+      const manifest = await PackageManifest.readAsync(root, AddonBuilderTests.DIRECTORY);
+      const releases = path.join(root, "releases");
+      const output = path.join(root, "out");
+      const runner = new RecordingRunnerFixture();
+      const builder = new AddonBuilder(new BuildLayout(root), AddonBuilderTests.createNodeGyp(root, runner), "linux", "x64", releases);
+
+      Assert.areEqual("darwin-x64/terminal-start darwin-arm64/terminal-start", AddonBuilder.listReleaseBuilds(manifest).join(" "));
+      const missing = await Assert.throwsAsync(() => builder.buildAsync(manifest, output), BuildException);
+      Assert.isTrue(missing.message.includes("darwin-x64/terminal-start") && missing.message.includes("darwin-arm64/terminal-start"));
+      for (const target of ["darwin-x64", "darwin-arm64"])
+        await AddonBuilderTests.writeAsync(path.join(releases, manifest.directory, target, "terminal-start"), target);
+      await builder.buildAsync(manifest, output);
+
+      for (const target of ["darwin-x64", "darwin-arm64"])
+        Assert.areEqual(target, await readFile(path.join(output, "native", target, "terminal-start"), "utf8"));
+      Assert.areEqual(0, runner.calls.length);
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async compilesOnlyOnMacAndReportsTheProgramWhenClangFailsAsync(): Promise<void> {
+    const root = await AddonBuilderTests.createRootAsync();
+    try {
+      await writeFile(path.join(root, AddonBuilderTests.DIRECTORY, "package.json"), JSON.stringify({
+        name: AddonBuilderTests.NAME, version: "__VERSION__", noldova: { macosPrograms: ["terminal-start"] }
+      }));
+      const manifest = await PackageManifest.readAsync(root, AddonBuilderTests.DIRECTORY);
+      const runner = new RecordingRunnerFixture([new ProcessResult(0, "", ""), new ProcessResult(1, "", "invalid source")]);
+      const layout = new BuildLayout(root);
+      const nodeGyp = AddonBuilderTests.createNodeGyp(root, runner);
+      const builder = new AddonBuilder(layout, nodeGyp, "darwin", "arm64", String.empty, "arm64");
+      const output = path.join(root, "out");
+
+      for (const platform of ["linux", "win32"])
+        await new AddonBuilder(layout, nodeGyp, platform, "x64").buildAsync(manifest, output, runner);
+      Assert.areEqual(0, runner.calls.length);
+      await builder.buildAsync(manifest, output, runner);
+      const file = path.join(output, "native", "darwin-arm64", "terminal-start");
+      const source = path.join(root, AddonBuilderTests.DIRECTORY, "src", "native", "terminal-start.c");
+      Assert.areEqual(`xcrun clang -arch arm64 -mmacosx-version-min=11.0 -O2 -o ${file} ${source}`, runner.calls[0]?.slice(0, -2).join(" "));
+      Assert.areEqual("x86_64", Resources.formatMacosProgramArguments("x64", file, source)[2]);
+      const error = await Assert.throwsAsync(() => builder.buildAsync(manifest, output, runner), BuildException);
+      Assert.isTrue(error.message.includes("terminal-start") && error.message.includes("invalid source"));
     }
     finally {
       await rm(root, { recursive: true, force: true });

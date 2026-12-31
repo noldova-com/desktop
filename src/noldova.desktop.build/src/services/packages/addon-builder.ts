@@ -15,6 +15,7 @@ import timers from "node:timers/promises";
 import "@noldova/context.core";
 
 import type { NodeGyp } from "../toolchain/node-gyp.ts";
+import { ProcessRunner } from "../processes/process-runner.ts";
 import type { BuildLayout } from "./build-layout.ts";
 import type { KeptAddons } from "./kept-addons.ts";
 import type { PackageManifest } from "../../models/packages/package-manifest.ts";
@@ -52,16 +53,27 @@ export class AddonBuilder {
   public static listReleaseBuilds(manifest: PackageManifest): readonly string[] {
     return [
       ...manifest.windowsAddons.flatMap(t => Resources.addonWindowsTargets.map(u => Resources.formatFolderPath(u, Resources.formatAddonFile(t)))),
-      ...manifest.posixAddons.flatMap(t => Resources.addonPosixTargets.map(u => Resources.formatFolderPath(u, Resources.formatAddonFile(t))))
+      ...manifest.posixAddons.flatMap(t => Resources.addonPosixTargets.map(u => Resources.formatFolderPath(u, Resources.formatAddonFile(t)))),
+      ...manifest.macosPrograms.flatMap(t => Resources.macosProgramTargets.map(u => Resources.formatFolderPath(u, t)))
     ];
   }
 
-  public async buildAsync(manifest: PackageManifest, output: string): Promise<void> {
+  public async buildAsync(manifest: PackageManifest, output: string, runner: ProcessRunner = new ProcessRunner()): Promise<void> {
     if (this.releaseAddons.length > 0)
       return await this.copyReleaseAddonsAsync(manifest, output);
     const addons = this.isWindows ? manifest.windowsAddons : manifest.posixAddons;
-    if (addons.length > 0 && this.architecture !== this.machineArchitecture)
+    const programs = this.platform === Resources.macPlatform ? manifest.macosPrograms : [];
+    if ((addons.length > 0 || programs.length > 0) && this.architecture !== this.machineArchitecture)
       throw new BuildException(Resources.formatAddonArchitectureRefused(manifest.name, this.architecture, this.machineArchitecture));
+    for (const program of programs) {
+      const folder = path.join(output, Resources.addonOutputFolder, Resources.formatAddonTarget(this.platform, this.architecture));
+      await FolderCreation.createAsync(folder);
+      const source = this.layout.locateSource(manifest, ...Resources.addonSourceSegments, program + Resources.addonSourceExtension);
+      const args = Resources.formatMacosProgramArguments(this.architecture, path.join(folder, program), source);
+      const result = await runner.captureAsync(Resources.xcrunCommand, args, this.layout.root, Resources.buildScriptTimeout);
+      if (!result.isSuccessful)
+        throw new BuildException(Resources.formatProgramBuildFailed(manifest.name, program, result.text));
+    }
     let hasHeaders = this.hasLocalHeaders;
     for (const addon of addons) {
       const folder = path.join(output, Resources.addonOutputFolder, Resources.formatAddonTarget(this.platform, this.architecture));

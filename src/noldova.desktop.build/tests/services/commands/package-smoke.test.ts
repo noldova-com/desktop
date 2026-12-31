@@ -889,7 +889,7 @@ export class PackageSmokeTests {
     const screenshot = path.join(app.path, "_build", "package", "smoke", "window-macos-x64.png");
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.areEqual([
-      Resources.formatOutputLine(Resources.formatNativeArchitectureVerified(bundle, 1, "x64")),
+      Resources.formatOutputLine(Resources.formatNativeArchitectureVerified(bundle, 2, "x64")),
       Resources.formatSmokeCookieEncryption(false),
       Resources.formatOutputLine(Resources.publisherNoneVerified),
       Resources.formatOutputLine(Resources.unpackedNoneVerified),
@@ -1308,9 +1308,12 @@ export class PackageSmokeTests {
     await using parent = await PackageSmokeTests.createParentAsync();
     const runner = new SmokeRunnerFixture();
 
-    const error = await Assert.throwsAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner, ["--pkg"]), Error);
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner, ["--pkg"]);
 
-    Assert.isTrue(error.message.includes(path.join("/Applications/Sample Makers/Sample App.app")), error.message);
+    const helper = path.join("/Applications/Sample Makers/Sample App.app", "Contents", "Resources", "app.asar.unpacked", "node_modules",
+      "@noldova", "desktop.runtime", "native", "darwin-x64", "terminal-start");
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatTerminalStartInvalid(helper, "x64")), result.output);
     Assert.areEqual(["test -e /Applications/Sample Makers/Smoke Neighbour.app",
       "sudo --non-interactive rm -rf /Applications/Sample Makers/Sample App.app /Applications/Sample Makers/Smoke Neighbour.app",
       "sudo --non-interactive pkgutil --forget com.example.sample"].join("\n"),

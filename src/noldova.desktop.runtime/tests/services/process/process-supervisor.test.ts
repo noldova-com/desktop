@@ -28,7 +28,10 @@ import {
 
 import { CrashingRuntimeFixture } from "../../fixtures/crashing-runtime.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
-import { HeldTerminal } from "../../../src/services/terminal-host/held-terminal.js";
+import { HeldTerminalEnder } from "../../../src/services/terminal-host/held-terminal-ender.js";
+import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
+import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
+import { LibraryCopy } from "../../../src/models/library-copy.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessKillFixture } from "../../fixtures/process-kill.fixture.js";
@@ -690,28 +693,81 @@ export class NodePtyTerminalsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const request = new PseudoTerminalRequest(pty, "/usr/bin/printf", ["printed"], folder.path, 80, 24, NodePtyTerminalsTests.ENVIRONMENT);
+    const library: IPseudoTerminalLibrary = {
+      spawn(file, args, options) {
+        const writer = pty.spawn(file, args, options);
+        // Keep the event loop from reading until the child has exited or reached Desktop’s start helper.
+        execFileSync("/bin/sh", ["-c", `
+          while kill -0 "$1" 2>/dev/null; do
+            case "$(/bin/ps -p "$1" -o comm=)" in *terminal-start) break ;; esac
+          done
+        `, "wait", String(writer.pid)], { timeout: ProgramFixture.LAUNCH_MILLISECONDS });
+        return writer;
+      }
+    };
+    // A child may still be exiting while the master has unread data. Observe the
+    // close of its terminal descriptors directly, before letting Node read.
+    const program = "/bin/sh";
+    const args = (word: string): string[] => ["-c", 'printf %s "$1"; exec 0<&- 1>&- 2>&-; : > "$2"', "write", word, path.join(folder.path, word)];
+    const environment = NodePtyTerminalsTests.ENVIRONMENT;
+    const request = new PseudoTerminalRequest(library, program, args("printed"), folder.path, 80, 24, environment);
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request);
-    const writer = pty.spawn("/usr/bin/printf", ["held"], { cwd: folder.path });
-    const held = new HeldTerminal(new HeldTerminalName(ProcessSupervisorFixture.MODULE, "short"), "/usr/bin/printf", writer, 80, 24, folder.path,
-      process.platform, 1, new Date(), () => true);
-    const control = pty.spawn("/usr/bin/printf", ["control"], { cwd: folder.path });
-    execFileSync(process.execPath, ["-e", `
-      const check = setInterval(() => {
-        try { process.kill(Number(process.argv[1]), 0); }
-        catch { clearInterval(check); }
-      }, 10);
-    `, String(control.pid)], { timeout: ProgramFixture.LAUNCH_MILLISECONDS });
+    const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "short");
+    const held = NodePtyTerminalsTests.heldIn(folder.path, library);
+    try {
+      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, args("held"), null, 80, 24, folder.path, environment, false), 1);
+      execFileSync("/bin/sh", ["-c", "until [ -f printed ] && [ -f held ]; do :; done"],
+        { cwd: folder.path, timeout: ProgramFixture.LAUNCH_MILLISECONDS });
+      const exit = await terminal.exited;
+      await ProcessSupervisorFixture.waitForAsync(() => held.list(name.moduleId).some(t => !Object.isNull(t.exit)));
+      const attached = held.attach(name, 1);
+      Assert.isTrue(exit.isClean);
+      Assert.areEqual(0, attached.record.exit?.exitCode);
+      Assert.areEqual("printed,held", [NodePtyTerminalsTests.collect(terminal)(), attached.replay.text].join());
+      await ProcessSupervisorFixture.programsLeftAsync(processes);
+    }
+    finally {
+      await held.endAllAsync();
+    }
+  }
 
-    const exit = await terminal.exited;
+  @TestMethod
+  @PlatformFixture.macOnly()
+  public async drainsTheWholeLastWriteFromOrdinaryAndHeldTerminals(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const processes = ProcessSupervisorFixture.create(settings);
+    const held = NodePtyTerminalsTests.heldIn(folder.path, pty);
+    const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "many");
+    const program = "/bin/sh";
+    const environment = NodePtyTerminalsTests.ENVIRONMENT;
+    const block = "abcdefgh".repeat(128);
+    const args = ["-c", 'i=0; while [ "$i" -lt 256 ]; do printf %s "$1"; i=$((i+1)); done; printf end', "print", block];
+    const request = new PseudoTerminalRequest(pty, program, args, folder.path, 80, 24, environment);
+    const terminal = await processes.startPseudoTerminalAsync(name.moduleId, request);
     const output = NodePtyTerminalsTests.collect(terminal);
+    try {
+      await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, args, null, 80, 24, folder.path, environment, false), 1);
+      Assert.isTrue((await ProcessSupervisorFixture.exitedAsync(terminal)).isClean);
+      await ProcessSupervisorFixture.waitForAsync(() => held.list(name.moduleId).some(t => !Object.isNull(t.exit)));
+      const attached = held.attach(name, 1);
+      Assert.areEqual(0, attached.record.exit?.exitCode);
+      Assert.areEqual(program, attached.record.program);
+      const expected = block.repeat(256) + "end";
+      for (const text of [output(), attached.replay.text]) {
+        Assert.areEqual(expected.length, text.length);
+        Assert.isTrue(text === expected);
+      }
+      await ProcessSupervisorFixture.programsLeftAsync(processes);
+    }
+    finally {
+      await held.endAllAsync();
+    }
+  }
 
-    Assert.isTrue(exit.isClean);
-    Assert.areEqual("printed", output());
-    await held.exited;
-    Assert.isTrue(held.isClean);
-    Assert.areEqual("held", held.attach(1).replay.text);
-    await ProcessSupervisorFixture.programsLeftAsync(processes);
+  private static heldIn(folder: string, library: IPseudoTerminalLibrary): HeldTerminals {
+    return new HeldTerminals({ acquireAsync: async () => new LibraryCopy(folder, library), releaseAsync: async () => undefined },
+      process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, new ProcessSettings(300, 2_000), new TextOutputFixture()));
   }
 
   @TestMethod

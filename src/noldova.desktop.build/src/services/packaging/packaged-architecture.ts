@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { lstat, open, readdir } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, lstat, open, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -15,6 +16,20 @@ import { BuildException } from "../../exceptions/build.exception.ts";
 import { Resources } from "../../resources.ts";
 
 export class PackagedArchitecture {
+  public static async verifyTerminalStartAsync(resources: string, architecture: string): Promise<void> {
+    const file = path.join(resources, Resources.packagedUnpackedFolder, Resources.nodeModulesFolder, Resources.desktopRuntimePackage,
+      Resources.addonOutputFolder, Resources.formatAddonTarget(Resources.macPlatform, architecture), Resources.terminalStartFile);
+    const status = await lstat(file).catch(() => null);
+    if (!status?.isFile())
+      throw new BuildException(Resources.formatTerminalStartInvalid(file, architecture));
+    const executable = await access(file, constants.X_OK).then(() => true, () => false);
+    const data = await readFile(file);
+    if (!executable || data.length < Resources.nativeHeaderLength || data.readUInt32LE(0) !== Resources.machThinMagic ||
+      data.readUInt32LE(Resources.machCpuTypeOffset) !== Resources.machCpuTypes[architecture] ||
+      data.readUInt32LE(Resources.machFileTypeOffset) !== Resources.machExecutable)
+      throw new BuildException(Resources.formatTerminalStartInvalid(file, architecture));
+  }
+
   public static async verifyAsync(folder: string, architecture: string, platform: string): Promise<string> {
     if (Object.isUndefined(Resources.machCpuTypes[architecture]))
       throw new BuildException(Resources.formatNativeArchitectureUnknown(architecture, Object.keys(Resources.machCpuTypes)));

@@ -707,6 +707,9 @@ export class Resources {
   public static readonly machCpuTypeOffset: number = 4;
   public static readonly machUniversalCountOffset: number = 4;
   public static readonly machThinMagic: number = 0xfeedfacf;
+  public static readonly machFileTypeOffset: number = 12;
+  public static readonly machExecutable: number = 2;
+  public static readonly terminalStartFile: string = "terminal-start";
   public static readonly machThin32Magic: number = 0xfeedface;
   public static readonly machUniversalMagics: readonly number[] = [0xcafebabe, 0xcafebabf];
   public static readonly machUniversalArchitectureLimit: number = 30;
@@ -2106,6 +2109,12 @@ export class Resources {
   public static readonly coverageExclusionsField: string = "coverageExclusions";
   public static readonly windowsAddonsField: string = "windowsAddons";
   public static readonly posixAddonsField: string = "posixAddons";
+  public static readonly macosProgramsField: string = "macosPrograms";
+  public static readonly macosProgramTargets: readonly string[] = ["darwin-x64", "darwin-arm64"];
+  public static formatMacosProgramArguments(architecture: string, output: string, source: string): readonly string[] {
+    const target = architecture === Resources.architectureX64 ? "x86_64" : architecture;
+    return ["clang", "-arch", target, "-mmacosx-version-min=11.0", "-O2", "-o", output, source];
+  }
   public static readonly modulePackagePrefixField: string = "modulePackagePrefix";
   public static readonly settingDefaultsField: string = "settingDefaults";
   public static readonly fixedSettingsField: string = "fixedSettings";
@@ -3516,6 +3525,10 @@ export class Resources {
 
   public static formatStageLicensedPackage(id: string, license: string): string {
     return `${id} (${license})`;
+  }
+
+  public static formatTerminalStartInvalid(file: string, architecture: string): string {
+    return `The terminal start helper is missing or cannot run. Expected an executable ${architecture} Mach-O program at ${file}.`;
   }
 
   public static formatNativeArchitectureMismatch(file: string, found: string, kind: string, architecture: string): string {
@@ -5234,7 +5247,13 @@ export class Resources {
     return `${packageName}'s addons can't be built for ${architecture} on this ${machineArchitecture} machine, since node-gyp builds for the machine's own processor. Build on a ${architecture} machine, or name a folder of release builds in ${Resources.releaseAddonsVariable}.`;
   }
 
+  public static formatProgramBuildFailed(packageName: string, program: string, text: string): string {
+    return `Building ${packageName}'s macOS program ${program} failed.\n${text}`;
+  }
+
   public static formatReleaseAddonMissing(target: string, packageName: string, addon: string, directory: string, build: string): string {
+    if (!build.endsWith(Resources.addonExtension))
+      return `${Resources.releaseAddonsVariable} lacks the ${target} build of ${packageName}'s program ${addon}, ${directory}/${build}.`;
     return `${Resources.releaseAddonsVariable} lacks the ${target} build of ${packageName}'s addon ${addon}, ${directory}/${build}.`;
   }
 
@@ -5284,6 +5303,10 @@ export class Resources {
 
   public static formatManifestExclusionsInvalid(file: string): string {
     return `${file} must list its coverage exclusions in an array.`;
+  }
+
+  public static formatManifestProgramsInvalid(file: string): string {
+    return `${file} must list its macOS programs in an array of kebab-case names.`;
   }
 
   public static formatManifestAddonsInvalid(file: string, kind: string): string {

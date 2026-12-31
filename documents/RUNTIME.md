@@ -367,7 +367,13 @@ A runtime part starts a program only through its context, and the runtime, not t
   The runtime keeps a handle to the program's process with the program's job, until the job closes, so it then waits for that process to end, up to five seconds, and reads its exit code from Windows, as the signed number node-pty gives; `exited` resolves with that code.
   When the process still runs at that limit or Windows gives no code, `exited` resolves without a code and the runtime's diagnostics say why.
   On macOS, a program that exits before the first read can lose its output when the last descriptor on its side of the terminal closes.
-  The runtime and the terminal host each keep a read-only descriptor on that side of the terminals they start until the program reports its exit.
+  On that system node-pty closes the parent's descriptor before returning, so the program can already have finished when the caller gets the terminal.
+  The runtime and the terminal host start `terminal-start` in the terminal and open a read-only descriptor on the program's side before letting the helper run the program.
+  They keep the descriptor until the program reports its exit.
+  The helper replaces itself with the program, keeping the same process id, working folder and terminal.
+  If the parent disappears while the helper waits, the helper exits.
+  If the wait reaches 500 ms, the helper runs the program anyway and the caller reports the timeout.
+  If the helper is missing, fails its startup check or cannot be launched, the caller logs the failure and starts the program directly.
   If the library supplies no device name or the device cannot be opened, the terminal still runs without that protection.
   On macOS and Linux node-pty reports a program's exit only once the program's output closes, and that close may never come, as when the output was paused as the program ended, so the runtime also checks the program's process: every second while it runs, and every 50 ms while it is being ended.
   These checks stay timed: node-pty doesn't expose the exit its native side already has, and Node.js gives no exit event for a process it didn't start through `child_process`, nor a way to wait on one, so the process can only be asked again.

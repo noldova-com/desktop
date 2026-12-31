@@ -24,6 +24,7 @@ import { HeldTerminalSignal } from "../../models/held-terminal-signal.js";
 import { HeldTerminalSize } from "../../models/held-terminal-size.js";
 import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { HeldTerminalText } from "../../models/held-terminal-text.js";
+import { PseudoTerminalConsole } from "../../models/pseudo-terminal-console.js";
 import type { RequestContext } from "../../models/request-context.js";
 import { Resources } from "../../resources.js";
 import { ProcessSignals } from "../process/process-signals.js";
@@ -100,7 +101,7 @@ export class HeldTerminals {
       let handle: IPseudoTerminalHandle;
       try {
         this.requireNotEnded();
-        handle = copy.library.spawn(start.file, start.commandLine ?? [...start.arguments], {
+        handle = PseudoTerminalConsole.spawn(copy.library, start.file, start.commandLine ?? [...start.arguments], {
           name: Resources.terminalName,
           cols: start.columns,
           rows: start.rows,
@@ -108,7 +109,7 @@ export class HeldTerminals {
           env: start.environment,
           useConptyDll: true,
           conptyInheritCursor: start.inheritsCursor
-        });
+        }, this.platform, text => this.ender.reportStart(text));
       }
       catch (error) {
         await this.copies.releaseAsync(copy.folder);

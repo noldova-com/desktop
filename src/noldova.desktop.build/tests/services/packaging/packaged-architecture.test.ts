@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -39,6 +39,34 @@ export class PackagedArchitectureTests {
     nestedFramework: ["Contents", "Frameworks", "Sample App Runtime.app", ...PackagedArchitectureTests.FRAMEWORK, "Versions", "A", "Electron Framework"],
     addon: ["Contents", "Resources", "app.asar.unpacked", "native", "darwin-arm64", "posix-process.node"]
   };
+
+  @TestMethod
+  public async checksTheInstalledTerminalHelperBeforeStartingTheApp(): Promise<void> {
+    await PackagedArchitectureTests.withBundleAsync(PackagedArchitectureTests.ARM64, {}, async application => {
+      const resources = path.join(application, "Contents", "Resources");
+      const folder = path.join(resources, "app.asar.unpacked", "node_modules", "@noldova", "desktop.runtime", "native", "darwin-arm64");
+      const file = path.join(folder, "terminal-start");
+      const verify = () => PackagedArchitecture.verifyTerminalStartAsync(resources, "arm64");
+      const missing = await Assert.throwsAsync(verify, BuildException);
+      Assert.isTrue(missing.message.includes(file));
+      await mkdir(folder, { recursive: true });
+      const header = Buffer.alloc(64);
+      const x64 = Buffer.concat([PackagedArchitectureTests.X64, Buffer.alloc(32)]);
+      x64.writeUInt32LE(2, 12);
+      for (const data of [Buffer.alloc(0), header, x64, Buffer.concat([PackagedArchitectureTests.ARM64, Buffer.alloc(32)])]) {
+        await writeFile(file, data, { mode: 0o755 });
+        await Assert.throwsAsync(verify, BuildException);
+      }
+      header.set(PackagedArchitectureTests.ARM64.subarray(0, 8));
+      header.writeUInt32LE(2, 12);
+      await writeFile(file, header);
+      await verify();
+      if (process.platform !== "win32") {
+        await chmod(file, 0o644);
+        await Assert.throwsAsync(verify, BuildException);
+      }
+    });
+  }
 
   @TestMethod
   public async acceptsABundleWhoseEveryMachOFileIsTheTargetsArchitectureCountingALinkedFileOnce(): Promise<void> {

@@ -188,8 +188,10 @@ export class PackageSmoke {
     this.output.write(Resources.formatSmokeInstalled((Date.now() - started) / Resources.millisecondsPerSecond, installed.mainProcess));
     if (!Object.isNull(this.system))
       this.output.write(Resources.formatOutputLine(await this.system.verifyAsync()));
-    if (target.platform === Resources.macosTarget)
+    if (target.platform === Resources.macosTarget) {
+      await PackagedArchitecture.verifyTerminalStartAsync(installed.resources, target.architecture);
       this.output.write(Resources.formatOutputLine(await PackagedArchitecture.verifyAsync(path.resolve(installed.program, ...Resources.macBundleFromProgram), target.architecture, target.platform)));
+    }
     await this.checkCookieEncryptionAsync(target, installed);
     this.output.write(Resources.formatOutputLine(await PackagedPublisherCheck.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile), publisher.length === 0 ? null : publisher)));
     this.output.write(Resources.formatOutputLine(await (Object.isNull(this.contents) ? PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)

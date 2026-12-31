@@ -28,6 +28,7 @@
     "**/*.js",
     "**/*.js.map",
     "native/*/*.node",
+    "native/darwin-*/terminal-start",
     "api/index.d.ts",
     "api/testing.d.ts"
   ],
@@ -52,6 +53,9 @@
     }
   },
   "noldova": {
+    "macosPrograms": [
+      "terminal-start"
+    ],
     "windowsAddons": [
       "windows-process"
     ],

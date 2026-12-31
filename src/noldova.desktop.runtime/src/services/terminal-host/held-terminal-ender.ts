@@ -50,6 +50,10 @@ export class HeldTerminalEnder {
       ProcessEnderFactory.create(platform, PosixProcessApi.create(platform), WindowsProcessApi.create(), settings, clock));
   }
 
+  public reportStart(text: string): void {
+    this.diagnostics.write(Resources.formatFailureLine(text));
+  }
+
   public now(): number {
     return this.clock.now();
   }

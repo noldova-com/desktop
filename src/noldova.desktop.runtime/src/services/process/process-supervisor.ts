@@ -514,7 +514,7 @@ export class ProcessSupervisor {
 
   private spawnTerminal(program: string, launch: ProcessLaunch, request: PseudoTerminalRequest): IPseudoTerminalHandle {
     try {
-      return request.library.spawn(launch.executable, request.commandLine ?? [...launch.arguments], {
+      return PseudoTerminalConsole.spawn(request.library, launch.executable, request.commandLine ?? [...launch.arguments], {
         name: Resources.terminalName,
         cols: request.columns,
         rows: request.rows,
@@ -522,7 +522,7 @@ export class ProcessSupervisor {
         env: { ...request.environment },
         useConptyDll: true,
         conptyInheritCursor: request.inheritsCursor
-      });
+      }, this.platform, text => this.diagnostics.write(Resources.formatFailureLine(text)));
     }
     catch (error) {
       throw new ProcessStartFailedException(program, new ExceptionOptions(error));
