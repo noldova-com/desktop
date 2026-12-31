@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
+import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -98,6 +98,9 @@ export class Resources {
   public static readonly webViewCloseChannel: string = "desktop:webViewClose";
   public static readonly webViewPageCheckChannel: string = "desktop:webViewPageCheck";
   public static readonly webViewSleepChannel: string = "desktop:webViewSleep";
+  public static readonly webViewMoveLossesChannel: string = "desktop:webViewMoveLosses";
+  public static readonly webViewMoveReadLimit: number = 3;
+  public static readonly activeDownloadsChannel: string = "desktop:activeDownloads";
   public static readonly webViewPanesChannel: string = "desktop:webViewPanes";
   public static readonly webViewKeepChannel: string = "desktop:webViewKeep";
   public static readonly fileOriginStorageChannel: string = "desktop:fileOriginStorage";
@@ -355,6 +358,32 @@ export class Resources {
   public static readonly browserDefaultsChannel: string = "desktop:browserDefaults";
   public static readonly chooseBrowserFileChannel: string = "desktop:chooseBrowserFile";
   public static readonly takeBrowserLinksChannel: string = "desktop:takeBrowserLinks";
+  public static readonly readOtherWindowsChannel: string = "desktop:readOtherWindows";
+  public static readonly otherWindowsChannel: string = "desktop:otherWindows";
+  public static readonly moveWindowChannel: string = "desktop:moveWindow";
+  public static readonly dragTabsChannel: string = "desktop:dragTabs";
+  public static readonly moveTabsChannel: string = "desktop:moveTabs";
+  public static readonly tabsOverChannel: string = "desktop:tabsOver";
+  public static readonly tabsArrivedChannel: string = "desktop:tabsArrived";
+  public static readonly tabsArrivedClaimChannel: string = "desktop:tabsArrivedClaim";
+  public static readonly tabsArrivedAnswerChannel: string = "desktop:tabsArrivedAnswer";
+  public static readonly lossesField: string = "losses";
+  public static readonly isSetField: string = "isSet";
+  public static readonly movedCopiesLeft: string = "The tabs stayed in their window, but copies of their pages' sessions for the other window could not be removed.";
+  public static readonly webViewCopyWithoutPage: string = "The tabs stayed in their window, since the copy of a page's session didn't hold the page.";
+  public static readonly webViewCopyNotSaved: string = "The tabs stayed in their window, since the newest session of a page isn't on the disk.";
+  public static readonly tabsNotMovedForChange: string = "The tabs stayed in their window, since its page or one of their web views changed meanwhile.";
+  public static readonly tabsNotMovedForClear: string = "The tabs stayed in their window, since kept history was removed meanwhile.";
+  public static readonly tabMoveAnswerLimit: number = 5000;
+  public static readonly tabsField: string = "tabs";
+  public static readonly instanceField: string = "instance";
+  public static readonly tabSetField: string = "set";
+  public static readonly isNewWindowField: string = "isNewWindow";
+  public static readonly layoutField: string = "layout";
+  public static readonly restField: string = "rest";
+  public static readonly pointField: string = "point";
+  public static readonly tabWindowOffsetX: number = 120;
+  public static readonly tabWindowOffsetY: number = 20;
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
@@ -722,6 +751,8 @@ export class Resources {
     + "const found = scrollY === 0 || document.body === null ? null : find(document.body); "
     + "return found === null ? null : { tag: found.localName, check: check(found), top: found.getBoundingClientRect().top }; })()";
   public static readonly fullScreenWorld: number = 1996;
+  public static readonly paintedWorld: number = 1995;
+  public static readonly paintedScript: string = "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))";
   public static readonly fullScreenEntryTimeout: number = 1000;
   public static readonly fullScreenEntryScript: string = "new Promise(resolve => { const look = () => { if (document.fullscreenElement === null) return; "
     + "removeEventListener('fullscreenchange', look, true); removeEventListener('resize', look, true); resolve(true); }; "
@@ -754,6 +785,9 @@ export class Resources {
   public static readonly webViewClosedSessionByteLimit: number = 8 * 1024 * 1024;
   public static readonly webViewSessionVersion: number = 1;
   public static readonly webViewFormTimeout: number = 1000;
+  public static readonly webViewFormNoteTime: number = 1100;
+  public static readonly webViewHiddenFormNoteTime: number = 5100;
+  public static readonly webViewFormSettleTimeout: number = 7000;
   public static readonly webViewSessionsFolderRemoval: RmOptions = { recursive: true, force: true, maxRetries: 10, retryDelay: 50 };
   public static readonly sessionDataPath: "sessionData" = "sessionData";
   public static readonly temporaryPath: "temp" = "temp";
@@ -1141,6 +1175,30 @@ export class Resources {
   public static readonly fullScreenTopEdge: number = 4;
   public static readonly refreshZoomStep: number = 1.001;
   public static readonly fullScreenAnswerTimeout: number = 3000;
+  public static readonly fullScreenCoverTimeout: number = 2000;
+  public static readonly darkLeavingTime: number = 300;
+  public static readonly darkLeavingStyles: string = `@keyframes nol-dark-leaving { from, to { visibility: visible; } } :root:not(:fullscreen, :has(:fullscreen))::after { content: '' !important;`
+    + " display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; background: #000 !important;"
+    + " opacity: 1 !important; z-index: 2147483647 !important; pointer-events: none !important; visibility: hidden;"
+    + ` animation: nol-dark-leaving ${Resources.darkLeavingTime}ms !important; }`;
+  public static readonly fullScreenPaintedScript: string = `(() => {
+    if (document.fullscreenElement !== null) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(${JSON.stringify(Resources.darkLeavingStyles)});
+      document.adoptedStyleSheets.push(sheet);
+      const look = setInterval(() => {
+        if (document.fullscreenElement !== null)
+          return;
+        clearInterval(look);
+        setTimeout(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(t => t !== sheet); }, ${Resources.darkLeavingTime});
+      }, ${Resources.darkLeavingTime});
+    }
+    return ${Resources.paintedScript};
+  })()`;
+  public static readonly fullScreenCoverShowTimeout: number = 500;
+  public static readonly fullScreenCoverPaints: number = 2;
+  public static readonly fullScreenCoverAddress: string = "data:text/html,<body style='background:%23000'>";
+  public static readonly fullScreenCoverColor: string = "#000000";
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
@@ -1436,8 +1494,10 @@ export class Resources {
   public static readonly wheelBindingParams: object = { [Resources.nameField]: Resources.wheelBinding, [Resources.executionContextNameField]: Resources.wheelWorld };
   public static readonly historyBindingParams: object = { [Resources.nameField]: Resources.historyBinding, [Resources.executionContextNameField]: Resources.historyWorld };
   public static readonly isUnsentField: string = "isUnsent";
+  public static readonly isLostField: string = "isLost";
   public static readonly methodsWithoutBody: readonly string[] = ["GET", "HEAD", "OPTIONS"];
   public static readonly formReadScript: string = "noldovaForms()";
+  public static readonly formSettledScript: string = "noldovaFormsSettled()";
   public static readonly formPlainTypes: readonly string[] = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
   public static readonly formSecretTokens: readonly string[] = ["one-time-code", "current-password", "new-password"];
   public static readonly formCodeWords: readonly string[] = ["csc", "cvn", "cvd"];
@@ -1460,6 +1520,7 @@ export class Resources {
   const typed = new Set();
   const sealed = new WeakSet();
   const isLate = body?.hasChildNodes() === true;
+  let changedAt = -Infinity;
   let state = body?.hasChildNodes() ? "Unknown" : "Clean";
   const tell = () => {
     if (state !== "Secret")
@@ -1553,6 +1614,8 @@ export class Resources {
   };
   const hear = event => {
     const [field, ...around] = event.composedPath();
+    if (event.type === "input")
+      changedAt = performance.now();
     noteTyped(event, field);
     if (field instanceof Element && isEditable(field))
       around.filter(node => node instanceof Element && isControl(node)).forEach(node => edited.add(node));
@@ -1577,7 +1640,18 @@ export class Resources {
     const found = state === "Secret" ? state : scan(document).state;
     if (found === "Secret")
       state = found;
-    return { script, state: state === "Clean" ? found : state, isUnsent: document !== page || hasUnsent() };
+    const now = state === "Clean" ? found : state;
+    const isUnsent = document !== page || hasUnsent();
+    const isLost = isUnsent && (now !== "Clean" || [...typed].map(ref => ref.deref()).some(node => node?.isConnected === true && !isText(node) && holdsTyped(node)));
+    return { script, state: now, isUnsent, isLost };
+  };
+  globalThis.noldovaFormsSettled = async () => {
+    const [load] = performance.getEntriesByType("navigation");
+    const loadedAt = document.readyState === "loading" ? performance.now() : Math.max(load?.domContentLoadedEventStart ?? 0, load?.loadEventStart ?? 0);
+    const left = Math.max(changedAt, loadedAt > 0 ? loadedAt : -Infinity) + (document.hidden ? ${Resources.webViewHiddenFormNoteTime} : ${Resources.webViewFormNoteTime}) - performance.now();
+    if (left > 0)
+      await new Promise(resolve => setTimeout(resolve, left));
+    return {};
   };
 })()`;
   public static readonly printWorld: string = "noldova.prints";
@@ -2073,6 +2147,15 @@ export class Resources {
     browserDefaults: Resources.browserDefaultsChannel,
     chooseBrowserFile: Resources.chooseBrowserFileChannel,
     takeBrowserLinks: Resources.takeBrowserLinksChannel,
+    readOtherWindows: Resources.readOtherWindowsChannel,
+    otherWindows: Resources.otherWindowsChannel,
+    moveWindow: Resources.moveWindowChannel,
+    dragTabs: Resources.dragTabsChannel,
+    moveTabs: Resources.moveTabsChannel,
+    tabsOver: Resources.tabsOverChannel,
+    tabsArrived: Resources.tabsArrivedChannel,
+    tabsArrivedClaim: Resources.tabsArrivedClaimChannel,
+    tabsArrivedAnswer: Resources.tabsArrivedAnswerChannel,
     takeCommand: Resources.takeCommandChannel,
     takeOpenPath: Resources.takeOpenPathChannel,
     trayAvailable: Resources.trayAvailableChannel,
@@ -2095,6 +2178,8 @@ export class Resources {
     webViewClose: Resources.webViewCloseChannel,
     webViewPageCheck: Resources.webViewPageCheckChannel,
     webViewSleep: Resources.webViewSleepChannel,
+    webViewMoveLosses: Resources.webViewMoveLossesChannel,
+    activeDownloads: Resources.activeDownloadsChannel,
     webViewPanes: Resources.webViewPanesChannel,
     webViewBox: Resources.webViewBoxChannel,
     webViewDismissal: Resources.webViewDismissalChannel,
@@ -2567,6 +2652,8 @@ export class Resources {
   public static readonly windowCascadeStep: number = 32;
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
+  public static readonly layoutAskPause: number = 500;
+  public static readonly unansweredCodes: readonly FailureCode[] = [FailureCode.Unavailable, FailureCode.Disconnected, FailureCode.DeadlineExceeded, FailureCode.Cancelled];
   public static readonly notificationsRetryDelay: number = 1000;
   public static readonly settingAnswerTimeout: number = 5000;
   public static readonly updateBarrierInterval: number = 1000;
@@ -3123,6 +3210,18 @@ export class Resources {
     return `${Resources.applicationName} could not start itself apart from the terminal, so it runs in the terminal and quits when the terminal closes: ${reason}`;
   }
 
+  public static formatMovedTabsNotReleased(reason: string): string {
+    return `The tabs moved, but their pages in the window they left could not let go of their sessions: ${reason}`;
+  }
+
+  public static formatMovedTabsNotInFront(reason: string): string {
+    return `The tabs moved, but their window could not come to the front: ${reason}`;
+  }
+
+  public static formatTabsNotMoved(reason: string): string {
+    return `The tabs stayed in their window, since moving them failed: ${reason}`;
+  }
+
   public static formatOpenPathRefused(path: string): string {
     return `No module opens the path the app was launched with, so the window opened without it: ${path}`;
   }
@@ -3317,6 +3416,10 @@ export class Resources {
     return `A web view session of ${module} could not be read, so it was dropped: ${error}`;
   }
 
+  public static formatWebViewSessionLeft(module: string, error: string): string {
+    return `A web view session of ${module} could not be opened, so it stays as it is for the next start: ${error}`;
+  }
+
   public static formatWebViewSessionCut(module: string, limit: number): string {
     return `A web view session of ${module} is over ${limit} bytes, so only its current page's address, title and scroll position were kept.`;
   }
@@ -3351,6 +3454,10 @@ export class Resources {
 
   public static formatWebViewFormsNotWatched(view: string, reason: string): string {
     return `Web view ${view} has a page whose form fields could not be watched, so its text is not kept: ${reason}`;
+  }
+
+  public static formatWebViewNotMoved(module: string, view: string): string {
+    return `Web view ${view} of ${module} stays in its window, since what it holds could not be read, or would be lost without a question.`;
   }
 
   public static formatWebViewSessionNotRead(module: string, view: string, error: string): string {
@@ -3955,6 +4062,10 @@ export class Resources {
 
   public static formatWindowListUnkept(reason: string): string {
     return `The list of the open windows could not be kept, so the next start may open other windows: ${reason}`;
+  }
+
+  public static formatLayoutsNotHandedOver(reason: string): string {
+    return `The tabs stayed in their window, since the two windows' layouts could not be saved together: ${reason}`;
   }
 
   public static formatWindowStateNotForgotten(reason: string): string {

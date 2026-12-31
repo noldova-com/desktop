@@ -86,6 +86,7 @@ export class WebViewService {
   private readonly panes: OpenPanesService = inject(OpenPanesService);
   private readonly pageCover: PageCoverService = inject(PageCoverService);
   private readonly toolsLook: DeveloperToolsLookService = inject(DeveloperToolsLookService);
+  private readonly leaving: Set<string> = new Set();
   private readonly passes: LayerPressService = inject(LayerPressService);
   private readonly pressing: Map<number, WebViewHandle> = new Map();
   private shownTabs: ReadonlySet<string> = new Set();
@@ -346,7 +347,26 @@ export class WebViewService {
   }
 
   public close(handle: WebViewHandle): void {
-    this.end(handle, false);
+    this.end(handle, this.leaving.has(handle.tab.key));
+  }
+
+  public setLeaving(tab: Tab, isLeaving: boolean): void {
+    if (isLeaving)
+      this.leaving.add(tab.key);
+    else
+      this.leaving.delete(tab.key);
+    for (const handle of this.handlesOf(tab))
+      handle.frame.inert = isLeaving;
+  }
+
+  public async findMoveLossesAsync(tab: Tab): Promise<readonly WebViewSleepAnswer[]> {
+    const losses = await Promise.all(this.handlesOf(tab).map(t => this.bridge.readWebViewMoveLossesAsync(t.moduleId, t.id)));
+    return [...new Set(losses.flat())];
+  }
+
+  public withdrawOf(tab: Tab): void {
+    for (const handle of this.handlesOf(tab))
+      this.withdraw(handle);
   }
 
   public withdraw(handle: WebViewHandle): void {
@@ -363,6 +383,10 @@ export class WebViewService {
     this.clearFullScreen(handle);
     this.bridge.closeWebView(handle.moduleId, handle.id, keepsSession);
     this.remove(handle);
+  }
+
+  private handlesOf(tab: Tab): readonly WebViewHandle[] {
+    return [...this.handles.values()].filter(t => t.tab.key === tab.key);
   }
 
   private createFrame(): HTMLElement {

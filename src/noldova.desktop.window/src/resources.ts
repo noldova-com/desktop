@@ -11,7 +11,7 @@ import type { ConnectedPosition } from "@angular/cdk/overlay";
 
 import "@noldova/context.core";
 import { DockingDirection, type IconName, OverlaySide } from "@noldova/ui.components.angular";
-import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction, WebViewToolsDock } from "@noldova/desktop.protocol";
+import { EditAction, ModuleState, NotificationSeverity, WebViewAction, WebViewMenuAction, WebViewSleepAnswer, WebViewToolsDock } from "@noldova/desktop.protocol";
 
 import { BottomDockSpan } from "./app/enums/bottom-dock-span.js";
 import { ClockChoice } from "./app/enums/clock-choice.js";
@@ -39,6 +39,7 @@ export class Resources {
   public static readonly layoutEmptyDocksExpandedVersion: number = 1;
   public static readonly middlePreferredSize: number = 30;
   public static readonly dockReopenMargin: number = 2;
+  public static readonly sashPageShare: number = 0.25;
   public static readonly panelGapLook: string = "panel-card-gap";
   public static readonly panelMarginLook: string = "panel-card-margin";
   public static readonly dockMinimumLook: string = "dock-min-size";
@@ -736,6 +737,7 @@ export class Resources {
   public static readonly settingsPageKind: string = "settings page";
   public static readonly settingsPageLoading: string = "Loading the page";
   public static readonly settingsPageLoadFailed: string = "Its settings page could not be loaded.";
+  public static readonly tabSaveTimedOut: string = "Its window part did not finish saving a tab that was to move to another window in time; the tab stays.";
   public static readonly pageLoadFailed: string = "Its page could not be loaded.";
   public static readonly pageReadinessFailed: string = "The check for the page’s initial data failed.";
   public static readonly openSettingsPageLabel: string = "Open page";
@@ -899,6 +901,51 @@ export class Resources {
   public static readonly addTabToSetTitle: string = "Add the tab to a new group";
   public static readonly removeTabFromSetCommand: string = "desktop.removeTabFromGroup";
   public static readonly removeTabFromSetTitle: string = "Take the tab out of its group";
+  public static readonly moveTabToWindowCommand: string = "desktop.moveTabToWindow";
+  public static readonly moveTabToWindowTitle: string = "Move the tab to another window";
+  public static readonly tabWindowsMenu: string = "desktop.tabWindows";
+  public static readonly tabWindowsGroup: string = "desktop.tabWindowList";
+  public static readonly moveToWindowLabel: string = "Move to window";
+  public static readonly untitledWindow: string = "Untitled window";
+  public static readonly windowsField: string = "windows";
+  public static readonly windowArgument: string = "window";
+  public static readonly isNewWindowField: string = "isNewWindow";
+  public static readonly layoutField: string = "layout";
+  public static readonly restField: string = "rest";
+  public static readonly tabSetField: string = "set";
+  public static readonly lossesField: string = "losses";
+  public static readonly isSetField: string = "isSet";
+  public static readonly looksField: string = "looks";
+  public static readonly imageField: string = "image";
+  public static readonly imageGlyphField: string = "imageGlyph";
+  public static readonly pointField: string = "point";
+  public static readonly tabWindowOffsetX: number = 180;
+  public static readonly tabWindowOffsetY: number = 80;
+  public static readonly arrivingTab: string = "desktop.arriving";
+  public static readonly moveQuestionTitle: string = "Move the tab to another window?";
+  public static readonly moveQuestionManyTitle: string = "Move the tabs to another window?";
+  public static readonly moveQuestionManyText: string = "These tabs load again there:";
+  public static readonly moveQuestionConfirm: string = "Move";
+  public static readonly moveDownloadQuestion: string = "This window closes once its last tab has moved, and a download that isn’t finished stops.";
+  public static readonly moveLosses: ReadonlyMap<WebViewSleepAnswer, string> = new Map([
+    [WebViewSleepAnswer.DevicesInUse, "A call or a recording in it ends."],
+    [WebViewSleepAnswer.Sending, "What it is sending now may not arrive."],
+    [WebViewSleepAnswer.UnsavedPdf, "What you changed in the PDF is lost."],
+    [WebViewSleepAnswer.TypedText, "Text you typed there is lost."],
+    [WebViewSleepAnswer.SavedPage, "It shows a file, which you choose there again, and text you typed in it is lost."]
+  ]);
+  public static readonly moveLossUnclear: string = "The page doesn’t answer, so text you typed there may be lost.";
+  public static readonly textMoveLosses: readonly WebViewSleepAnswer[] = [WebViewSleepAnswer.TypedText, WebViewSleepAnswer.SavedPage];
+  public static readonly moveLossUnanswered: string = "The page doesn’t answer.";
+  public static readonly shortMoveLosses: ReadonlyMap<WebViewSleepAnswer, readonly string[]> = new Map([
+    [WebViewSleepAnswer.DevicesInUse, ["a call or a recording ends"]],
+    [WebViewSleepAnswer.Sending, ["what it is sending now may not arrive"]],
+    [WebViewSleepAnswer.UnsavedPdf, ["what you changed in the PDF is lost"]],
+    [WebViewSleepAnswer.TypedText, ["text you typed is lost"]],
+    [WebViewSleepAnswer.SavedPage, ["you choose its file again", "text you typed is lost"]]
+  ]);
+  public static readonly shortMoveLossUnclear: string = "text you typed may be lost, as the page doesn’t answer";
+  public static readonly shortMoveLossUnanswered: string = "the page doesn’t answer";
   public static readonly addToTabSetLabel: string = "Add to group";
   public static readonly newTabSetLabel: string = "New group";
   public static readonly leaveTabSetLabel: string = "Remove from group";
@@ -2288,6 +2335,22 @@ export class Resources {
   public static formatSearchPlaceholder(names: readonly string[]): string {
     const listed = names.length < 2 ? names.join(String.empty) : [names.slice(0, -1).join(", "), ...names.slice(-1)].join(" and ");
     return `Search ${listed}`;
+  }
+
+  public static formatMoveQuestion(title: string, losses: readonly WebViewSleepAnswer[]): string {
+    const unclear = Resources.losesText(losses) ? Resources.moveLossUnanswered : Resources.moveLossUnclear;
+    const told = losses.includes(WebViewSleepAnswer.SavedPage) ? losses.filter(t => t !== WebViewSleepAnswer.TypedText) : losses;
+    return [`“${title}” loads again in the other window.`, ...told.map(t => Resources.moveLosses.get(t) ?? unclear)].join(" ");
+  }
+
+  public static formatMoveLosses(losses: readonly WebViewSleepAnswer[]): string {
+    const unclear = Resources.losesText(losses) ? Resources.shortMoveLossUnanswered : Resources.shortMoveLossUnclear;
+    const texts = [...new Set(losses.flatMap(t => Resources.shortMoveLosses.get(t) ?? [unclear]))];
+    return `${[texts.slice(0, -1).join(", "), ...texts.slice(-1)].filter(t => t.length > 0).join(", and ")}.`;
+  }
+
+  private static losesText(losses: readonly WebViewSleepAnswer[]): boolean {
+    return losses.some(t => Resources.textMoveLosses.includes(t));
   }
 
   public static formatTabSetsDropped(reason: string): string {

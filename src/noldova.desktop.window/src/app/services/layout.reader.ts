@@ -17,6 +17,7 @@ import { DockSide } from "../enums/dock-side.js";
 import { SplitAxis } from "../enums/split-axis.js";
 import { Dock } from "../models/layout/dock.js";
 import { DocumentGroup } from "../models/layout/document-group.js";
+import { DocumentLook } from "../models/document-look.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
 import { Layout } from "../models/layout/layout.js";
 import type { LayoutNode } from "../models/layout/layout.node.js";
@@ -49,6 +50,14 @@ export class LayoutReader {
     const moves = LayoutReader.readMoves(value, formerNames);
     const titles = json.readObject(Resources.titlesField);
     return new Map(Object.keys(titles.toJson()).map(t => [moves.get(t)?.key ?? t, titles.readString(t)]));
+  }
+
+  public static readLooks(value: unknown): ReadonlyMap<string, DocumentLook> {
+    const json = JsonReader.fromValue(value);
+    if (!json.hasField(Resources.looksField))
+      return new Map();
+    const looks = json.readObject(Resources.looksField);
+    return new Map(Object.keys(looks.toJson()).map(t => [t, DocumentLook.fromPicture(looks.readObject(t))]));
   }
 
   public static readTabSets(value: unknown, formerNames: ReadonlyMap<string, string> = new Map()): TabSets {

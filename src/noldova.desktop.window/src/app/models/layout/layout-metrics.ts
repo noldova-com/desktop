@@ -11,10 +11,11 @@ import { DockSide } from "../../enums/dock-side.js";
 import { SplitAxis } from "../../enums/split-axis.js";
 
 export class LayoutMetrics {
-  public static readonly none: LayoutMetrics = new LayoutMetrics(0, 0, 0, 0, 0,
+  public static readonly none: LayoutMetrics = new LayoutMetrics(0, 0, 0, 0, 0, 0,
     { [SplitAxis.Horizontal]: 0, [SplitAxis.Vertical]: 0 }, { [DockSide.Left]: 0, [DockSide.Right]: 0, [DockSide.Bottom]: 0 });
 
   public readonly gap: number;
+  public readonly dockGap: number;
   public readonly margin: number;
   public readonly dockMinimum: number;
   public readonly strip: number;
@@ -22,9 +23,10 @@ export class LayoutMetrics {
   public readonly groupMinimums: Readonly<Record<SplitAxis, number>>;
   public readonly dockSizes: Readonly<Record<DockSide, number>>;
 
-  public constructor(gap: number, margin: number, dockMinimum: number, strip: number, documentMinimum: number,
+  public constructor(gap: number, dockGap: number, margin: number, dockMinimum: number, strip: number, documentMinimum: number,
     groupMinimums: Readonly<Record<SplitAxis, number>>, dockSizes: Readonly<Record<DockSide, number>>) {
     this.gap = gap;
+    this.dockGap = dockGap;
     this.margin = margin;
     this.dockMinimum = dockMinimum;
     this.strip = strip;
@@ -40,7 +42,8 @@ export class LayoutMetrics {
     };
     const minimums = Resources.groupMinimumLooks;
     const sizes = Resources.dockSizeLooks;
-    return new LayoutMetrics(read(Resources.panelGapLook), isEdgeToEdge ? 0 : read(Resources.panelMarginLook), read(Resources.dockMinimumLook),
+    const gap = read(Resources.panelGapLook);
+    return new LayoutMetrics(gap, isEdgeToEdge ? 0 : gap, isEdgeToEdge ? 0 : read(Resources.panelMarginLook), read(Resources.dockMinimumLook),
       read(Resources.dockStripLook), read(Resources.documentMinimumLook),
       { [SplitAxis.Horizontal]: read(minimums[SplitAxis.Horizontal]), [SplitAxis.Vertical]: read(minimums[SplitAxis.Vertical]) },
       { [DockSide.Left]: read(sizes[DockSide.Left]), [DockSide.Right]: read(sizes[DockSide.Right]), [DockSide.Bottom]: read(sizes[DockSide.Bottom]) });

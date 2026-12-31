@@ -39,6 +39,7 @@ import { TabDragService } from "../../services/tab-drag.service.js";
 import { TabFocusService } from "../../services/tab-focus.service.js";
 import { TabLabelService } from "../../services/tab-label.service.js";
 import { TabSetMenuService } from "../../services/tab-set-menu.service.js";
+import { TabWindowMenuService } from "../../services/tab-window-menu.service.js";
 import { TabSetService } from "../../services/tab-set.service.js";
 import { TabRenameService } from "../../services/tab-rename.service.js";
 import { TabRowService } from "../../services/tab-row.service.js";
@@ -171,6 +172,7 @@ export class TabGroupComponent {
     const strips = inject(TabStripService);
     inject(TabDestinationsService);
     inject(TabSetMenuService);
+    inject(TabWindowMenuService);
     effect(() => strips.setOverflowing(this.group().id, this.isOverflowing()));
     effect(() => {
       const group = this.group();

@@ -48,6 +48,7 @@ import type { DeveloperToolsLook } from "../models/developer-tools-look.js";
 import { FieldMenuRequest } from "../models/field-menu-request.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { JsonValueCheck } from "../models/json-value-check.js";
+import { OtherWindow } from "../models/other-window.js";
 import { PageBox } from "../models/page-box.js";
 import { QuitQuestion } from "../models/quit-question.js";
 import type { SaveFailure } from "../models/save-failure.js";
@@ -56,6 +57,7 @@ import { StartupState } from "../models/startup-state.js";
 import { UpdateState } from "../models/update-state.js";
 import { WebViewPageCheck } from "../models/web-view-page-check.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
+import { WindowPoint } from "../models/window-point.js";
 import { Resources } from "../../resources.js";
 import { FullScreenExitService } from "./full-screen-exit.service.js";
 import { IssuedFileGrantsReader } from "./issued-file-grants.reader.js";
@@ -178,8 +180,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     return Object.isNull(layout) ? null : JsonReader.fromValue(layout).toJson();
   }
 
-  public async writeLayoutAsync(layout: JsonObject): Promise<void> {
-    PreloadBridgeService.readAnswer(await this.bridge.writeLayout(layout));
+  public async writeLayoutAsync(layout: JsonObject, otherwise?: JsonObject, move?: string): Promise<void> {
+    PreloadBridgeService.readAnswer(await (Object.isUndefined(otherwise) ? this.bridge.writeLayout(layout) : this.bridge.writeLayout(layout, otherwise, move)));
   }
 
   public requestAsync(method: string, payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
@@ -456,6 +458,39 @@ export class PreloadBridgeService extends ClipboardWriter {
     return await this.bridge.actOnWindow(action) === true;
   }
 
+  public async readOtherWindowsAsync(): Promise<readonly OtherWindow[]> {
+    return OtherWindow.listFrom(await this.bridge.readOtherWindows());
+  }
+
+  public onOtherWindows(listener: (windows: readonly OtherWindow[]) => void): () => void {
+    return this.bridge.onOtherWindows(t => listener(OtherWindow.listFrom(t)));
+  }
+
+  public moveWindowAsync(x: number, y: number): Promise<boolean> {
+    return this.bridge.moveWindow(x, y);
+  }
+
+  public dragTabsAsync(point: WindowPoint | null, isSet: boolean = false): Promise<boolean> {
+    return this.bridge.dragTabs(Object.isNull(point) ? null : { [Resources.xField]: point.x, [Resources.yField]: point.y, [Resources.isSetField]: isSet });
+  }
+
+  public moveTabsAsync(move: JsonObject): Promise<boolean> {
+    return this.bridge.moveTabs(move);
+  }
+
+  public onTabsOver(listener: (point: WindowPoint | null, isSet: boolean) => void): () => void {
+    return this.bridge.onTabsOver(t => {
+      const reader = Object.isNull(t) ? null : JsonReader.fromValue(t);
+      listener(Object.isNull(reader) ? null : WindowPoint.from(reader), reader?.readBoolean(Resources.isSetField) ?? false);
+    });
+  }
+
+  public onTabsArrived(reserve: (arrival: JsonReader) => (() => void) | null, takeAsync: (arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>) => Promise<void>): () => void {
+    return this.bridge.onTabsArrived(t => {
+      void this.takeArrivedAsync(JsonReader.fromValue(t), reserve, takeAsync);
+    });
+  }
+
   public async takeCommandAsync(): Promise<CommandRun | null> {
     const command = await this.bridge.takeCommand();
     return Object.isNull(command) ? null : CommandRun.fromJson(command);
@@ -621,6 +656,15 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public async checkWebViewPageAsync(moduleId: string, view: string, isLast: boolean): Promise<WebViewPageCheck> {
     return WebViewPageCheck.fromAnswer(await this.bridge.checkWebViewPage(moduleId, view, isLast));
+  }
+
+  public hasActiveDownloadsAsync(): Promise<boolean> {
+    return this.bridge.hasActiveDownloads();
+  }
+
+  public async readWebViewMoveLossesAsync(moduleId: string, view: string): Promise<readonly WebViewSleepAnswer[]> {
+    const answer = await this.bridge.readWebViewMoveLosses(moduleId, view);
+    return Array.isArray(answer) ? answer.map(t => Object.values(WebViewSleepAnswer).find(u => u === t) ?? WebViewSleepAnswer.Unclear) : [];
   }
 
   public async sleepWebViewAsync(moduleId: string, view: string, isOnlyAsked: boolean): Promise<WebViewSleepAnswer | null> {
@@ -849,6 +893,23 @@ export class PreloadBridgeService extends ClipboardWriter {
     };
   }
 
+  private async takeArrivedAsync(arrival: JsonReader, reserve: (arrival: JsonReader) => (() => void) | null,
+    takeAsync: (arrival: JsonReader, answerAsync: (layout: JsonObject | null) => Promise<boolean>) => Promise<void>): Promise<void> {
+    const id = arrival.readString(Resources.idField);
+    const release = reserve(arrival);
+    if (Object.isNull(release)) {
+      await this.bridge.answerTabsArrived(id, null);
+      return;
+    }
+    try {
+      if (await this.bridge.claimTabsArrived(id))
+        await takeAsync(arrival, t => this.bridge.answerTabsArrived(id, t));
+    }
+    finally {
+      release();
+    }
+  }
+
   private async readRequestAsync(method: string, payload: JsonValue, id: number): Promise<JsonValue> {
     return PreloadBridgeService.readAnswer(await this.bridge.request(method, payload, id));
   }
@@ -955,6 +1016,15 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readInFront))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onInFront))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWindow))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readOtherWindows))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onOtherWindows))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.moveWindow))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.dragTabs))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.moveTabs))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onTabsOver))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onTabsArrived))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.claimTabsArrived))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerTabsArrived))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeCommand))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeOpenPath))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openWebView))) &&
@@ -983,6 +1053,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.closeWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.checkWebViewPage))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.sleepWebView))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readWebViewMoveLosses))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.hasActiveDownloads))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepWebViewPanes))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.keepWebViews))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.expectWebView))) &&

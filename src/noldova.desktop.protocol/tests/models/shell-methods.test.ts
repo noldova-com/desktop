@@ -67,8 +67,8 @@ export class ShellMethodsTests {
   @TestMethod
   public namesTheWindowStateMethods(): void {
     Assert.areEqual(
-      JSON.stringify(["desktop.readWindowBounds", "desktop.writeWindowBounds", "desktop.readWindowLayout", "desktop.writeWindowLayout", "desktop.forgetWindowState"]),
-      JSON.stringify([ShellMethods.readWindowBounds, ShellMethods.writeWindowBounds, ShellMethods.readWindowLayout, ShellMethods.writeWindowLayout, ShellMethods.forgetWindowState]
+      JSON.stringify(["desktop.readWindowBounds", "desktop.writeWindowBounds", "desktop.readWindowLayout", "desktop.writeWindowLayout", "desktop.writeWindowLayouts", "desktop.forgetWindowState"]),
+      JSON.stringify([ShellMethods.readWindowBounds, ShellMethods.writeWindowBounds, ShellMethods.readWindowLayout, ShellMethods.writeWindowLayout, ShellMethods.writeWindowLayouts, ShellMethods.forgetWindowState]
         .map(t => t.text)));
   }
 

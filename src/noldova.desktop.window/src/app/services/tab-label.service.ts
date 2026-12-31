@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.js";
+import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import { DocumentHeading } from "../models/document-heading.js";
 import { DocumentLook } from "../models/document-look.js";
 import { KnownIcon } from "../models/known-icon.js";
@@ -32,6 +33,8 @@ export class TabLabelService {
   private readonly waiting: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly notes: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly looks: WritableSignal<ReadonlyMap<string, readonly [Tab, DocumentLook]>> = signal(new Map());
+  private readonly awaitedTitles: Set<string> = new Set();
+  private readonly awaitedPictures: Set<string> = new Set();
 
   public register(name: string, label: TabLabel): void {
     this.labels.update(t => new Map([...t, [name, label]]));
@@ -73,6 +76,36 @@ export class TabLabelService {
     return this.notes().get(tab.key) ?? null;
   }
 
+  public awaitLabels(tabs: readonly Tab[]): () => void {
+    for (const { key } of tabs) {
+      this.awaitedTitles.add(key);
+      this.awaitedPictures.add(key);
+    }
+    return () => {
+      for (const { key } of tabs) {
+        this.awaitedTitles.delete(key);
+        this.awaitedPictures.delete(key);
+      }
+    };
+  }
+
+  public awaitsTitle(tab: Tab): boolean {
+    return this.awaitedTitles.has(tab.key);
+  }
+
+  public bring(tab: Tab, title: string, look: DocumentLook): void {
+    if (this.awaitedTitles.has(tab.key))
+      this.setTitle(tab, title);
+    if (this.awaitedPictures.has(tab.key))
+      this.setLook(tab, this.lookOf(tab).withPictureOf(look));
+  }
+
+  public changeLook(tab: Tab, from: DocumentLook, change: IDocumentUpdate): void {
+    this.setLook(tab, from.updated(change));
+    if (DocumentLook.changesPicture(change))
+      this.awaitedPictures.delete(tab.key);
+  }
+
   public setLook(tab: Tab, look: DocumentLook): void {
     this.looks.update(t => new Map([...t, [tab.key, [tab, look]]]));
   }
@@ -87,6 +120,7 @@ export class TabLabelService {
   }
 
   public setTitle(tab: Tab, title: string): void {
+    this.awaitedTitles.delete(tab.key);
     this.titles.update(t => new Map([...t, [tab.key, title]]));
   }
 
@@ -108,6 +142,10 @@ export class TabLabelService {
 
   public setHeading(tab: Tab, heading: DocumentHeading): void {
     this.setTitle(tab, heading.title);
+    this.setBreadcrumb(tab, heading);
+  }
+
+  public setBreadcrumb(tab: Tab, heading: DocumentHeading): void {
     this.breadcrumbs.update(t => new Map([...t, [tab.key, heading.breadcrumb]]));
     this.breadcrumbIcons.update(t => new Map([...t].filter(([key]) => key !== tab.key).concat(Object.isNull(heading.icon) ? [] : [[tab.key, heading.icon]])));
   }

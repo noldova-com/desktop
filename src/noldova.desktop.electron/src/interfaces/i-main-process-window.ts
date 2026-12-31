@@ -46,6 +46,7 @@ export interface IMainProcessWindow {
   restore(): void;
   focus(): void;
   close(): void;
+  destroy(): void;
   on(event: "close", listener: (event: IPreventableEvent) => void): unknown;
   on(event: "resize", listener: () => void): unknown;
   on(event: "resized", listener: () => void): unknown;

@@ -77,6 +77,15 @@ describe("Layout", () => {
     expect(() => initial.openView(new ViewTab("gone.view"), registry)).toThrow(ArgumentException);
   });
 
+  it("takes over what another layout shows, unless that shows no document, and tells whether two show the same", () => {
+    const shown = initial.openDocument(plan).openDocument(todo);
+    const other = shown.activate(plan);
+
+    expect([other, initial].map(t => shown.withSelectionOf(t).documents.active)).toEqual([plan, todo]);
+    expect([initial.hasSelectionOf(initial), initial.hasSelectionOf(shown), shown.hasSelectionOf(initial), shown.hasSelectionOf(other)]).toEqual([true, false, false, false]);
+    expect(shown.withSelectionOf(other).hasSelectionOf(other)).toBe(true);
+  });
+
   it("maximizes an open dock, folding each other open dock, and gives both back on a second press", () => {
     const opened = initial.openView(terminal, registry).toggleDock(DockSide.Bottom);
     const maximized = opened.toggleMaximized(DockSide.Left);

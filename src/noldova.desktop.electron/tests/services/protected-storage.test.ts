@@ -81,4 +81,25 @@ export class ProtectedStorageTests {
 
     Assert.isFalse(await new ProtectedStorage(host, "win32").isProtectedInTimeAsync());
   }
+
+  @TestMethod
+  @TestData("protects", "true,false")
+  @TestData("protects nothing", "false,true")
+  @TestData("can't encrypt", "false,true")
+  @TestData("doesn't answer in time", "false,false")
+  @TestData("fails to say whether it can encrypt", "false,false")
+  @TestData("fails to encrypt", "false,false")
+  public async tellsASystemThatProtectsNothingFromOneThatIsLateOrFails(way: string, expected: string): Promise<void> {
+    const host = new FakeSecretStorageHost();
+    host.hasFixedKey = way === "protects nothing";
+    host.isAvailable = way !== "can't encrypt";
+    host.encryptFailure = way === "fails to encrypt" ? new Error("The keyring is gone.") : null;
+    if (way === "fails to say whether it can encrypt")
+      host.answer = Promise.reject(new Error("The app isn't ready."));
+    if (way === "doesn't answer in time")
+      host.answer = Promise.withResolvers<boolean>().promise;
+    const storage = new ProtectedStorage(host, "linux", 1);
+
+    Assert.areEqual(expected, [await storage.isProtectedInTimeAsync(), await storage.isUnprotectedInTimeAsync()].join(","));
+  }
 }

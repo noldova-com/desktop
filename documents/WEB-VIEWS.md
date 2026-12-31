@@ -216,7 +216,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
 - A session lives in its profile's folder, encrypted with the system's secret storage, since a page's state can hold what a person typed.
   Where the system protects no secrets, as on a Linux desktop without a keyring, nothing is kept, and the main log says so once; what an earlier start kept stays for a start whose keyring answers.
   A keyring that hasn't answered within 5 seconds counts as none until it answers, so no view and no quit waits longer for it.
-  A view that opened without its kept session for that reason saves nothing over it, so the next start still finds it.
+  A view that opened without its kept session for that reason, or since the system couldn't open the file, saves nothing over it, so the next start still finds it.
   On macOS, the app's process still ends only once the person has answered the Keychain's question, since Electron waits for that answer.
   No window, module or page can read one.
 - A module can also [take single pages out](#taking-pages-out-of-kept-sessions) of the sessions.
@@ -225,6 +225,7 @@ A view opened with a `sessionKey` comes back after a restart as a browser's tab 
   When the sessions can't be removed, the clear fails as `Unavailable`, and the main log says why.
   It stays when the window reloads, when the app quits and when the module's window part ends.
   On start, the window names its open panes once its layout is read, and the sessions of any other pane are dropped.
+  A window that found no layout it can read names them once it has saved one of its own.
 
 ### A sleeping view
 
@@ -266,6 +267,29 @@ Which views sleep, and when, is the module's decision; the main process decides 
 - The session of a sleeping view is a kept one: taking pages out, clearing the profile, and closing the pane or its window reach it as any other.
 - Where the system protects no secrets, or a file can't be written, the session stays in memory instead, for one opening, and ends with the app.
   Nothing is then written, and taking pages out reaches the memory even when the call fails for the files.
+
+### Moving a view to another window
+
+- A view whose tab moves to another window, as [WINDOW.md](WINDOW.md#several-windows) says, opens there with a copy of its session, which its opening navigation restores, and closes in the first window only once the other one has the tab.
+  The page loads again, so what only its scripts held is gone, as after a restart.
+- Before it copies, the main process reads each page's history, text and scroll once more, so what the person typed since the last save comes along; from the question until then, the views of the tabs take no input.
+  The engine notes what a person types up to a second later, or five in a hidden page, and so it does with text it restores as a page loads.
+  So the main process first waits until that time has passed since the page loaded and since the last change to a field; after that, it waits for nothing.
+  When it can't read a page's history in 3 tries, or the move would now lose something the person wasn't asked about, no tab moves and the main process logs it.
+- Once the sessions are copied, the main process reads each copy that has to hold its page's text, and when one doesn't, since a later save or a removal took it out, no tab moves.
+- No tab moves either when `clearProfileAsync` or `removeKeptEntriesAsync` ran at any time between the start of the move and its decision, for whatever profile, since it may have taken out of the copies what a page's check still counted on.
+  One that comes while the main process writes the other window's layout waits for that write; after it, it reaches the moved tabs' sessions as any others.
+- The copy never replaces a session the other window has, and it stays while the other window hasn't told that it shows the pane, whatever other panes it tells.
+  When the tabs don't move, the main process removes the copies the other window hasn't told of, so a session that window made itself for the same pane meanwhile stays, and the first window's sessions were never touched.
+  A session of either window that a move could not remove isn't read again while the app runs: the main process tries once more when a view asks for it or the tabs move again, and spares what a view saved in its place.
+  Once the other window has the tabs, the main process drops the first window's sessions of them, and the web views the move started with save none again, so the tabs can come back.
+  A web view that opened for the same pane since then isn't one of them, and keeps saving.
+- Where the system protects no secrets, the copy stays in memory, so it is there for this move and not after a restart.
+- `findMoveLossesAsync` of the host answers everything the move would lose, with the reasons of [a sleeping view](#a-sleeping-view): `DevicesInUse`, `Sending`, `UnsavedPdf`, and `TypedText` or `Unclear`, and with `SavedPage`, which only a move has.
+  The host waits and reads the page for that answer as it does before it copies, so it judges the session the move would take along.
+  Text that session holds isn't lost, so it gives no reason; a password, a field the page forbids to keep and text in an editor of the page's own do.
+  A page whose form state the session doesn't hold, such as one with a password in another frame, one whose history was removed while it was open, or one too large to keep, and a view without a session lose any typed text, and a page with a frame that doesn't answer is unclear.
+  A view that shows a file of the computer gives `SavedPage`: the right to open the file stays with the first window, so the person chooses it again in the other one.
 
 ### The same text at the top
 
@@ -344,6 +368,12 @@ A page that asks for full screen, such as from a video's button, fills the displ
   The page then sees itself enter and leave, and can ask again on the person's next press.
 - The page covers the whole window, the top row, the tabs, the docks and any open dialog or layer included, and the window fills its display.
   On macOS too this is the system's own full screen, in a space of its own on the window's display, so every other display keeps its menu bar and its Dock.
+  The system shows the change by fading a picture of the window before it into one after it, so a plain dark cover lies over the whole window before the change starts, entering and leaving, until the window and the page have painted at their new size: nobody sees the page at its old size, or what is behind a window that isn't solid.
+  Whether a change is covered is settled once, before the system hears of it: a cover that isn't loaded yet, fails, or hasn't painted within half a second stays away for that whole change, also when the page turns it round, so none ever shows halfway.
+  Such a change looks as the system alone makes it; it is rare, since the window loads its cover when its first web view comes.
+  As the page leaves, the page itself is dark for its first 300 milliseconds out of full screen, since it takes its old size a moment before the cover can be over it; the dark part takes no presses.
+  A page that leaves again before macOS was told of its change moves no window.
+  The cover goes after 2 seconds at the latest, as when the page hangs, and at once when the system refuses the change; when the person leaves with the system's own button, the system has started before Desktop hears of it, and nothing covers that.
   A window already in full screen stays as it is.
 - When another view's page is let in meanwhile, it takes the window over from the first view's, whose place in the window is empty until the full screen ends; once either page leaves, the engine ends the other's too, and both views are back in their places.
 - As the page enters, Desktop shows a notice over it with the site's name, such as "example.com", and "Press Esc to exit full screen"; a page without an origin is called "This page".
@@ -1416,7 +1446,7 @@ On Windows, restoring a file outside the person's home folder after a restart re
 If an editor replaced it since then, the person must choose it again.
 Links to sections keep the section in the displayed address and in the tab's history.
 A missing or unreadable file leaves the tab open with a notice.
-Copies and recently closed tabs keep the display name and their web history but require a new choice for each saved page.
+Copies, recently closed tabs and tabs moved to another window keep the display name and their web history but require a new choice for each saved page.
 
 Call `chooseBrowserFileAsync()` from the notice in the focused window to let the person choose a saved page in the system dialog.
 The caller supplies no path or starting folder.
