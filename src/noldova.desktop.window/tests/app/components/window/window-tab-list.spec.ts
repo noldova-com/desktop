@@ -1063,6 +1063,72 @@ describe("The document tabs of a window with browser-style tabs", () => {
       expect(row.scrollLeft).toBe(0);
     });
 
+    for (const key of ["Enter", "Escape"] as const) {
+      it(`shows the current tab whole after ${key} closes the card of a group whose long name no longer fits in the row`, async () => {
+        const count = 40;
+        await renderAsync(notes(count), "win32", "Top");
+        const row = DomFixture.one(root, `${strip} .nol-tab-group-scroller`);
+        const edge = (selector: string): number => DomFixture.one(row, selector).getBoundingClientRect().right - row.getBoundingClientRect().right;
+        root.style.width = `${root.offsetWidth + row.scrollWidth - row.clientWidth + 2}px`;
+        await settleAsync();
+        await TestBed.inject(TabSetService).commands[0]?.runAsync({ tab: note(`note ${count - 1}`).key });
+        await vi.waitFor(() => expect(document.activeElement).toBe(openCard().querySelector("input")));
+        await settleAsync();
+        const field = DomFixture.oneOf(openCard(), "input", HTMLInputElement);
+        field.value = "A long trip around the whole world in spring";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        await settleAsync();
+        const nameEdge = edge("nol-tab-set-head");
+        await press(field, key);
+        await vi.waitFor(() => expect(card()).toBeNull());
+        await settleAsync();
+
+        expect(nameEdge).toBeGreaterThan(1);
+        expect(edge("nol-tab.nol-tab-selected")).toBeLessThan(1);
+        expect(document.activeElement).toBe(button());
+      });
+
+      it(`keeps the current tab whole after ${key} closes the card of a group whose name is cut at the row's start, and leaves a row the person scrolled away from the name`, async () => {
+        const count = 40;
+        await renderAsync(notes(count), "win32", "Top");
+        const row = DomFixture.one(root, `${strip} .nol-tab-group-scroller`);
+        const overhang = (): number => DomFixture.one(row, "nol-tab.nol-tab-selected").getBoundingClientRect().right - row.getBoundingClientRect().right;
+        const cut = (): number => row.getBoundingClientRect().left - head().getBoundingClientRect().left;
+        const groups = TestBed.inject(TabSetService);
+        groups.create([note(`note ${count - 4}`)], "Trip");
+        await settleAsync();
+        root.style.width = `${root.offsetWidth + cut() - head().offsetWidth / 2}px`;
+        await settleAsync();
+        const [cutBefore, wholeBefore] = [cut(), overhang()];
+        const openCardAsync = async (): Promise<HTMLInputElement> => {
+          button().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+          await settleAsync();
+          await vi.waitFor(() => expect(document.activeElement).toBe(openCard().querySelector("input")));
+          return DomFixture.oneOf(openCard(), "input", HTMLInputElement);
+        };
+        const overhangs: number[] = [];
+        for (const name of ["Trip", "Trips"]) {
+          const field = await openCardAsync();
+          field.value = name;
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          await settleAsync();
+          await press(field, key);
+          await vi.waitFor(() => expect(card()).toBeNull());
+          await settleAsync();
+          overhangs.push(overhang());
+        }
+        await openCardAsync();
+        row.scrollLeft = 0;
+        await vi.waitFor(() => expect(card()).toBeNull());
+        await settleAsync();
+
+        expect(cutBefore).toBeGreaterThan(1);
+        expect(wholeBefore).toBeLessThan(1);
+        expect(overhangs.map(t => Math.abs(t) < 1)).toEqual([true, true]);
+        expect(row.scrollLeft).toBe(0);
+      });
+    }
+
     it("keeps the current tab whole in a full row when a group is made, named, folded and taken apart", async () => {
       const count = 40;
       await renderAsync(notes(count), "win32", "Top");

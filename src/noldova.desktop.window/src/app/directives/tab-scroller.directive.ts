@@ -18,7 +18,6 @@ import { Resources } from "../../resources.js";
   exportAs: "nolTabScroller",
   host: {
     "(wheel)": "scrollAcross($event)",
-    "(scroll)": "scrolled()",
     "(focusin)": "revealFocused($event)"
   }
 })
@@ -60,7 +59,12 @@ export class TabScrollerDirective {
         this.revealActive();
       this.follow();
     });
-    inject(DestroyRef).onDestroy(() => this.observer.disconnect());
+    const listening = new AbortController();
+    this.host.ownerDocument.defaultView?.addEventListener(Resources.scrollEvent, event => this.scrolled(event), { capture: true, signal: listening.signal });
+    inject(DestroyRef).onDestroy(() => {
+      listening.abort();
+      this.observer.disconnect();
+    });
     afterNextRender(() => {
       this.observer.observe(this.host);
       this.observer.observe(this.actionBar());
@@ -117,9 +121,13 @@ export class TabScrollerDirective {
   protected revealFocused(event: FocusEvent): void {
     if (event.target instanceof HTMLElement && event.target.matches(Resources.tabKeySelector))
       this.reveal(event.target);
+    else if (this.isHeld())
+      this.host.scrollLeft = this.followedScroll;
   }
 
-  protected scrolled(): void {
+  private scrolled(event: Event): void {
+    if (event.target !== this.host)
+      return;
     if (this.host.scrollLeft === this.followedScroll)
       this.placeThumb();
     else

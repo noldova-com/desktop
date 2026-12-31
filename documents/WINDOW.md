@@ -155,6 +155,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Whenever the active tab changes, by a click, the keyboard, "Show all tabs" or a command, it scrolls into view whole, between the row's start and its buttons, as does any tab of the row that takes the focus; the row scrolls and nothing around it does.
   A tab that anything else scrolls into view, such as the kit while the person renames it, stops between the row's start and its buttons too.
   When the buttons change width, the active tab scrolls into view again; when a tab changes size, an active tab that lay whole stays whole, and a row the person scrolled it out of stays where it is.
+  While a group's card is open the row doesn't scroll by itself, so the card stays at its name, and the focus that comes back to the name as the card closes doesn't scroll it either; once the card is closed the active tab scrolls into view as above, unless the person scrolled the row meanwhile, which closes the card.
   This holds for the documents' groups as for the docks', and the arrow keys, Home and End move along every tab of the group, making the tab they reach the active one, which scrolls into view and takes the focus.
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
@@ -364,6 +365,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The group shows as one tinted piece that starts with its name and a dot in its color; a click on the name folds the group to that name and the number of its tabs, which a group without a name shows in the name's place alone, beside the selected tab when the group holds it, and another opens it.
   A tab's menu makes a group, adds the tab to one or takes it out again; a tab dropped on the middle of a tab without a group makes a group of the two, one dropped between two tabs of a group or on its name joins it, and a group dragged by its name moves whole.
   A tab that opens after a tab of a group joins that group, and a group goes with its last tab.
+  A new group made from a tab's menu opens its card by itself once the row stands still.
   A right click or F2 on the name opens the group's card with its name, its color, the rows modules add at the menu place `desktop.tabSet`, Ungroup and Close; the arrow keys of the row or the panel stop at the name too, and Show all tabs lists the tabs under their groups.
   A row whose command is disabled shows so and leaves the card open.
   A view that stands among the documents can be in a group as a document's tab can; one in a dock can't.
