@@ -267,8 +267,8 @@ export class TerminalHostConnectorTests {
     const starter = new InProcessStarter();
     const link = new HeldTerminalLink(TerminalHostConnectorTests.create(dataDirectory, starter, 1_000), new PassThrough());
     const name = new HeldTerminalName("notes", "shell");
-    const accounts = mock.method(PeerAccountCheck.prototype, "isSameAccount", () => isRefusedByHost);
     using _owner = OwnershipLock.acquire(new DataDirectory(path.dirname(new TerminalHostOptions(dataDirectory).libraryFolder)));
+    const accounts = mock.method(PeerAccountCheck.prototype, "isSameAccount", () => isRefusedByHost);
     try {
       const endpoint = String(await LocalEndpointFixture.openAsync(server, dataDirectory.terminalHostSocket));
       await TerminalHostConnectorTests.publishAsync(dataDirectory, endpoint, ended.pid ?? 0);
