@@ -8,7 +8,7 @@
   "pseudoTerminals": true,
   "switchSetting": "clock.enabled",
   "contributes": {
-    "methods": ["clock.time", "clock.record", "clock.freeze"],
+    "methods": ["clock.time", "clock.record", "clock.freeze", "clock.hear", "clock.stopHearing"],
     "events": ["clock.ticked"],
     "commands": ["clock.tick", "clock.pause", "clock.beginWork", "clock.finishWork", "clock.keepAwake", "clock.letSleep", "clock.offerEntries", "clock.startProgram", "clock.attachProgram", "clock.stopProgram", "clock.showFace", "clock.hideFace"],
     "notifications": ["clock.alarm", "clock.sync"],

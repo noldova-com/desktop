@@ -10,7 +10,7 @@ import type { Provider, Signal, Type } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import type { AgentControlState, SettingScope, WebViewDownload } from "@noldova/desktop.protocol";
 import { Fake, type UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import type { DockSide, IKeptTabGroup, IWindowDialog, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
+import type { DockSide, IKeptTabGroup, IWindowDialog, IWindowMicrophone, IWindowPalette, IWindowPartContext, IWindowSecrets, IWindowWebViews, TimeFormatService } from "@noldova/desktop.window";
 
 /**
  * The formats a module's tests give {@link TimeFormatService}, in place of the
@@ -141,6 +141,12 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * and answers of its own.
    */
   public readonly secrets: FakeWindowSecrets;
+
+  /**
+   * The fake that stands in for {@link IWindowPartContext.microphone}, with
+   * calls and answers of its own.
+   */
+  public readonly microphone: FakeWindowMicrophone;
 
   /**
    * The formats {@link FakeWindowPartContext.timeFormats} writes in, the
@@ -2251,8 +2257,8 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public raiseDependencyChanged(moduleId: string, isActive: boolean): void;
 
   /**
-   * The fakes it holds, its web views and secrets, which {@link Fake.beStrict} makes strict
-   * with it.
+   * The fakes it holds, its web views, secrets and microphone, which
+   * {@link Fake.beStrict} makes strict with it.
    *
    * @returns The fakes it holds.
    *
@@ -2609,6 +2615,71 @@ export declare class FakeWindowWebViews extends Fake<IWindowWebViews> implements
    * ```
    */
   public raiseDownload(download: WebViewDownload): void;
+}
+
+/**
+ * A fake of {@link IWindowPartContext.microphone}, the app's own microphone as
+ * a window part sees it. Its signals throw {@link UnansweredCallException},
+ * naming the member, until the test answers them.
+ *
+ * @example
+ * ```ts
+ * import { signal } from "@angular/core";
+ *
+ * import { MicrophoneState } from "@noldova/desktop.window";
+ * import { FakeWindowMicrophone } from "@noldova/desktop.window/testing";
+ *
+ * export function listening(): FakeWindowMicrophone {
+ *   const microphone = new FakeWindowMicrophone();
+ *   microphone.answer("state", signal(MicrophoneState.Listening));
+ *   microphone.answer("loudness", signal(0.5));
+ *   return microphone;
+ * }
+ * ```
+ */
+export declare class FakeWindowMicrophone extends Fake<IWindowMicrophone> implements IWindowMicrophone {
+  /**
+   * Stands in for {@link IWindowMicrophone.placeButton}. Records each button,
+   * which {@link Fake.activeCallsOf} lists until the function it returns runs;
+   * it takes no answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowMicrophone } from "@noldova/desktop.window/testing";
+   *
+   * export function placedButtons(fake: FakeWindowMicrophone): number {
+   *   return fake.activeCallsOf("placeButton").length;
+   * }
+   * ```
+   */
+  public readonly placeButton: IWindowMicrophone["placeButton"];
+
+  /**
+   * Stands in for {@link IWindowMicrophone.stop}. Records each call, which
+   * {@link Fake.callsOf} reads; an answer is optional.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowMicrophone } from "@noldova/desktop.window/testing";
+   *
+   * export function stops(fake: FakeWindowMicrophone): number {
+   *   return fake.callsOf("stop").length;
+   * }
+   * ```
+   */
+  public readonly stop: IWindowMicrophone["stop"];
+
+  /**
+   * Stands in for {@link IWindowMicrophone.state}: the signal the test gives
+   * with {@link Fake.answer}.
+   */
+  public get state(): IWindowMicrophone["state"];
+
+  /**
+   * Stands in for {@link IWindowMicrophone.loudness}: the signal the test
+   * gives with {@link Fake.answer}.
+   */
+  public get loudness(): IWindowMicrophone["loudness"];
 }
 
 /**

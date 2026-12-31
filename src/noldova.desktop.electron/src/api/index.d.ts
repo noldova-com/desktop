@@ -8646,6 +8646,40 @@ export interface IPowerMonitorHost {
    * ```
    */
   on(event: "shutdown", listener: () => void): unknown;
+
+  /**
+   * Listens for the screen locking, which ends the app's own microphone. Electron tells it on macOS and Windows.
+   *
+   * @param event `lock-screen`.
+   * @param listener Called when the screen locks.
+   * @returns The host.
+   * @example
+   * ```ts
+   * import type { IPowerMonitorHost } from "@noldova/desktop.electron";
+   *
+   * export function followLock(host: IPowerMonitorHost, onLock: () => void): void {
+   *   host.on("lock-screen", onLock);
+   * }
+   * ```
+   */
+  on(event: "lock-screen", listener: () => void): unknown;
+
+  /**
+   * Listens for the computer going to sleep, which ends the app's own microphone.
+   *
+   * @param event `suspend`.
+   * @param listener Called when the computer goes to sleep.
+   * @returns The host.
+   * @example
+   * ```ts
+   * import type { IPowerMonitorHost } from "@noldova/desktop.electron";
+   *
+   * export function followSleep(host: IPowerMonitorHost, onSleep: () => void): void {
+   *   host.on("suspend", onSleep);
+   * }
+   * ```
+   */
+  on(event: "suspend", listener: () => void): unknown;
 }
 
 /**
@@ -10085,12 +10119,136 @@ export interface IBrowserHost {
 }
 
 /**
+ * The app's own microphone, as a hidden page of Noldova Desktop's own opens it.
+ */
+export interface IMicrophoneHost {
+  /**
+   * The scheme the hidden page is served from, registered before Electron is ready.
+   */
+  readonly scheme: CustomScheme;
+
+  /**
+   * The id of the module that takes the sound. The person's yes counts for this module only.
+   */
+  readonly receiver: string;
+
+  /**
+   * Reads whose device folder this is: the account that runs the app and the folder on this disk, as one text. The
+   * person's yes counts only while the text stays the same, so a copy of the folder holds none.
+   *
+   * @param deviceFolder The device folder's full path.
+   * @returns A promise of the text; it rejects when the folder can't be read.
+   * @example
+   * ```ts
+   * import type { IMicrophoneHost } from "@noldova/desktop.electron";
+   *
+   * export function readOwnerAsync(host: IMicrophoneHost): Promise<string> {
+   *   return host.readOwnerAsync("/home/ada/.notes/device");
+   * }
+   * ```
+   */
+  readOwnerAsync(deviceFolder: string): Promise<string>;
+
+  /**
+   * Opens the microphone.
+   *
+   * @param listener What is told when it opened, heard sound or failed.
+   * @returns The open microphone.
+   * @example
+   * ```ts
+   * import type { IMicrophoneCapture, IMicrophoneHost, IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function open(host: IMicrophoneHost, listener: IMicrophoneListener): IMicrophoneCapture {
+   *   return host.open(listener);
+   * }
+   * ```
+   */
+  open(listener: IMicrophoneListener): IMicrophoneCapture;
+}
+
+/**
+ * An open microphone.
+ */
+export interface IMicrophoneCapture {
+  /**
+   * Closes it and the page that held it; its listener hears nothing more.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneCapture } from "@noldova/desktop.electron";
+   *
+   * export function close(capture: IMicrophoneCapture): void {
+   *   capture.close();
+   * }
+   * ```
+   */
+  close(): void;
+}
+
+/**
+ * What hears an open microphone.
+ */
+export interface IMicrophoneListener {
+  /**
+   * The microphone opened.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function tellOpened(listener: IMicrophoneListener): void {
+   *   listener.onOpened();
+   * }
+   * ```
+   */
+  onOpened(): void;
+
+  /**
+   * The next piece of sound.
+   *
+   * @param samples Signed 16-bit little-endian samples, one channel, 16,000 a second.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function tellSilence(listener: IMicrophoneListener): void {
+   *   listener.onSound(new Uint8Array(3_200));
+   * }
+   * ```
+   */
+  onSound(samples: Uint8Array): void;
+
+  /**
+   * The microphone couldn't open, or stopped by itself.
+   *
+   * @param reason Why, for the log.
+   *
+   * @example
+   * ```ts
+   * import type { IMicrophoneListener } from "@noldova/desktop.electron";
+   *
+   * export function tellFailed(listener: IMicrophoneListener): void {
+   *   listener.onFailed("No microphone was found.");
+   * }
+   * ```
+   */
+  onFailed(reason: string): void;
+}
+
+/**
  * The parts of Electron's main-process API the main process uses, which the real modules satisfy and package tests replace
  * with fakes.
  */
 export interface IElectron {
   /** Only the declared browser module accepts system links. */
   readonly browser?: IBrowserHost;
+
+  /**
+   * The app's own microphone; left out in an app that names no `desktop.product.microphoneModule`, which then never uses
+   * the microphone for its own window.
+   */
+  readonly microphone?: IMicrophoneHost;
 
   /**
    * The application's lifecycle.

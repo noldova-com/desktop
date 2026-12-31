@@ -40,6 +40,7 @@ import type { ISelectionSource } from "./i-selection-source.js";
 import type { IUndoProvider } from "./i-undo-provider.js";
 import type { IWebViewDownloadsHost } from "./i-web-view-downloads-host.js";
 import type { IWindowDialog } from "./i-window-dialog.js";
+import type { IWindowMicrophone } from "./i-window-microphone.js";
 import type { IWindowPalette } from "./i-window-palette.js";
 import type { IWindowPartContext } from "./i-window-part-context.js";
 
@@ -48,6 +49,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   readonly maximizedDock: Signal<DockSide | null>;
   readonly hasDocuments: Signal<boolean>;
   readonly platform: string;
+  readonly microphone: IWindowMicrophone;
   readonly timeFormats: TimeFormatService;
   readonly windowKey: string;
   readonly isElevated: boolean;

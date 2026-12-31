@@ -150,6 +150,35 @@ export class Resources {
   public static readonly developerToolsPictureChannel: string = "desktop:developerToolsPicture";
   public static readonly developerToolsShareChannel: string = "desktop:developerToolsShare";
   public static readonly layerPlaceChannel: string = "desktop:layerPlace";
+  public static readonly microphonePlaceChannel: string = "desktop:microphonePlace";
+  public static readonly microphoneStopChannel: string = "desktop:microphoneStop";
+  public static readonly readMicrophoneChannel: string = "desktop:readMicrophone";
+  public static readonly microphoneStateChannel: string = "desktop:microphoneState";
+  public static readonly microphoneLevelChannel: string = "desktop:microphoneLevel";
+  public static readonly microphoneOpenedChannel: string = "desktop:microphoneOpened";
+  public static readonly microphoneSoundChannel: string = "desktop:microphoneSound";
+  public static readonly microphoneFailedChannel: string = "desktop:microphoneFailed";
+  public static readonly microphoneConsentFile: string = "microphone.json";
+  public static readonly receiverField: string = "receiver";
+  public static readonly ownerField: string = "owner";
+  public static readonly deviceFolderOwnerHash: string = "sha256";
+  public static readonly lockScreenEvent: "lock-screen" = "lock-screen";
+  public static readonly suspendEvent: "suspend" = "suspend";
+  public static readonly microphoneScheme: string = "desktop-microphone";
+  public static readonly microphoneAddress: string = "desktop-microphone://listener/";
+  public static readonly microphonePage: string = "<!doctype html><title>Microphone</title>";
+  public static readonly microphonePageHeaders: Readonly<Record<string, string>> = { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'" };
+  public static readonly microphonePreloadFile: string = "../microphone-preload.cjs";
+  public static readonly microphonePermission: string = "media";
+  public static readonly microphoneMediaTypes: string = "audio";
+  public static readonly microphoneElsewhere: string = "Elsewhere";
+  public static readonly microphoneButtonLimit: number = 64;
+  public static readonly microphoneButtonSettleTime: number = 1000;
+  public static readonly microphoneTimeLimit: number = 300_000;
+  public static readonly microphoneUnansweredLimit: number = 30;
+  public static readonly microphoneSampleBytes: number = 2;
+  public static readonly microphoneLoudest: number = 32_768;
+  public static readonly touchTypes: readonly string[] = ["touchStart", "touchMove", "touchEnd", "touchCancel"];
   public static readonly isEmptyField: string = "isEmpty";
   public static readonly globalXField: string = "globalX";
   public static readonly globalYField: string = "globalY";
@@ -2201,6 +2230,11 @@ export class Resources {
     developerToolsPicture: Resources.developerToolsPictureChannel,
     developerToolsShare: Resources.developerToolsShareChannel,
     layerPlace: Resources.layerPlaceChannel,
+    microphonePlace: Resources.microphonePlaceChannel,
+    microphoneStop: Resources.microphoneStopChannel,
+    readMicrophone: Resources.readMicrophoneChannel,
+    microphoneState: Resources.microphoneStateChannel,
+    microphoneLevel: Resources.microphoneLevelChannel,
     coveredAreas: Resources.coveredAreasChannel,
     developerToolsOpen: Resources.developerToolsOpenChannel,
     webViewAttach: Resources.webViewAttachChannel,
@@ -2971,6 +3005,22 @@ export class Resources {
 
   public static get aboutTitle(): string {
     return `About ${Resources.applicationName}`;
+  }
+
+  public static formatMicrophonePlaceInvalid(reason: string): string {
+    return `The window named no place for its microphone button that can be used: ${reason}`;
+  }
+
+  public static formatMicrophoneConsentNotRead(reason: string): string {
+    return `Whether the microphone may be used could not be read, so it stays off: ${reason}`;
+  }
+
+  public static formatMicrophoneEnded(reason: string): string {
+    return `The microphone was closed: ${reason}.`;
+  }
+
+  public static formatMicrophoneFailed(reason: string): string {
+    return `The microphone gave no sound: ${reason}`;
   }
 
   public static formatBrowserRequestFailure(reason: string): string {

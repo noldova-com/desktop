@@ -84,6 +84,11 @@ export interface IPreloadBridge {
   onMaximized(listener: (isMaximized: unknown) => void): () => void;
   readInFront(): Promise<unknown>;
   onInFront(listener: (isInFront: unknown) => void): () => void;
+  placeMicrophone(place: JsonObject | null): void;
+  stopMicrophone(): void;
+  readMicrophone(): Promise<unknown>;
+  onMicrophoneState(listener: (state: unknown) => void): () => void;
+  onMicrophoneLevel(listener: (level: unknown) => void): () => void;
   actOnWindow(action: string): Promise<unknown>;
   readOtherWindows(): Promise<unknown>;
   onOtherWindows(listener: (windows: unknown) => void): () => void;

@@ -20,6 +20,7 @@ import {
 
 import { CloseRequestKind } from "../enums/close-request-kind.js";
 import { FileSaveOutcome } from "../enums/file-save-outcome.js";
+import { MicrophoneState } from "../enums/microphone-state.js";
 import type { QuitChoice } from "../enums/quit-choice.js";
 import type { UpdateAction } from "../enums/update-action.js";
 import { WebViewDismissal } from "../enums/web-view-dismissal.js";
@@ -454,6 +455,29 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
+  public placeMicrophone(place: JsonObject | null): void {
+    this.bridge.placeMicrophone(place);
+  }
+
+  public stopMicrophone(): void {
+    this.bridge.stopMicrophone();
+  }
+
+  public async readMicrophoneAsync(): Promise<MicrophoneState> {
+    return PreloadBridgeService.readMicrophoneState(await this.bridge.readMicrophone());
+  }
+
+  public onMicrophoneState(listener: (state: MicrophoneState) => void): () => void {
+    return this.bridge.onMicrophoneState(t => listener(PreloadBridgeService.readMicrophoneState(t)));
+  }
+
+  public onMicrophoneLevel(listener: (level: number) => void): () => void {
+    return this.bridge.onMicrophoneLevel(t => {
+      if (Object.isNumber(t))
+        listener(t);
+    });
+  }
+
   public async actOnWindowAsync(action: WindowAction): Promise<boolean> {
     return await this.bridge.actOnWindow(action) === true;
   }
@@ -827,6 +851,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     }
   }
 
+  private static readMicrophoneState(value: unknown): MicrophoneState {
+    return Object.values(MicrophoneState).find(t => t === value) ?? MicrophoneState.Unavailable;
+  }
+
   private static readHistoryPress(value: unknown): IHistoryPress | null {
     try {
       const json = JsonReader.fromValue(value);
@@ -1013,6 +1041,11 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onMaximized))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readInFront))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onInFront))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.placeMicrophone))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.stopMicrophone))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readMicrophone))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onMicrophoneState))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onMicrophoneLevel))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWindow))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readOtherWindows))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onOtherWindows))) &&

@@ -52,6 +52,9 @@ export interface IPageBridge {
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   sleepWebView(moduleId: string, view: string, isOnlyAsked: boolean): Promise<unknown>;
   setWebViewShown(moduleId: string, view: string, isShown: boolean): void;
+  placeMicrophone(place: unknown): void;
+  stopMicrophone(): void;
+  readMicrophone(): Promise<unknown>;
 }
 
 export class PageBridgeFixture {
