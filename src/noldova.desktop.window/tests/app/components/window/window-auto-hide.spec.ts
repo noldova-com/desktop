@@ -161,7 +161,7 @@ describe("A dock with Auto-hide", () => {
     const animate = Element.prototype.animate;
     vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, frames, options) {
       const animation = animate.call(this, frames, options);
-      if (typeof options === "object" && options.duration === Resources.dockSlideDuration)
+      if (Object.isObject(options) && options.duration === Resources.dockSlideDuration)
         animation.pause();
       return animation;
     });
