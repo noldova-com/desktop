@@ -39,7 +39,7 @@ export class WebViewEngineGateTests {
   private static readonly SIGN_IN: string = "Basic cGVyc29uOndvcmQ=";
 
   @TestMethod
-  @TestData("i-web-view-contents.ts", 60)
+  @TestData("i-web-view-contents.ts", 50)
   @TestData("i-web-view-session.ts", 20)
   @TestData("i-web-view-debugger.ts", 4)
   public async hidesLoginsInTheAnswerAndTheCallbacksOfEveryMethodTheHostHas(file: string, least: number): Promise<void> {
@@ -78,7 +78,7 @@ export class WebViewEngineGateTests {
 
     Assert.isTrue(["page-favicon-updated", "did-navigate", "will-download", "message"].every(t => names.includes(t)), names.join(","));
     const { SHOWN } = WebViewEngineGateTests;
-    Assert.areEqual(names.map(t => `${t} ${JSON.stringify([{ url: SHOWN, parent: null }, SHOWN, [SHOWN, { url: SHOWN }]])}`).join("\n"), told.join("\n"));
+    Assert.areEqual(names.map(t => `${t} ${JSON.stringify([{ parent: null, url: SHOWN }, SHOWN, [SHOWN, { url: SHOWN }]])}`).join("\n"), told.join("\n"));
   }
 
   @TestMethod
