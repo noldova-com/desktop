@@ -60,6 +60,21 @@ describe("ButtonPlace", () => {
     expect(places).toEqual(["10 20 32 32", "60 20 32 32", "61 20 32 32", "61 60 32 32"]);
   });
 
+  it("tells the new place of a button that something beside it pushes away", async () => {
+    const beside = add("", add("left: 10px; top: 20px; width: 200px; height: 32px; display: flex"));
+    beside.setAttribute("style", "width: 0");
+    const button = document.createElement("div");
+    button.setAttribute("style", "width: 32px");
+    beside.after(button);
+    follow(button);
+    await waitAsync("10 20 32 32");
+
+    beside.style.width = "50px";
+    await waitAsync("60 20 32 32");
+
+    expect(places).toEqual(["10 20 32 32", "60 20 32 32"]);
+  });
+
   it("follows a button out of the visible part and back", async () => {
     const button = add("left: 10px; top: 20px; width: 32px; height: 32px");
     follow(button);
