@@ -74,6 +74,7 @@ export class BackupRetentionTests {
       await BackupRetentionTests.writeBackupAsync(folder.path, name);
     await writeFile(path.join(folder.path, unreadable), "kept");
     await mkdir(path.join(folder.path, `${unreadable}-record`));
+    await writeFile(path.join(folder.path, `${unreadable}-linked`), String.empty);
     const [told, output] = [new TextOutputFixture(), new TextOutputFixture()];
 
     const newest = await BackupRetention.findNewestAsync(folder.path, "desktop");

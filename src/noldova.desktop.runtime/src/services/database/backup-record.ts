@@ -32,7 +32,7 @@ export class BackupRecord {
   }
 
   public static async describesContentAsync(file: string, status: BigIntStats): Promise<boolean> {
-    const text = await BackupRecord.findTextAsync(file);
+    const text = await BackupRecord.readTextAsync(file);
     if (Object.isNull(text) || !Resources.recordPattern.test(text))
       return false;
     const [recorded, current] = [text, BackupRecord.describe(status)].map(t => t.slice(0, t.lastIndexOf(Resources.recordSeparator)));

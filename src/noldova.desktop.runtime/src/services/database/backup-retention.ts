@@ -197,7 +197,8 @@ export class BackupRetention {
     for (const name of await BackupRetention.listLinkedAsync(folder)) {
       const file = path.join(folder, name);
       const status = await FilePresence.unlessMissingAsync(lstat(file, { bigint: true }));
-      if (!Object.isNull(status) && !await BackupRecord.matchesAsync(file, status) && await BackupRecord.describesContentAsync(file, status))
+      const isReadable = Object.isNull(await BackupRecord.findProblemAsync(file));
+      if (!Object.isNull(status) && isReadable && !await BackupRecord.matchesAsync(file, status) && await BackupRecord.describesContentAsync(file, status))
         await BackupRecord.replaceAsync(file, status);
       if (Object.isNull(status) || status.nlink <= 1n)
         await rm(`${file}${Resources.linkedSuffix}`, { force: true });
