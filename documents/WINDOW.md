@@ -148,6 +148,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A group's tabs keep their width, and its tab row scrolls sideways when they don't all fit, as an editor's does, its buttons staying at its end; "Show all tabs" lists every tab of the group.
   The mouse wheel scrolls the row across, a wheel down toward the row's end in either direction, and a thin thumb laid over the row's bottom edge, taking none of its height, shows while the pointer is over the row and can be dragged.
   Whenever the active tab changes, by a click, the keyboard, "Show all tabs" or a command, it scrolls into view whole, between the row's start and its buttons, as does any tab of the row that takes the focus; the row scrolls and nothing around it does.
+  A tab that anything else scrolls into view, such as the kit while the person renames it, stops between the row's start and its buttons too.
   When the buttons change width, the active tab scrolls into view again; when a tab changes size, an active tab that lay whole stays whole, and a row the person scrolled it out of stays where it is.
   This holds for the documents' groups as for the docks', and the arrow keys, Home and End move along every tab of the group, making the tab they reach the active one, which scrolls into view and takes the focus.
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
