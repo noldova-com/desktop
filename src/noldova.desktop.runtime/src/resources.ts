@@ -141,6 +141,7 @@ export class Resources {
   public static readonly ownershipFolderName: string = "ownership";
   public static readonly ownershipRecordFileName: string = "holder.json";
   public static readonly ownershipRecordLimit: number = 65_536;
+  public static readonly ownershipEntryPattern: RegExp = /^holder\.json(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp)?$/u;
   public static readonly backupsFolderName: string = "backups";
   public static readonly profileFolderName: string = "main";
   public static readonly modulesFolderName: string = "modules";
@@ -1834,6 +1835,9 @@ export class Resources {
   public static readonly runtimeNotRecorded: string = "this app was not connected to it, and no record it can use names its process.";
   public static readonly runtimeProcessRole: string = "runtime";
   public static readonly processUserArguments: readonly string[] = ["-o", "uid=", "-p"];
+  public static readonly ownershipPlaceTaken: string = "something else is in the place of its record";
+  public static readonly folderReplaced: string = "another folder took its place";
+  public static readonly earlierRecordKept: string = "an earlier record of its runtime is still there";
   public static readonly runtimeReplaced: string = "another runtime took the data directory over.";
   public static readonly runtimeGone: string = "the runtime this app was connected to is gone.";
   public static readonly environmentSeparator: string = "\0";
@@ -2456,6 +2460,10 @@ export class Resources {
     if (!isOwn)
       return "it belongs to another user";
     return rights === Resources.privateFolderMode ? null : `its rights stayed ${rights.toString(8)}`;
+  }
+
+  public static formatMarkNotRestored(reason: string, failure: string): string {
+    return `${reason}; marking it as unfinished again failed: ${failure}`;
   }
 
   public static formatDataFolderNotClosed(folder: string, reason: string): string {

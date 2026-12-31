@@ -13,7 +13,7 @@ import path from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   DataDirectory,
   DataDirectoryInspector,
@@ -98,6 +98,27 @@ export class DataDirectoryInspectorTests {
 
     Assert.areEqual(DataDirectoryState.PreShell, inspection.state);
     Assert.areEqual(["attachments", "runtime.lock", "runtime.lock.sqlite", "noldova-desktop.db"].sort().join(","), inspection.entries.join(","));
+  }
+
+  @TestMethod
+  @TestData("ownership", "ownership")
+  @TestData("ownership/deeds.txt", "ownership/deeds.txt")
+  @TestData("ownership/holder.json", String.empty)
+  public async movesOnlyWhatIsNotTheRuntimesOutOfThePlaceOfItsRecord(name: string, moved: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = new DataDirectory(path.join(folder.path, "noldova-desktop"));
+    using lock = OwnershipLock.acquire(directory);
+    const file = path.join(directory.root, name);
+    if (path.dirname(file) !== directory.root)
+      await mkdir(path.dirname(file), { mode: 0o700 });
+    await writeFile(file, "mine");
+
+    const inspection = await DataDirectoryInspector.inspectAsync(directory);
+    const destination = await DataDirectoryInspector.moveAsideAsync(lock, DataDirectoryInspectorTests.MOMENT);
+
+    Assert.areEqual(moved, inspection.entries.join());
+    Assert.areEqual("mine", await readFile(path.join(destination ?? directory.root, name), "utf8"));
+    Assert.areEqual(moved !== String.empty, !Object.isNull(destination));
   }
 
   @TestMethod

@@ -12,7 +12,10 @@ import { Resources } from "../../resources.js";
 
 export class FilePlace {
   public static async readAsync(file: string): Promise<string> {
-    const { dev, ino } = await stat(file, { bigint: true });
-    return [dev, ino].join(Resources.senderSeparator);
+    return FilePlace.of(await stat(file, { bigint: true }));
+  }
+
+  public static of(place: { readonly dev: bigint; readonly ino: bigint }): string {
+    return [place.dev, place.ino].join(Resources.senderSeparator);
   }
 }

@@ -16,6 +16,6 @@ export interface ILeftoverRuntimeParts {
   readonly presence: Pick<ProcessPresence, "stampAsync">;
   readonly executables: Pick<ProcessExecutableReader, "readAsync" | "isSame">;
   readonly owners: Pick<ProcessOwnerReader, "isOwnAsync">;
-  readonly folder: Pick<PrivateFolder, "isPrivateAsync" | "keepsMarkAsync">;
+  readonly folder: Pick<PrivateFolder, "readPrivatePlaceAsync" | "keepsMarkAsync">;
   readonly records: Pick<OwnershipRecordFile, "readAsync" | "readTextAsync">;
 }

@@ -8,6 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { chmod } from "node:fs/promises";
+import { userInfo } from "node:os";
 
 import "@noldova/context.core";
 
@@ -21,25 +22,22 @@ import { OwnershipRecordFile } from "./ownership-record-file.js";
 
 export class OwnershipRecorder {
   private readonly lock: OwnershipLock;
-  private readonly platform: string;
-  private readonly user: number | undefined;
+  private readonly user: number;
   private readonly executables: Pick<ProcessExecutableReader, "readAsync">;
   private readonly records: OwnershipRecordFile;
 
-  public constructor(lock: OwnershipLock, platform: string, user: number | undefined = process.getuid?.(),
+  public constructor(lock: OwnershipLock, platform: string, user: number = userInfo().uid,
     executables: Pick<ProcessExecutableReader, "readAsync"> = ProcessExecutableReader.create(platform)) {
     this.lock = lock;
-    this.platform = platform;
     this.user = user;
     this.executables = executables;
     this.records = new OwnershipRecordFile(lock.dataDirectory.root, user);
   }
 
   public async recordAsync(presence: Pick<ProcessPresence, "stampAsync">, isPrivate: boolean): Promise<string | null> {
-    if (this.platform === Resources.windowsPlatform)
-      return null;
     try {
-      await this.records.discardAsync();
+      if (!await this.records.discardAsync())
+        return Resources.formatOwnershipNotRecorded(Resources.ownershipPlaceTaken);
       if (isPrivate)
         await this.writeAsync(presence);
       return null;
@@ -51,14 +49,11 @@ export class OwnershipRecorder {
   }
 
   public async forgetAsync(): Promise<void> {
-    if (this.platform === Resources.windowsPlatform)
-      return;
     try {
       await this.records.discardAsync();
     }
-    catch (error) {
+    catch {
       await this.markAsync();
-      throw error;
     }
   }
 
@@ -66,7 +61,7 @@ export class OwnershipRecorder {
     const { root, ownershipDatabase } = this.lock.dataDirectory;
     const [stamp] = await presence.stampAsync([[process.pid, Resources.runtimeProcessRole]]);
     const program = await this.executables.readAsync(process.pid);
-    if (Object.isUndefined(this.user) || Object.isUndefined(stamp) || Object.isNull(program))
+    if (Object.isUndefined(stamp) || Object.isNull(program))
       return;
     const [folder, lock] = await Promise.all([FilePlace.readAsync(root), FilePlace.readAsync(ownershipDatabase)]);
     await this.records.writeAsync(new OwnershipRecord(stamp, this.user, program, folder, lock, randomUUID()));

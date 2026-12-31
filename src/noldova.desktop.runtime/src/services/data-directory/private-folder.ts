@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { chmod, mkdir, open, rmdir, stat } from "node:fs/promises";
+import { userInfo } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -16,16 +17,17 @@ import "@noldova/context.core";
 import type { IFolderAccess } from "../../interfaces/i-folder-access.js";
 import type { IFolderHandle } from "../../interfaces/i-folder-handle.js";
 import { Resources } from "../../resources.js";
+import { FilePlace } from "../files/file-place.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { OwnershipRecordFile } from "../ownership/ownership-record-file.js";
 
 export class PrivateFolder {
   private readonly folder: string;
   private readonly access: IFolderAccess;
-  private readonly user: number | undefined;
+  private readonly user: number;
   private readonly openFolderAsync: (folder: string) => Promise<IFolderHandle>;
 
-  public constructor(folder: string, access: IFolderAccess, user: number | undefined = process.getuid?.(),
+  public constructor(folder: string, access: IFolderAccess, user: number = userInfo().uid,
     openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY)) {
     this.folder = folder;
     this.access = access;
@@ -38,9 +40,7 @@ export class PrivateFolder {
       const made = await FolderCreation.createAsync(this.folder, Resources.privateFolderMode);
       const handle = await this.openFolderAsync(this.folder);
       try {
-        if (!Object.isUndefined(made))
-          await handle.chmod(Resources.privateFolderMode);
-        const reason = Object.isNull(await this.explainAsync(handle)) ? null : await this.repairAsync(handle);
+        const reason = await this.explainPlaceAsync(handle) ?? await this.finishAsync(handle, !Object.isUndefined(made));
         return Object.isNull(reason) ? null : Resources.formatDataFolderNotClosed(this.folder, reason);
       }
       finally {
@@ -52,10 +52,10 @@ export class PrivateFolder {
     }
   }
 
-  public async isPrivateAsync(): Promise<boolean> {
+  public async readPrivatePlaceAsync(): Promise<string | null> {
     const handle = await this.openFolderAsync(this.folder);
     try {
-      return Object.isNull(await this.explainAsync(handle));
+      return Object.isNull(await this.explainAsync(handle)) ? FilePlace.of(await handle.stat({ bigint: true })) : null;
     }
     finally {
       await handle.close();
@@ -63,7 +63,7 @@ export class PrivateFolder {
   }
 
   public async keepsMarkAsync(): Promise<boolean> {
-    const probe = path.join(this.folder, Resources.ownershipFolderName, randomUUID());
+    const probe = path.join(this.folder, Resources.ownershipFolderName, Resources.formatTemporaryName(Resources.ownershipRecordFileName, randomUUID()));
     await mkdir(probe, { mode: Resources.privateFolderMode });
     try {
       await chmod(probe, Resources.unfinishedFolderMode);
@@ -74,20 +74,57 @@ export class PrivateFolder {
     }
   }
 
-  private async explainAsync(handle: IFolderHandle): Promise<string | null> {
-    const { mode, uid } = await handle.stat();
-    return Resources.explainFolderRights(uid === this.user, mode & Resources.allRightsMask) ?? await this.access.explainAsync(this.folder);
+  private async finishAsync(handle: IFolderHandle, isMade: boolean): Promise<string | null> {
+    if (isMade)
+      await handle.chmod(Resources.privateFolderMode);
+    if (Object.isNull(await this.explainAsync(handle)))
+      return null;
+    await handle.chmod(Resources.unfinishedFolderMode);
+    return await this.clearAsync(handle) ?? await this.openToOwnerAsync(handle);
   }
 
-  private async repairAsync(handle: IFolderHandle): Promise<string | null> {
-    await handle.chmod(Resources.unfinishedFolderMode);
-    await new OwnershipRecordFile(this.folder).discardAsync();
+  private async clearAsync(handle: IFolderHandle): Promise<string | null> {
+    const replaced = await this.explainPlaceAsync(handle);
+    if (!Object.isNull(replaced))
+      return replaced;
+    const records = new OwnershipRecordFile(this.folder);
+    await records.discardAsync();
+    if (!Object.isNull(await records.readAsync()))
+      return Resources.earlierRecordKept;
     await handle.sync();
-    const entries = await this.access.explainAsync(this.folder);
-    if (!Object.isNull(entries))
-      return entries;
+    return await this.explainAccessAsync(handle);
+  }
+
+  private async openToOwnerAsync(handle: IFolderHandle): Promise<string | null> {
+    const reason = await this.setPrivateAsync(handle).catch(String);
+    if (Object.isNull(reason))
+      return null;
+    try {
+      await handle.chmod(Resources.unfinishedFolderMode);
+      await handle.sync();
+      return reason;
+    }
+    catch (error) {
+      return Resources.formatMarkNotRestored(reason, String(error));
+    }
+  }
+
+  private async setPrivateAsync(handle: IFolderHandle): Promise<string | null> {
     await handle.chmod(Resources.privateFolderMode);
     await handle.sync();
     return await this.explainAsync(handle);
+  }
+
+  private async explainAsync(handle: IFolderHandle): Promise<string | null> {
+    const { mode, uid } = await handle.stat({ bigint: true });
+    return Resources.explainFolderRights(Number(uid) === this.user, Number(mode) & Resources.allRightsMask) ?? await this.explainAccessAsync(handle);
+  }
+
+  private async explainAccessAsync(handle: IFolderHandle): Promise<string | null> {
+    return await this.explainPlaceAsync(handle) ?? await this.access.explainAsync(this.folder) ?? await this.explainPlaceAsync(handle);
+  }
+
+  private async explainPlaceAsync(handle: IFolderHandle): Promise<string | null> {
+    return FilePlace.of(await handle.stat({ bigint: true })) === await FilePlace.readAsync(this.folder) ? null : Resources.folderReplaced;
   }
 }

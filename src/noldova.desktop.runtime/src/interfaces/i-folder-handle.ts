@@ -8,7 +8,7 @@
 
 export interface IFolderHandle {
   chmod(mode: number): Promise<void>;
-  stat(): Promise<{ readonly mode: number; readonly uid: number }>;
+  stat(options: { readonly bigint: true }): Promise<{ readonly dev: bigint; readonly ino: bigint; readonly mode: bigint; readonly uid: bigint }>;
   sync(): Promise<void>;
   close(): Promise<void>;
 }

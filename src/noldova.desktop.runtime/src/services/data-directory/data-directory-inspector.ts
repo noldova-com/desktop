@@ -15,6 +15,7 @@ import { FolderCreation } from "../files/folder-creation.js";
 import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import type { OwnershipLock } from "../ownership/ownership-lock.js";
+import { OwnershipRecordFile } from "../ownership/ownership-record-file.js";
 import type { DataDirectory } from "./data-directory.js";
 import { DataFolder } from "./data-folder.js";
 
@@ -23,7 +24,8 @@ export class DataDirectoryInspector {
     const names = await FilePresence.unlessMissingAsync(readdir(dataDirectory.root));
     const entries = Object.isNull(names)
       ? []
-      : [...names.filter(t => !Resources.runtimeEntries.includes(t)), ...await DataDirectoryInspector.listEarlierBackupsAsync(dataDirectory)].sort();
+      : [...names.filter(t => !Resources.runtimeEntries.includes(t)), ...await DataDirectoryInspector.listEarlierBackupsAsync(dataDirectory),
+        ...await new OwnershipRecordFile(dataDirectory.root).listUnrelatedAsync()].sort();
     if (entries.includes(Resources.shellDatabaseFileName))
       return new DataDirectoryInspection(DataDirectoryState.Current, entries);
     return new DataDirectoryInspection(entries.length === 0 ? DataDirectoryState.Empty : DataDirectoryState.PreShell, entries);

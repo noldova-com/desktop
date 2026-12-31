@@ -908,8 +908,8 @@ export class RuntimeHost implements IIdleParticipant {
     await steps.runAsync(() => this.database?.shellSaves.endAsync());
     await steps.runAsync(() => this.database?.close());
     await steps.runAsync(() => this.unsaved?.saveAsync());
-    await steps.runAsync(() => new OwnershipRecorder(this.lock, this.platform).forgetAsync());
     await steps.runAsync(() => RuntimeHost.closeAsync(this.log, this.copyRecord));
+    await steps.runAsync(() => new OwnershipRecorder(this.lock, this.platform).forgetAsync());
     await steps.runAsync(() => this.lock.release());
     steps.complete();
   }

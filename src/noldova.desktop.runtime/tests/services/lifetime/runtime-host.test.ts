@@ -40,6 +40,7 @@ import { DatabaseRestore } from "../../../src/services/database/database-restore
 import { RestoreRequest } from "../../../src/services/database/restore-request.js";
 import { RestoreSource } from "../../../src/services/database/restore-source.js";
 import type { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
+import { LogFile } from "../../../src/services/diagnostics/log-file.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
@@ -292,8 +293,55 @@ export class RuntimeHostTests {
       host.requestStop("test");
       await host.waitForStopAsync();
 
-      Assert.areEqual(process.platform === "win32" ? undefined : process.pid, record?.process.processId);
+      Assert.areEqual(process.pid, record?.process.processId);
       Assert.isNull(await records.readAsync());
+    });
+  }
+
+  @TestMethod
+  public keepsItsRecordAndTheDirectoryUntilTheLastFlushOfItsLogIsOver(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const records = new OwnershipRecordFile(fixture.dataDirectory.root);
+      const host = await fixture.startAsync();
+      const reached = Promise.withResolvers<void>();
+      const flushed = Promise.withResolvers<void>();
+      const flushAsync = LogFile.prototype.flushAsync;
+      const flushing = mock.method(LogFile.prototype, "flushAsync", async function (this: LogFile) {
+        reached.resolve();
+        await flushed.promise;
+        await flushAsync.call(this);
+      });
+      try {
+        host.requestStop("test");
+        await reached.promise;
+        const held = [(await records.readAsync())?.process.processId, OwnershipLock.isOwned(fixture.dataDirectory)].join();
+        flushed.resolve();
+        await host.waitForStopAsync();
+
+        Assert.areEqual([process.pid, true].join(), held);
+        Assert.isNull(await records.readAsync());
+        Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+      }
+      finally {
+        flushed.resolve();
+        flushing.mock.restore();
+      }
+    });
+  }
+
+  @TestMethod
+  public startsWithoutARecordAndKeepsAFileInItsPlace(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const root = fixture.dataDirectory.root;
+      await mkdir(root);
+      await writeFile(path.join(root, "ownership"), "mine");
+
+      const host = await fixture.startAsync();
+      host.requestStop("test");
+      await host.waitForStopAsync();
+
+      Assert.areEqual("mine", await readFile(path.join(root, "ownership"), "utf8"));
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("something else is in the place of its record"));
     });
   }
 

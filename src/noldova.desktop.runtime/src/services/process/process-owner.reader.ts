@@ -7,6 +7,7 @@
  */
 
 import { stat } from "node:fs/promises";
+import { userInfo } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -36,7 +37,7 @@ export class ProcessOwnerReader {
   public async isOwnAsync(processId: number): Promise<boolean> {
     if (this.platform === Resources.windowsPlatform)
       return this.isOwnOnWindows(processId);
-    return await this.readUserAsync(processId) === process.getuid?.();
+    return await this.readUserAsync(processId) === userInfo().uid;
   }
 
   private async readUserAsync(processId: number): Promise<number> {

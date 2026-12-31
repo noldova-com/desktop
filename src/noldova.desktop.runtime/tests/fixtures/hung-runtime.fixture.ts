@@ -34,6 +34,7 @@ export class HungRuntimeFixture implements AsyncDisposable {
   private static readonly LOADED: string = "loaded";
   private static readonly FAILED: string = "failed";
   private static readonly SILENT: string = "silent";
+  private static readonly LET_GO: string = "let go";
   private static readonly HOLDING: string = "holding";
   private static readonly HOLD_FLUSHES: string = [
     "const fs = require('node:fs');",
@@ -138,6 +139,13 @@ export class HungRuntimeFixture implements AsyncDisposable {
     this.child.stdin.write("\n");
   }
 
+  public async letGoAsync(): Promise<void> {
+    const report = HungRuntimeFixture.readAsync(this.child);
+    this.child.stdin.write(HungRuntimeFixture.LET_GO);
+    if (await report !== HungRuntimeFixture.LET_GO)
+      throw new Error(`The hung runtime did not let go: ${await report}`);
+  }
+
   public async giveUpAsync(): Promise<void> {
     const exited = once(this.child, "exit");
     this.child.stdin.end();
@@ -167,7 +175,9 @@ export class HungRuntimeFixture implements AsyncDisposable {
       process.stdout.write(`${HungRuntimeFixture.FAILED} ${String(held.pid)}: ${String(error)}`, () => process.exit(1));
       return;
     }
-    process.stdin.once("data", () => void HungRuntimeFixture.saveOwnAsync(root, () => lock.release()));
+    process.stdin.once("data", data => void (String(data) === HungRuntimeFixture.LET_GO
+      ? HungRuntimeFixture.letOwnGoAsync(lock, recorder)
+      : HungRuntimeFixture.saveOwnAsync(root, () => lock.release())));
     process.stdin.once("end", () => {
       held.kill("SIGKILL");
       void recorder.forgetAsync().then(() => {
@@ -176,6 +186,12 @@ export class HungRuntimeFixture implements AsyncDisposable {
       });
     });
     process.stdout.write(`${String(held.pid)}\n`);
+  }
+
+  private static async letOwnGoAsync(lock: OwnershipLock, recorder: OwnershipRecorder): Promise<void> {
+    await recorder.forgetAsync();
+    lock.release();
+    process.stdout.write(HungRuntimeFixture.LET_GO);
   }
 
   private static async publishEndpointAsync(lock: OwnershipLock, sockets: string, isSilent: boolean): Promise<void> {

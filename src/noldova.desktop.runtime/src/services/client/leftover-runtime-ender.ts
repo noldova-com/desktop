@@ -65,13 +65,12 @@ export class LeftoverRuntimeEnder {
       return this.leave(Resources.runtimeNotRecorded);
     try {
       const record = await this.readRecordAsync();
-      if (Object.isNull(record) || !await this.parts.folder.keepsMarkAsync())
+      if (!LeftoverRuntimeEnder.isWaitedFor(record, generation) || !await this.parts.folder.keepsMarkAsync())
         return this.leave(Resources.runtimeNotRecorded);
       const identity = await ProcessIdentity.readAsync(record.process.processId);
       const found = await this.describeAsync(record.process.processId);
       const isRecorded = !Object.isNull(found) && found.isSame(new LeftoverRuntime(record.process, record.program));
-      const again = await this.readRecordAsync();
-      if (Object.isUndefined(identity) || !isRecorded || Object.isNull(again) || await this.readGenerationAsync() !== generation)
+      if (Object.isUndefined(identity) || !isRecorded || !LeftoverRuntimeEnder.isWaitedFor(await this.readRecordAsync(), generation))
         return this.leave(Resources.runtimeNotRecorded);
       return signal?.aborted !== true && OwnershipLock.isOwned(this.dataDirectory) && await this.finishAsync(identity);
     }
@@ -106,6 +105,10 @@ export class LeftoverRuntimeEnder {
     }
   }
 
+  private static isWaitedFor(record: OwnershipRecord | null, generation: string): record is OwnershipRecord {
+    return !Object.isNull(record) && [record.lock, JSON.stringify(record.toJson())].join(Resources.lineSeparator) === generation;
+  }
+
   private async finishAsync(identity: ProcessIdentity): Promise<boolean> {
     if (!(await ProcessTree.endAsync(identity)).any())
       return false;
@@ -120,13 +123,12 @@ export class LeftoverRuntimeEnder {
   }
 
   private async readRecordAsync(): Promise<OwnershipRecord | null> {
-    if (!await this.parts.folder.isPrivateAsync())
-      return null;
+    const place = await this.parts.folder.readPrivatePlaceAsync();
     const record = await this.parts.records.readAsync();
-    if (Object.isNull(record))
+    if (Object.isNull(record) || record.folder !== place)
       return null;
     const [folder, lock] = await Promise.all([FilePlace.readAsync(this.dataDirectory.root), FilePlace.readAsync(this.dataDirectory.ownershipDatabase)]);
-    return record.folder === folder && record.lock === lock ? record : null;
+    return folder === place && record.lock === lock ? record : null;
   }
 
   private async readPublishedAsync(): Promise<number | null> {

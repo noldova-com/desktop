@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { userInfo } from "node:os";
 import path from "node:path";
 import { mock } from "node:test";
 
@@ -25,7 +26,7 @@ import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folde
 export class LeftoverRuntimeFixture implements AsyncDisposable {
   public static readonly PROCESS_ID: number = 4_100;
   public static readonly PROGRAM: string = "/opt/app";
-  private static readonly USER: number = process.getuid?.() ?? 0;
+  private static readonly USER: number = userInfo().uid;
 
   private readonly folder: TemporaryFolderFixture;
   private readonly reading: { readonly mock: { restore(): void } };
@@ -43,6 +44,8 @@ export class LeftoverRuntimeFixture implements AsyncDisposable {
   public isPrivate: () => Promise<boolean> = () => Promise.resolve(true);
   public keepsMark: () => Promise<boolean> = () => Promise.resolve(true);
   public endsAny: boolean = true;
+  public readText: (() => Promise<string | null>) | null = null;
+  public read: (() => Promise<OwnershipRecord | null>) | null = null;
 
   private constructor(folder: TemporaryFolderFixture) {
     this.folder = folder;
@@ -67,8 +70,8 @@ export class LeftoverRuntimeFixture implements AsyncDisposable {
       presence: { stampAsync: () => Promise.resolve(Object.isUndefined(this.stamp) ? [] : [this.stamp]) },
       executables: { readAsync: () => Promise.resolve(this.program), isSame: (t, u) => t === u },
       owners: { isOwnAsync: () => Promise.resolve(this.isOwn) },
-      folder: { isPrivateAsync: () => this.isPrivate(), keepsMarkAsync: () => this.keepsMark() },
-      records: this.records
+      folder: { readPrivatePlaceAsync: async () => await this.isPrivate() ? await FilePlace.readAsync(this.directory.root) : null, keepsMarkAsync: () => this.keepsMark() },
+      records: { readAsync: () => this.read?.() ?? this.records.readAsync(), readTextAsync: () => this.readText?.() ?? this.records.readTextAsync() }
     };
     return new LeftoverRuntimeEnder(this.directory, platform, LeftoverRuntimeFixture.PROGRAM, t => this.logs.push(t), parts);
   }

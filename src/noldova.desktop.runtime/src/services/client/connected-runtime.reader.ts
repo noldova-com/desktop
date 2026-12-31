@@ -18,6 +18,7 @@ import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { FilePlace } from "../files/file-place.js";
 import type { ProcessPresence } from "../installation/process-presence.js";
+import { OwnershipRecordFile } from "../ownership/ownership-record-file.js";
 import { PosixPeerProcessApi } from "../process/posix-peer-process-api.js";
 import { WindowsPeerProcessApi } from "../process/windows-peer-process-api.js";
 import { RuntimePeerCheck } from "../terminal-host/runtime-peer-check.js";
@@ -26,12 +27,14 @@ export class ConnectedRuntimeReader {
   private readonly dataDirectory: DataDirectory;
   private readonly ids: IPeerIdApi;
   private readonly check: IRuntimePeerCheck;
+  private readonly records: OwnershipRecordFile;
   private readonly presence: Pick<ProcessPresence, "stampAsync">;
 
   public constructor(dataDirectory: DataDirectory, ids: IPeerIdApi, check: IRuntimePeerCheck, presence: Pick<ProcessPresence, "stampAsync">) {
     this.dataDirectory = dataDirectory;
     this.ids = ids;
     this.check = check;
+    this.records = new OwnershipRecordFile(dataDirectory.root);
     this.presence = presence;
   }
 
@@ -47,13 +50,19 @@ export class ConnectedRuntimeReader {
     if (Object.isNull(ownership) || Object.isNull(processId) || processId === process.pid || !await this.check.isRuntimeAsync(socket))
       return null;
     const [stamp] = await this.presence.stampAsync([[processId, Resources.runtimeProcessRole]]);
-    return Object.isUndefined(stamp) || socket.destroyed || this.ids.readProcessId(socket) !== processId ? null : new ConnectedRuntime(stamp, token, ownership);
+    const generation = await this.readGenerationAsync(processId);
+    return Object.isUndefined(stamp) || socket.destroyed || this.ids.readProcessId(socket) !== processId ? null : new ConnectedRuntime(stamp, token, ownership, generation);
   }
 
   public async isRunningAsync(runtime: ConnectedRuntime): Promise<boolean> {
     const { processId, earliest, latest } = runtime.process;
     const [stamp] = await this.presence.stampAsync([[processId, Resources.runtimeProcessRole]]);
     return stamp?.earliest === earliest && stamp.latest === latest;
+  }
+
+  public async readGenerationAsync(processId: number): Promise<string | null> {
+    const record = await this.records.readAsync().catch(() => null);
+    return record?.process.processId === processId ? record.generation : null;
   }
 
   public async readOwnershipAsync(): Promise<string | null> {

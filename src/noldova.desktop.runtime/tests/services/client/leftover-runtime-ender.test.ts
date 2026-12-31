@@ -19,6 +19,7 @@ import {
   RuntimeExitedException, type RuntimeLauncher
 } from "@noldova/desktop.runtime";
 
+import type { OwnershipRecord } from "../../../src/models/ownership-record.js";
 import { LeftoverRuntimeEnder } from "../../../src/services/client/leftover-runtime-ender.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
 import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
@@ -92,6 +93,49 @@ export class LeftoverRuntimeEnderTests {
     }
 
     Assert.areEqual(cases.map(([name]) => [name, false, 0, LeftoverRuntimeEnderTests.LEFT].join("|")).join("\n"), outcomes.join("\n"));
+  }
+
+  @TestMethod
+  public async endsNothingWhenAnyReadingIsMissingUnreadableOrOfAnotherRecordThanTheOneThatWaited(): Promise<void> {
+    await using fixture = await LeftoverRuntimeFixture.createAsync();
+    const ender = fixture.createEnder();
+    const waited = await ender.readGenerationAsync();
+    const first = await fixture.records.readAsync();
+    await fixture.recordAsync("second");
+    const second = await fixture.records.readAsync();
+    const lock = waited.split("\n", 1).join();
+    const unreadable = new Error("EACCES: not readable");
+    fixture.readText = () => Promise.reject(unreadable);
+    const unread = await ender.readGenerationAsync();
+    fixture.readText = null;
+    const cases: readonly (readonly [string, string, readonly (OwnershipRecord | Error | null)[]])[] = [
+      ["the first look found no record", `${lock}\n`, [first, first]],
+      ["the first look could not read the record", unread, [first, first]],
+      ["the first look found no ownership file", waited.slice(lock.length), [first, first]],
+      ["the first look found nothing", "\n", [first, first]],
+      ["another record all along", waited, [second, second]],
+      ["another record at the end", waited, [first, second]],
+      ["another record at first", waited, [second, first]],
+      ["no record at the end", waited, [first, null]],
+      ["an unreadable record at the end", waited, [first, unreadable]],
+      ["an unreadable record at first", waited, [unreadable, first]]
+    ];
+    const outcomes: string[] = [];
+
+    for (const [name, generation, readings] of cases) {
+      let reads = 0;
+      fixture.read = () => {
+        const reading = readings[reads++] ?? null;
+        return reading instanceof Error ? Promise.reject(reading) : Promise.resolve(reading);
+      };
+      outcomes.push([name, await ender.endRecordedAsync(generation)].join());
+    }
+    Assert.areEqual(cases.map(([name]) => [name, false].join()).join("\n"), outcomes.join("\n"));
+    Assert.areEqual(0, fixture.ended.length);
+    fixture.read = () => Promise.resolve(first);
+
+    Assert.isTrue(await ender.endRecordedAsync(waited));
+    Assert.areEqual(1, fixture.ended.length);
   }
 
   @TestMethod
