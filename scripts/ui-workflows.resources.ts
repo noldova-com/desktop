@@ -35,6 +35,7 @@ export class UiWorkflowsResources {
     new UiWorkflowBuild(["--test"], ["_build", "window"])
   ];
   public static readonly shardPattern: RegExp = /^--shard=([1-9]\d*)\/([2-9]|[1-9]\d+)$/;
+  public static readonly openOptionPattern: RegExp = /^-[^=]*$/;
   public static readonly specFolder: string = `${UiWorkflowsResources.endToEndProject}/`;
   public static readonly specSuffix: string = ".spec.ts";
   public static readonly variantBuildSeconds: number = 20;
