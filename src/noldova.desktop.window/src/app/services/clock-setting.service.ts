@@ -14,12 +14,15 @@ import { DatePattern, QualifiedName, SettingDefinition, SettingLocality, Setting
 
 import { ClockChoice } from "../enums/clock-choice.js";
 import { Resources } from "../../resources.js";
+import { ModuleSwitchService } from "./module-switch.service.js";
 import { SettingsService } from "./settings.service.js";
 
 @Injectable({ providedIn: "root" })
 export class ClockSettingService {
   private readonly settings: SettingsService = inject(SettingsService);
-  private readonly timeFormat: Signal<JsonValue | undefined> = computed(() => this.settings.values().get(Resources.timeFormatSetting));
+  private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
+  private readonly timeFormat: Signal<JsonValue | undefined> = computed(() =>
+    this.switches.pending().get(Resources.timeFormatSetting) ?? this.settings.values().get(Resources.timeFormatSetting));
   private readonly isTimeSet: Signal<boolean> = this.settings.isSet(Resources.timeFormatSetting);
   private readonly isDateTimeSet: Signal<boolean> = this.settings.isSet(Resources.dateTimeFormatSetting);
 
@@ -34,10 +37,11 @@ export class ClockSettingService {
 
   public async chooseAsync(clock: JsonValue): Promise<void> {
     const [time, dateTime] = Resources.clockFormats[clock === ClockChoice.TwentyFourHour ? ClockChoice.TwentyFourHour : ClockChoice.TwelveHour];
-    await Promise.all([this.settings.setAsync(Resources.timeFormatSetting, time), this.settings.setAsync(Resources.dateTimeFormatSetting, dateTime)]);
+    await Promise.all([this.switches.setAsync(Resources.timeFormatSetting, time), this.switches.setAsync(Resources.dateTimeFormatSetting, dateTime)]);
   }
 
   public async resetAsync(): Promise<void> {
-    await Promise.all([this.settings.resetAsync(Resources.timeFormatSetting), this.settings.resetAsync(Resources.dateTimeFormatSetting)]);
+    const [time, dateTime] = Resources.clockFormats[ClockChoice.TwelveHour];
+    await Promise.all([this.switches.resetValueAsync(Resources.timeFormatSetting, time), this.switches.resetValueAsync(Resources.dateTimeFormatSetting, dateTime)]);
   }
 }

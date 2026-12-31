@@ -20,6 +20,7 @@ class FakeSettingsService {
   public readonly values: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
   public readonly sets: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly calls: string[] = [];
+  public held: Promise<void> | null = null;
 
   public isSet(name: string): Signal<boolean> {
     return computed(() => this.sets().has(name));
@@ -27,7 +28,7 @@ class FakeSettingsService {
 
   public setAsync(name: string, value: JsonValue): Promise<void> {
     this.calls.push(`set ${name} ${JSON.stringify(value)}`);
-    return Promise.resolve();
+    return this.held ?? Promise.resolve();
   }
 
   public resetAsync(name: string): Promise<void> {
@@ -88,13 +89,19 @@ describe("ClockSettingService", () => {
     ]);
   });
 
-  it("sends both formats' writes together rather than one after the other", async () => {
+  it("sends both formats together and queues each reset behind its pending write", async () => {
+    let save = (): void => undefined;
+    settings.held = new Promise<void>(resolve => {
+      save = resolve;
+    });
     const choosing = clock.chooseAsync(ClockChoice.TwelveHour);
-    const chosen = settings.calls.length;
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
     const resetting = clock.resetAsync();
-    const reset = settings.calls.length;
+    const sent = [...settings.calls];
+    save();
     await Promise.all([choosing, resetting]);
 
-    expect([chosen, reset]).toEqual([2, 4]);
+    expect(sent).toEqual(["set desktop.timeFormat \"h:mm a\"", "set desktop.dateTimeFormat \"MMM d, yyyy, h:mm a\""]);
+    expect(settings.calls.slice(2)).toEqual(["reset desktop.timeFormat", "reset desktop.dateTimeFormat"]);
   });
 });

@@ -452,6 +452,7 @@ export class Resources {
   public static readonly notificationsBlockedNote: string = "macOS blocks notifications from this app.";
   public static readonly noTrayHostNote: string =
     "This main process shows no tray icons right now, so the icon appears once it does. On GNOME, turning on the AppIndicator extension adds them.";
+  public static readonly settingSaveFailed: string = "Could not save this setting.";
   public static readonly settingErrorIdPrefix: string = "nol-setting-error-";
   public static readonly settingDescriptionIdPrefix: string = "nol-setting-description-";
   public static readonly checkboxInputSelector: string = "input";
