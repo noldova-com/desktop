@@ -24,7 +24,7 @@ export class OpenedDataDirectoryTests {
   @TestMethod
   public async refusesAnotherFolderThanTheOneWhoseRightsWereChecked(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
-    const closing = mock.method(PrivateFolder.prototype, "closeAsync", () => Promise.resolve(null));
+    const closing = mock.method(PrivateFolder.prototype, "closeAsync", () => Promise.resolve("the folder stays open"));
     const placing = mock.getter(PrivateFolder.prototype, "place", () => "0:0");
     try {
       await Assert.throwsAsync(() => OpenedDataDirectory.openAsync(new DataDirectory(path.join(folder.path, "data")), "linux"), DataDirectoryReplacedException);

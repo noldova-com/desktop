@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, renameSync, writeFileSync } from "node:fs";
-import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -49,6 +49,7 @@ import { FilePlace } from "../../../src/services/files/file-place.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { HeldOwnershipRecord } from "../../../src/services/ownership/held-ownership-record.js";
+import { OwnershipPlace } from "../../../src/services/ownership/ownership-place.js";
 import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
 import { ErrorCodeFixture } from "../../fixtures/error-code.fixture.js";
@@ -398,6 +399,51 @@ export class RuntimeHostTests {
       Assert.isTrue(other.isHeld && OwnershipLock.isOwned(fixture.dataDirectory));
       Assert.isFalse(OwnershipLock.isOwned(isFileAlone ? aside : new DataDirectory(path.join(aside.root, "data"))));
       Assert.isFalse(existsSync(fixture.dataDirectory.shellDatabase));
+    });
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public stopsWhenAnotherFolderTookThePlaceOfTheOneItWasMakingPrivate(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const { root } = fixture.dataDirectory;
+      const next = path.join(fixture.root, "next");
+      const aside = path.join(fixture.root, "aside");
+      await mkdir(next, { mode: 0o700 });
+      await mkdir(root, { mode: 0o700 });
+      await OwnershipRecordFixture.emptyAsync(root);
+      await chmod(root, 0o755);
+      const opening = new OpeningPatchFixture(new OwnershipRecordFile(root).file, async () => {
+        await rename(root, aside);
+        await rename(next, root);
+      });
+      try {
+        await Assert.throwsAsync(() => fixture.startAsync(), DataDirectoryReplacedException);
+      }
+      finally {
+        opening[Symbol.dispose]();
+      }
+
+      Assert.areEqual(0, (await readdir(root)).length);
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
+    });
+  }
+
+  @TestMethod
+  public stopsWhenAnotherFolderWasThereOnlyWhileItOpenedItsRecord(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      let looks = 0;
+      const placing = mock.method(OwnershipPlace.prototype, "isCurrentAsync", () => Promise.resolve(++looks !== 2));
+      try {
+        await Assert.throwsAsync(() => fixture.startAsync(), DataDirectoryReplacedException);
+      }
+      finally {
+        placing.mock.restore();
+      }
+
+      Assert.areEqual(2, looks);
+      Assert.areEqual("false,false", [fixture.dataDirectory.shellDatabase, fixture.dataDirectory.discoveryFile].map(t => existsSync(t)).join());
+      Assert.isFalse(OwnershipLock.isOwned(fixture.dataDirectory));
     });
   }
 

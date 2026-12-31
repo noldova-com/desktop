@@ -18866,6 +18866,7 @@ export declare class DataFolder {
    * @param folder The folder's path.
    * @param platform The platform, as `process.platform` names it.
    * @returns A promise of `null`, or of the line to log when the folder could not be made private.
+   * @throws {RuntimeException} Rejected when another folder or ownership file took the place of the one it opened.
    * @example
    * ```ts
    * import { type DataDirectory, DataFolder } from "@noldova/desktop.runtime";

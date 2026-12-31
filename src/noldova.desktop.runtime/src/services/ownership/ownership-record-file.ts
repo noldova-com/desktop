@@ -20,6 +20,7 @@ import { FilePlace } from "../files/file-place.js";
 import { FilePresence } from "../files/file-presence.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { HeldOwnershipRecord } from "./held-ownership-record.js";
+import type { OwnershipPlace } from "./ownership-place.js";
 
 export class OwnershipRecordFile {
   private readonly root: string;
@@ -50,15 +51,14 @@ export class OwnershipRecordFile {
     return null;
   }
 
-  public async emptyAsync(folder: string): Promise<void> {
+  public async emptyAsync(place: OwnershipPlace): Promise<void> {
     const held = await this.openAsync(Resources.existingWriteFlag);
     if (Object.isNull(held))
       return;
     try {
-      if (!held.canName(folder))
+      if (!held.canName(place.folder))
         return;
-      if (!await held.isInPlaceAsync())
-        throw new Error(Resources.folderReplaced);
+      await place.requireCurrentAsync(held);
       await held.emptyAsync();
     }
     finally {

@@ -1835,7 +1835,7 @@ export class Resources {
   public static readonly runtimeNotRecorded: string = "this app was not connected to it, and no record it can use names its process.";
   public static readonly runtimeProcessRole: string = "runtime";
   public static readonly processUserArguments: readonly string[] = ["-o", "uid=", "-p"];
-  public static readonly folderReplaced: string = "another folder took its place";
+  public static readonly ownProcessNotRead: string = "the start time or the program of its own process could not be read";
   public static readonly recordNotWritten: string = "the disk takes no more of its record";
   public static readonly earlierRecordKept: string = "an earlier record of its runtime is still there";
   public static readonly runtimeReplaced: string = "another runtime took the data directory over.";

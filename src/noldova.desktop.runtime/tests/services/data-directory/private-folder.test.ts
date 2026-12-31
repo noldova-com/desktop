@@ -17,17 +17,20 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { UpdateProcess } from "@noldova/desktop.protocol";
 
 import type { IFolderAccess } from "../../../src/interfaces/i-folder-access.js";
+import { DataDirectoryReplacedException } from "../../../src/exceptions/data-directory-replaced.exception.js";
 import { OwnershipRecord } from "../../../src/models/ownership-record.js";
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import { PrivateFolder } from "../../../src/services/data-directory/private-folder.js";
 import { FilePlace } from "../../../src/services/files/file-place.js";
 import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
+import { OwnershipPlace } from "../../../src/services/ownership/ownership-place.js";
 import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { FailedSyncFixture } from "../../fixtures/failed-sync.fixture.js";
 import { FolderHandleFixture } from "../../fixtures/folder-handle.fixture.js";
 import { OpeningPatchFixture } from "../../fixtures/opening-patch.fixture.js";
 import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
+import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 
 @TestClass
 export class PrivateFolderTests {
@@ -148,20 +151,34 @@ export class PrivateFolderTests {
     handle.onStep = swapAsync;
     const second = new FolderHandleFixture(0o700);
 
-    const line = await new PrivateFolder(data, PrivateFolderTests.CLOSED, FolderHandleFixture.USER, async t => {
+    const repair = new PrivateFolder(data, PrivateFolderTests.CLOSED, FolderHandleFixture.USER, async t => {
       await handle.openAsync(t);
       await swapAsync(0);
       return handle;
-    }).closeAsync();
+    });
+    await Assert.throwsAsync(() => repair.closeAsync(), DataDirectoryReplacedException);
     const secondLine = await PrivateFolderTests.create(data, second).closeAsync();
 
-    Assert.areEqual(PrivateFolderTests.line(data, "another folder took its place"), line);
     Assert.isNull(secondLine);
     Assert.areEqual("close", second.steps.join());
     Assert.isNotNull(await new OwnershipRecordFile(data).readAsync());
     const marked = dropsMark ? 0o700 : 0o1700;
     Assert.areEqual(held === 0 ? 0o755 : marked, handle.mode);
     Assert.areEqual(held < 2, !Object.isNull(await new OwnershipRecordFile(aside).readAsync()));
+  }
+
+  @TestMethod
+  public async stopsWhenTheFolderIsGoneAlsoWhenTheMarkCannotBeSetAgain(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const data = await PrivateFolderTests.writeRecordAsync(path.join(folder.path, "data"));
+    const handle = new FolderHandleFixture(0o755, { 5: "EPERM: 1700" });
+    handle.onStep = step => step === 4 ? rename(data, path.join(folder.path, "aside")) : Promise.resolve();
+    const repair = PrivateFolderTests.create(data, handle);
+
+    await Assert.throwsAsync(() => repair.closeAsync(), DataDirectoryReplacedException);
+
+    Assert.areEqual("1700,sync,700,sync,1700,close", handle.steps.join());
+    Assert.areEqual(await FilePlace.readAsync(path.join(folder.path, "aside")), repair.place);
   }
 
   @TestMethod
@@ -185,10 +202,9 @@ export class PrivateFolderTests {
       } };
       using opening = isAfterReading ? null : new OpeningPatchFixture(path.join(data, "ownership", "holder.json"), swapAsync);
 
-      const line = await PrivateFolderTests.create(data, handle, access).closeAsync();
+      await Assert.throwsAsync(() => PrivateFolderTests.create(data, handle, access).closeAsync(), DataDirectoryReplacedException);
 
       Assert.areEqual(isAfterReading, Object.isNull(opening));
-      Assert.areEqual(PrivateFolderTests.line(data, "another folder took its place"), line);
       Assert.areEqual(0o1700, handle.mode);
       Assert.areEqual([isAfterReading ? String.empty : texts[0], texts[1]].join("|"),
         (await Promise.all([aside, data].map(t => readFile(path.join(t, "ownership", "holder.json"), "utf8")))).join("|"));
@@ -290,7 +306,7 @@ export class PrivateFolderTests {
       return acquire(directory);
     });
     try {
-      Assert.areEqual(PrivateFolderTests.line(folder.path, "another folder took its place"), await PrivateFolderTests.create(folder.path, handle).closeAsync());
+      await Assert.throwsAsync(() => PrivateFolderTests.create(folder.path, handle).closeAsync(), DataDirectoryReplacedException);
     }
     finally {
       taking.mock.restore();
@@ -298,6 +314,40 @@ export class PrivateFolderTests {
 
     Assert.areEqual("1700,close", handle.steps.join());
     Assert.isNotNull(await new OwnershipRecordFile(folder.path).readAsync());
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  public async keepsTheRecordOfANewOwnerWhoseOwnershipFileArrivesWhileTheRepairOpensTheRecord(): Promise<void> {
+    await using folder = await PrivateFolderTests.createWithRecordAsync();
+    const directory = new DataDirectory(folder.path);
+    const file = path.join(folder.path, "ownership", "holder.json");
+    const other = (await readFile(file, "utf8")).replace("first", "other");
+    const handle = new FolderHandleFixture(0o755);
+    const acquire = OwnershipLock.acquire.bind(OwnershipLock);
+    const owners: OwnershipLock[] = [];
+    const openings: OpeningPatchFixture[] = [];
+    const taking = mock.method(OwnershipLock, "acquire", (taken: DataDirectory) => {
+      const lock = acquire(taken);
+      openings.push(new OpeningPatchFixture(file, async () => {
+        await rename(directory.ownershipDatabase, path.join(folder.path, "aside.sqlite"));
+        owners.push(acquire(directory));
+        await writeFile(file, other);
+      }));
+      return lock;
+    });
+    try {
+      await Assert.throwsAsync(() => PrivateFolderTests.create(folder.path, handle).closeAsync(), DataDirectoryReplacedException);
+    }
+    finally {
+      taking.mock.restore();
+      openings.forEach(t => t[Symbol.dispose]());
+    }
+
+    Assert.areEqual("1700,close", handle.steps.join());
+    Assert.areEqual(other, await readFile(file, "utf8"));
+    Assert.areEqual("true", owners.map(t => t.isHeld).join());
+    owners.forEach(t => t.release());
   }
 
   @TestMethod
@@ -326,6 +376,30 @@ export class PrivateFolderTests {
   }
 
   @TestMethod
+  public async stopsWhenAnotherFolderTakesItsPlaceBeforeItLooksForTheOwnershipFile(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const data = await PrivateFolderTests.writeRecordAsync(path.join(folder.path, "data"));
+    const next = await PrivateFolderTests.writeRecordAsync(path.join(folder.path, "next"));
+    const handle = new FolderHandleFixture(0o755);
+    const readAsync = OwnershipPlace.readAsync.bind(OwnershipPlace);
+    const reading = mock.method(OwnershipPlace, "readAsync", async (directory: DataDirectory) => {
+      await rename(data, path.join(folder.path, "aside"));
+      await rename(next, data);
+      return await readAsync(directory);
+    });
+    try {
+      await Assert.throwsAsync(() => PrivateFolderTests.create(data, handle).closeAsync(), DataDirectoryReplacedException);
+    }
+    finally {
+      reading.mock.restore();
+    }
+
+    Assert.areEqual("1700,close", handle.steps.join());
+    Assert.isNotNull(await new OwnershipRecordFile(data).readAsync());
+    Assert.isFalse(OwnershipLock.isOwned(new DataDirectory(data)));
+  }
+
+  @TestMethod
   public async stopsWhenAnotherFolderTakesItsPlaceBeforeItHoldsTheDirectory(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const data = await PrivateFolderTests.writeRecordAsync(path.join(folder.path, "data"));
@@ -339,7 +413,7 @@ export class PrivateFolderTests {
       return acquire(directory);
     });
     try {
-      Assert.areEqual(PrivateFolderTests.line(data, "another folder took its place"), await PrivateFolderTests.create(data, handle).closeAsync());
+      await Assert.throwsAsync(() => PrivateFolderTests.create(data, handle).closeAsync(), DataDirectoryReplacedException);
     }
     finally {
       taking.mock.restore();

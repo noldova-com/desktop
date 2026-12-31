@@ -11,6 +11,7 @@ import { userInfo } from "node:os";
 
 import "@noldova/context.core";
 
+import { DataDirectoryReplacedException } from "../../exceptions/data-directory-replaced.exception.js";
 import { OwnershipRecord } from "../../models/ownership-record.js";
 import { Resources } from "../../resources.js";
 import type { ProcessPresence } from "../installation/process-presence.js";
@@ -43,7 +44,7 @@ export class OwnershipRecorder {
     await this.place.requireCurrentAsync();
     if (!isPrivate)
       return null;
-    const reason = await this.takeAsync(presence).catch(String);
+    const reason = await this.takeAsync(presence).catch(t => DataDirectoryReplacedException.explainOther(t));
     await this.place.requireCurrentAsync();
     return Object.isNull(reason) ? null : Resources.formatOwnershipNotRecorded(reason);
   }
@@ -67,9 +68,12 @@ export class OwnershipRecorder {
     const held = await this.records.takeAsync();
     if (Object.isNull(held))
       return Resources.formatOwnershipPlaceTaken(this.records.file);
-    if (!await this.place.isCurrentAsync() || !await held.isInPlaceAsync()) {
+    try {
+      await this.place.requireCurrentAsync(held);
+    }
+    catch (error) {
       await held.closeAsync();
-      return Resources.folderReplaced;
+      throw error;
     }
     this.held = held;
     await held.emptyAsync();
@@ -77,7 +81,7 @@ export class OwnershipRecorder {
     const program = await this.executables.readAsync(process.pid);
     const { folder, file } = this.place;
     if (Object.isUndefined(stamp) || Object.isNull(program) || Object.isNull(folder) || Object.isNull(file))
-      return null;
+      return Resources.ownProcessNotRead;
     await held.writeAsync(new OwnershipRecord(stamp, this.user, program, folder, file, randomUUID()));
     return await held.isInPlaceAsync() ? null : Resources.formatOwnershipPlaceTaken(this.records.file);
   }

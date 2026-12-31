@@ -40,7 +40,7 @@ export class HeldOwnershipRecord {
     return this.text === String.empty || !Object.isNull(this.record);
   }
 
-  public canName(folder: string): boolean {
+  public canName(folder: string | null): boolean {
     return this.text === String.empty || this.record?.folder === folder;
   }
 

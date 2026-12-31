@@ -14,10 +14,12 @@ import path from "node:path";
 
 import "@noldova/context.core";
 
+import { DataDirectoryReplacedException } from "../../exceptions/data-directory-replaced.exception.js";
 import type { IFolderAccess } from "../../interfaces/i-folder-access.js";
 import type { IFolderHandle } from "../../interfaces/i-folder-handle.js";
 import { Resources } from "../../resources.js";
 import { FilePlace } from "../files/file-place.js";
+import { FilePresence } from "../files/file-presence.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { OwnershipPlace } from "../ownership/ownership-place.js";
@@ -29,7 +31,7 @@ export class PrivateFolder {
   private readonly access: IFolderAccess;
   private readonly user: number;
   private readonly openFolderAsync: (folder: string) => Promise<IFolderHandle>;
-  private privatePlace: string | null = null;
+  private openedPlace: string | null = null;
 
   public constructor(folder: string, access: IFolderAccess, user: number = userInfo().uid,
     openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY)) {
@@ -40,7 +42,7 @@ export class PrivateFolder {
   }
 
   public get place(): string | null {
-    return this.privatePlace;
+    return this.openedPlace;
   }
 
   public async closeAsync(): Promise<string | null> {
@@ -48,18 +50,17 @@ export class PrivateFolder {
       const made = await FolderCreation.createAsync(this.folder, Resources.privateFolderMode);
       const handle = await this.openFolderAsync(this.folder);
       try {
-        const reason = await this.explainPlaceAsync(handle) ?? await this.finishAsync(handle, !Object.isUndefined(made));
-        if (!Object.isNull(reason))
-          return Resources.formatDataFolderNotClosed(this.folder, reason);
-        this.privatePlace = FilePlace.of(await handle.stat({ bigint: true }));
-        return null;
+        this.openedPlace = FilePlace.of(await handle.stat({ bigint: true }));
+        await this.requirePlaceAsync(handle);
+        const reason = await this.finishAsync(handle, !Object.isUndefined(made));
+        return Object.isNull(reason) ? null : Resources.formatDataFolderNotClosed(this.folder, reason);
       }
       finally {
         await handle.close();
       }
     }
     catch (error) {
-      return Resources.formatDataFolderNotClosed(this.folder, String(error));
+      return Resources.formatDataFolderNotClosed(this.folder, DataDirectoryReplacedException.explainOther(error));
     }
   }
 
@@ -95,9 +96,7 @@ export class PrivateFolder {
   }
 
   private async clearAsync(handle: IFolderHandle): Promise<string | null> {
-    const replaced = await this.explainPlaceAsync(handle);
-    if (!Object.isNull(replaced))
-      return replaced;
+    await this.requirePlaceAsync(handle);
     const kept = await this.emptyRecordAsync(handle);
     if (!Object.isNull(kept))
       return kept;
@@ -114,9 +113,11 @@ export class PrivateFolder {
     const own = await OwnershipPlace.readAsync(dataDirectory);
     const lock = OwnershipLock.acquire(dataDirectory);
     try {
-      if (own.folder !== place || !await own.isCurrentAsync())
-        return Resources.folderReplaced;
-      await records.emptyAsync(place);
+      if (own.folder !== place)
+        throw new DataDirectoryReplacedException(this.folder);
+      await own.requireCurrentAsync();
+      await records.emptyAsync(own);
+      await own.requireCurrentAsync();
       return (await records.readAsync())?.folder === place ? Resources.earlierRecordKept : null;
     }
     finally {
@@ -125,17 +126,17 @@ export class PrivateFolder {
   }
 
   private async openToOwnerAsync(handle: IFolderHandle): Promise<string | null> {
-    const reason = await this.setPrivateAsync(handle).catch(String);
-    if (Object.isNull(reason))
+    const failure: unknown = await this.setPrivateAsync(handle).catch((t: unknown) => t);
+    if (Object.isNull(failure))
       return null;
     try {
       await handle.chmod(Resources.unfinishedFolderMode);
       await handle.sync();
-      return reason;
     }
     catch (error) {
-      return Resources.formatMarkNotRestored(reason, String(error));
+      return Resources.formatMarkNotRestored(DataDirectoryReplacedException.explainOther(failure), String(error));
     }
+    return DataDirectoryReplacedException.explainOther(failure);
   }
 
   private async setPrivateAsync(handle: IFolderHandle): Promise<string | null> {
@@ -150,10 +151,14 @@ export class PrivateFolder {
   }
 
   private async explainAccessAsync(handle: IFolderHandle): Promise<string | null> {
-    return await this.explainPlaceAsync(handle) ?? await this.access.explainAsync(this.folder) ?? await this.explainPlaceAsync(handle);
+    await this.requirePlaceAsync(handle);
+    const reason = await this.access.explainAsync(this.folder);
+    await this.requirePlaceAsync(handle);
+    return reason;
   }
 
-  private async explainPlaceAsync(handle: IFolderHandle): Promise<string | null> {
-    return FilePlace.of(await handle.stat({ bigint: true })) === await FilePlace.readAsync(this.folder) ? null : Resources.folderReplaced;
+  private async requirePlaceAsync(handle: IFolderHandle): Promise<void> {
+    if (FilePlace.of(await handle.stat({ bigint: true })) !== await FilePresence.unlessMissingAsync(FilePlace.readAsync(this.folder)))
+      throw new DataDirectoryReplacedException(this.folder);
   }
 }

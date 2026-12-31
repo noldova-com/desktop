@@ -52,7 +52,7 @@ The name `holder.json` is reserved while the file is empty: whoever made it, an 
 The runtime deletes, renames and replaces nothing there.
 It makes a missing `holder.json` only when nothing has that name, opens it, checks the open file itself and that the name still leads to it, and from then on empties and writes only that open file.
 It changes the file only while it holds the ownership file, so two starts never change it at once.
-Which record it is always comes from the open file, never from its path: right before the first change, and after the record is written, the path is compared with the open file, and a file the path no longer leads to isn't changed.
+Which record it is always comes from the open file, never from its path: right before the first change, and after the record is written, the path is compared with the open file, the folder and the ownership file, and a file the path no longer leads to isn't changed.
 A record counts only when all of it is there, so one that is cut off is none, and the runtime publishes its endpoint only after its record is written to the disk, or after its log says that it has none.
 A file that takes the name meanwhile keeps its contents, since the runtime's open file is another one.
 Anything else at that place, such as a file, a link, a folder with other rights or a `holder.json` that isn't a record, also one a crash left half written, stays as it is and is never trusted.
@@ -95,8 +95,10 @@ On a disk that drops the mark, a stopped repair can leave the earlier record in 
 
 When the record can't be emptied or that can't be written to the disk at the stop, the runtime doesn't give the ownership file up; the system does it when the process ends, and the stop fails.
 So a record always names a process that holds the directory or has ended, and one that has ended is never found running, on Windows too.
-When the folder or the ownership file at the path is another one in step 2 or 3, the start stops, and the record there stays as it is, since it may belong to a runtime that holds that directory.
-When the record can't be opened or written at the start, the runtime starts without one and writes it to its log.
+When the start once finds another folder or ownership file at the path, while it makes the folder private or in step 2 or 3, it stops, also when the first one is back afterwards.
+It stops as well when, right before the first change to a record, the path no longer leads to the `holder.json` it opened.
+It opens no log, database or endpoint then, and the record there stays as it is, since it may belong to a runtime that holds that directory.
+When the record can't be opened or written at the start, or the runtime can't read its own start time or program, it starts without one and writes it to its log.
 A record that can't be opened stays as it is and counts as data from before the shell, so an installation that has its database starts, and a new one asks first.
 
 #### Ending a runtime by its record, on macOS and Linux

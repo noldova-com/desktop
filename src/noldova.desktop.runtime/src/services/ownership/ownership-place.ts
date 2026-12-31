@@ -16,6 +16,7 @@ import type { DataDirectory } from "../data-directory/data-directory.js";
 import { FilePlace } from "../files/file-place.js";
 import { FilePresence } from "../files/file-presence.js";
 import { FolderCreation } from "../files/folder-creation.js";
+import type { HeldOwnershipRecord } from "./held-ownership-record.js";
 
 export class OwnershipPlace {
   private readonly dataDirectory: DataDirectory;
@@ -35,8 +36,8 @@ export class OwnershipPlace {
     return await OwnershipPlace.lookAsync(dataDirectory);
   }
 
-  public async requireCurrentAsync(): Promise<void> {
-    if (!await this.isCurrentAsync())
+  public async requireCurrentAsync(held: HeldOwnershipRecord | null = null): Promise<void> {
+    if (!await this.isCurrentAsync() || await held?.isInPlaceAsync() === false)
       throw new DataDirectoryReplacedException(this.dataDirectory.root);
   }
 

@@ -13,4 +13,10 @@ export class DataDirectoryReplacedException extends RuntimeException {
   public constructor(root: string) {
     super(Resources.formatDataDirectoryReplaced(root));
   }
+
+  public static explainOther(error: unknown): string {
+    if (error instanceof DataDirectoryReplacedException)
+      throw error;
+    return String(error);
+  }
 }
