@@ -32,7 +32,7 @@ import { PassedWaitsFixture } from "../../fixtures/passed-waits.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { RuntimeServerFixture } from "../../fixtures/runtime-server.fixture.js";
 import { ScriptedStarterFixture } from "../../fixtures/scripted-starter.fixture.js";
-import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
+import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 import { UpdateBarrierFixture } from "../../fixtures/update-barrier.fixture.js";
 import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
@@ -321,9 +321,9 @@ export class LeftoverRuntimeEnderTests {
 
   @TestMethod
   public async namesARuntimeWithoutARecordAtTheLimitAndEndsItWhenAsked(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
-    await using hung = await HungRuntimeFixture.startAsync(directory.root, true);
+    await using hung = await HungRuntimeFixture.startAsync(directory.root, HungRuntimeFixture.SILENT);
     await OwnershipRecordFixture.emptyAsync(directory.root);
     const launcher = UpdateBarrierFixture.createLauncher(LeftoverRuntimeEnderTests.settings(directory, 5_000, LeftoverRuntimeEnderTests.LAUNCH_LIMIT), RuntimeServerFixture.IDENTITY,
       new ScriptedStarterFixture("process.exitCode = 1;"));
@@ -343,9 +343,9 @@ export class LeftoverRuntimeEnderTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async endsARuntimeThatHoldsTheDirectoryButNeverAnswersWithTheProcessesItStartedAtTheLimitAndStartsAnother(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
-    await using hung = await HungRuntimeFixture.startAsync(directory.root, true);
+    await using hung = await HungRuntimeFixture.startAsync(directory.root, HungRuntimeFixture.SILENT);
     const starter = new ScriptedStarterFixture("console.error('It started after the end.'); process.exitCode = 1;");
     const logs: string[] = [];
 
@@ -362,9 +362,27 @@ export class LeftoverRuntimeEnderTests {
   }
 
   @TestMethod
+  public async neitherEndsNorReplacesARuntimeThatClosesTheConnectionDuringTheHandshake(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
+    const directory = new DataDirectory(path.join(folder.path, "data"));
+    await using refusing = await HungRuntimeFixture.startAsync(directory.root, HungRuntimeFixture.REFUSING);
+    const starter = new ScriptedStarterFixture("process.exitCode = 1;");
+    const logs: string[] = [];
+    const launcher = UpdateBarrierFixture.createLauncher(LeftoverRuntimeEnderTests.settings(directory, 5_000, LeftoverRuntimeEnderTests.LAUNCH_LIMIT), RuntimeServerFixture.IDENTITY,
+      starter, t => logs.push(t));
+
+    await LeftoverRuntimeEnderTests.passFirstWaitAsync(LeftoverRuntimeEnderTests.LAUNCH_LIMIT, () => Promise.resolve(),
+      () => Assert.throwsAsync(() => launcher.attachAsync("main", new ClientListenerFixture()), LaunchLimitReachedException));
+
+    Assert.isTrue(refusing.isRunning);
+    Assert.areEqual(0, starter.processIds.length);
+    Assert.areEqual(String.empty, logs.join("\n"));
+  }
+
+  @TestMethod
   @PlatformFixture.posixOnly()
   public async endsARuntimeThatStillHoldsTheDirectoryAtTheStopTimeoutButNotWhenNoneRuns(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const hungDirectory = new DataDirectory(path.join(folder.path, "hung"));
     await using hung = await HungRuntimeFixture.startAsync(hungDirectory.root);
 
@@ -379,7 +397,7 @@ export class LeftoverRuntimeEnderTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async endsARuntimeThatHoldsTheDirectoryAtOnceButNothingWhenNoneRuns(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const directory = new DataDirectory(path.join(folder.path, "hung"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
 
@@ -394,7 +412,7 @@ export class LeftoverRuntimeEnderTests {
   @TestMethod
   @PlatformFixture.posixOnly()
   public async endsARuntimeWhoseCloseWaitsForAFlushTheDiskNeverFinishesAndKeepsItsSave(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using hung = await HungRuntimeFixture.startAsync(directory.root);
     await hung.closeOnAHeldFlushAsync();
@@ -411,7 +429,7 @@ export class LeftoverRuntimeEnderTests {
 
   @TestMethod
   public async waitsForARuntimeThatGivesUpTheDirectoryWithinTheStopTimeoutAndEndsNothing(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using stopping = await HungRuntimeFixture.startAsync(directory.root);
 
@@ -424,7 +442,7 @@ export class LeftoverRuntimeEnderTests {
 
   @TestMethod
   public async leavesARuntimeRunningWhenTheWaitForItsEndIsCancelled(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using running = await HungRuntimeFixture.startAsync(directory.root);
     const cancelled = new AbortController();
@@ -440,7 +458,7 @@ export class LeftoverRuntimeEnderTests {
 
   @TestMethod
   public async leavesARuntimeThatTookTheDirectoryOverDuringTheStopTimeoutRunning(): Promise<void> {
-    await using folder = await TemporaryFolderFixture.createAsync();
+    await using folder = await SocketFolderFixture.createAsync("nol-left-");
     const directory = new DataDirectory(path.join(folder.path, "data"));
     await using stopping = await HungRuntimeFixture.startAsync(directory.root);
     await using next = await HungRuntimeFixture.loadAsync(directory.root);
