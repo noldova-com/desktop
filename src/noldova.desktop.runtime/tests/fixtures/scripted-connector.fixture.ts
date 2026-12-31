@@ -13,20 +13,20 @@ import type { ITerminalHostConnector } from "../../src/interfaces/i-terminal-hos
 import type { RuntimeClient } from "../../src/services/client/runtime-client.js";
 
 export class ScriptedConnectorFixture implements ITerminalHostConnector {
-  private readonly connect: () => Promise<RuntimeClient>;
-  private readonly find: () => Promise<RuntimeClient | null>;
+  private readonly connect: (listener: IRuntimeClientListener) => Promise<RuntimeClient>;
+  private readonly find: (listener: IRuntimeClientListener) => Promise<RuntimeClient | null>;
 
-  public constructor(connect: () => Promise<RuntimeClient>, find: () => Promise<RuntimeClient | null>) {
+  public constructor(connect: (listener: IRuntimeClientListener) => Promise<RuntimeClient>, find: (listener: IRuntimeClientListener) => Promise<RuntimeClient | null>) {
     this.connect = connect;
     this.find = find;
   }
 
-  public connectAsync(_listener: IRuntimeClientListener): Promise<RuntimeClient> {
-    return this.connect();
+  public connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient> {
+    return this.connect(listener);
   }
 
-  public findAsync(_listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
-    return this.find();
+  public findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+    return this.find(listener);
   }
 
   public readProcessIdAsync(): Promise<number | null> {

@@ -524,10 +524,12 @@ A runtime part starts a program only through its context, and the runtime, not t
   When the shell has exited by itself, what it left on the terminal ends as after any pseudo-terminal's exit: at once after an exit with an error, and only when the terminal is forgotten or the app quits after a clean one.
   What had to be ended by force, and why an end failed, is in the terminal host's log.
   When stopping, the runtime waits for a lasting start to reach the host without waiting for the first output.
-  A list of the module's terminals waits for earlier starts to finish copying the library and register the shells, so it includes a shell still waiting for output.
+  A list of the module's terminals waits for earlier starts to finish copying the library and register the shells, so it includes a shell still waiting for output; attaching and forgetting wait for them too, so a key whose start is under way is found.
   If a terminal is forgotten before the shell reports its process ID, the host link reports `PseudoTerminalNotFoundException` and the module receives `ProcessStartFailedException`.
   The host releases the key and the library copy even if the shell sends no output or exit event, so it can stop once idle.
-  When forgetting or `stopAsync` can't end the program, its terminal stays held and the call is rejected.
+  A terminal that is being ended stays in the list, with its record's `isEnding` set, and its key stays taken until its end is known; a second forget of it waits for the same end.
+  When forgetting or `stopAsync` can't end the program, its terminal stays held, no longer marked as ending, and the call is rejected.
+  So a key that isn't in the list, or that rejects with `PseudoTerminalNotFoundException`, has no program that the terminal host still runs.
   When the runtime ends a module's terminals, one whose program couldn't be ended also stays held, the others still end, and the runtime's log names it.
   When the app quits or updates, the terminal host lets every terminal go and stops, and only its log tells of a program that couldn't be ended.
   Asked to end from outside, with SIGTERM, SIGINT or SIGHUP, as when the computer shuts down, it does the same, also while it still starts: it takes no new start, ends the programs it holds at once, waits up to a second for a start already under way, and then ends itself, since whoever sends that expects an end, and a program left without it could never be reached again.
@@ -535,6 +537,12 @@ A runtime part starts a program only through its context, and the runtime, not t
   When a start finds a terminal host published whose process runs but can't be reached, the runtime's log says so, and another is started when one is needed.
   The terminal host answers how the end went, so `stopOutcome` tells a forced end for a lasting pseudo-terminal too; it is `MayStillRun` when the call was rejected or the terminal host no longer held the terminal.
   Listing, attaching and forgetting never start a terminal host: with none running, a module holds none.
+  While one runs that can't be reached, also because the account check refuses the connection, or when the connection is lost or no answer comes in time, they reject with `TerminalHostUnreachableException`, whose cause says why, since nothing is known about what it holds.
+  The terminal host counts in its memory the runs of the runtime that have connected to it: each run names itself in its handshake with an id of its own, so it counts once, before it can call anything, and connecting again adds nothing.
+  `readLastingPseudoTerminalHostAsync` gives a module that number and the host's id, a new one for each terminal host, or `null` while none runs, so a module can tell whether what it saved at its last end is still true: the same id and a number one higher mean that no other run was connected in between.
+  Neither is written to disk, and both end with the terminal host.
+  A published host that can't be reached counts as running while its folder is locked, so a process that only got its ID later doesn't count.
+  One published by another build may be of an earlier version that holds no lock, so it counts as long as a process with its ID runs, until a start publishes another.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.
   The runtime also ends a module's lasting pseudo-terminals when it switches the module off, and as it starts, those of every module that isn't active, such as one that is off or no longer installed.
