@@ -702,6 +702,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Under Wayland an app doesn't know where its windows are, so a drop outside the window always opens a new one.
 - The tab menu's Move to window, `desktop.tabWindows`, has New window, off for a window's only tab, and the app's other windows by their titles; it runs `desktop.moveTabToWindow`, which has no default key.
 - Before tabs move, the window asks one question that names everything each of them would lose: text typed in a page that no session keeps, a page that doesn't answer, a file on its way to a site, a device or a changed PDF in use there, or a download that ends with the window.
+  One such tab is named in a sentence; several stand in a list, each with its name and its losses on a row, in which a long name is cut and a loss never is.
   Cancel leaves every tab where it was.
 - The main process decides once which window has the tabs, and until then they stay as they are where they were, with their pages, split, order and group.
   The other window first says whether it can take them all, and doesn't when it shows one with the same instance already.

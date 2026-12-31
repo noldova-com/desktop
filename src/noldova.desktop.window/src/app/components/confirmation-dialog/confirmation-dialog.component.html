@@ -9,6 +9,20 @@ LICENSE file in the root directory of this source tree.
 @if (confirmations.question(); as question) {
   <nol-dialog [title]="question.title" (dismissed)="confirmations.answer(false)">
     <p class="nol-confirmation-text" nolDialogDescription>{{ question.text }}</p>
+    @if (listed(); as list) {
+      <ul class="nol-confirmation-rows" nolDialogDescription>
+        @for (row of list.rows; track $index) {
+          <li class="nol-confirmation-row">
+            <span class="nol-confirmation-name" data-truncates [nolTooltip]="row.name" [nolTooltipTruncated]="true">{{ row.name }}</span>
+            <span class="nol-confirmation-colon">: </span>
+            <span class="nol-confirmation-loss">{{ row.text }}</span>
+          </li>
+        }
+      </ul>
+      @if (list.note; as note) {
+        <p class="nol-confirmation-text" nolDialogDescription>{{ note }}</p>
+      }
+    }
     <button nol-button nolDialogAction="cancel" type="button" [variant]="secondary" data-nol-confirmation="Cancel" (click)="confirmations.answer(false)">
       {{ resources.cancel }}
     </button>

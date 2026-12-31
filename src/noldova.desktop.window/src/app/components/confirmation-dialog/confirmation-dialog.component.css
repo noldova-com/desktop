@@ -9,3 +9,30 @@
 .nol-confirmation-text {
   margin: 0 0 var(--nol-space-2);
 }
+
+.nol-confirmation-rows {
+  display: grid;
+  gap: var(--nol-space-1);
+  margin: 0 0 var(--nol-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.nol-confirmation-row {
+  display: grid;
+  grid-template-columns: fit-content(50%) auto 1fr;
+}
+
+.nol-confirmation-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nol-confirmation-colon {
+  white-space: pre;
+}
+
+.nol-confirmation-loss {
+  color: var(--nol-text-muted);
+}
