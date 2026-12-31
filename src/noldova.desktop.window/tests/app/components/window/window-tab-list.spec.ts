@@ -1088,7 +1088,7 @@ describe("The document tabs of a window with browser-style tabs", () => {
         expect(document.activeElement).toBe(button());
       });
 
-      it(`keeps the current tab whole after ${key} closes the card of a group whose name is cut at the row's start, and leaves a row the person scrolled away from the name`, async () => {
+      it(`keeps the current tab whole after ${key} closes the card of a group whose name shows only its last edge at the row's start, and leaves a row the person scrolled away from the name`, async () => {
         const count = 40;
         await renderAsync(notes(count), "win32", "Top");
         const row = DomFixture.one(root, `${strip} .nol-tab-group-scroller`);
@@ -1097,9 +1097,9 @@ describe("The document tabs of a window with browser-style tabs", () => {
         const groups = TestBed.inject(TabSetService);
         groups.create([note(`note ${count - 4}`)], "Trip");
         await settleAsync();
-        root.style.width = `${root.offsetWidth + cut() - head().offsetWidth / 2}px`;
+        root.style.width = `${root.offsetWidth + cut() - head().offsetWidth + 16}px`;
         await settleAsync();
-        const [cutBefore, wholeBefore] = [cut(), overhang()];
+        const [shownBefore, wholeBefore] = [head().offsetWidth - cut(), overhang()];
         const openCardAsync = async (): Promise<HTMLInputElement> => {
           button().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
           await settleAsync();
@@ -1122,7 +1122,8 @@ describe("The document tabs of a window with browser-style tabs", () => {
         await vi.waitFor(() => expect(card()).toBeNull());
         await settleAsync();
 
-        expect(cutBefore).toBeGreaterThan(1);
+        expect(shownBefore).toBeGreaterThan(1);
+        expect(shownBefore).toBeLessThan(24);
         expect(wholeBefore).toBeLessThan(1);
         expect(overhangs.map(t => Math.abs(t) < 1)).toEqual([true, true]);
         expect(row.scrollLeft).toBe(0);
