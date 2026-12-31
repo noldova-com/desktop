@@ -643,7 +643,8 @@ export class RuntimeHostTests {
       const damaged = lines.filter(t => t.includes(`${path.join("modules", "notes", "notes.sqlite")} is damaged: database disk image is malformed (SQLite code 11).`));
       Assert.areEqual(1, damaged.length, lines.join("\n"));
       Assert.isTrue(damaged[0]?.endsWith(isKept ? `${path.basename(backup)}.` : `(SQLite code 11).${missing}`) ?? false, damaged[0]);
-      Assert.areEqual(isOtherUnreadable, lines.some(t => t.includes(`could not read the record of the backup ${other}, so it keeps that backup`)));
+      Assert.areEqual(isOtherUnreadable, lines.some(t =>
+        t.includes("could not read the record of the backup ") && t.includes(`${path.basename(other)}, so it keeps that backup`)));
       Assert.areEqual(isOtherUnreadable, existsSync(other));
       Assert.areEqual(failures, lines.filter(t => t.includes("The runtime could not look for a checked backup in ")).length);
       Assert.areEqual(isKept, existsSync(backup));
