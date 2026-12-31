@@ -327,6 +327,36 @@ export class QuitTextsTests {
   }
 
   @TestMethod
+  public async asksAgainInsteadOfQuittingAtTheLimitWhenTextIsTypedAfterQuitNowWhileTheRuntimeStops(): Promise<void> {
+    await QuittingWindows.runAsync(async windows => {
+      const stopped = Promise.withResolvers<Response>();
+      windows.connection.deferred.set("desktop.stop", () => stopped.promise);
+      windows.type(windows.second);
+      windows.quit();
+      await windows.answerAsync(windows.first, "Save", 1);
+      await windows.answerAsync(windows.second, "Save", 1, true);
+      await Condition.waitAsync(() => windows.notices.length > 0);
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        Assert.isTrue(windows.choose("QuitNow"));
+        await Condition.waitAsync(() => windows.connection.calls.includes("desktop.stop"));
+        windows.type(windows.first);
+        mock.timers.tick(2_000);
+
+        Assert.areEqual("Notes couldn't save true,Noldova Desktop Sample can't quit yet true", windows.notices);
+        Assert.areEqual(0, QuittingWindows.requestsOf(windows.first, "Keep").length);
+        Assert.isTrue(windows.choose("Cancel"));
+        stopped.resolve(Response.success("r", {}));
+        await Condition.waitAsync(() => QuittingWindows.holdsOf(windows.first).endsWith("false"));
+        Assert.isFalse(windows.isGone);
+      }
+      finally {
+        mock.timers.reset();
+      }
+    });
+  }
+
+  @TestMethod
   public async changesAnOpenQuestionOnceAnotherWindowHasNewTextAndKeepsThatTextWhenThePersonQuitsNow(): Promise<void> {
     await QuittingWindows.runAsync(async windows => {
       windows.type(windows.second);
