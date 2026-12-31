@@ -61,6 +61,18 @@ describe("MenuSection", () => {
     expect(shown(before, middle, after).map(t => t.isApart)).toEqual([false, true, true]);
   });
 
+  it("keeps each entry's key, whichever other entries of its joined section are left out", () => {
+    const row = (title: string): CommandRow => new CommandRow("notes.newNote", {}, title, null, null, true, MenuCheck.None, false);
+    const note = new NoteRow("Loading");
+    const [first, second] = [row("First"), row("Second")];
+    const parts = new Map([["notes.recent", "notes.page"], ["notes.create", "notes.page"]]);
+    const [joined] = MenuSection.join([new MenuSection("notes.recent", [note]), new MenuSection("notes.create", [first, second])], parts);
+    const shown = joined?.where(t => t !== note);
+
+    expect([shown?.group, shown?.entries, shown?.rows]).toEqual(["notes.recent", [first, second], [first, second]]);
+    expect(shown?.lines.map(t => t.key)).toEqual(new MenuSection("notes.create", [first, second]).lines.map(t => t.key));
+  });
+
   it("knows a command by its arguments whatever the order of their fields, but not of a list's values", () => {
     const keyOf = (commandArguments: JsonObject): string | undefined =>
       new MenuSection("notes.recent", [new CommandRow("notes.show", commandArguments, "Show", null, null, true, MenuCheck.None, false)]).lines[0]?.key;

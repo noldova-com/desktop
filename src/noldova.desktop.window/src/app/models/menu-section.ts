@@ -43,6 +43,11 @@ export class MenuSection {
     return sections.flatMap((section, position) => section.lines.map((t, index) => new MenuLine(t.key, t.entry, position > 0 && index === 0)));
   }
 
+  public where(isShown: (entry: CommandRow | SubmenuRow | NoteRow) => boolean): MenuSection {
+    const lines = this.lines.filter(t => isShown(t.entry));
+    return new MenuSection(this.group, lines.map(t => t.entry), lines);
+  }
+
   private static keyed(group: string, entries: readonly (CommandRow | SubmenuRow | NoteRow)[]): readonly MenuLine[] {
     const identities = entries.map(t => t.identity);
     return entries.map((t, index) => new MenuLine(`${group} ${identities.slice(0, index).filter(u => u === t.identity).length} ${t.identity}`, t));

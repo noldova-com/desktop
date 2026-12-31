@@ -15,7 +15,6 @@ import { Resources } from "../../resources.js";
 import { ToolbarMove } from "../enums/toolbar-move.js";
 import { MenuItem } from "../models/menu-item.js";
 import type { MenuPlace } from "../models/menu-place.js";
-import { MenuSection } from "../models/menu-section.js";
 import { Toolbar } from "../models/toolbar.js";
 import { LayoutService } from "./layout.service.js";
 import { MenuService } from "./menu.service.js";
@@ -111,7 +110,7 @@ export class ToolbarService {
 
   private toolbarsOf(name: string, context: JsonObject): readonly Toolbar[] {
     return this.places().filter(t => t.name === name).map(t => new Toolbar(t.name, t.title,
-      this.menus.resolve(t.name, context).filter(u => u.rows.length > 0).map(u => new MenuSection(u.group, u.rows))));
+      this.menus.resolve(t.name, context).filter(u => u.rows.length > 0).map(u => u.where(v => !v.isNote))));
   }
 
   private listOf(band: string | null): readonly MenuItem[] {
