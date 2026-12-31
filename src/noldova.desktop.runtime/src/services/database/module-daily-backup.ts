@@ -12,7 +12,6 @@ import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
-import { BackupsFolderException } from "../../exceptions/backups-folder.exception.js";
 import type { IDailyBackupRepair } from "../../interfaces/i-daily-backup-repair.js";
 import type { IModuleDailyBackup } from "../../interfaces/i-module-daily-backup.js";
 import { DailyBackupStatus } from "../../models/daily-backup-status.js";
@@ -89,14 +88,19 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
   }
 
   public async readStatusAsync(): Promise<DailyBackupStatus> {
-    try {
-      return await this.findStatusAsync();
-    }
-    catch (error) {
-      if (!(error instanceof BackupsFolderException))
-        throw error;
+    if (!await BackupRetention.isFolderReadableAsync(this.folder))
       return new DailyBackupStatus(null, null, null, Resources.backupsFolderUnreadable);
-    }
+    const kept = await this.listKeptAsync();
+    const held = kept.map(t => new HeldBackup(t.id, t.name.moment.toISOString(), Number(t.known.status.size), t.known.file, t.problem));
+    const problem = this.problem ?? ModuleDailyBackup.describe(kept);
+    const newest = await this.findNewestAsync() ?? this.passed;
+    const last = newest ?? this.kept.at(-1)?.name ?? null;
+    const stoppedSince = this.isStopped && !Object.isNull(last) ? last.moment.toISOString() : null;
+    const file = Object.isNull(newest) ? null : path.join(this.folder, newest.name);
+    const status = Object.isNull(file) ? null : await FilePresence.unlessMissingAsync(lstat(file));
+    if (Object.isNull(newest) || Object.isNull(status))
+      return new DailyBackupStatus(null, null, null, problem, held, stoppedSince);
+    return new DailyBackupStatus(file, newest.moment.toISOString(), status.size, problem, held, stoppedSince);
   }
 
   public async letGoAsync(ids: readonly string[]): Promise<boolean> {
@@ -175,20 +179,6 @@ export class ModuleDailyBackup implements IModuleDailyBackup, Disposable {
     this.turn(false);
     this.listeners.clear();
     this.repairValue = null;
-  }
-
-  private async findStatusAsync(): Promise<DailyBackupStatus> {
-    const kept = await this.listKeptAsync();
-    const held = kept.map(t => new HeldBackup(t.id, t.name.moment.toISOString(), Number(t.known.status.size), t.known.file, t.problem));
-    const problem = this.problem ?? ModuleDailyBackup.describe(kept);
-    const newest = await this.findNewestAsync() ?? this.passed;
-    const last = newest ?? this.kept.at(-1)?.name ?? null;
-    const stoppedSince = this.isStopped && !Object.isNull(last) ? last.moment.toISOString() : null;
-    const file = Object.isNull(newest) ? null : path.join(this.folder, newest.name);
-    const status = Object.isNull(file) ? null : await FilePresence.unlessMissingAsync(lstat(file));
-    if (Object.isNull(newest) || Object.isNull(status))
-      return new DailyBackupStatus(null, null, null, problem, held, stoppedSince);
-    return new DailyBackupStatus(file, newest.moment.toISOString(), status.size, problem, held, stoppedSince);
   }
 
   private async listKeptAsync(): Promise<readonly JudgedBackup[]> {

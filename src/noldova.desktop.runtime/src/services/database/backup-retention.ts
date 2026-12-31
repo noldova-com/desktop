@@ -55,6 +55,16 @@ export class BackupRetention {
     return BackupRetention.listCheckedAsync(folder, BackupRetention.listOwnSeries(owner));
   }
 
+  public static async isFolderReadableAsync(folder: string): Promise<boolean> {
+    try {
+      await BackupRetention.readNamesAsync(folder);
+      return true;
+    }
+    catch {
+      return false;
+    }
+  }
+
   public static async tellUnreadableAsync(folder: string, owner: string, diagnostics: Writable): Promise<void> {
     for (const [name] of await BackupRetention.listNamedAsync(folder, BackupRetention.listOwnSeries(owner)))
       await BackupRetention.isUnreadableAsync(path.join(folder, name), diagnostics);
