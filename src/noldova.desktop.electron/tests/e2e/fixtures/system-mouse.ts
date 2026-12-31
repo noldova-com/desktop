@@ -49,7 +49,7 @@ export class SystemMouse {
     "  static void Check(bool isDone) { if (!isDone) throw new Win32Exception(Marshal.GetLastWin32Error()); }",
     "  public static void Start() { SetProcessDPIAware(); Check(InitializeTouchInjection(1, 3)); }",
     "  public static void Send(int x, int y, uint flags) {",
-    "    var contact = new Contact { Mask = 7, Orientation = 90, Pressure = 32000, Left = x - 2, Top = y - 2, Right = x + 2, Bottom = y + 2 };",
+    "    var contact = new Contact { Mask = 7, Orientation = 90, Pressure = 512, Left = x - 2, Top = y - 2, Right = x + 2, Bottom = y + 2 };",
     "    contact.Pointer.Type = 2; contact.Pointer.Flags = flags; contact.Pointer.X = x; contact.Pointer.Y = y;",
     "    Check(InjectTouchInput(1, ref contact)); } }'",
     "[Finger]::Start()",
