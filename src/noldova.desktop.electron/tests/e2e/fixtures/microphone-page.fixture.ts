@@ -17,26 +17,34 @@ import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 
 export class MicrophonePageFixture implements AsyncDisposable {
-  private readonly mainProcess: MainProcessFixture;
+  private readonly mainProcess: Pick<MainProcessFixture, "application" | "window">;
   private readonly server: Server;
-  private readonly origin: string;
 
-  private constructor(mainProcess: MainProcessFixture, server: Server, origin: string) {
+  private constructor(mainProcess: Pick<MainProcessFixture, "application" | "window">, server: Server) {
     this.mainProcess = mainProcess;
     this.server = server;
-    this.origin = origin;
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture): Promise<MicrophonePageFixture> {
+  private get origin(): string {
+    const address = this.server.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new Error("The server has no port.");
+    return `http://127.0.0.1:${address.port}`;
+  }
+
+  public static async openAsync(mainProcess: Pick<MainProcessFixture, "application" | "window">): Promise<MicrophonePageFixture> {
     const server = createServer((_request, response) => response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Asks</title>"));
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    const address = server.address();
-    if (Object.isNull(address) || Object.isString(address))
-      throw new Error("The server has no port.");
-    const fixture = new MicrophonePageFixture(mainProcess, server, `http://127.0.0.1:${address.port}`);
-    await fixture.loadAsync();
-    return fixture;
+    const fixture = new MicrophonePageFixture(mainProcess, server);
+    try {
+      await fixture.loadAsync();
+      return fixture;
+    }
+    catch (error) {
+      await fixture[Symbol.asyncDispose]();
+      throw error;
+    }
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

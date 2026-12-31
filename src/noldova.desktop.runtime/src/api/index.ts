@@ -321,6 +321,7 @@ export { DiscoveryReader } from "../services/discovery/discovery.reader.js";
 export { FolderProtectorFactory } from "../services/discovery/folder-protector-factory.js";
 export { MacFolderProtector } from "../services/discovery/mac-folder-protector.js";
 export { PosixFolderProtector } from "../services/discovery/posix-folder-protector.js";
+export { WindowsAccount } from "../services/environment/windows-account.js";
 export { WindowsFolderProtector } from "../services/discovery/windows-folder-protector.js";
 export { NativeAddon } from "../services/native/native-addon.js";
 export { PosixProcessApi } from "../services/process/posix-process-api.js";

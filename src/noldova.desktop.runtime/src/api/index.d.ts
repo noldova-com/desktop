@@ -3814,6 +3814,44 @@ export declare class PosixFolderProtector implements IFolderProtector {
 }
 
 /**
+ * Tells the current user's account on Windows by its security identifier,
+ * which no other account has, also one made later under the same name.
+ */
+export declare class WindowsAccount {
+  /**
+   * Creates the reader.
+   *
+   * @param command Runs `whoami.exe` from `%SystemRoot%\System32`.
+   * @param environment Supplies `SystemRoot`.
+   * @example
+   * ```ts
+   * import { SystemCommand, WindowsAccount } from "@noldova/desktop.runtime";
+   *
+   * export const account: WindowsAccount = new WindowsAccount(new SystemCommand(), { SystemRoot: "C:\\Windows" });
+   * ```
+   */
+  public constructor(command: SystemCommand, environment: NodeJS.ProcessEnv);
+
+  /**
+   * Reads the current user's security identifier.
+   *
+   * @returns A promise that resolves with the identifier, such as
+   * `S-1-5-21-1004336348-1177238915-682003330-1001`.
+   * @throws {SystemCommandException} The promise rejects when `SystemRoot` is
+   * not set, `whoami.exe` fails or its answer has no identifier.
+   * @example
+   * ```ts
+   * import type { WindowsAccount } from "@noldova/desktop.runtime";
+   *
+   * export function readAsync(account: WindowsAccount): Promise<string> {
+   *   return account.readIdentifierAsync();
+   * }
+   * ```
+   */
+  public readIdentifierAsync(): Promise<string>;
+}
+
+/**
  * Restricts a folder to the current user on Windows: it removes inherited
  * permissions and grants the user full control, inherited by files and folders
  * created inside.

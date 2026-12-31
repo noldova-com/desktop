@@ -83,6 +83,20 @@ export class MicrophoneButtonTests {
   }
 
   @TestMethod
+  public waitsANewSecondForAButtonThatWasGoneForAMomentAndCameBackToItsPlace(): void {
+    for (const [waited, expected] of [[999, 0], [1000, 1]] as const)
+      Assert.areEqual(expected, MicrophoneButtonTests.presses((t, wait, button) => {
+        wait(5000);
+        button.tell(null);
+        wait(50);
+        button.tell(new MicrophonePlace(100, 200, 32, 32));
+        wait(waited);
+        t(MicrophoneButtonTests.DOWN, 110, 210);
+        t(MicrophoneButtonTests.UP, 110, 210);
+      }));
+  }
+
+  @TestMethod
   public followsTheZoomAndTheSizeOfItsWindow(): void {
     const press = (window: FakeMainProcessWindow, x: number, y: number): number => MicrophoneButtonTests.presses((t, wait) => {
       wait(1000);

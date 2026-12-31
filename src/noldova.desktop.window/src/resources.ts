@@ -175,8 +175,12 @@ export class Resources {
   public static readonly directionSelector: string = "[data-direction]";
   public static readonly scrollEvent: "scroll" = "scroll";
   public static readonly pointerOverEvent: "pointerover" = "pointerover";
-  public static readonly buttonPlaceThresholds: number[] = [0, 0.25, 0.5, 0.75, 1];
-  public static readonly buttonPlaceWhole: number = 0.98;
+  public static readonly buttonPlaceThresholds: number[] = Array.from({ length: 101 }, (_, t) => t / 100);
+  public static readonly buttonSightOptions: IntersectionObserverInit & { readonly delay: number; readonly trackVisibility: boolean } = { delay: 100, trackVisibility: true };
+  public static readonly buttonChanges: MutationObserverInit = { attributes: true, childList: true };
+  public static readonly buttonAnimationEvents: readonly string[] = ["animationstart", "transitionrun"];
+  public static readonly buttonOpacity: number = 0.5;
+  public static readonly runningAnimation: string = "running";
   public static readonly directionData: string = "direction";
   public static readonly tabIndexSelector: string = "[data-tab-index]";
   public static readonly tabIndexData: string = "tabIndex";

@@ -13,11 +13,10 @@ import path from "node:path";
 import "@noldova/context.core";
 
 import { FolderNotPrivateException } from "../../exceptions/folder-not-private.exception.js";
-import { SystemRootMissingException } from "../../exceptions/system-root-missing.exception.js";
-import { UserIdentityUnreadableException } from "../../exceptions/user-identity-unreadable.exception.js";
 import type { IFolderProtector } from "../../interfaces/i-folder-protector.js";
 import { Resources } from "../../resources.js";
 import type { SystemCommand } from "../commands/system-command.js";
+import { WindowsAccount } from "../environment/windows-account.js";
 import { WindowsVariable } from "../environment/windows-variable.js";
 
 export class WindowsFolderProtector implements IFolderProtector {
@@ -30,20 +29,11 @@ export class WindowsFolderProtector implements IFolderProtector {
   }
 
   public async protectAsync(folder: string): Promise<void> {
-    const systemRoot = WindowsVariable.read(this.environment, Resources.systemRootVariable);
-    if (Object.isUndefined(systemRoot) || String.isNullOrWhitespace(systemRoot))
-      throw new SystemRootMissingException();
-
-    const tools = path.win32.join(systemRoot, Resources.systemFolderName);
-    const identity = await this.command.runAsync(path.win32.join(tools, Resources.identityCommandName), Resources.identityArguments);
-    const securityIdentifier = Resources.securityIdentifierPattern.exec(identity)?.[1];
-    if (Object.isUndefined(securityIdentifier))
-      throw new UserIdentityUnreadableException(identity);
-
+    const securityIdentifier = await new WindowsAccount(this.command, this.environment).readIdentifierAsync();
     const owners = securityIdentifier.endsWith(Resources.administratorSuffix)
       ? [securityIdentifier, Resources.administratorAlias]
       : [securityIdentifier];
-    const accessCommand = path.win32.join(tools, Resources.accessCommandName);
+    const accessCommand = path.win32.join(WindowsVariable.readToolsFolder(this.environment), Resources.accessCommandName);
     await this.command.runAsync(accessCommand, [folder, Resources.resetAccessArgument]);
     await this.command.runAsync(
       accessCommand,

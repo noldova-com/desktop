@@ -38,4 +38,21 @@ export class DeviceFolderOwnerTests {
       await rm(root, { recursive: true, force: true });
     }
   }
+
+  @TestMethod
+  public async tellsTwoWindowsAccountsOfOneNameApartInOneFolder(): Promise<void> {
+    const root = await FolderCreation.createTemporaryAsync("desktop-folder-owner-");
+    try {
+      const [first, again, second] = await Promise.all(["S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002"]
+        .map(t => DeviceFolderOwner.readAsync(root, "win32", { readIdentifierAsync: () => Promise.resolve(t) })));
+
+      Assert.areEqual(first, again);
+      Assert.areNotEqual(first, second);
+      await Assert.throwsAsync(() => DeviceFolderOwner.readAsync(root, "win32", { readIdentifierAsync: () => Promise.reject(new Error("No identifier.")) }), Error);
+      Assert.areEqual(await DeviceFolderOwner.readAsync(root, "darwin"), await DeviceFolderOwner.readAsync(root, "linux"));
+    }
+    finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
 }

@@ -12,6 +12,7 @@ import { userInfo } from "node:os";
 import path from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
+import { SystemCommand, WindowsAccount } from "@noldova/desktop.runtime";
 import { expect, type Page } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
@@ -42,7 +43,8 @@ export class MicrophoneFixture {
   public static async allowAsync(mainProcess: MainProcessFixture): Promise<void> {
     const { ino, birthtimeNs } = await stat(mainProcess.deviceDirectory, { bigint: true });
     const { uid, username } = userInfo();
-    const owner = createHash("sha256").update(JSON.stringify([uid, username, String(ino), String(birthtimeNs)])).digest("hex");
+    const identity = process.platform === "win32" ? await new WindowsAccount(new SystemCommand(), process.env).readIdentifierAsync() : [uid, username];
+    const owner = createHash("sha256").update(JSON.stringify([identity, String(ino), String(birthtimeNs)])).digest("hex");
     await writeFile(path.join(mainProcess.deviceDirectory, mainProcess.instanceFileOf("microphone.json")), JSON.stringify({ receiver: MicrophoneFixture.receiver, owner }));
     await mainProcess.reopenAsync();
   }

@@ -17,6 +17,7 @@ import { DataDirectory, DiscoveryReader, Endpoint, RuntimeServer } from "@noldov
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { CheckpointCheck } from "./fixtures/checkpoint-check.ts";
 import { CleanupSteps } from "./fixtures/cleanup-steps.ts";
+import { MicrophonePageFixture } from "./fixtures/microphone-page.fixture.ts";
 import { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { LayoutFixture } from "./fixtures/layout.fixture.ts";
@@ -356,6 +357,28 @@ test.describe("the layout checks", () => {
     ]);
     await window.getByRole("button", { name: "Covered" }).focus();
     expect(await LayoutFixture.findFocusProblemsAsync(window, "Tab", 1)).toEqual(["Tab 1: button \"Outside\" has the focus out of view."]);
+  });
+});
+
+test.describe("the page that asks for the microphone", () => {
+  test("a page that can't be loaded leaves no server listening", async () => {
+    const countServers = (): number => process.getActiveResourcesInfo().filter(t => t === "TCPServerWrap").length;
+    const before = countServers();
+    let during = before;
+    const failing: Parameters<typeof MicrophonePageFixture.openAsync>[0] = {
+      get application(): never {
+        during = countServers();
+        throw new Error("No application.");
+      },
+      get window(): never {
+        throw new Error("No window.");
+      }
+    };
+
+    await expect(MicrophonePageFixture.openAsync(failing)).rejects.toThrow("No application.");
+
+    expect(during).toBe(before + 1);
+    expect(countServers()).toBe(before);
   });
 });
 

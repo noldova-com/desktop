@@ -102,6 +102,90 @@ describe("ButtonPlace", () => {
     expect(hidden).toBe("none");
   });
 
+  it.each([0, 1])("takes the place back from a button that opacity on it or around it (%i up) hides for some frames, with no event", async level => {
+    const surroundings = add("left: 0; top: 0; width: 100px; height: 100px");
+    const button = add("left: 10px; top: 20px; width: 32px; height: 32px", surroundings);
+    follow(button);
+    await waitAsync("10 20 32 32");
+
+    const hidden = level === 0 ? button : surroundings;
+    hidden.style.opacity = "0";
+    await waitAsync("none");
+    hidden.style.opacity = "1";
+    await waitAsync("10 20 32 32");
+
+    expect(places).toEqual(["10 20 32 32", "none", "10 20 32 32"]);
+  });
+
+  it("takes the place back while a rule added to the page hides its button", async () => {
+    const button = add("left: 10px; top: 20px; width: 32px; height: 32px");
+    button.className = "placed";
+    follow(button);
+    await waitAsync("10 20 32 32");
+
+    const rule = document.createElement("style");
+    rule.textContent = ".placed { opacity: 0; }";
+    document.head.append(rule);
+    await waitAsync("none");
+    rule.remove();
+    await waitAsync("10 20 32 32");
+
+    expect(places).toEqual(["10 20 32 32", "none", "10 20 32 32"]);
+  });
+
+  it("takes the place back while its button fades out and in", async () => {
+    const button = add("left: 10px; top: 20px; width: 32px; height: 32px; transition: opacity 40ms linear");
+    follow(button);
+    await waitAsync("10 20 32 32");
+
+    button.style.opacity = "0";
+    await waitAsync("none");
+    button.style.opacity = "1";
+    await waitAsync("10 20 32 32");
+
+    expect(places).toEqual(["10 20 32 32", "none", "10 20 32 32"]);
+  });
+
+  it("takes the place back while an animation that a script started hides its button", async () => {
+    const button = add("left: 10px; top: 20px; width: 32px; height: 32px");
+    follow(button);
+    await waitAsync("10 20 32 32");
+
+    const animation = button.animate({ opacity: [0, 0] }, 60_000);
+    await waitAsync("none");
+    animation.cancel();
+    await waitAsync("10 20 32 32");
+
+    expect(places).toEqual(["10 20 32 32", "none", "10 20 32 32"]);
+  });
+
+  it("takes the place back while something elsewhere in the page covers its button, with no event", async () => {
+    follow(add("left: 10px; top: 20px; width: 32px; height: 32px"));
+    const cover = add("left: 0; top: 0; width: 100px; height: 100px", add("left: 0; top: 0"));
+    await waitAsync("none");
+
+    cover.style.left = "200px";
+    await waitAsync("10 20 32 32");
+    cover.style.left = "0";
+    await waitAsync("none");
+
+    expect(places.slice(-3)).toEqual(["none", "10 20 32 32", "none"]);
+  });
+
+  it("tells no place while its surroundings cut a few pixels off a wide button", async () => {
+    const surroundings = add("left: 0; top: 0; width: 74px; height: 100px; overflow: hidden");
+    follow(add("left: 10px; top: 20px; width: 64px; height: 32px", surroundings));
+    await waitAsync("10 20 64 32");
+
+    for (const width of [73, 74, 73.5, 66]) {
+      const isWhole = width >= 73.5;
+      surroundings.style.width = `${width}px`;
+      await waitAsync(isWhole ? "10 20 64 32" : "none");
+    }
+
+    expect(places).toEqual(["10 20 64 32", "none", "10 20 64 32", "none"]);
+  });
+
   it("tells no place for a press on something that covers it there", async () => {
     follow(add("left: 10px; top: 20px; width: 32px; height: 32px"));
     await waitAsync("10 20 32 32");

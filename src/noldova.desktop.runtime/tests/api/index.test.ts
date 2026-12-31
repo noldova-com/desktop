@@ -305,6 +305,7 @@ export class RuntimeApiTests {
       "ProcessPresence",
       "RemovalUnclaimedException",
       "StaleFileRemoval",
+      "WindowsAccount",
       "WindowsDeviceNames",
       "WindowsDriveReader",
       "WindowsElevation",
