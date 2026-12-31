@@ -28,9 +28,9 @@ interface IPageEntry {
 export class WebViewLoginsFixture implements AsyncDisposable {
   public static readonly NAME: string = "garden-person";
   public static readonly PASSWORD: string = "garden-secret";
-  private static readonly HOST: string = "device.example";
   public static readonly OTHER_NAME: string = "meadow-person";
   public static readonly OTHER_PASSWORD: string = "meadow-secret";
+  private static readonly HOST: string = "device.example";
   private static readonly LOGINS: ReadonlyMap<string, string> = new Map([
     [WebViewLoginsFixture.NAME, WebViewLoginsFixture.PASSWORD], [WebViewLoginsFixture.OTHER_NAME, WebViewLoginsFixture.OTHER_PASSWORD]
   ].map(([name, password]) => [`Basic ${Buffer.from(`${name}:${password}`).toString("base64")}`, String(name)]));

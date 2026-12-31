@@ -7760,14 +7760,14 @@ export class OpenWebViewTests {
   @TestMethod
   @TestData(0, 1)
   @TestData(1, 0)
-  public async opensEachOfTwoWaitingViewsWithTheLoginItWasAskedWith(...order: readonly number[]): Promise<void> {
+  public async opensEachOfTwoWaitingViewsWithTheLoginItWasAskedWith(first: number, second: number): Promise<void> {
     const harnesses = [OpenWebViewTests.createUnlimitedHarness(), OpenWebViewTests.createUnlimitedHarness()];
     const shown = "https://example.com/page";
     const asked = ["first", "second"].map(t => `https://${t}:word@example.com/page`);
     const answers = harnesses.map((t, i) => t.open.navigateAsync(asked[i] ?? String.empty, false, undefined, true, false, true));
 
-    for (const index of order)
-      await harnesses[index]?.startAsync();
+    await harnesses[first]?.startAsync();
+    await harnesses[second]?.startAsync();
     await Promise.all(answers);
     const loads = harnesses.map(t => t.contents.calls.filter(u => u.startsWith("load https:")).join());
     await harnesses[0]?.open.navigateAsync(shown, false, undefined, true, false, true);
