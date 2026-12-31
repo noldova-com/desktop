@@ -37,9 +37,11 @@ describe("MenuSection", () => {
     const alone = new MenuSection("notes.recent", [row(1), row(2)]);
     const more = new SubmenuRow("notes.show", "More");
     const beside = new MenuSection("notes.recent", [new NoteRow("Loading"), row(1), row(1), new NoteRow("Older"), row(2), more]);
+    const keys = beside.lines.map(t => t.key);
 
-    expect(new Set(beside.keys).size).toBe(6);
-    expect([beside.keys[1], beside.keys[4]]).toEqual(alone.keys);
+    expect(new Set(keys).size).toBe(6);
+    expect([keys[1], keys[4]]).toEqual(alone.lines.map(t => t.key));
+    expect(beside.lines.map(t => t.entry)).toEqual(beside.entries);
   });
 
   it("joins a group to the one of its part right before it, and to nothing else", () => {
