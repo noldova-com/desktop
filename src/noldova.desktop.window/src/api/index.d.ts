@@ -3653,6 +3653,33 @@ export interface IWindowPartContext {
   keepDocument(name: string, instance: string): void;
 
   /**
+   * Makes the page of one of the module's open documents now, while its tab
+   * stays behind the one in front, such as a web page the person opened in a
+   * tab behind, so it loads before they go there. The page lies in its place at
+   * its full size, hidden and out of reach of the keyboard and the pointer, as
+   * a page the person has left, and a web view in it loads. `WindowPartTokens.shown`
+   * is false there until the tab shows for the first time, and the page
+   * keeps rendering its changes until then. Without this call a
+   * document's page is made when its tab first shows. Nothing happens when the document
+   * isn't open or its page is already made. Each page takes memory and
+   * time, so a module that opens many asks for a few at a time.
+   *
+   * @param name The document's name.
+   * @param instance The instance it opened with.
+   * @throws Error synchronously when the document belongs to another module.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function openBehind(context: IWindowPartContext, note: string, title: string): void {
+   *   context.openDocument("notes.note", note, title, { activate: false });
+   *   context.prepareDocument("notes.note", note);
+   * }
+   * ```
+   */
+  prepareDocument(name: string, instance: string): void;
+
+  /**
    * Closes one of the module's documents: its tab closes as when the person
    * closes it, the next tab of its group shows, and a view dialog showing it
    * closes. Back and Forward keep it as a place; for a document whose subject

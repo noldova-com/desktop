@@ -412,6 +412,10 @@ export class WindowPartHostService implements IWindowPartHost {
       this.opener.keep(moduleId, name, instance);
   }
 
+  public prepareDocument(name: string, instance: string): void {
+    this.liveViews.request(new DocumentTab(name, instance));
+  }
+
   public closeDocument(moduleId: string, name: string, instance: string): void {
     this.endDocument(moduleId, name, instance, false);
   }

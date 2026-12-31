@@ -765,6 +765,74 @@ describe("LiveViewService", () => {
     expect([shown, todos.element.classList.contains("nol-tab-content-painted")]).toEqual([false, true]);
   });
 
+  it("makes a view behind the shown one of its slot, hidden and without input, renders its changes there, and shows the same view later", async () => {
+    await showAsync(todo, 0);
+    views.request(plan);
+
+    views.prepare(plan, slot(0), true);
+    await application.whenStable();
+    const element = DomFixture.oneOf(slot(0), `[data-tab-content="${plan.key}"]`, HTMLElement);
+    const made = [element.inert, element.ariaHidden, element.classList.contains("nol-tab-content-concealed"), views.shownTabs().has(plan.key), element.querySelector(".text")?.textContent];
+    TestPageComponent.text.set("second");
+    await application.whenStable();
+    const changed = element.querySelector(".text")?.textContent;
+    views.hide(todo, slot(0));
+    const shown = await showAsync(plan, 0, true);
+
+    expect([made, changed]).toEqual([[true, "true", true, false, "first"], "second"]);
+    expect([shown.element === element, element.inert, element.classList.contains("nol-tab-content-concealed"), shown.isShown(), shown.isDocked(), views.shownTabs().has(plan.key),
+      TestPageComponent.destroyed]).toEqual([true, false, false, true, true, true, 0]);
+  });
+
+  it("makes a new view for a tab that closed and opened again behind another while its view was still kept", async () => {
+    const layout = TestBed.inject(LayoutService);
+    await showAsync(plan, 0);
+    const gate = gateOf(todo);
+    views.hide(plan, slot(0));
+    views.show(todo, slot(0), false);
+    layout.close(plan);
+    TestBed.tick();
+    layout.openDocument(plan, false, null, false);
+    views.request(plan);
+    const requested = views.requestedTabs();
+
+    views.prepare(plan, slot(0), false);
+    const left = views.requestedTabs();
+    gate.release();
+    await application.whenStable();
+
+    expect([requested, left, TestPageComponent.destroyed]).toEqual([[plan], [], 1]);
+    expect(slot(0).querySelectorAll(`[data-tab-content="${plan.key}"]`)).toHaveLength(1);
+  });
+
+  it("keeps one request for each open tab without a view until its view is made, the tab closes or its window part goes", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const closedNote = new DocumentTab("notes.note", "closed");
+    await showAsync(todo, 0);
+
+    for (const tab of [todo, closedNote, plan, plan, firstNote, secondNote])
+      views.request(tab);
+    const requested = views.requestedTabs();
+    await showAsync(plan, 1);
+    const afterShown = views.requestedTabs();
+    layout.close(firstNote);
+    TestBed.tick();
+    const afterClosed = views.requestedTabs();
+    views.destroy(t => t.equals(secondNote));
+
+    expect([requested, afterShown, afterClosed, views.requestedTabs()]).toEqual([[plan, firstNote, secondNote], [firstNote, secondNote], [secondNote], []]);
+  });
+
+  it("keeps a request for a tab that waits to open", () => {
+    const waiting = new DocumentTab("notes.note", "waiting");
+    vi.spyOn(TestBed.inject(LayoutService), "waitsToOpen").mockImplementation(t => t.equals(waiting));
+
+    views.request(waiting);
+    TestBed.tick();
+
+    expect(views.requestedTabs()).toEqual([waiting]);
+  });
+
   it("moves a view hidden in one slot into sight in another", async () => {
     const content = await showAsync(plan, 0);
     views.hide(plan, slot(0));

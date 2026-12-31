@@ -521,6 +521,7 @@ describe("WindowPartContext", () => {
     expect(() => context.keepDocument("clock.page", "1")).toThrowError(WindowPartAccessException);
     expect(() => context.closeDocument("clock.page", "1")).toThrowError(WindowPartAccessException);
     expect(() => context.forgetDocument("clock.page", "1")).toThrowError(WindowPartAccessException);
+    expect(() => context.prepareDocument("clock.page", "1")).toThrowError(WindowPartAccessException);
     expect(() => context.updateDocument("clock.page", "1", { title: "Page" })).toThrowError(WindowPartAccessException);
     expect(context.views).toEqual([]);
     expect(host.calls).toEqual([]);
@@ -575,19 +576,20 @@ describe("WindowPartContext", () => {
     expect(host.looks).toEqual([]);
   });
 
-  it("opens its own documents through the host, as previews when asked, keeps them, closes them and forgets them until withdrawn", () => {
+  it("opens its own documents through the host, as previews when asked, keeps them, has their pages made, closes them and forgets them until withdrawn", () => {
     context.openDocument("notes.note", "1", "Note 1");
     context.openDocument("notes.note", "2", "Note 2", { preview: true });
     context.openDocument("notes.note", "3", "Note 3", { preview: false, breadcrumb: ["Notes", "Drafts"] });
     context.openDocument("notes.note", "4", "Note 4", { breadcrumb: ["Notes"], breadcrumbIcon: "folder" });
     context.keepDocument("notes.note", "2");
+    context.prepareDocument("notes.note", "2");
     context.closeDocument("notes.note", "1");
     context.forgetDocument("notes.note", "3");
     context.withdraw();
     context.forgetDocument("notes.note", "4");
 
     expect(host.calls).toEqual(["open notes notes.note 1 Note 1", "open notes notes.note 2 Note 2 as a preview", "open notes notes.note 3 Notes / Drafts / Note 3",
-      "open notes notes.note 4 Notes / Note 4 folder", "keep notes notes.note 2", "close notes notes.note 1", "forget notes notes.note 3", "refresh"]);
+      "open notes notes.note 4 Notes / Note 4 folder", "keep notes notes.note 2", "prepare notes.note 2", "close notes notes.note 1", "forget notes notes.note 3", "refresh"]);
   });
 
   it("changes its own documents' titles and breadcrumbs through the host, passing on only what changes", () => {
@@ -1914,6 +1916,7 @@ describe("WindowPartContext", () => {
     it.each<[string, (withdrawn: WindowPartContext) => unknown]>([
       ["openDocument", t => t.openDocument("notes.note", "1", "Note 1", { preview: true })],
       ["keepDocument", t => t.keepDocument("notes.note", "1")],
+      ["prepareDocument", t => t.prepareDocument("notes.note", "1")],
       ["closeDocument", t => t.closeDocument("notes.note", "1")],
       ["updateDocument", t => t.updateDocument("notes.note", "1", { title: "Note 2" })],
       ["openView", t => t.openView("notes.list", "1", "Shell 1")],

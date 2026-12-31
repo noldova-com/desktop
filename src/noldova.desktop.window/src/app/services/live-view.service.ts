@@ -37,9 +37,11 @@ export class LiveViewService {
   private readonly limits: Map<HTMLElement, ReturnType<typeof setTimeout>> = new Map();
   private readonly destroyedValue: WritableSignal<number> = signal(0);
   private readonly shownValue: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly requestedValue: WritableSignal<readonly Tab[]> = signal([]);
 
   public readonly destroyed: Signal<number> = this.destroyedValue.asReadonly();
   public readonly shownTabs: Signal<ReadonlySet<string>> = this.shownValue.asReadonly();
+  public readonly requestedTabs: Signal<readonly Tab[]> = this.requestedValue.asReadonly();
 
   public constructor() {
     effect(() => {
@@ -51,6 +53,7 @@ export class LiveViewService {
             this.closed.add(view);
         }
         this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && this.closed.has(t) && !this.isKept(t));
+        this.dropRequests(t => !this.isOpening(t));
       });
     });
     effect(() => this.applyFrozen());
@@ -122,6 +125,26 @@ export class LiveViewService {
     return view.ref.instance;
   }
 
+  public request(tab: Tab): void {
+    const view = this.views.get(tab.key);
+    if (this.isOpening(tab) && (Object.isUndefined(view) || this.closed.has(view)))
+      this.requestedValue.update(t => t.some(u => u.equals(tab)) ? t : [...t, tab]);
+  }
+
+  public prepare(tab: Tab, slot: HTMLElement, isDocked: boolean): void {
+    const known = this.views.get(tab.key);
+    if (!Object.isUndefined(known))
+      this.remove(known);
+    const view = this.create(tab, false);
+    view.ref.setInput(Resources.tabInput, tab);
+    view.ref.setInput(Resources.dockedInput, isDocked);
+    view.ref.setInput(Resources.shownInput, false);
+    view.enter(slot);
+    view.conceal();
+    this.cover(slot);
+    view.ref.changeDetectorRef.markForCheck();
+  }
+
   public hide(tab: Tab, slot: HTMLElement): void {
     const view = this.views.get(tab.key);
     if (Object.isUndefined(view) || view.slot !== slot || view.isConcealed)
@@ -151,6 +174,7 @@ export class LiveViewService {
   }
 
   public destroy(owns: (tab: Tab) => boolean): void {
+    this.dropRequests(owns);
     this.removeWhere(t => owns(t.tab));
   }
 
@@ -186,6 +210,14 @@ export class LiveViewService {
     view.stopWaiting();
   }
 
+  private isOpening(tab: Tab): boolean {
+    return this.layout.layout().isOpen(tab) || this.layout.waitsToOpen(tab);
+  }
+
+  private dropRequests(test: (tab: Tab) => boolean): void {
+    this.requestedValue.update(t => t.some(test) ? t.filter(u => !test(u)) : t);
+  }
+
   private removeWhere(test: (view: LiveView) => boolean): void {
     const doomed = [...this.views.values()].filter(test);
     for (const view of doomed)
@@ -198,6 +230,7 @@ export class LiveViewService {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
     view.freeze(untracked(this.layout.frozen).has(tab.key));
     this.views.set(tab.key, view);
+    this.dropRequests(t => t.equals(tab));
     let isPrepared = untracked(() => view.ref.instance.preparePage(tab, canWait));
     this.application.attachView(view.ref.hostView);
     const load = afterRenderEffect({

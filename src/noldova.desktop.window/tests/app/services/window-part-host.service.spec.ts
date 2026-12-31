@@ -178,6 +178,7 @@ class EffectCase {
       EffectCase.of("openDocument", t => t.openDocument("notes.note", "2", "Note 2", { imageGlyph: "share" })),
       EffectCase.of("openDocument in the background", t => t.openDocument("notes.note", "3", "Note 3", { activate: false })),
       EffectCase.of("keepDocument", t => t.keepDocument("notes.note", "1")),
+      EffectCase.of("prepareDocument", t => t.prepareDocument("notes.note", "1")),
       EffectCase.of("closeDocument", t => t.closeDocument("notes.note", "1")),
       EffectCase.of("forgetDocument", t => t.forgetDocument("notes.note", "1")),
       EffectCase.of("updateView", t => t.updateView("notes.shell", "1", { title: "Build", breadcrumb: ["Work"] })),
@@ -2561,6 +2562,21 @@ describe("WindowPartHostService", () => {
     host.closeDocument("notes", "notes.note", "5");
 
     expect(layout.layout().documents.tabs).toEqual([note("0")]);
+  });
+
+  it("asks for the page of an open document of a part to be made while another is in front, and of none that isn't open", async () => {
+    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const part = new WindowPartFixture("notes", log, t => t.registerDocument(new DocumentContribution("notes.note", load)));
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    host.openDocument("notes", "notes.note", "1", new DocumentHeading("Note 1"), false);
+    await vi.waitFor(() => expect(layout.layout().documents.active).toEqual(note("1")));
+    host.openDocument("notes", "notes.note", "2", new DocumentHeading("Note 2"), false, null, false);
+
+    host.prepareDocument("notes.note", "2");
+    host.prepareDocument("notes.note", "3");
+
+    expect([layout.layout().documents.active, TestBed.inject(LiveViewService).requestedTabs()]).toEqual([note("1"), [note("2")]]);
   });
 
   it("forgets a part's document, closing it and taking it out of Back and Forward so they go to the document before it", async () => {

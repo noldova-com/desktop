@@ -16,9 +16,12 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { TabSlotComponent } from "../../../../src/app/components/tab-slot/tab-slot.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
+import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
+import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../../src/app/models/layout/layout";
+import { SplitDropTarget } from "../../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../../src/app/models/layout/tab";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
@@ -123,6 +126,28 @@ describe("TabSlotComponent", () => {
     expect(whileOther).toEqual([slotElement(), true, false, slotElement(), false]);
     expect(fixture.componentInstance.slot()?.content()).toBe(planned);
     expect([planned?.element.inert, other?.element.inert, other?.element.parentElement, field.value, document.activeElement]).toEqual([false, true, slotElement(), "draft", field]);
+  });
+
+  it("makes the asked view of a tab behind the shown one in its slot and leaves the focus where it is, and none for a tab of another group or once its own tab closes", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const views = TestBed.inject(LiveViewService);
+    const other = new DocumentTab("notes.note", "other");
+    const planned = DomFixture.present(fixture.componentInstance.slot()?.content());
+    const field = DomFixture.oneOf(planned.element, "textarea", HTMLTextAreaElement);
+    field.focus();
+    layout.openDocument(other, false, null, false);
+    layout.place(other, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+
+    views.request(todo);
+    views.request(other);
+    await fixture.whenStable();
+    const keysOf = (): readonly (string | null)[] => [...DomFixture.present(slotElement()).querySelectorAll("[data-tab-content]")].map(t => t.getAttribute("data-tab-content"));
+    const made = [keysOf(), document.activeElement === field, fixture.componentInstance.slot()?.content() === planned, views.requestedTabs()];
+    layout.close(plan);
+    await fixture.whenStable();
+
+    expect(made).toEqual([[plan.key, todo.key], true, true, [other]]);
+    expect(views.requestedTabs()).toEqual([other]);
   });
 
   it("lays the hidden view over the shown one in the same box, out of sight with its checked marks too, taking no pointer and no focus", async () => {

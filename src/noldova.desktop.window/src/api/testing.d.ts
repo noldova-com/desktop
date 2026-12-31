@@ -818,6 +818,26 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly keepDocument: IWindowPartContext["keepDocument"];
 
   /**
+   * Stands in for {@link IWindowPartContext.prepareDocument}. Records each call,
+   * which {@link Fake.callsOf} reads, and calls the answer that
+   * {@link Fake.answer} gives; while unanswered, it only records the call.
+   *
+   * @example
+   * ```ts
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function heardPrepareDocument(fake: FakeWindowPartContext): readonly unknown[][] {
+   *   const heard: unknown[][] = [];
+   *   fake.answer("prepareDocument", (...args) => {
+   *     heard.push(args);
+   *   });
+   *   return heard;
+   * }
+   * ```
+   */
+  public readonly prepareDocument: IWindowPartContext["prepareDocument"];
+
+  /**
    * Stands in for {@link IWindowPartContext.closeDocument}. Records each call,
    * which {@link Fake.callsOf} reads, and calls the answer that
    * {@link Fake.answer} gives; while unanswered, it only records the call.

@@ -190,6 +190,7 @@ describe("TabContentComponent", () => {
     onEvent: () => () => undefined,
     openDocument: () => undefined,
     keepDocument: () => undefined,
+    prepareDocument: () => undefined,
     closeDocument: () => undefined,
     forgetDocument: () => undefined,
     onDocumentClosed: () => () => undefined,
