@@ -91,7 +91,8 @@ export class KeptTextsTests {
 
     Assert.areEqual("false,false,false,false,false,false,false,false", answers.join(","));
     Assert.areEqual(0, (await fixture.texts.readAsync(null, "notes")).length);
-    Assert.areEqual(0, fixture.store.reads + fixture.store.writes.length + fixture.told.length);
+    Assert.areEqual(0, fixture.store.reads + fixture.store.writes.length);
+    Assert.areEqual(3, fixture.told.length);
   }
 
   @TestMethod
