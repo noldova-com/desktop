@@ -62,6 +62,7 @@ export class TabSlotComponent {
     });
     effect(() => {
       const isDocked = this.isDocked();
+      this.views.destroyed();
       const tabs = this.layout.layout().groupOf(this.tab())?.tabs ?? [];
       const behind = this.views.requestedTabs().filter(t => !t.equals(this.tab()) && tabs.some(u => u.equals(t)));
       untracked(() => behind.forEach(t => this.views.prepare(t, this.element, isDocked)));

@@ -150,6 +150,42 @@ describe("TabSlotComponent", () => {
     expect(views.requestedTabs()).toEqual([other]);
   });
 
+  it.each([["shown", true], ["shown", false], ["hidden", true], ["hidden", false]])("never shows the old page of a tab that was %s, closed and opened again behind another at once; asked for: %s", async (place, isAsked) => {
+    const layout = TestBed.inject(LayoutService);
+    const views = TestBed.inject(LiveViewService);
+    const old = DomFixture.present(fixture.componentInstance.slot()?.content());
+    if (place === "hidden") {
+      fixture.componentInstance.tab.set(todo);
+      await fixture.whenStable();
+    }
+
+    layout.close(plan);
+    layout.openDocument(plan, false, null, false);
+    if (isAsked)
+      views.request(plan);
+    fixture.componentInstance.tab.set(todo);
+    await fixture.whenStable();
+    const made = [...DomFixture.present(slotElement()).querySelectorAll(`[data-tab-content="${plan.key}"]`)];
+    fixture.componentInstance.tab.set(plan);
+    await fixture.whenStable();
+    const shown = DomFixture.present(fixture.componentInstance.slot()?.content());
+
+    expect([made.length, made.includes(old.element), old.element.isConnected]).toEqual([isAsked ? 1 : 0, false, false]);
+    expect([shown === old, made.includes(shown.element), shown.isShown(), views.requestedTabs()]).toEqual([false, isAsked, true, []]);
+  });
+
+  it("gives a tab in front that closed and opened again at once a new page", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const old = DomFixture.present(fixture.componentInstance.slot()?.content());
+
+    layout.close(plan);
+    layout.openDocument(plan);
+    await fixture.whenStable();
+    const shown = DomFixture.present(fixture.componentInstance.slot()?.content());
+
+    expect([shown === old, old.element.isConnected, shown.element.parentElement === slotElement(), shown.isShown()]).toEqual([false, false, true, true]);
+  });
+
   it("lays the hidden view over the shown one in the same box, out of sight with its checked marks too, taking no pointer and no focus", async () => {
     const root = DomFixture.host(fixture);
     root.style.cssText = "display: flex; flex-direction: column; height: 300px";

@@ -54,6 +54,8 @@ export class LiveViewService {
         }
         this.removeWhere(t => (Object.isNull(t.slot) || t.isConcealed) && this.closed.has(t) && !this.isKept(t));
         this.dropRequests(t => !this.isOpening(t));
+        if ([...this.closed].some(t => layout.isOpen(t.tab)))
+          this.destroyedValue.update(t => t + 1);
       });
     });
     effect(() => this.applyFrozen());
@@ -139,9 +141,8 @@ export class LiveViewService {
   }
 
   public prepare(tab: Tab, slot: HTMLElement, isDocked: boolean): void {
-    const known = this.views.get(tab.key);
-    if (!Object.isUndefined(known))
-      this.remove(known);
+    if (this.views.has(tab.key))
+      return;
     const view = this.create(tab, false);
     view.ref.setInput(Resources.tabInput, tab);
     view.ref.setInput(Resources.dockedInput, isDocked);
@@ -188,7 +189,7 @@ export class LiveViewService {
   private endClosed(from: Layout, to: Layout): void {
     const isEnding = (tab: Tab): boolean => from.isOpen(tab) && !to.isOpen(tab);
     for (const view of this.views.values())
-      if (view.isConcealed && isEnding(view.tab))
+      if (isEnding(view.tab))
         this.closed.add(view);
     this.dropRequests(isEnding);
   }
@@ -196,7 +197,7 @@ export class LiveViewService {
   private keepMoving(from: Layout, to: Layout): void {
     const kept = from.groups.map(t => t.id).filter(t => !Object.isNull(to.group(t)));
     const isReordered = to.groups.map(t => t.id).filter(t => !Object.isNull(from.group(t))).join() !== kept.join();
-    const moving = [...this.views.values()].filter(t => to.isOpen(t.tab) && (isReordered || from.groupOf(t.tab)?.id !== to.groupOf(t.tab)?.id));
+    const moving = [...this.views.values()].filter(t => !this.closed.has(t) && to.isOpen(t.tab) && (isReordered || from.groupOf(t.tab)?.id !== to.groupOf(t.tab)?.id));
     for (const view of moving)
       view.wait();
     if (moving.some(t => t.isWaiting))
@@ -317,7 +318,7 @@ export class LiveViewService {
 
   private removeClosed(view: LiveView): void {
     if (this.closed.has(view) && view.isConcealed && !this.isKept(view))
-      this.remove(view);
+      this.removeWhere(t => t === view);
   }
 
   private static holdLimit(): number {

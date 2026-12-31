@@ -2608,6 +2608,27 @@ describe("WindowPartHostService", () => {
     expect([layout.layout().documents.active, views.requestedTabs()]).toEqual([note("1"), [note("2"), note("4")]]);
   });
 
+  it("asks for the page of a document a part opened behind another while it activated once the layout has loaded, when the part asks for it before that", async () => {
+    const note = (instance: string): DocumentTab => new DocumentTab("notes.note", instance);
+    const part = new WindowPartFixture("notes", log, t => {
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.openDocument("notes.note", "1", "Note 1");
+      t.openDocument("notes.note", "2", "Note 2", { activate: false });
+    });
+    let read: (value: JsonValue) => void = () => undefined;
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    vi.spyOn(TestBed.inject(LayoutStoreService), "readAsync").mockReturnValue(new Promise(resolve => read = resolve));
+    const views = TestBed.inject(LiveViewService);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+
+    host.prepareDocument("notes", "notes.note", "2");
+    const early = views.requestedTabs();
+    read(null);
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toHaveLength(2));
+
+    expect([early, layout.layout().documents.active, views.requestedTabs()]).toEqual([[], note("1"), [note("2")]]);
+  });
+
   it("asks for no page once a part closes a document whose open still waits for its tab to arrive", async () => {
     const note = new DocumentTab("notes.note", "2");
     const part = new WindowPartFixture("notes", log, t => t.registerDocument(new DocumentContribution("notes.note", load)));
