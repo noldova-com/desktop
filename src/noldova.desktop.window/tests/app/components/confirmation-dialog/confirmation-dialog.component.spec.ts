@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { TestBed } from "@angular/core/testing";
-import { DefaultTheme } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
@@ -89,7 +89,7 @@ describe("ConfirmationDialogComponent", () => {
     expect(texts(".nol-confirmation-text")).toEqual(["These load again:"]);
   });
 
-  it.each(AppearanceFixture.modes)("cuts a long name, never what is lost, and scrolls many rows inside the dialog, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("stands the names in one column, cut at two fifths of the row, and the losses whole in another, and scrolls many rows inside the dialog, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const long = "A very long name of a page that no dialog of this width can show whole";
     const loss = "a call or a recording ends, what it is sending now may not arrive, and what you changed in the PDF is lost.";
@@ -97,16 +97,43 @@ describe("ConfirmationDialogComponent", () => {
     void confirmations.confirmAsync(new ListedConfirmation("Move?", "These load again:", rows, null, "Move"), closing.signal);
     await openedAsync();
     const body = DomFixture.oneOf(document, ".nol-dialog-body", HTMLElement);
+    const [area, style] = [body.getBoundingClientRect(), getComputedStyle(body)];
+    const [start, end] = [area.left + Number.parseFloat(style.paddingLeft), area.left + body.clientWidth - Number.parseFloat(style.paddingRight)];
     const dialog = DomFixture.oneOf(document, "nol-dialog", HTMLElement).getBoundingClientRect();
-    const names = DomFixture.all(document, ".nol-confirmation-name").slice(0, 3);
-    const losses = DomFixture.all(document, ".nol-confirmation-loss").slice(0, 3);
+    const names = DomFixture.all(document, ".nol-confirmation-name");
+    const losses = DomFixture.all(document, ".nol-confirmation-loss");
+    const column = DomFixture.present(names[0]).getBoundingClientRect();
+    const lines = losses.map(t => {
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      return [...range.getClientRects()];
+    });
 
-    expect(names.map(t => t.scrollWidth > t.clientWidth)).toEqual([true, true, false]);
-    expect(losses.map(t => t.scrollWidth <= t.clientWidth && t.getBoundingClientRect().right <= body.getBoundingClientRect().right)).toEqual([true, true, true]);
+    expect(names.slice(0, 3).map(t => t.scrollWidth > t.clientWidth)).toEqual([true, true, false]);
+    AppearanceFixture.expectPixels(column.left, start);
+    AppearanceFixture.expectPixels(column.width, (end - start) * 0.4);
+    for (const name of names)
+      AppearanceFixture.expectPixels(name.getBoundingClientRect().left, start);
+    expect(lines.slice(0, 3).map(t => t.length > 1)).toEqual([false, true, true]);
+    for (const line of lines.flat())
+      AppearanceFixture.expectPixels(line.left, column.right + AppearanceFixture.toPixels(0.75));
+    expect(lines.flat().filter(t => t.right > end + 0.5)).toEqual([]);
     expect([body.scrollHeight > body.clientHeight, body.scrollWidth > body.clientWidth]).toEqual([true, false]);
     expect([dialog.top >= 0, dialog.bottom <= innerHeight, button("Confirm").getBoundingClientRect().bottom <= dialog.bottom]).toEqual([true, true, true]);
-    expect(names.map(t => getComputedStyle(t).color)).toEqual(Array.from({ length: 3 }, () => getComputedStyle(body).color));
-    expect(losses.map(t => getComputedStyle(t).color)).toEqual(Array.from({ length: 3 }, () => AppearanceFixture.readColor(DefaultTheme.theme, mode, "text-muted")));
+    expect(names.slice(0, 3).map(t => getComputedStyle(t).color)).toEqual(Array.from({ length: 3 }, () => style.color));
+    expect(losses.slice(0, 3).map(t => getComputedStyle(t).color)).toEqual(Array.from({ length: 3 }, () => AppearanceFixture.readColor(DefaultTheme.theme, mode, "text-muted")));
+  });
+
+  it("makes the names' column no wider than its longest name", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    void confirmations.confirmAsync(new ListedConfirmation("Move?", "These load again:", [{ name: "Plan", text: "a call ends." }, { name: "Garden", text: "text is lost." }], null, "Move"), closing.signal);
+    await openedAsync();
+    const names = DomFixture.all(document, ".nol-confirmation-name");
+    const range = document.createRange();
+    range.selectNodeContents(DomFixture.present(names[1]));
+
+    for (const name of names)
+      AppearanceFixture.expectPixels(name.getBoundingClientRect().width, range.getBoundingClientRect().width);
   });
 
   it.each([[true], [false]])("gives the confirming button the danger look only when it destroys something: %s", async isDestructive => {

@@ -14,7 +14,7 @@ LICENSE file in the root directory of this source tree.
         @for (row of list.rows; track $index) {
           <li class="nol-confirmation-row">
             <span class="nol-confirmation-name" data-truncates [nolTooltip]="row.name" [nolTooltipTruncated]="true">{{ row.name }}</span>
-            <span class="nol-confirmation-colon">: </span>
+            <span class="nol-confirmation-separator">: </span>
             <span class="nol-confirmation-loss">{{ row.text }}</span>
           </li>
         }
