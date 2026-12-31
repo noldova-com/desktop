@@ -27,23 +27,22 @@ import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
+import type { WebViewEngineGate } from "./web-view-engine-gate.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 import { WebViewLinkSearch } from "./web-view-link-search.js";
-import { WebViewLogins } from "./web-view-logins.js";
 
 export class ElectronWebViewContents implements IWebViewContents {
   private readonly page: WebContents;
   private readonly history: NavigationHistory;
   private readonly events: EventEmitter;
-  private readonly logins: WebViewLogins;
-  private readonly listeners: WeakMap<object, (...values: unknown[]) => void> = new WeakMap();
+  private readonly gate: WebViewEngineGate;
 
   public readonly id: number;
   public readonly debugger: IWebViewDebugger;
 
-  public constructor(page: WebContents, logins: WebViewLogins) {
+  public constructor(page: WebContents, gate: WebViewEngineGate) {
     this.page = page;
-    this.logins = logins;
+    this.gate = gate;
     this.history = page.navigationHistory;
     this.events = page;
     this.id = page.id;
@@ -64,11 +63,11 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public getURL(): string {
-    return this.logins.hide(this.page.getURL());
+    return this.page.getURL();
   }
 
   public getTitle(): string {
-    return this.logins.hideText(this.page.getTitle());
+    return this.page.getTitle();
   }
 
   public isLoading(): boolean {
@@ -121,7 +120,7 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public readHistoryEntry(offset: number): string | null {
     const index = this.history.getActiveIndex() + offset;
-    return index >= 0 && index < this.history.length() ? this.logins.hide(this.history.getEntryAtIndex(index).url) : null;
+    return index >= 0 && index < this.history.length() ? this.history.getEntryAtIndex(index).url : null;
   }
 
   public removeHistoryEntry(offset: number): void {
@@ -129,7 +128,7 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public readHistory(): WebViewHistory {
-    return this.logins.hideHistory(new WebViewHistory(this.history.getAllEntries(), this.history.getActiveIndex()));
+    return new WebViewHistory(this.history.getAllEntries(), this.history.getActiveIndex());
   }
 
   public readFrameId(processId: number, routingId: number): number | null {
@@ -200,8 +199,8 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public setWindowOpenHandler(handler: (details: IWindowOpenDetails) => WindowOpenAnswer): void {
     this.page.setWindowOpenHandler(details => {
-      const url = this.logins.hide(details.url);
-      const open = handler({ ...details, url, ...url === details.url ? {} : { loginUrl: details.url } }).open;
+      const shown = this.gate.guard(details);
+      const open = handler({ ...shown, ...shown.url === details.url ? {} : { loginUrl: details.url } }).open;
       if (Object.isNull(open))
         return { action: Resources.denyWindowOpen };
       return {
@@ -209,7 +208,7 @@ export class ElectronWebViewContents implements IWebViewContents {
         outlivesOpener: false,
         overrideBrowserWindowOptions: { show: false, webPreferences: { ...Resources.popUpPreferences } },
         createWindow: options => {
-          const window = new ElectronPopUpWindow(options, this.page, this.logins);
+          const window = new ElectronPopUpWindow(options, this.page, this.gate);
           open(window);
           return window.page;
         }
@@ -339,7 +338,7 @@ export class ElectronWebViewContents implements IWebViewContents {
 
   public async executeJavaScriptInFrame(url: string, code: string): Promise<unknown> {
     const main = this.page.mainFrame;
-    const [frame, another] = WebViewFrameValues.read(() => main.framesInSubtree, t => t.frameTreeNodeId !== main.frameTreeNodeId && this.logins.hide(t.url) === url ? [t] : []).flat();
+    const [frame, another] = WebViewFrameValues.read(() => main.framesInSubtree, t => t.frameTreeNodeId !== main.frameTreeNodeId && this.gate.hide(t.url) === url ? [t] : []).flat();
     return Object.isUndefined(frame) || !Object.isUndefined(another) ? null : await frame.executeJavaScript(code);
   }
 
@@ -356,15 +355,10 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public on<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {
-    const hear = this.listeners.get(listener) ?? ((...values: unknown[]): void => {
-      this.logins.hideIn(values);
-      Reflect.apply(listener, undefined, values);
-    });
-    this.listeners.set(listener, hear);
-    return this.events.on(event, hear);
+    return this.events.on(event, listener);
   }
 
   public removeListener<TValues extends unknown[]>(event: string, listener: (...values: TValues) => void): unknown {
-    return this.events.removeListener(event, this.listeners.get(listener) ?? listener);
+    return this.events.removeListener(event, listener);
   }
 }

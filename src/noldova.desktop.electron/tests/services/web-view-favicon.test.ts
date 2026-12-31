@@ -143,18 +143,6 @@ export class WebViewFaviconTests {
   }
 
   @TestMethod
-  public async asksForAnIconWithoutTheNameAndPasswordInItsAddress(): Promise<void> {
-    const harness = new FaviconHarness(new FakeWebViewSession(), new WebViewOriginCheck([], () => new Set(), true, true, undefined, true));
-    const [own, other] = ["https://example.com/own.png", "https://assets.example.net/other.png"];
-    harness.session.addresses.set("assets.example.net", ["93.184.215.15"]);
-
-    await harness.updateAsync(...[own, other].map(t => t.replace("//", "//person:word@")));
-
-    Assert.areEqual(`${own} allowed`, harness.session.iconReads.join(","));
-    Assert.areEqual(`${other} 93.184.215.15`, harness.session.pinnedIconReads.join(","));
-  }
-
-  @TestMethod
   public async fetchesAnIconInTheViewsProfileUnderItsChecksAndDecodesItInThePagesIsolatedWorld(): Promise<void> {
     const harness = new FaviconHarness();
 

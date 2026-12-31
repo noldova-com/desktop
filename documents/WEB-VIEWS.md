@@ -1674,9 +1674,12 @@ It counts for every such app that shows web pages, also one that names no `brows
   Only a page of its own opens so: the engine itself loads no picture or frame with a name and password in its address into a page.
   The engine's own warnings, which it writes to standard error, leave the name and password out too.
   The host takes both out of everything it passes on: a module, its events and answers, a view's history and the one kept for the next start get the address without them, and so do the runtime and the log.
-  In what the [engine's protocol](#the-relay) answers a declared method and in its declared events, every address in every text loses them, and the `Authorization` header of a sign-in is left out: `Basic`, `Digest`, `NTLM` and `Negotiate`, not a token that a page sends.
+  One gate, `WebViewEngineGate`, stands between the engine and the rest of the host: every method's answer, every event, every error and every object the engine gives pass through it, and every address in every text loses them there, so a method or an event added later needs nothing of its own.
+  That holds for the [engine's protocol](#the-relay) too, in each declared method's answer and each declared event, where the `Authorization` header of a sign-in is left out as well: `Basic`, `Digest`, `NTLM` and `Negotiate`, not a token that a page sends.
+  `Resources.wholeEngineMembers` lists what the gate passes on whole: a request before it is sent and a new window, which the host cleans in the same class and signs in with, the app's own saved pages, and what the host's own scripts answer.
+  A request's and an answer's headers stay whole too, since the engine gets them back, and no module gets them.
   The window's `<webview>` element and the events the engine raises on it hold the address without them too; the element's own methods are the engine's, answer with the whole address, and are no module's to call.
-  In a page's title and a link's text, each address loses its name and password; what the person selects in a page and the text of a box it shows stay as the page wrote them.
+  In a page's title, a link's text, the text the person selects and the text of a box a page shows, each address loses its name and password; the page itself keeps them.
   Each load has its own: two views that open one address with two accounts sign in with their own ones, and the next load of that address has none.
   For a [new window](#new-windows) that a page asks for, `form` names them, and the module hands it back; without it the address opens without them.
   A module gets no such name for a link or a picture of the [context menu](#a-views-context-menu), so an address it opens from there opens without them, a stated limit.

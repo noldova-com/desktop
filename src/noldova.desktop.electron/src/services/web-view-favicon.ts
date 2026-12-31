@@ -12,13 +12,11 @@ import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { Resources } from "../resources.js";
 import { FaviconFetch } from "./favicon-fetch.js";
-import { WebViewLogins } from "./web-view-logins.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewFavicon {
   private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
-  private readonly logins: WebViewLogins;
   private readonly readAllowed: () => readonly string[];
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly report: (image: string | null) => void;
@@ -33,7 +31,6 @@ export class WebViewFavicon {
     waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, report: (image: string | null) => void) {
     this.session = session;
     this.check = check;
-    this.logins = new WebViewLogins(check.takesLogins);
     this.readAllowed = readAllowed;
     this.waitAsync = waitAsync;
     this.report = report;
@@ -85,8 +82,7 @@ export class WebViewFavicon {
     this.drop();
   }
 
-  public async updateAsync(guest: IWebViewContents, reported: readonly string[]): Promise<void> {
-    const candidates = reported.map(t => this.logins.hide(t));
+  public async updateAsync(guest: IWebViewContents, candidates: readonly string[]): Promise<void> {
     this.needsLinks = false;
     const fallback = WebViewFavicon.defaultIconOf(guest);
     this.defaultIcon = candidates[0] === fallback ? fallback : null;

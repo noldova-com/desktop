@@ -30,29 +30,29 @@ import { WebViewDownloadSource } from "../models/web-view-download-source.js";
 import { Resources } from "../resources.js";
 import { ElectronWebViewStoragePage } from "./electron-web-view-storage-page.js";
 import { FaviconFetch } from "./favicon-fetch.js";
-import type { WebViewLogins } from "./web-view-logins.js";
+import type { WebViewEngineGate } from "./web-view-engine-gate.js";
+import { WebViewLogins } from "./web-view-logins.js";
 import { WebViewStorageReader } from "./web-view-storage.reader.js";
 
 export class ElectronWebViewSession implements IWebViewSession {
   private readonly profile: Session;
-  private readonly logins: WebViewLogins;
+  private readonly gate: WebViewEngineGate;
 
-  public constructor(profile: Session, logins: WebViewLogins) {
+  public constructor(profile: Session, gate: WebViewEngineGate) {
     this.profile = profile;
-    this.logins = logins;
+    this.gate = gate;
   }
 
   public setPermissionRequestHandler(handler: (contents: { readonly id: number } | null, permission: string, callback: (isGranted: boolean) => void,
     request: IWebViewPermissionRequest) => void): void {
     this.profile.setPermissionRequestHandler((contents, permission, callback, request) => {
-      this.logins.hideIn([request]);
       handler(contents, permission, callback, request);
     });
   }
 
   public setPermissionCheckHandler(handler: (contents: { readonly id: number } | null, permission: string, request: IWebViewPermissionRequest) => boolean): void {
     this.profile.setPermissionCheckHandler((contents, permission, origin, { requestingUrl = origin, isMainFrame, mediaType }) =>
-      handler(contents, permission, { requestingUrl: this.logins.hide(requestingUrl), isMainFrame, mediaTypes: Object.isUndefined(mediaType) ? [] : [mediaType] }));
+      handler(contents, permission, { requestingUrl, isMainFrame, mediaTypes: Object.isUndefined(mediaType) ? [] : [mediaType] }));
   }
 
   public setDevicePermissionHandler(handler: () => boolean): void {
@@ -67,35 +67,31 @@ export class ElectronWebViewSession implements IWebViewSession {
   public onBeforeRequest(listener: (request: IWebViewRequest, callback: (response: IWebViewRequestAnswer) => void) => void): void {
     this.profile.webRequest.onBeforeRequest((details, callback) => {
       const asked = details.url;
-      this.logins.hideIn([details]);
-      listener(details, answer => callback(details.url === asked || Object.isUndefined(answer.redirectURL) ? answer : { ...answer, redirectURL: this.logins.carry(asked, answer.redirectURL) }));
+      const shown = this.gate.guard(details);
+      listener(shown, answer => callback(shown.url === asked || Object.isUndefined(answer.redirectURL) ? answer : { ...answer, redirectURL: WebViewLogins.carry(asked, answer.redirectURL) }));
     });
   }
 
   public onBeforeSendHeaders(listener: (request: IWebViewRequest, callback: (response: IWebViewHeadersAnswer) => void) => void): void {
     this.profile.webRequest.onBeforeSendHeaders((details, callback) => {
-      this.logins.hideIn([details]);
       listener(details, callback);
     });
   }
 
   public onHeadersReceived(listener: (request: IWebViewRequest, callback: (response: IWebViewResponseAnswer) => void) => void): void {
     this.profile.webRequest.onHeadersReceived((details, callback) => {
-      this.logins.hideIn([details]);
       listener(details, callback);
     });
   }
 
   public onResponseStarted(listener: (response: IWebViewRequest) => void): void {
     this.profile.webRequest.onResponseStarted(details => {
-      this.logins.hideIn([details]);
       listener(details);
     });
   }
 
   public onBeforeRedirect(listener: (redirect: IWebViewRedirect) => void): void {
     this.profile.webRequest.onBeforeRedirect(details => {
-      this.logins.hideIn([details]);
       listener(details);
     });
   }
@@ -114,9 +110,6 @@ export class ElectronWebViewSession implements IWebViewSession {
 
   public on(event: "will-download", listener: (event: IPreventableEvent, item: IWebViewDownloadItem, webContentsId: number | null) => void): unknown {
     return this.profile.on(event, (download, item, contents) => {
-      const address = this.logins.hide(item.getURL());
-      if (address !== item.getURL())
-        item.getURL = () => address;
       listener(download, item, new WebViewDownloadSource(contents).contentsId);
     });
   }

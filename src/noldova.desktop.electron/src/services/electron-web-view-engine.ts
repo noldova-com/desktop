@@ -26,7 +26,7 @@ import { ElectronWebViewSession } from "./electron-web-view-session.js";
 import { MacScrollPhases } from "./mac-scroll-phases.js";
 import { WebViewAttachGuard } from "./web-view-attach-guard.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
-import { WebViewLogins } from "./web-view-logins.js";
+import { WebViewEngineGate } from "./web-view-engine-gate.js";
 
 export class ElectronWebViewEngine implements IWebViewEngine {
   public readonly engineVersion: string = process.versions.chrome;
@@ -35,13 +35,13 @@ export class ElectronWebViewEngine implements IWebViewEngine {
   public readonly takesLogins: boolean;
 
   private readonly partitions: WeakMap<Session, string> = new WeakMap();
-  private readonly logins: WebViewLogins;
+  private readonly gate: WebViewEngineGate;
   private ownUserAgent: string | null = null;
 
   public constructor(cacheSize: number, takesLogins: boolean) {
     this.cacheSize = cacheSize;
     this.takesLogins = takesLogins;
-    this.logins = new WebViewLogins(takesLogins);
+    this.gate = new WebViewEngineGate(takesLogins);
   }
 
   public get userAgent(): string {
@@ -54,7 +54,7 @@ export class ElectronWebViewEngine implements IWebViewEngine {
       cache: WebViewCacheGuard.isKept(app.commandLine.getSwitchValue(Resources.enableFeaturesSwitch), app.commandLine.getSwitchValue(Resources.disableFeaturesSwitch))
     });
     this.partitions.set(profile, partition);
-    return new ElectronWebViewSession(profile, this.logins);
+    return this.gate.guard(new ElectronWebViewSession(profile, this.gate));
   }
 
   public setFallbackUserAgent(userAgent: string): void {
@@ -66,7 +66,7 @@ export class ElectronWebViewEngine implements IWebViewEngine {
     const guest = webContents.fromId(contentsId);
     if (Object.isUndefined(guest) || guest.isDestroyed() || guest.getType() !== Resources.webViewContentsType)
       return null;
-    return { contents: new ElectronWebViewContents(guest, this.logins), hostId: guest.hostWebContents?.id ?? null, partition: this.partitions.get(guest.session) ?? null };
+    return { contents: this.gate.guard(new ElectronWebViewContents(guest, this.gate)), hostId: guest.hostWebContents?.id ?? null, partition: this.partitions.get(guest.session) ?? null };
   }
 
   public watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
@@ -75,7 +75,7 @@ export class ElectronWebViewEngine implements IWebViewEngine {
     app.on(Resources.webContentsCreatedEvent, (_event, contents) => {
       contents.on(Resources.willAttachWebviewEvent, (event, preferences, params) =>
         guard.judge(contents.id, contents.getType() === Resources.webViewContentsType, event, preferences, params));
-      contents.on(Resources.didAttachWebviewEvent, (_event, guest) => attached(contents.id, new ElectronWebViewContents(guest, this.logins)));
+      contents.on(Resources.didAttachWebviewEvent, (_event, guest) => attached(contents.id, this.gate.guard(new ElectronWebViewContents(guest, this.gate))));
     });
   }
 
@@ -98,7 +98,7 @@ export class ElectronWebViewEngine implements IWebViewEngine {
 
   public async openDeveloperToolsAsync(contentsId: number, options: IDeveloperToolsOptions): Promise<IDeveloperToolsWindow | null> {
     const guest = webContents.fromId(contentsId);
-    return Object.isUndefined(guest) || guest.isDestroyed() ? null : await ElectronDeveloperToolsWindow.openAsync(guest, options);
+    return Object.isUndefined(guest) || guest.isDestroyed() ? null : await ElectronDeveloperToolsWindow.openAsync(guest, { ...options, openLink: t => options.openLink(this.gate.hide(t)) });
   }
 
   public now(): number {
