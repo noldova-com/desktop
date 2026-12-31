@@ -129,8 +129,9 @@ class OpenWebViewHarness {
   public failsSwiping: boolean = false;
   public appearance: WindowAppearance | null = new WindowAppearance("#202020", "#303030", "#F0F0F0", 32);
   public askForFilesAsync: (request: WebViewFileRequest) => Promise<readonly string[]> = () => Promise.resolve([]);
-  public readonly permissions: WebViewPermissionBook = new WebViewPermissionBook(null, "browser", t => this.logs.push(t));
+  public readonly permissions: WebViewPermissionBook = new WebViewPermissionBook(null, "browser", t => this.logs.push(t), (origin, permissions) => this.open.endDevicesAsync(origin, permissions, () => this.sharing));
   public askSystemAsync: (permission: WebViewPermission) => Promise<boolean> = () => Promise.resolve(true);
+  public sharing: readonly OpenWebView[] = [];
   public onInput: () => void = () => undefined;
   public onReport: (event: WebViewEvent) => void = () => undefined;
 
@@ -6441,7 +6442,7 @@ export class OpenWebViewTests {
     if (way === "in page")
       contents.emit("did-navigate-in-page", {}, "https://example.com/#next", true, 7, 1);
     if (way === "refused by the page")
-      contents.emit("will-prevent-unload");
+      contents.prevent("will-prevent-unload");
     const before = harness.boxes.length;
     harness.askBox();
 
@@ -6875,7 +6876,7 @@ export class OpenWebViewTests {
     OpenWebViewTests.turnBoxesOff(harness);
     await harness.open.actAsync(WebViewAction.Reload, undefined, true);
     await OpenWebViewTests.answerSendAgainAsync(harness, 3, WebViewBoxOutcome.Accepted);
-    harness.contents.emit("will-prevent-unload", {});
+    harness.contents.prevent("will-prevent-unload");
 
     harness.contents.navigateFrame(url, true, new FakeWebViewFrame(1, "https://example.com"));
     harness.contents.show(url);
@@ -6996,7 +6997,7 @@ export class OpenWebViewTests {
 
     harness.askBox();
     harness.contents.cancelBoxes();
-    harness.contents.emit("will-prevent-unload");
+    harness.contents.prevent("will-prevent-unload");
 
     Assert.areEqual("false ,false ", harness.answersToBoxes.join(","));
     Assert.areEqual(before, harness.boxes.length);
@@ -7047,7 +7048,7 @@ export class OpenWebViewTests {
       harness.contents.emit("did-stop-loading");
     }
     if (way === "refused")
-      harness.contents.emit("will-prevent-unload");
+      harness.contents.prevent("will-prevent-unload");
     const ended = popUp.questions[0]?.signal?.aborted;
     popUp.contents.askBox(new WebViewBoxRequestFixture(), t => answers.push(t));
 
@@ -11891,7 +11892,9 @@ export class OpenWebViewTests {
         contents.leaving = () => way === "refuses by staying" ? Promise.resolve(false) : Promise.reject(new Error("The page is gone."));
         break;
       default:
-        contents.onClose = () => contents.emit("will-prevent-unload");
+        contents.onClose = () => {
+          contents.prevent("will-prevent-unload");
+        };
         contents.leaving = () => Promise.resolve(false);
     }
   }
@@ -12896,5 +12899,264 @@ export class OpenWebViewTests {
 
   private static input(key: string, code: string, isControl: boolean, type: string = "keyDown", isAutoRepeat: boolean = false): JsonObject {
     return { type, key, code, isAutoRepeat, control: isControl, alt: false, shift: false, meta: false };
+  }
+
+  @TestMethod
+  @TestData("the page's own")
+  @TestData("a slow site's")
+  public async loadsAPageAgainOverAnEmptyOneWhenThePersonTakesItsCameraBack(frames: string): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents, open } = harness;
+    const refusedBefore = contents.prevent("will-prevent-unload");
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    const isLeft = contents.prevent("will-prevent-unload");
+    if (frames === "a slow site's")
+      OpenWebViewTests.pauseRequest(contents, "2", "frame", "other");
+    OpenWebViewTests.pauseRequest(contents, "1", "main", "empty");
+    OpenWebViewTests.commitCall(contents, "empty");
+    await taken;
+    await OpenWebViewTests.drainAsync();
+    const refusedAfter = contents.prevent("will-prevent-unload");
+    const callsBefore = contents.calls.length;
+    contents.emit("did-stop-loading");
+    OpenWebViewTests.commitCall(contents, "real");
+    contents.emit("did-stop-loading");
+
+    Assert.areEqual("false,true,false", [refusedBefore, isLeft, refusedAfter].join(","));
+    Assert.areEqual(["Fetch.enable", ...frames === "a slow site's" ? ["Fetch.continueRequest"] : [], "Fetch.fulfillRequest", "Fetch.disable"].join(","), OpenWebViewTests.readReplacing(contents));
+    Assert.areEqual("1 reload,reload", `${callsBefore} ${contents.calls.join(",")}`);
+    Assert.isFalse(open.permissions.holdsDevices);
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, "DevicesEnded"));
+    Assert.isTrue(harness.describe().includes('DevicesEnded {"origin":"https://example.com","permissions":["Camera"]}'));
+  }
+
+  @TestMethod
+  public async leavesAPageAloneThatDoesNotHoldWhatThePersonTakesBack(): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents, open } = harness;
+
+    await harness.permissions.setAsync([new WebViewSitePermission("https://example.net", WebViewPermission.Camera, WebViewPermissionSetting.Block)]);
+    await harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Microphone, WebViewPermissionSetting.Block)]);
+    const isHeld = open.permissions.holdsDevices;
+    contents.destroyed = true;
+    await OpenWebViewTests.takeCameraBackAsync(harness);
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual("", OpenWebViewTests.readReplacing(contents));
+    Assert.areEqual(0, contents.calls.length);
+  }
+
+  @TestMethod
+  public async endsAPagesDevicesOnceForTwoChangesAtTheSameTime(): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+
+    const taken = [OpenWebViewTests.takeCameraBackAsync(harness), harness.permissions.clearAsync()];
+    await OpenWebViewTests.drainAsync();
+    OpenWebViewTests.pauseRequest(harness.contents, "1", "main", "empty");
+    OpenWebViewTests.commitCall(harness.contents, "empty");
+    await Promise.all(taken);
+
+    Assert.areEqual("Fetch.enable,Fetch.fulfillRequest,Fetch.disable", OpenWebViewTests.readReplacing(harness.contents));
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, "DevicesEnded"));
+  }
+
+  @TestMethod
+  public async letsThePersonsNewerLoadTakeThePageWithTheCameraAway(): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents, open } = harness;
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    await open.navigateAsync("https://example.com/next", false, undefined, true);
+    const isLeft = contents.prevent("will-prevent-unload");
+    OpenWebViewTests.pauseRequest(contents, "1", "main", "next");
+    contents.show("https://example.com/next");
+    await taken;
+    contents.emit("did-stop-loading");
+
+    Assert.isFalse(isLeft);
+    Assert.areEqual("Fetch.enable,Fetch.continueRequest,Fetch.disable", OpenWebViewTests.readReplacing(contents));
+    Assert.areEqual("reload,load https://example.com/next", contents.calls.join(","));
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, "DevicesEnded"));
+  }
+
+  @TestMethod
+  @TestData("holds", "reload")
+  @TestData("refuses the engine", "reload")
+  @TestData("newer load", "load https://example.com/next")
+  public async endsTheProcessOfAPageThatDoesNotLeaveAndLoadsItAgain(way: string, load: string): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents, open } = harness;
+    if (way === "refuses the engine")
+      contents.debugger.replies.set("Fetch.enable", () => Promise.reject(new Error("The target is gone.")));
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    if (way === "newer load")
+      await open.navigateAsync("https://example.com/next", false, undefined, true);
+    if (way !== "refuses the engine")
+      harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    contents.emit("render-process-gone", {}, { reason: "killed" });
+    await taken;
+
+    Assert.isTrue(contents.calls.join(",").endsWith(`stop,end process,${load}`), contents.calls.join(","));
+    Assert.areEqual("1 0", `${OpenWebViewTests.countEvents(harness, "DevicesEnded")} ${OpenWebViewTests.countEvents(harness, "Crashed")}`);
+    Assert.isFalse(open.permissions.holdsDevices);
+    Assert.areEqual(1, harness.logs.filter(t => t.includes("took back its camera or microphone")).length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsAStuckPagesScriptBeforeTheProcessItSharesWithAnotherTab(isFreed: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents } = harness;
+    contents.isProcessShared = true;
+    contents.onAsk = () => Promise.withResolvers<unknown>().promise;
+    contents.debugger.replies.set("Runtime.terminateExecution", () => Promise.reject(new Error("Nothing runs.")));
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    const callsMeanwhile = contents.calls.length;
+    if (isFreed) {
+      OpenWebViewTests.pauseRequest(contents, "2", "main", "empty");
+      OpenWebViewTests.commitCall(contents, "empty");
+    }
+    else {
+      harness.waits.elapse(1000);
+      await OpenWebViewTests.drainAsync();
+      contents.emit("render-process-gone", {}, { reason: "killed" });
+    }
+    await taken;
+
+    Assert.areEqual(1, contents.debugger.methods().filter(t => t === "Runtime.terminateExecution").length);
+    Assert.areEqual(isFreed ? "1 reload" : "1 reload,stop,end process,reload", `${callsMeanwhile} ${contents.calls.join(",")}`);
+    Assert.areEqual("1 0", `${OpenWebViewTests.countEvents(harness, "DevicesEnded")} ${OpenWebViewTests.countEvents(harness, "Crashed")}`);
+  }
+
+  @TestMethod
+  @TestData(false, "reload")
+  @TestData(true, "")
+  public async endsNoScriptOfAPageThatAnswersAndStartsNothingOnceItHasLeft(hasLeft: boolean, calls: string): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const { contents } = harness;
+    contents.isProcessShared = true;
+    contents.onAsk = () => {
+      if (hasLeft)
+        contents.show("https://example.com/next");
+      return Promise.resolve(0);
+    };
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    if (!hasLeft)
+      OpenWebViewTests.commitCall(contents, "real");
+    await taken;
+
+    Assert.isFalse(contents.debugger.methods().includes("Runtime.terminateExecution"));
+    Assert.areEqual(calls, contents.calls.join(","));
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, "DevicesEnded"));
+  }
+
+  @TestMethod
+  public async saysNothingHasEndedWhileTheProcessStaysAndReportsItsLaterEnd(): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    for (let round = 0; round < 2; round++) {
+      await OpenWebViewTests.drainAsync();
+      harness.waits.elapse(1000);
+    }
+    await taken;
+    const during = OpenWebViewTests.countEvents(harness, "DevicesEnded");
+    const isHeld = harness.open.permissions.holdsDevices;
+    harness.contents.emit("render-process-gone", {}, { reason: "killed" });
+
+    Assert.areEqual("0 true", `${during} ${isHeld}`);
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, "Crashed"));
+  }
+
+  @TestMethod
+  public async reportsAnEndedFormPageInsteadOfSendingItsFormAgain(): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync(true);
+    harness.contents.onIsolated = () => Promise.reject(new Error("The page is gone."));
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    harness.contents.emit("render-process-gone", {}, { reason: "killed" });
+    await taken;
+
+    Assert.areEqual("stop,end process", harness.contents.calls.join(","));
+    Assert.areEqual(1, OpenWebViewTests.countReloads(harness));
+    Assert.areEqual("1 1", `${OpenWebViewTests.countEvents(harness, "DevicesEnded")} ${OpenWebViewTests.countEvents(harness, "Crashed")}`);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async loadsAgainOnlyTheTabsThatLostTheSameProcess(isShared: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.showWithCameraAsync();
+    const other = await OpenWebViewTests.showWithCameraAsync();
+    const crashed = await OpenWebViewTests.showWithCameraAsync();
+    crashed.contents.emit("render-process-gone", {}, { reason: "crashed" });
+    harness.sharing = [other.open, crashed.open];
+
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+    harness.contents.emit("render-process-gone", {}, { reason: "killed" });
+    if (isShared)
+      other.contents.emit("render-process-gone", {}, { reason: "killed" });
+    await taken;
+    await OpenWebViewTests.drainAsync();
+    const during = OpenWebViewTests.countEvents(other, "Crashed");
+    other.contents.emit("render-process-gone", {}, { reason: "crashed" });
+
+    Assert.areEqual(isShared ? "reload" : "", other.contents.calls.join(","));
+    Assert.areEqual("", crashed.contents.calls.join(","));
+    Assert.areEqual("0 1", `${during} ${OpenWebViewTests.countEvents(other, "Crashed")}`);
+  }
+
+  private static async showWithCameraAsync(isForm: boolean = false): Promise<OpenWebViewHarness> {
+    const harness = await OpenWebViewTests.showAsync(WebViewDeclaration.fromJson({ permissions: ["Camera", "Microphone"] }));
+    const { contents, open } = harness;
+    if (isForm)
+      await open.judgeRequestAsync({ id: 5, url: "https://example.com/a", method: "POST", resourceType: "mainFrame" });
+    OpenWebViewTests.commitCall(contents, "first");
+    await harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+    Assert.isTrue(await open.permissions.requestAsync([WebViewPermission.Camera], { requestingUrl: "https://example.com/a", isMainFrame: true }));
+    contents.calls.length = 0;
+    contents.debugger.sent.length = 0;
+    harness.events.length = 0;
+    return harness;
+  }
+
+  private static takeCameraBackAsync(harness: OpenWebViewHarness): Promise<boolean> {
+    return harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Block)]);
+  }
+
+  private static pauseRequest(contents: FakeWebViewContents, requestId: string, frameId: string, networkId: string): void {
+    contents.debugger.receive("Fetch.requestPaused", { requestId, frameId, networkId, request: { url: "https://example.com/a" } });
+  }
+
+  private static commitCall(contents: FakeWebViewContents, loaderId: string): void {
+    contents.debugger.receive(OpenWebViewTests.NAVIGATED, { frame: { id: "main", loaderId, url: "https://example.com/a" } });
+    contents.show("https://example.com/a");
+  }
+
+  private static readReplacing(contents: FakeWebViewContents): string {
+    return contents.debugger.methods().filter(t => t.startsWith("Fetch.")).join(",");
+  }
+
+  private static countEvents(harness: OpenWebViewHarness, kind: string): number {
+    return harness.events.filter(t => t.kind === kind).length;
   }
 }

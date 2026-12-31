@@ -673,6 +673,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
+| `DevicesEnded` | The camera or the microphone of the view's page ended, since the person [took one of them back](#taking-a-camera-or-a-microphone-back): the page's `origin` and the `permissions` it had; only the window part gets it. |
 | `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
 | `NewWindowRequested` | A new-window request the module takes, as [New windows](#new-windows) says: the address, `hadRecentInput`, `origin`, `disposition`, `fromPress`, `fromLink` and `form`. |
 
@@ -1488,11 +1489,11 @@ Location stays refused, without a question.
   A new view starts without this, so the module passes it on: `navigateAsync` with `keepsAsking` makes a view count as one an agent has controlled, for a tab that is restored or opened from such a view, and for a link pressed in one.
   `keepsAsking` wins over `countsAsPress`, which then counts for a file only.
 - A page the person let use the camera or the microphone keeps the view from every agent until the view loads another page: `setControlledAsync` fails as `DevicesInUse` with a message for the agent.
-  The host never loads the page again by itself, since that would end the person's call, and the engine doesn't tell it when a page stops using them.
+  The host loads such a page again by itself only when the person [takes the device back](#taking-a-camera-or-a-microphone-back), since that ends their call, and the engine doesn't tell it when a page stops using them.
 - When a page gets what the person allowed earlier, the view raises `PermissionUsed`, so the module can show it, also for a page behind another tab.
 - The engine takes one answer for a request of the camera and the microphone together, so the host refuses it without a question when the person blocked either.
 - `permissionsAsync`, `setPermissionAsync` and `clearPermissionsAsync` read, set and forget what the person chose for the sites of a profile, so the module can show it and the person can change it.
-  A change to `Ask` or `Block` doesn't stop a camera or a microphone a page already uses, and an `AllowOnce` still counts after a change to `Ask`, two stated limits.
+  A change to `Ask` or `Block`, or forgetting the choice, also ends an earlier `AllowOnce` and [takes back](#taking-a-camera-or-a-microphone-back) a camera or a microphone a page already has.
   The choices belong to the profile, hold after a restart, and go with `clearProfileAsync`, unless the [kinds](#clearing-a-profile) it names leave out `Permissions`.
   A file that makes no sense counts as empty, and one the host can't read at that moment is never written over; both leave a line in the log.
 - On macOS, the system asks the person once itself whether the app may use the camera or the microphone, after the person allowed the page; Windows has a switch for it in its settings.
@@ -1502,6 +1503,22 @@ A page that looks first whether it may use something reads yes only where the pe
 A page that asks anyway reaches the person.
 One that gives up at the no never asks, so a module should let the person allow a permission for a site themselves; the page reads yes once it's loaded again.
 In a view an agent has controlled, loading it again isn't enough: the page reads yes only once the person loads an address themselves, with `countsAsPress`.
+
+### Taking a camera or a microphone back
+
+When the person sets the camera or the microphone of a site to `Ask` or `Block`, or forgets the choice, the host loads every page of the site in that profile again that it let use the device, since the engine has no other way to end it for one site.
+
+- `setPermissionAsync` and `clearPermissionsAsync` answer once the devices have ended, and each such view raises `DevicesEnded`, so the module can say so.
+- Only a page the host let use the device since it was loaded is loaded again, whether it still uses it or not, which the engine doesn't tell.
+  Other sites, other profiles and the site's other tabs stay as they are, and so does a page that only read the clipboard.
+- The page leaves at once, without being asked whether it may: an empty page with its title takes its place first, so the device ends even while the site doesn't answer, and the site's page then loads as with a reload.
+  The address, the history and the page's own `history.state` stay; what the person typed in the page is lost, and it can start at its top.
+- The page of a sent form asks the person before it [sends the form again](#reloading-the-page-of-a-sent-form), as with any reload.
+- When the person starts another load at that moment, that load goes on instead.
+- A page that hasn't left after a second has stopped responding.
+  The host then ends its process and loads the page again, and with it every other tab whose page ran there.
+  A sent form's page then raises `Crashed` and isn't sent again.
+- To keep that from a tab in which the person was typing, the host first asks a page that shares its process whether it answers, and ends the script that runs in it when it hasn't after a second.
 
 ### What the person is told of a refusal
 

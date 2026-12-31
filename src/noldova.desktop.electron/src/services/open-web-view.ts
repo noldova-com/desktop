@@ -112,6 +112,7 @@ import { WebViewLocalAccess } from "./web-view-local-access.js";
 import { WebViewLocalAddresses } from "./web-view-local-addresses.js";
 import { WebViewLocalNames } from "./web-view-local-names.js";
 import type { WebViewOriginCheck } from "./web-view-origin-check.js";
+import { WebViewPageReplacement } from "./web-view-page-replacement.js";
 import { WebViewPause } from "./web-view-pause.js";
 import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewPermissionGate } from "./web-view-permission-gate.js";
@@ -274,6 +275,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private inputCount: number = 0;
   private refocusGuest: IWebViewContents | null = null;
   private isCrashed: boolean = false;
+  private readonly replacement: WebViewPageReplacement;
+  private replacingLoad: (() => void) | null = null;
+  private endingDevices: Promise<void> | null = null;
   private replacing: PromiseWithResolvers<void> | null = null;
   private newestLoad: (() => void) | null = null;
   private isAttached: boolean = false;
@@ -374,6 +378,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.pressShortcut = pressShortcut;
     this.platform = platform;
     this.waitAsync = waitAsync;
+    this.replacement = new WebViewPageReplacement(waitAsync);
     this.historyPress = new WebViewHistoryPress(waitAsync, now);
     this.smallVideo = new WebViewSmallVideo(info.id, smallWindow, waitAsync, () => this.followsAgentInput(), (isOpen, isAskedBack) =>
       this.emit(WebViewEventKind.PictureInPicture, { [Resources.isOpenField]: isOpen, [Resources.isAskedBackField]: isAskedBack }), log);
@@ -1034,20 +1039,110 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (!await this.stuckPage.holdsLoadAsync(guest, () => this.isLoadHeld(guest)) || guest.sharesProcess())
       return;
     this.log(Resources.formatWebViewStuckPageEnded(this.info.id));
+    await this.endProcessAsync(guest);
+    const load = this.newestLoad;
+    if (!Object.isNull(load))
+      this.loadAfterEnd(guest, load);
+  }
+
+  private endProcessAsync(guest: IWebViewContents): Promise<void> {
     const replacing = Promise.withResolvers<void>();
     this.replacing = replacing;
     this.askedLoad = null;
     guest.stop();
     this.file?.access.end();
     guest.endProcess();
-    await replacing.promise;
-    const load = this.newestLoad;
-    if (Object.isNull(load) || !this.isBound(guest) || guest.isDestroyed())
+    return replacing.promise;
+  }
+
+  private loadAfterEnd(guest: IWebViewContents, load: () => void): void {
+    if (!this.isBound(guest) || guest.isDestroyed())
       return;
     this.isCrashed = false;
     this.navigationCount += 1;
     this.leaveBoxes(true, null);
     load();
+  }
+
+  private loadShownAgain(guest: IWebViewContents): void {
+    this.reload(guest, guest.getURL(), this.personPolicy, false);
+  }
+
+  public endDevicesAsync(origin: string | null, permissions: readonly WebViewPermission[], readSharing: () => readonly OpenWebView[]): Promise<void> {
+    const guest = this.guest;
+    if (!this.permissions.takeBack(origin, permissions) || Object.isNull(guest) || guest.isDestroyed())
+      return Promise.resolve();
+    this.endingDevices ??= this.endPageDevicesAsync(guest, readSharing).finally(() => {
+      this.endingDevices = null;
+    });
+    return this.endingDevices;
+  }
+
+  private async endPageDevicesAsync(guest: IWebViewContents, readSharing: () => readonly OpenWebView[]): Promise<void> {
+    const ended: JsonObject = { [Resources.originField]: guest.readOrigin(), [Resources.permissionsField]: [...this.permissions.heldDevices] };
+    const documents = this.documentCount;
+    const hasLeft = (): boolean => this.isCrashed || this.documentCount !== documents;
+    const isStuck = (): boolean => !hasLeft() && this.isBound(guest) && !guest.isDestroyed();
+    this.replacingLoad = this.newestLoad;
+    if (guest.sharesProcess())
+      await this.stuckPage.freeAsync(guest, Resources.pageReplacementTimeout);
+    const isReplaced = isStuck() && await this.replacePageAsync(guest);
+    const isEnded = !isReplaced && isStuck() && await this.endDevicesProcessAsync(guest, readSharing());
+    if (isReplaced || isEnded || hasLeft())
+      this.emit(WebViewEventKind.DevicesEnded, ended);
+  }
+
+  private replacePageAsync(guest: IWebViewContents): Promise<boolean> {
+    const load = this.loads.take();
+    this.navigationCount += 1;
+    this.askedLoad = null;
+    const count = this.navigationCount;
+    return this.replacement.replaceAsync(guest, () => this.navigationCount === count, () => {
+      this.leaveBoxes(true, null);
+      this.startLoad(guest, false, () => {
+        this.loadingPolicy = this.personPolicy;
+        this.expectLocal(guest.getURL(), this.ledAgain(guest.getURL(), this.personPolicy));
+        if (!this.isFormPage)
+          return guest.reload();
+        this.loads.expectReload(load);
+        guest.executeJavaScriptInIsolatedWorld(Resources.scrollBackWorld, [{ code: Resources.reloadScript }]).catch(() => undefined);
+      }, load);
+      this.replacingLoad = this.newestLoad;
+    });
+  }
+
+  private async endDevicesProcessAsync(guest: IWebViewContents, sharing: readonly OpenWebView[]): Promise<boolean> {
+    this.log(Resources.formatWebViewDevicesPageEnded(this.info.id));
+    const load = this.newestLoad;
+    const limit = new AbortController();
+    const settled = Promise.race([this.endProcessAsync(guest), this.waitAsync(Resources.pageReplacementTimeout, limit.signal).catch(() => undefined)])
+      .then(() => new Promise<void>(resolve => setImmediate(resolve)));
+    for (const other of sharing)
+      void other.followProcessEndAsync(settled);
+    await settled;
+    limit.abort();
+    if (!this.isCrashed) {
+      this.replacing = null;
+      return false;
+    }
+    if (this.isFormPage)
+      this.emit(WebViewEventKind.Crashed);
+    else
+      this.loadAfterEnd(guest, Object.isNull(load) || load === this.replacingLoad ? () => this.loadShownAgain(guest) : load);
+    return true;
+  }
+
+  private async followProcessEndAsync(settled: Promise<void>): Promise<void> {
+    const guest = this.guest;
+    if (Object.isNull(guest) || this.isCrashed || !Object.isNull(this.replacing))
+      return;
+    const replacing = Promise.withResolvers<void>();
+    this.replacing = replacing;
+    const hasEnded = await Promise.race([replacing.promise.then(() => true), settled.then(() => false)]);
+    if (this.replacing === replacing)
+      this.replacing = null;
+    if (hasEnded)
+      this.loadAfterEnd(guest, () => this.loadShownAgain(guest));
   }
 
   private isLoadHeld(guest: IWebViewContents): boolean {
@@ -1870,7 +1965,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (this.isBound(guest))
         this.boxes.end();
     });
-    guest.on(Resources.willPreventUnloadEvent, () => {
+    guest.on(Resources.willPreventUnloadEvent, event => {
+      if (this.replacement.leaves(guest)) {
+        event.preventDefault();
+        return;
+      }
       if (!this.isBound(guest) || this.endClose(false))
         return;
       this.isFormSentAgain = false;
@@ -1986,6 +2085,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (Object.isNull(this.popUp))
         this.popUpAddresses.clear();
       this.documentCount += 1;
+      this.replacement.noteDocument(guest);
       this.isFormPage = this.pageLoad?.method === Resources.postMethod;
       this.isFormSentAgain = false;
       this.refusals.forgetHeld();
@@ -2034,6 +2134,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.askedLoad = null;
       this.local.endLoad();
       this.focus.noteStop(guest);
+      if (this.replacement.takeEmpty(guest))
+        this.loadShownAgain(guest);
     });
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
@@ -3672,6 +3774,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.askedLoad = null;
     this.downloads.noteCrash();
     this.permissions.leave();
+    this.permissions.noteDevicesEnded();
     this.siteUse.forgetDocument();
     this.refusals.forgetHeld();
     this.quietRefusals.forgetHeld();
@@ -3750,6 +3853,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const fields = OpenWebView.readObject(params);
     if (Object.isNull(fields))
       return;
+    if (this.replacement.receive(guest, method, fields, this.mainFrameId))
+      return;
     if (method === Resources.bindingCalledEvent && fields[Resources.nameField] === Resources.linkBinding) {
       const address = fields[Resources.payloadField];
       this.pressedLink = this.hasLinkPress() && Object.isString(address) ? address : null;
@@ -3761,7 +3866,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       const loader = OpenWebView.readObject(fields[Resources.frameField])?.[Resources.loaderIdField];
       this.focus.noteShown(guest, loader);
       if (Object.isString(loader))
-        this.loads.noteCommit(loader);
+        this.noteCommittedLoader(guest, loader);
     }
     this.noteLoadStart(method, fields);
     const isSent = this.declaration.allowsEvent(method) && !this.privacyGuard.hides(method, this.enabledDomains.has(Resources.networkDomain));
@@ -3794,6 +3899,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     catch (error) {
       CaughtFailure.expect(error, JsonException);
     }
+  }
+
+  private noteCommittedLoader(guest: IWebViewContents, loader: string): void {
+    this.loads.noteCommit(loader);
+    this.replacement.noteCommit(guest, loader);
   }
 
   private noteLoadStart(method: string, fields: JsonObject): void {

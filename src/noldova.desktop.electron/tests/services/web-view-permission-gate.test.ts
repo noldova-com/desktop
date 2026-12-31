@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 
 import type { IWebViewPermissionRequest } from "../../src/interfaces/i-web-view-permission-request.js";
@@ -24,7 +24,7 @@ class GateHarness {
 
   public readonly told: string[] = [];
   public readonly systemAsks: string[] = [];
-  public readonly book: WebViewPermissionBook = new WebViewPermissionBook(null, "browser", () => undefined);
+  public readonly book: WebViewPermissionBook = new WebViewPermissionBook(null, "browser", () => undefined, () => Promise.resolve());
   public readonly gate: WebViewPermissionGate;
   public origin: string | null = GateHarness.SITE;
   public isControlled: boolean = false;
@@ -307,6 +307,63 @@ export class WebViewPermissionGateTests {
     harness.show("https://example.com/next");
 
     Assert.areEqual("false,true,false", [afterRead, afterCamera, harness.gate.holdsDevices].join(","));
+  }
+
+  @TestMethod
+  @TestData("https://example.com", WebViewPermission.Camera, true)
+  @TestData("https://example.com", WebViewPermission.ClipboardRead, false)
+  @TestData("https://example.net", WebViewPermission.Camera, false)
+  @TestData("every site", WebViewPermission.Microphone, true)
+  @TestData("every site", WebViewPermission.ClipboardRead, false)
+  public async saysWhetherItsPageHoldsWhatThePersonTakesBack(origin: string, permission: WebViewPermission, isHeld: boolean): Promise<void> {
+    const harness = new GateHarness();
+    for (const allowed of WebViewPermissionGateTests.CALL)
+      harness.choose(allowed, WebViewPermissionSetting.Allow);
+    const taken = origin === "every site" ? null : origin;
+    const before = harness.gate.takeBack(taken, [permission]);
+
+    await harness.askAsync(WebViewPermissionGateTests.CALL);
+    const during = harness.gate.takeBack(taken, [permission]);
+    const held = harness.gate.heldDevices.join("+");
+    harness.gate.noteDevicesEnded();
+
+    Assert.areEqual(`false,${isHeld},Camera+Microphone,false,`, [before, during, held, harness.gate.takeBack(taken, [permission]), harness.gate.heldDevices.join("+")].join(","));
+  }
+
+  @TestMethod
+  @TestData("https://example.com", WebViewPermission.Camera, false)
+  @TestData("every site", WebViewPermission.Camera, false)
+  @TestData("https://example.net", WebViewPermission.Camera, true)
+  @TestData("https://example.com", WebViewPermission.Microphone, true)
+  public async forgetsAnAllowanceForOnceThatThePersonTakesBack(origin: string, permission: WebViewPermission, isKept: boolean): Promise<void> {
+    const harness = new GateHarness();
+    const asked = harness.askAsync();
+    await harness.waitForQuestionAsync();
+    harness.gate.answer("1", WebViewPermissionAnswer.AllowOnce);
+    await asked;
+
+    harness.gate.takeBack(origin === "every site" ? null : origin, [permission]);
+
+    Assert.areEqual(isKept, harness.allows());
+  }
+
+  @TestMethod
+  @TestData("https://example.com", WebViewPermission.Camera, false)
+  @TestData("every site", WebViewPermission.Microphone, false)
+  @TestData("https://example.net", WebViewPermission.Camera, true)
+  @TestData("https://example.com", WebViewPermission.ClipboardRead, true)
+  public async givesNothingThePersonTookBackWhileTheSystemAsked(origin: string, permission: WebViewPermission, isGiven: boolean): Promise<void> {
+    const harness = new GateHarness();
+    for (const allowed of WebViewPermissionGateTests.CALL)
+      harness.choose(allowed, WebViewPermissionSetting.Allow);
+    harness.answerSystemAsync = () => {
+      harness.gate.takeBack(origin === "every site" ? null : origin, [permission]);
+      return Promise.resolve(true);
+    };
+
+    const given = await harness.askAsync(WebViewPermissionGateTests.CALL);
+
+    Assert.areEqual(`${isGiven},${isGiven}`, `${given},${harness.gate.holdsDevices}`);
   }
 
   @TestMethod

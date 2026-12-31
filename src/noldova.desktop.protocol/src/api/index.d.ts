@@ -1018,6 +1018,12 @@ export declare enum WebViewEventKind {
   PermissionUsed = "PermissionUsed",
 
   /**
+   * The camera or the microphone a page was let use has ended, since the person took one of them back; its details are the site's `origin` and the `permissions` the page had.
+   * The host then loads the page again. Only the window part of the view's module gets it.
+   */
+  DevicesEnded = "DevicesEnded",
+
+  /**
    * A page got the files or the folder the person chose or dropped on it; its only detail is the page's `origin`, never which files or how many.
    */
   FilesGiven = "FilesGiven",

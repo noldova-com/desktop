@@ -13,6 +13,7 @@ import { WebViewEventKind, WebViewPermission, WebViewPermissionAnswer, WebViewPe
 import type { IWebViewPermissionRequest } from "../interfaces/i-web-view-permission-request.js";
 import type { IWebViewPermissionState } from "../interfaces/i-web-view-permission-state.js";
 import type { WebViewHistory } from "../models/web-view-history.js";
+import { WebViewPermissionGrant } from "../models/web-view-permission-grant.js";
 import { WebViewPermissionQuestion } from "../models/web-view-permission-question.js";
 import { Resources } from "../resources.js";
 import type { WebViewAskedLoad } from "./web-view-asked-load.js";
@@ -39,7 +40,9 @@ export class WebViewPermissionGate {
   private load: WebViewAskedLoad | null = null;
   private loadControls: number | null = null;
   private ownIndex: number = 0;
-  private hasDevices: boolean = false;
+  private devices: ReadonlySet<WebViewPermission> = new Set();
+  private devicesOrigin: string | null = null;
+  private readonly grants: Set<WebViewPermissionGrant> = new Set();
 
   public constructor(declared: readonly WebViewPermission[], book: WebViewPermissionBook, readState: () => IWebViewPermissionState,
     wasPressedAsync: (request: IWebViewPermissionRequest) => Promise<boolean>, askSystemAsync: (permission: WebViewPermission) => Promise<boolean>,
@@ -60,7 +63,11 @@ export class WebViewPermissionGate {
   }
 
   public get holdsDevices(): boolean {
-    return this.hasDevices;
+    return this.devices.size > 0;
+  }
+
+  public get heldDevices(): readonly WebViewPermission[] {
+    return [...this.devices];
   }
 
   public get isAsking(): boolean {
@@ -92,16 +99,26 @@ export class WebViewPermissionGate {
     const undecided = permissions.filter(t => !this.isAllowed(origin, t));
     if (undecided.length > 0 && !await this.askAsync(origin, undecided, isPressed))
       return false;
-    if (isReading)
-      await this.focusAsync();
-    for (const permission of permissions)
-      if (document === this.documents && !await this.askSystemAsync(permission))
-        return this.refuseFor(Resources.systemPermissionRequest, permissions, request);
-    if (document !== this.documents)
+    const grant = new WebViewPermissionGrant(origin, permissions);
+    this.grants.add(grant);
+    try {
+      if (isReading)
+        await this.focusAsync();
+      for (const permission of permissions)
+        if (document === this.documents && !await this.askSystemAsync(permission))
+          return this.refuseFor(Resources.systemPermissionRequest, permissions, request);
+    }
+    finally {
+      this.grants.delete(grant);
+    }
+    if (document !== this.documents || grant.isTakenBack)
       return false;
     if (controls !== this.controls || (isReading && !this.isPersons(relays)))
       return this.refuseFor(Resources.permissionRequest, permissions, request);
-    this.hasDevices ||= !isReading;
+    if (!isReading) {
+      this.devices = new Set([...this.devices, ...permissions]);
+      this.devicesOrigin = origin;
+    }
     if (undecided.length === 0)
       this.emit(WebViewEventKind.PermissionUsed, { [Resources.originField]: origin, [Resources.permissionsField]: [...permissions] });
     return true;
@@ -137,7 +154,7 @@ export class WebViewPermissionGate {
     if (URL.parse(address)?.origin !== this.onceOrigin)
       this.forgetOnce();
     this.leave();
-    this.hasDevices = false;
+    this.noteDevicesEnded();
     if (this.ownIndex > 0 && address !== Resources.blankPage && readHistory().index < this.ownIndex)
       this.isMarked = true;
     if (this.load?.isAt(address) !== true)
@@ -161,6 +178,19 @@ export class WebViewPermissionGate {
   public leave(): void {
     this.documents += 1;
     this.endQuestions();
+  }
+
+  public noteDevicesEnded(): void {
+    this.devices = new Set();
+    this.devicesOrigin = null;
+  }
+
+  public takeBack(origin: string | null, permissions: readonly WebViewPermission[]): boolean {
+    if (Object.isNull(origin) || origin === this.onceOrigin)
+      this.once = new Set([...this.once].filter(t => !permissions.includes(t)));
+    for (const grant of this.grants)
+      grant.takeBack(origin, permissions);
+    return (Object.isNull(origin) || origin === this.devicesOrigin) && permissions.some(t => this.devices.has(t));
   }
 
   public forgetOnce(): void {
