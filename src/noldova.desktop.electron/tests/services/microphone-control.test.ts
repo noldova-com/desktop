@@ -266,6 +266,20 @@ export class MicrophoneControlTests {
   }
 
   @TestMethod
+  public async startsNothingWhenItIsNoLongerAllowedAtTheRelease(): Promise<void> {
+    using fixture = new MicrophoneFixture();
+    const contents = fixture.contents(fixture.open(1));
+
+    contents.pressMouse("mouseDown", "left", 110, 210);
+    fixture.isAllowed = false;
+    contents.pressMouse("mouseUp", "left", 110, 210);
+    await setImmediate();
+
+    Assert.areEqual(0, fixture.host.listeners.length);
+    Assert.areEqual(String.empty, fixture.told());
+  }
+
+  @TestMethod
   public async dropsAPressHeldInAnotherWindowWhenOneStarts(): Promise<void> {
     using fixture = new MicrophoneFixture();
     const open = fixture.open(1);
