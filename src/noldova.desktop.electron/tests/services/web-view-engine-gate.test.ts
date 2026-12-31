@@ -157,6 +157,55 @@ export class WebViewEngineGateTests {
   }
 
   @TestMethod
+  public async hidesLoginsInEveryShapeATextOfTheProtocolCanHave(): Promise<void> {
+    const { SHOWN, SIGN_IN, WHOLE } = WebViewEngineGateTests;
+    const token = "Bearer page-token";
+    const texts: readonly (readonly [string, (address: string, header: string) => unknown])[] = [
+      ["value", t => t],
+      ["text", t => `Panel at ${t} today`],
+      ["key", t => ({ [t]: "state" })],
+      ["key with a path", t => ({ [`GET ${t}/own`]: { size: 4 } })],
+      ["header", (_t, u) => ({ Authorization: u })],
+      ["header in small letters", (_t, u) => ({ authorization: u })],
+      ["header with a list", (_t, u) => ({ Authorization: [u] })],
+      ["named entry", (_t, u) => ({ name: "Authorization", value: u })],
+      ["entry with other fields", (_t, u) => ({ key: "authorization", text: u, size: 4 })],
+      ["pair", (_t, u) => ["Authorization", u]],
+      ["list of names and values", (_t, u) => ["Accept", "*/*", "authorization", u, "Host", "device.example"]],
+      ["raw headers", (t, u) => `GET ${t} HTTP/1.1\r\nAuthorization: ${u}\r\nAccept: */*\r\n\r\n`],
+      ["raw headers with short lines", (_t, u) => `accept: */*\nauthorization: ${u}`],
+      ["raw header as a key", (_t, u) => ({ [`Authorization: ${u}`]: "state" })]
+    ];
+    const places: readonly (readonly [string, (value: unknown) => unknown])[] = [
+      ["alone", t => t],
+      ["field", t => ({ requestId: "1", anything: t })],
+      ["list", t => [null, t, 4]],
+      ["field of an entry", t => ({ entries: [{ item: { deeper: t } }] })],
+      ["list in a list", t => ({ rows: [[t], [t]] })]
+    ];
+    const debuggee = Object.assign(new EventEmitter(), { sendCommand: (_name: string, said: unknown) => Promise.resolve(said) });
+    const shown = new WebViewEngineGate(true).guard({ debugger: debuggee });
+    const told: unknown[] = [];
+    shown.debugger.on("message", (_event: unknown, _name: string, params: unknown) => told.push(params));
+    const tellAsync = async (said: unknown): Promise<readonly string[]> => {
+      told.length = 0;
+      debuggee.emit("message", {}, "Network.requestWillBeSent", said);
+      return [...told, await shown.debugger.sendCommand("Network.enable", said)].map(t => JSON.stringify(t));
+    };
+    const failed: string[] = [];
+
+    for (const [text, write] of texts)
+      for (const [place, put] of places) {
+        const held = await tellAsync(put(write(WHOLE, SIGN_IN)));
+        const kept = await tellAsync(put(write(SHOWN, token)));
+        if (held.length !== 2 || held.some(t => t.includes("word") || t.includes("cGVyc29u")) || kept.some(t => t !== JSON.stringify(put(write(SHOWN, token)))))
+          failed.push(`${text}, ${place}: ${held.join(" ")} ${kept.join(" ")}`);
+      }
+
+    Assert.areEqual("", failed.join("\n"));
+  }
+
+  @TestMethod
   public givesTheEngineItsHeadersBackWhole(): void {
     const { SHOWN, SIGN_IN, WHOLE } = WebViewEngineGateTests;
     const details = { url: WHOLE, requestHeaders: { Authorization: SIGN_IN, "X-Page": WHOLE }, responseHeaders: { Location: [WHOLE] } };

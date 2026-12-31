@@ -415,7 +415,6 @@ export class Resources {
   public static readonly loginInText: RegExp = /(?<=(?:https?|wss?):\/\/)[^\s\/?#"<>]*@/gi;
   public static readonly loginHeaderValue: RegExp = /^\s*(?:basic|digest|ntlm|negotiate)(?:\s|$)/i;
   public static readonly loginHeaderLine: RegExp = /^authorization:[ \t]*(?:basic|digest|ntlm|negotiate)(?:[ \t][^\r\n]*)?(?:\r?\n|$)/gim;
-  public static readonly requestHeadersTextField: string = "requestHeadersText";
   public static readonly debuggerMember: string = "debugger";
   public static readonly returnedHeaderFields: readonly string[] = ["requestHeaders", "responseHeaders"];
   public static readonly wholeEngineMembers: readonly string[] = ["setWindowOpenHandler", "onBeforeRequest", "serveSavedPages", "executeJavaScript", "executeJavaScriptInIsolatedWorld", "executeJavaScriptInMainFrame", "executeJavaScriptInFrame", "executeJavaScriptInNamedWorld"];

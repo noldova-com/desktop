@@ -35,15 +35,19 @@ export class WebViewLogins {
     return text.includes(Resources.loginMark) ? text.replaceAll(Resources.loginInText, String.empty) : text;
   }
 
-  public static isHeader(name: string, value: unknown): boolean {
-    return name.toLowerCase() === Resources.authorizationHeader.toLowerCase() && Object.isString(value) && Resources.loginHeaderValue.test(value);
+  public static isHeader(name: unknown, value: unknown): boolean {
+    return WebViewLogins.isHeaderName(name) && WebViewLogins.isHeaderValue(value);
   }
 
   public static isHeaderEntry(entry: unknown): boolean {
-    if (!Object.isObject(entry))
+    if (!Object.isPlainObject(entry))
       return false;
-    const name: unknown = Reflect.get(entry, Resources.nameField);
-    return Object.isString(name) && WebViewLogins.isHeader(name, Reflect.get(entry, Resources.valueField));
+    const values: readonly unknown[] = Object.values(entry);
+    return values.some(t => WebViewLogins.isHeaderName(t)) && values.some(t => WebViewLogins.isHeaderValue(t));
+  }
+
+  public static withoutHeaders(list: readonly unknown[]): readonly unknown[] {
+    return list.filter((t, index) => !WebViewLogins.isHeaderEntry(t) && !WebViewLogins.isHeader(t, list[index + 1]) && !WebViewLogins.isHeader(list[index - 1], t));
   }
 
   public static hideHeader(headers: string): string {
@@ -61,6 +65,15 @@ export class WebViewLogins {
 
   public static hideHistory(history: WebViewHistory): WebViewHistory {
     return new WebViewHistory(history.entries.map(t => WebViewLogins.hideEntry(t)), history.index);
+  }
+
+  private static isHeaderName(name: unknown): boolean {
+    return Object.isString(name) && name.toLowerCase() === Resources.authorizationHeader.toLowerCase();
+  }
+
+  private static isHeaderValue(value: unknown): boolean {
+    const values: readonly unknown[] = Array.isArray(value) ? value : [value];
+    return values.some(t => Object.isString(t) && Resources.loginHeaderValue.test(t));
   }
 
   private static hideEntry(entry: IWebViewHistoryEntry): IWebViewHistoryEntry {

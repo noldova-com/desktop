@@ -69,17 +69,17 @@ export class WebViewEngineGate {
 
   private give(value: unknown): unknown {
     if (Object.isString(value))
-      return WebViewLogins.hideIn(value);
+      return this.clean(value);
     if (Object.isFunction(value))
       return (...values: unknown[]): unknown => this.give(this.attempt(() => Reflect.apply(value, undefined, values.map(t => this.take(t)))));
     if (!Object.isObject(value) || ArrayBuffer.isView(value))
       return value;
     if (Array.isArray(value))
-      return value.filter(t => !this.isProtocol || !WebViewLogins.isHeaderEntry(t)).map(t => this.give(t));
+      return (this.isProtocol ? WebViewLogins.withoutHeaders(value) : value).map(t => this.give(t));
     if (value instanceof Promise)
       return value.then(t => this.give(t), (error: unknown) => Promise.reject(this.give(error)));
     if (value instanceof Error)
-      return WebViewEngineGate.clean(value);
+      return this.cleanError(value);
     if (value instanceof WebViewHistory)
       return WebViewLogins.hideHistory(value);
     return Object.isPlainObject(value) ? this.copy(value) : this.show(value);
@@ -87,20 +87,16 @@ export class WebViewEngineGate {
 
   private copy(value: object): object {
     const shown = {};
+    if (this.isProtocol && WebViewLogins.isHeaderEntry(value))
+      return shown;
     for (const name of Object.getOwnPropertyNames(value)) {
       const item: unknown = Reflect.get(value, name);
-      const field = WebViewLogins.hideIn(name);
-      const isTaken = field !== name && (Object.hasOwn(value, field) || Object.hasOwn(shown, field));
-      if (!isTaken && !(this.isProtocol && WebViewLogins.isHeader(name, item)))
-        Object.defineProperty(shown, field, { value: this.giveField(name, item), enumerable: Object.getOwnPropertyDescriptor(value, name)?.enumerable === true, configurable: true, writable: true });
+      const field = this.clean(name);
+      const isUnsafe = field !== name && (field.length === 0 || Object.hasOwn(value, field) || Object.hasOwn(shown, field));
+      if (!isUnsafe && !(this.isProtocol && WebViewLogins.isHeader(name, item)))
+        Object.defineProperty(shown, field, { value: !this.isProtocol && Resources.returnedHeaderFields.includes(name) ? item : this.give(item), enumerable: Object.getOwnPropertyDescriptor(value, name)?.enumerable === true, configurable: true, writable: true });
     }
     return shown;
-  }
-
-  private giveField(name: string, value: unknown): unknown {
-    if (this.isProtocol)
-      return name === Resources.requestHeadersTextField && Object.isString(value) ? WebViewLogins.hideIn(WebViewLogins.hideHeader(value)) : this.give(value);
-    return Resources.returnedHeaderFields.includes(name) ? value : this.give(value);
   }
 
   private show(value: object): unknown {
@@ -112,11 +108,15 @@ export class WebViewEngineGate {
     return shown;
   }
 
-  private static clean(error: Error): Error {
+  private clean(text: string): string {
+    return WebViewLogins.hideIn(this.isProtocol ? WebViewLogins.hideHeader(text) : text);
+  }
+
+  private cleanError(error: Error): Error {
     for (const name of Object.getOwnPropertyNames(error)) {
       const text: unknown = Reflect.get(error, name);
       if (Object.isString(text))
-        Reflect.set(error, name, WebViewLogins.hideIn(text));
+        Reflect.set(error, name, this.clean(text));
     }
     return error;
   }
