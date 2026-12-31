@@ -866,6 +866,8 @@ export class Resources {
   public static readonly windowFocusEvent: "focus" = "focus";
   public static readonly windowBlurEvent: "blur" = "blur";
   public static readonly pointerDownEvent: "pointerdown" = "pointerdown";
+  public static readonly pointerUpEvent: "pointerup" = "pointerup";
+  public static readonly pointerCancelEvent: "pointercancel" = "pointercancel";
   public static readonly pointerPlaceEvents: readonly ("pointerdown" | "pointermove" | "pointerover")[] = ["pointerdown", "pointermove", "pointerover"];
   public static readonly windowEdgeEvents: readonly ("pointerenter" | "pointerleave")[] = ["pointerenter", "pointerleave"];
   public static readonly pointerEndEvents: readonly ("lostpointercapture" | "pointercancel" | "pointerup")[] = ["pointerup", "pointercancel", "lostpointercapture"];
