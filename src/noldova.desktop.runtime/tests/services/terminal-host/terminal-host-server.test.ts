@@ -28,9 +28,12 @@ import type { RequestContext } from "../../../src/models/request-context.js";
 import { RuntimeBuild } from "../../../src/models/runtime-build.js";
 import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
 import { ServerSettings } from "../../../src/models/server-settings.js";
+import { PeerAccountException } from "../../../src/exceptions/peer-account.exception.js";
+import type { IPeerAccountCheck } from "../../../src/interfaces/i-peer-account-check.js";
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { TerminalHostServer } from "../../../src/services/terminal-host/terminal-host-server.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
+import { LocalEndpointFixture } from "../../fixtures/local-endpoint.fixture.js";
 import { MockedTimersFixture } from "../../fixtures/mocked-timers.fixture.js";
 import { RawConnectionFixture } from "../../fixtures/raw-connection.fixture.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
@@ -59,14 +62,16 @@ class HostServerFixture implements AsyncDisposable {
   public readonly server: TerminalHostServer;
   public changes: number = 0;
   public endpoint: Endpoint | null = null;
+  private folder: SocketFolderFixture | null = null;
 
-  public constructor(settings: ServerSettings = new ServerSettings()) {
-    this.server = new TerminalHostServer(RuntimeBuild.identity, this.token, this.methods, settings, this.peers, () => this.changes++, this.diagnostics);
+  public constructor(settings: ServerSettings = new ServerSettings(), accounts?: IPeerAccountCheck) {
+    this.server = new TerminalHostServer(RuntimeBuild.identity, this.token, this.methods, settings, this.peers, () => this.changes++, this.diagnostics, accounts);
   }
 
-  public static async listenAsync(settings?: ServerSettings): Promise<HostServerFixture> {
-    const fixture = new HostServerFixture(settings);
-    fixture.endpoint = await fixture.server.listenTcpAsync();
+  public static async listenAsync(settings?: ServerSettings, accounts?: IPeerAccountCheck): Promise<HostServerFixture> {
+    const fixture = new HostServerFixture(settings, accounts);
+    fixture.folder = await SocketFolderFixture.createAsync("nol-ths-");
+    fixture.endpoint = await LocalEndpointFixture.listenAsync(fixture.server, path.join(fixture.folder.path, "host.sock"));
     return fixture;
   }
 
@@ -88,6 +93,7 @@ class HostServerFixture implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.server.closeAsync();
+    await this.folder?.[Symbol.asyncDispose]();
   }
 
   private requireEndpoint(): Endpoint {
@@ -129,6 +135,28 @@ export class TerminalHostServerTests {
     client.close();
     await listener.disconnectedAsync;
     Assert.isTrue(fixture.changes >= 1, `the server reports the admission: ${fixture.changes}`);
+  }
+
+  @TestMethod
+  public async closesAConnectionWhoseAccountIsRefusedOrCannotBeReadWithoutASessionOrAnAnswer(): Promise<void> {
+    const answers = [() => false, () => {
+      throw new PeerAccountException("The account could not be read.");
+    }];
+    await using fixture = await HostServerFixture.listenAsync(undefined, { isSameAccount: () => answers.shift()?.() ?? true });
+
+    for (let connection = 1; connection <= 2; connection++) {
+      const refused = await fixture.connectBareAsync();
+      await refused.waitForCloseAsync();
+      Assert.areEqual(0, refused.frameCount);
+    }
+    const sessions = fixture.server.sessionCount;
+    const accepted = fixture.peers.accepted.length;
+    const client = await fixture.connectAsync();
+    client.close();
+
+    Assert.areEqual("0,0", [sessions, accepted].join());
+    Assert.areEqual("Connection 1 was refused: PeerAccountException: The process at the other end of the connection runs as another account, so the connection was closed.\n"
+      + "Connection 2 was refused: PeerAccountException: The account could not be read.\n", fixture.diagnostics.text);
   }
 
   @TestMethod

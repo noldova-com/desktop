@@ -35,6 +35,7 @@ import { IssuedFileGrant } from "../../../src/app/models/issued-file-grant";
 import { IssuedFileGrants } from "../../../src/app/models/issued-file-grants";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
+import { MenuNoteContribution } from "../../../src/app/models/menu-note-contribution";
 import { MenuRowContribution } from "../../../src/app/models/menu-row-contribution";
 import { PlaceholderContribution } from "../../../src/app/models/placeholder-contribution";
 import { ProductName } from "../../../src/app/models/product-name";
@@ -1545,6 +1546,31 @@ describe("WindowPartContext", () => {
     context.provideMenuGroup("notes.recent", () => []);
     context.withdraw();
     expect(host.providers.has("notes.recent")).toBe(false);
+  });
+
+  it("supplies the notes of its own dynamic groups in their order among the rows, also alone", () => {
+    context.provideMenuGroup("notes.recent", t => "tab" in t
+      ? [new MenuNoteContribution("Older ones are in the list"), new MenuRowContribution("notes.newNote"), new MenuRowContribution("other.show")]
+      : [new MenuNoteContribution("No notes yet")]);
+    const beside = host.providers.get("notes.recent")?.({ tab: "a" });
+    const alone = host.providers.get("notes.recent")?.({});
+
+    expect(beside?.map(t => [t.command, t.note])).toEqual([[null, "Older ones are in the list"], ["notes.newNote", null]]);
+    expect(alone?.map(t => [t.command, t.note])).toEqual([[null, "No notes yet"]]);
+  });
+
+  it("takes a copy of a note or a row as the note or row it was, and still keeps out a copied row of another module", () => {
+    const note = new MenuNoteContribution("No older entries");
+    const rows = [new MenuRowContribution("notes.newNote"), new MenuRowContribution("other.show")];
+    context.provideMenuGroup("notes.recent", () => [{ ...note }, ...rows.map(t => ({ ...t }))]);
+
+    expect(host.providers.get("notes.recent")?.({}).map(t => [t.command, t.note])).toEqual([[null, "No older entries"], ["notes.newNote", null]]);
+  });
+
+  it("refuses a copied note without a text", () => {
+    context.provideMenuGroup("notes.recent", () => [{ text: " " }]);
+
+    expect(() => host.providers.get("notes.recent")?.({})).toThrowError(ArgumentException);
   });
 
   it("supplies the count of its own menu place, given the menu's context, and stops supplying it when withdrawn", () => {

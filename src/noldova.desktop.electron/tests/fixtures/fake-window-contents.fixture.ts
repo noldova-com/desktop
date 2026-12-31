@@ -170,6 +170,10 @@ export class FakeWindowContents implements IWindowContents {
     this.listeners.emit("before-mouse-event", new FakePreventableEvent(), { type, button, clickCount: 1, x, y });
   }
 
+  public sendInput(type: string): void {
+    this.listeners.emit("input-event", {}, { type });
+  }
+
   public scroll(phase: string): void {
     this.listeners.emit("input-event", {}, { type: `gestureScroll${phase}` });
   }

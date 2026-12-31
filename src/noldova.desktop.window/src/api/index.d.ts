@@ -153,6 +153,37 @@ export declare enum LinkPlace {
 }
 
 /**
+ * What the app's own microphone does, as {@link IWindowMicrophone.state} gives it.
+ */
+export declare enum MicrophoneState {
+  /**
+   * This app, or this system, has no microphone for its window.
+   */
+  Unavailable = "Unavailable",
+
+  /**
+   * It doesn't listen.
+   */
+  Off = "Off",
+
+  /**
+   * It was started from this window and no sound came yet, such as while the
+   * system asks the person.
+   */
+  Starting = "Starting",
+
+  /**
+   * It listens for this window.
+   */
+  Listening = "Listening",
+
+  /**
+   * It is in use from another window of the app.
+   */
+  Elsewhere = "Elsewhere"
+}
+
+/**
  * The tone of a status bar item's text and icon, which colours them.
  */
 export declare enum StatusBarItemTone {
@@ -2550,6 +2581,11 @@ export interface IWindowPartContext {
   readonly secrets: IWindowSecrets;
 
   /**
+   * The app's own microphone: what it does, and the button that starts it.
+   */
+  readonly microphone: IWindowMicrophone;
+
+  /**
    * The window's {@link TimeFormatService}, the one its root injector holds
    * and the part's components inject, for the code that runs outside them,
    * such as {@link IWindowPart.activateAsync}. A value written once, such as a
@@ -3169,15 +3205,16 @@ export interface IWindowPartContext {
   registerPathOpener(open: (path: string) => void): () => void;
 
   /**
-   * Supplies the rows of one of the module's dynamic menu groups. The window
-   * asks again whenever it builds the menu or toolbar, and leaves out a row
-   * whose command belongs to neither the module nor a dependency, and a group
-   * without rows.
+   * Supplies the rows and notes of one of the module's dynamic menu groups.
+   * The window asks again whenever it builds the menu or toolbar, and leaves
+   * out a row whose command belongs to neither the module nor a dependency,
+   * and a group without rows and notes. A group with only a note shows in a
+   * menu and a submenu; toolbars and a tab row's buttons show no notes.
    *
    * @param group The group's name, which the module's `menus.json` declares
    * as `dynamic`.
-   * @param provider Returns the rows for the context object the menu was
-   * opened with, `{}` in the main menu and toolbars.
+   * @param provider Returns the rows and notes, in their order, for the
+   * context object the menu was opened with, `{}` in the main menu and toolbars.
    * @returns A function that withdraws the rows; deactivation withdraws them
    * too.
    * @throws Error synchronously when the group belongs to another module or
@@ -3191,7 +3228,7 @@ export interface IWindowPartContext {
    * }
    * ```
    */
-  provideMenuGroup(group: string, provider: (context: JsonObject) => readonly MenuRowContribution[]): () => void;
+  provideMenuGroup(group: string, provider: (context: JsonObject) => readonly (MenuRowContribution | MenuNoteContribution)[]): () => void;
 
   /**
    * Supplies the count one of the module's menu places shows on the row
@@ -5160,6 +5197,59 @@ export interface IWindowPartContext {
 }
 
 /**
+ * The app's own microphone, as {@link IWindowPartContext.microphone} gives it.
+ * A window part never gets the sound and can't start it: it says where its
+ * button is, and the main process starts at a real click there. The sound goes
+ * to the runtime part the app names when it is built.
+ */
+export interface IWindowMicrophone {
+  /**
+   * What it does now, for this window.
+   */
+  readonly state: Signal<MicrophoneState>;
+
+  /**
+   * How loud the sound is while it listens, from 0 to 1, and 0 otherwise.
+   */
+  readonly loudness: Signal<number>;
+
+  /**
+   * Tells the main process where the button that starts it is, and follows it
+   * as it moves. The window has one such button, and a new one replaces the
+   * one before. A click counts once the button has been in its place for a
+   * second and is at most 64 pixels wide and high. A button that is hidden,
+   * covered or partly out of sight has no place, and the second starts again
+   * once it is back.
+   *
+   * @param button The button's element.
+   * @returns A function that takes the button away again.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function offer(context: IWindowPartContext, button: HTMLElement): () => void {
+   *   return context.microphone.placeButton(button);
+   * }
+   * ```
+   */
+  placeButton(button: HTMLElement): () => void;
+
+  /**
+   * Stops listening, from whichever window it was started.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function stop(context: IWindowPartContext): void {
+   *   context.microphone.stop();
+   * }
+   * ```
+   */
+  stop(): void;
+}
+
+/**
  * A window part's secrets, as {@link IWindowPartContext.secrets} gives them:
  * a sign-in field saves a token the module's runtime part reads. Every call
  * goes to the runtime, which refuses it as `Unavailable` until the app's main
@@ -6210,6 +6300,34 @@ export declare class SettingsRow {
    * ```
    */
   public constructor(id: string, title: string, description?: string | null);
+}
+
+/**
+ * A note a window part supplies to one of its dynamic menu groups, beside
+ * its rows or alone: a short, muted text that is no row, such as "No commands
+ * yet". The keys pass over it, and it describes its menu for screen readers.
+ */
+export declare class MenuNoteContribution {
+  /**
+   * The note's text.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the note.
+   *
+   * @param text The text, not blank.
+   * @throws ArgumentException synchronously when the text is blank.
+   * @example
+   * ```ts
+   * import { type IWindowPartContext, MenuNoteContribution } from "@noldova/desktop.window";
+   *
+   * export function provideNoRecent(context: IWindowPartContext): () => void {
+   *   return context.provideMenuGroup("notes.recent", () => [new MenuNoteContribution("No notes yet")]);
+   * }
+   * ```
+   */
+  public constructor(text: string);
 }
 
 /**

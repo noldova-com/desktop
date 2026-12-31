@@ -316,10 +316,12 @@ export class ModuleContextTests {
     const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
 
     const listed = await context.listLastingPseudoTerminalsAsync();
+    const host = await context.readLastingPseudoTerminalHostAsync();
     const unattached = await Assert.throwsAsync(() => context.attachPseudoTerminalAsync("shell-1"), PseudoTerminalNotFoundException);
     const unforgotten = await Assert.throwsAsync(() => context.forgetPseudoTerminalAsync("shell-1"), PseudoTerminalNotFoundException);
 
     Assert.areEqual(0, listed.length);
+    Assert.isNull(host);
     Assert.areEqual("shell-1", unattached.key);
     Assert.areEqual("shell-1", unforgotten.key);
   }
@@ -912,6 +914,7 @@ export class ModuleContextTests {
     const terminal = await Assert.throwsAsync(
       () => lateTerminals.startPseudoTerminalAsync(new PseudoTerminalRequest(library, process.execPath, [ProgramFixture.file, ProgramFixture.EXIT, "0"], folder.path, 80, 24, {})), ModuleDeactivatedException);
     const listing = await Assert.throwsAsync(() => lateTerminals.listLastingPseudoTerminalsAsync(), ModuleDeactivatedException);
+    const reading = await Assert.throwsAsync(() => lateTerminals.readLastingPseudoTerminalHostAsync(), ModuleDeactivatedException);
     const attaching = await Assert.throwsAsync(() => lateTerminals.attachPseudoTerminalAsync("shell-1"), ModuleDeactivatedException);
     const forgetting = await Assert.throwsAsync(() => lateTerminals.forgetPseudoTerminalAsync("shell-1"), ModuleDeactivatedException);
 
@@ -920,7 +923,7 @@ export class ModuleContextTests {
     Assert.isFalse(updated);
     Assert.areEqual(String.empty, reported);
     Assert.isTrue(ended);
-    Assert.areEqual("notes,notes,notes,notes,notes", [program.moduleId, terminal.moduleId, listing.moduleId, attaching.moduleId, forgetting.moduleId].join(","));
+    Assert.areEqual("notes,notes,notes,notes,notes,notes", [program.moduleId, terminal.moduleId, listing.moduleId, reading.moduleId, attaching.moduleId, forgetting.moduleId].join(","));
     Assert.areEqual(0, settings.processes.programs.length);
     Assert.areEqual(0, library.started.length);
   }

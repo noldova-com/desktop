@@ -15,8 +15,8 @@ The names a module registers are in [ARCHITECTURE.md](ARCHITECTURE.md#names); ho
 ### Testing a module
 
 A module's tests use Noldova Desktop's fakes of the interfaces Noldova Desktop hands the module's window and runtime parts, never fakes of their own, so a member Noldova Desktop adds to such an interface breaks no module's tests:
-- `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views and secrets;
-- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, daily backup, settings, log, secrets, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
+- `@noldova/desktop.window/testing` has `FakeWindowPartContext`, with the fakes of its web views, secrets and microphone;
+- `@noldova/desktop.runtime/testing` has `FakeRuntimePartContext`, with the fakes of its database, daily backup, settings, log, secrets, microphone, trash, tools, permissions, web views and their relay, files, app windows and shortcuts, and `TemporaryFolderFixture`, a folder of the test's own under the operating system's temporary folder, made with `FolderCreation.createTemporaryAsync` and removed with everything in it when the test disposes of it, as `await using` does;
 - `@noldova/desktop.protocol/testing` has their base, `Fake`, for a module that fakes an interface of its own the same way.
 
 Noldova Desktop ships no fake of what those fakes answer with, such as the `IWebViewHandle` that `openAsync` of `FakeWindowWebViews` returns or the `IWindowPalette` and `IWindowDialog` that `openBelowWindowRowAsync` and `openDialogAsync` of `FakeWindowPartContext` return: a module's test gives the fake that answer itself, built on `Fake` when it records calls; Noldova Desktop's own fakes of them stay in the Window package's `tests/fixtures`.
@@ -378,6 +378,21 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.
 
+## The app's own microphone
+
+An app can take the microphone for its own window: it names one module in `desktop.product.microphoneModule` ([BUILD.md](BUILD.md)), and that module's runtime part gets the sound.
+An app that names none never uses the microphone for its own window.
+
+- The runtime part takes the sound with its context's `microphone.receive`, which calls `onStarted` with the window's id, `onSound` with each piece, signed 16-bit samples of one channel at 16,000 a second, and `onEnded` once when it ends.
+  A receiver that ends its own receiving, or throws in `onStarted` or `onSound`, gets no `onEnded` for that start and cleans up itself.
+  Any other module's call is refused, and so is a second receiver.
+- While no part receives, a microphone that starts is closed at once; a receiver that throws or ends its receiving ends that start, before the first sound too.
+- A window part never gets the sound and can't start the microphone.
+  It says which element is the button with its context's `microphone.placeButton`, and the main process starts at a real press there, as [WINDOW.md](WINDOW.md#the-apps-own-microphone) says.
+- The window part reads what the microphone does in `microphone.state`, a signal of `Unavailable`, `Off`, `Starting`, `Listening` or `Elsewhere`, for another window's, and how loud it is in `microphone.loudness`, from 0 to 1.
+- `microphone.stop()` ends it from any window of the app.
+- This is apart from a page in a web view, which asks for a microphone of its own, as [WEB-VIEWS.md](WEB-VIEWS.md) says.
+
 ## The default browser
 
 Only the window part of the module named by `browserModule` receives these optional calls.
@@ -566,7 +581,7 @@ A window part may run `desktop.paste` from its own button, menu row or shortcut,
     A toolbar may say whether it is `shown`, which toolbar it stands `after` or `before`, whether it starts a `newRow`, and the `band` it stands in: one of the module's own views or documents, `<module id>.<name>`, which the build checks.
     A toolbar without a band stands in the window's band and View > Toolbars; one with a band stands only in that view's or document's band, which its page shows with `<nol-view-toolbar-band />` on the page's own background, and only that band's Toolbars menu and the context menu of its view's or document's tabs list it, so a band whose toolbars are all hidden can show them again.
     A band's rows get `view` or `document`, the page's name, and `instance`, its tab's instance when it has one, as arguments; every tab of the view or document shares one arrangement, and a toolbar never moves between bands.
-  - `groups`: each with its name, the `place` it adds to, whether it is `exclusive`, and either its `items` or `dynamic`, for rows its window part supplies with `provideMenuGroup`, each a command with optional arguments, label and icon.
+  - `groups`: each with its name, the `place` it adds to, whether it is `exclusive`, and either its `items` or `dynamic`, for rows its window part supplies with `provideMenuGroup`, each a command with optional arguments, label and icon, or a note, a text that is no row.
     An item runs a `command` with optional JSON `arguments` and an optional `label`, or opens one of the module's own places as a `submenu` or a `choice`; no place contains itself.
     A group may name one other group in its place that it stands `after` or `before`: one of Noldova Desktop's, which [WINDOW.md](WINDOW.md#menu-groups) lists, the module's own or a dependency's; the build refuses both fields together, a group that isn't in the same place, and groups that name each other in a circle.
 - A module adds groups to its own places, Noldova Desktop's and those of its dependencies, and its items run its own commands and its dependencies'.

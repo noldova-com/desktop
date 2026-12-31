@@ -26,6 +26,7 @@ const LOAD_COMPONENT = (): Promise<Type<unknown>> => Promise.reject(new Error("N
 const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartContext>>> = {
   webViews: FakeMember.fake(t => t.webViews),
   secrets: FakeMember.fake(t => t.secrets),
+  microphone: FakeMember.fake(t => t.microphone),
   timeFormats: FakeMember.given(t => t.timeFormats),
   registerView: FakeMember.told(t => t.registerView(new ViewContribution("notes.list", "Notes", "sticky_note_2", DockSide.Left, true, LOAD_COMPONENT))),
   registerDocument: FakeMember.told(t => t.registerDocument(new DocumentContribution("notes.note", LOAD_COMPONENT))),

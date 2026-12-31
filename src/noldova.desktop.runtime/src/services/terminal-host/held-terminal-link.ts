@@ -10,19 +10,23 @@ import type { Writable } from "node:stream";
 import { inspect } from "node:util";
 
 import "@noldova/context.core";
+import { ExceptionOptions } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import { type Event, type Failure, FailureCode, type QualifiedName, type Response } from "@noldova/desktop.protocol";
 
 import { PseudoTerminalStopOutcome } from "../../enums/pseudo-terminal-stop-outcome.js";
+import { CallUnansweredException } from "../../exceptions/call-unanswered.exception.js";
 import { ConnectionClosedException } from "../../exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../exceptions/pseudo-terminal-not-found.exception.js";
+import { TerminalHostUnreachableException } from "../../exceptions/terminal-host-unreachable.exception.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
 import type { ITerminalHostConnector } from "../../interfaces/i-terminal-host-connector.js";
 import { HeldTerminalAttach } from "../../models/held-terminal-attach.js";
 import { HeldTerminalAttachment } from "../../models/held-terminal-attachment.js";
 import { HeldTerminalExit } from "../../models/held-terminal-exit.js";
+import { HeldTerminalHost } from "../../models/held-terminal-host.js";
 import { HeldTerminalMethods } from "../../models/held-terminal-methods.js";
 import { HeldTerminalName } from "../../models/held-terminal-name.js";
 import { HeldTerminalOutput } from "../../models/held-terminal-output.js";
@@ -65,6 +69,11 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   public async listAsync(moduleId: string): Promise<HeldTerminalRecord[]> {
     const records = await this.callAsync(HeldTerminalMethods.list, { [Resources.moduleField]: moduleId }, null, false);
     return Array.isArray(records) ? records.map(t => HeldTerminalRecord.fromJson(t)) : [];
+  }
+
+  public async readHostAsync(): Promise<HeldTerminalHost | null> {
+    const host = await this.callAsync(HeldTerminalMethods.host, null, null, false);
+    return Object.isNull(host) ? null : HeldTerminalHost.fromJson(host);
   }
 
   public async listModulesAsync(): Promise<string[]> {
@@ -167,9 +176,28 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   }
 
   private async findClientAsync(starts: boolean): Promise<RuntimeClient | null> {
-    const pending = this.client ?? this.connect(starts ? this.connector.connectAsync(this) : this.connector.findAsync(this));
-    const client = await pending;
+    const pending = this.client ?? this.connect(starts ? this.connector.connectAsync(this) : this.findRunningAsync());
+    let client: RuntimeClient | null;
+    try {
+      client = await pending;
+    }
+    catch (error) {
+      if (!starts)
+        throw HeldTerminalLink.unreachable(error);
+      if (!(error instanceof TerminalHostUnreachableException))
+        throw error;
+      client = null;
+    }
     return Object.isNull(client) && starts ? this.findClientAsync(true) : client;
+  }
+
+  private async findRunningAsync(): Promise<RuntimeClient | null> {
+    try {
+      return await this.connector.findAsync(this);
+    }
+    catch (error) {
+      throw HeldTerminalLink.unreachable(error);
+    }
   }
 
   private connect(connecting: Promise<RuntimeClient | null>): Promise<RuntimeClient | null> {
@@ -188,7 +216,7 @@ export class HeldTerminalLink implements IRuntimeClientListener {
   private async callAsync(method: QualifiedName, payload: JsonValue, name: HeldTerminalName | null, starts: boolean, checkCall?: () => void): Promise<JsonValue> {
     const client = await this.findClientAsync(starts);
     checkCall?.();
-    const response = Object.isNull(client) ? null : await this.answerAsync(client, method, payload);
+    const response = Object.isNull(client) ? null : await this.answerAsync(client, method, payload, starts);
     if (Object.isNull(response)) {
       if (Object.isNull(name))
         return null;
@@ -204,15 +232,21 @@ export class HeldTerminalLink implements IRuntimeClientListener {
     throw new MethodFailureException(failure);
   }
 
-  private async answerAsync(client: RuntimeClient, method: QualifiedName, payload: JsonValue): Promise<Response | null> {
+  private async answerAsync(client: RuntimeClient, method: QualifiedName, payload: JsonValue, starts: boolean): Promise<Response | null> {
     try {
       return await client.callAsync(method, payload);
     }
     catch (error) {
       if (this.isEnding && error instanceof ConnectionClosedException)
         return null;
+      if (!starts && (error instanceof ConnectionClosedException || error instanceof CallUnansweredException))
+        throw HeldTerminalLink.unreachable(error);
       throw error;
     }
+  }
+
+  private static unreachable(error: unknown): TerminalHostUnreachableException {
+    return error instanceof TerminalHostUnreachableException ? error : new TerminalHostUnreachableException(new ExceptionOptions(error));
   }
 
   private static formatKey(name: HeldTerminalName): string {

@@ -70,6 +70,9 @@ export class Resources {
   public static readonly processIdField: string = "processId";
   public static readonly startedField: string = "started";
   public static readonly exitField: string = "exit";
+  public static readonly isEndingField: string = "isEnding";
+  public static readonly hostIdField: string = "id";
+  public static readonly runtimeRunsField: string = "runtimeRuns";
   public static readonly replayField: string = "replay";
   public static readonly isTruncatedField: string = "isTruncated";
   public static readonly terminalField: string = "terminal";
@@ -824,6 +827,7 @@ export class Resources {
   public static readonly linuxUpdateKeysField: string = "linuxUpdateKeys";
   public static readonly updateFeedField: string = "updateFeed";
   public static readonly permissionsModuleField: string = "permissionsModule";
+  public static readonly microphoneModuleField: string = "microphoneModule";
   public static readonly browserModuleField: string = "browserModule";
   public static readonly updateExplanationField: string = "updateExplanation";
   public static readonly updateExplanationDelay: number = 3000;
@@ -1378,6 +1382,7 @@ export class Resources {
   public static readonly handshakeRequired: string = "A connection must begin with a handshake.";
   public static readonly unauthorized: string = "The capability token is not valid for this runtime.";
   public static readonly mainProcessRefused: string = "Only the app's main process may connect as the main process.";
+  public static readonly terminalHostUnreachable: string = "The terminal host could not be reached, so what it holds is not known.";
   public static readonly terminalHostUnreached: string = "The terminal host did not start in time.";
   public static readonly terminalHostClientName: string = "runtime";
   public static readonly runtimeRefused: string = "Only the runtime of the same person and app may connect to the terminal host.";
@@ -1390,6 +1395,8 @@ export class Resources {
   public static readonly fileGrantsNotFromPage: string = "Only a window's page discards its file grants.";
   public static readonly appSurfaceNotFromMainProcess: string = "Only the main process reports the app's windows and shortcuts.";
   public static readonly mainWindowNotFromMainProcess: string = "Only the main process reports its main window.";
+  public static readonly microphoneNotFromMainProcess: string = "Only the main process passes sound from the microphone.";
+  public static readonly receiverParameter: string = "receiver";
   public static readonly windowKeysNotFromMainProcess: string = "Only the main process reports its window keys.";
   public static readonly appWindowsName: string = "windows";
   public static readonly appShortcutsName: string = "shortcuts";
@@ -1440,6 +1447,7 @@ export class Resources {
   public static readonly updateBarrierHolderCheckInterval: number = 5000;
   public static readonly clientClosed: string = "The connection to the runtime is closed.";
   public static readonly handshakeTimedOut: string = "The runtime did not answer the handshake in time.";
+  public static readonly peerAccountOther: string = "The process at the other end of the connection runs as another account, so the connection was closed.";
   public static readonly handshakeRefused: string = "The runtime closed the connection during the handshake.";
   public static readonly handshakeIdentityMismatch: string = "The runtime answered the handshake with another build's identity.";
   public static readonly launchTimedOut: string = "The runtime did not start in time.";
@@ -1928,6 +1936,7 @@ export class Resources {
   public static readonly killMember: string = "kill";
   public static readonly forgetMember: string = "forget";
   public static readonly modulesMember: string = "modules";
+  public static readonly hostMember: string = "host";
   public static readonly endMember: string = "end";
   public static readonly outputMember: string = "output";
   public static readonly exitedMember: string = "exited";
@@ -2257,6 +2266,10 @@ export class Resources {
     return `The library holds a symbolic link, ${link}, which the terminal host does not copy; a lasting pseudo-terminal needs a library of plain files and folders.`;
   }
 
+  public static formatTerminalHostClient(run: string): string {
+    return `${Resources.terminalHostClientName}-${run}`;
+  }
+
   public static formatTerminalHostUnreachable(processId: number, reason: string): string {
     return `The terminal host, process ${processId}, can't be reached though a process with its ID runs, so terminals it may still hold don't come back: ${reason}`;
   }
@@ -2507,6 +2520,18 @@ export class Resources {
 
   public static formatEndpointInvalid(productName: string, text: string): string {
     return `"${text}" is not a ${productName} endpoint.`;
+  }
+
+  public static formatPeerAccountNotRead(reason: string): string {
+    return `The account at the other end of the connection could not be read, so the connection was closed: ${reason}`;
+  }
+
+  public static formatConnectionRefused(connection: number, reason: string): string {
+    return `Connection ${connection} was refused: ${reason}\n`;
+  }
+
+  public static formatEndpointRefused(endpoint: string): string {
+    return `The runtime's address "${endpoint}" is not the socket in this data directory, so nothing was connected to.`;
   }
 
   public static formatSocketPathTooLong(socketPath: string): string {
@@ -2817,6 +2842,18 @@ export class Resources {
 
   public static formatAppUpdateNotHeard(reason: string): string {
     return `A part failed to hear that an update's preparation started or was given up: ${reason}\n`;
+  }
+
+  public static formatMicrophoneNotNamed(moduleId: string): string {
+    return `The app's package.json doesn't name ${moduleId} in desktop.product.microphoneModule, so it receives no sound from the microphone.`;
+  }
+
+  public static formatMicrophoneTaken(moduleId: string): string {
+    return `${moduleId} already receives the sound from the microphone; end that first.`;
+  }
+
+  public static formatMicrophoneNotReceived(reason: string): string {
+    return `The part that receives the sound from the microphone failed, so it ended: ${reason}\n`;
   }
 
   public static formatWindowKeysNotHeard(reason: string): string {

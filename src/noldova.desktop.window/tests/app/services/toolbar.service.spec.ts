@@ -15,6 +15,7 @@ import { CommandRow } from "../../../src/app/models/command-row";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
 import { MenuDeclarations } from "../../../src/app/models/menu-declarations";
+import { MenuItem } from "../../../src/app/models/menu-item";
 import { CommandService } from "../../../src/app/services/command.service";
 import type { LayoutService } from "../../../src/app/services/layout.service";
 import { MenuService } from "../../../src/app/services/menu.service";
@@ -39,6 +40,7 @@ describe("ToolbarService", () => {
       { name: "notes.secondDisplay", place: "notes.second", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
       { name: "notes.spareCreate", place: "notes.spare", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
       { name: "notes.emptyItems", place: "notes.empty", exclusive: false, items: [{ command: "notes.never", arguments: {} }] },
+      { name: "notes.emptyRecent", place: "notes.empty", exclusive: false, dynamic: true },
       { name: "notes.pageCreate", place: "notes.pageMain", exclusive: false, items: [{ command: "notes.newNote", arguments: {} }] },
       { name: "notes.pageMoreItems", place: "notes.pageMore", exclusive: false, items: [{ command: "notes.newNote", arguments: { more: true } }] }
     ]
@@ -69,6 +71,17 @@ describe("ToolbarService", () => {
     expect(shape()).toEqual([["notes.main:1"], ["notes.second:1", "notes.empty:0"]]);
     expect(service.shown()).toEqual(["notes.main", "notes.second", "notes.empty"]);
     expect([service.rows()[0]?.[0]?.title, service.hasContent(), service.isKnown("notes.spare"), service.isKnown("notes.tools")]).toEqual(["Main", true, true, false]);
+  });
+
+  it("shows no note, neither beside a row nor as a group of its own", () => {
+    const entries = (): readonly (readonly string[])[] => service.rows().flat().filter(t => t.name === "notes.empty")
+      .map(t => t.sections.flatMap(u => u.entries).map(u => u.isNote ? u.text : u.title));
+    const withdraw = TestBed.inject(MenuService).provideGroup("notes.emptyRecent", () => [MenuItem.ofNote("No notes yet")]);
+    const alone = entries();
+    withdraw();
+    TestBed.inject(MenuService).provideGroup("notes.emptyRecent", () => [MenuItem.ofNote("No older notes"), MenuItem.ofCommand("notes.newNote")]);
+
+    expect([alone, entries()]).toEqual([[[]], [["New note"]]]);
   });
 
   it("has no content while every shown toolbar is empty", () => {
