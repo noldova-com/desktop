@@ -84,6 +84,27 @@ test("a page loses its camera at once though its site doesn't answer", async ({ 
   expect(await stuck.readHistoryAsync(0)).toEqual(["/slow"]);
 });
 
+test("a page loses its camera while the person's next page is still on its way, and that page is shown", async ({ mainProcess, stuck }) => {
+  await chooseAsync(mainProcess, stuck, "Allow");
+  await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");
+  expect(await stuck.runAsync(0, useCamera)).toBe("live");
+  await stuck.loadAsync(0, stuck.format("site", "/slow"));
+  await expect.poll(() => stuck.hasHeld).toBe(true);
+
+  await chooseAsync(mainProcess, stuck, "Block");
+
+  await expect.poll(() => {
+    stuck.letGo();
+    return stuck.view(0).textContent();
+  }).toBe("slow");
+  expect(await stuck.runAsync(0, readCamera)).toBe("none");
+  expect(await stuck.readHistoryAsync(0)).toEqual(["/calm", "/slow"]);
+  const kinds = await stuck.readKindsAsync();
+  expect(kinds.filter(t => t === "DevicesEnded")).toHaveLength(1);
+  expect(kinds).not.toContain("Crashed");
+  expect(mainProcess.acceptFailures(endedProcess)).toHaveLength(1);
+});
+
 test("a page that stopped responding loses its camera with its process and loads again", async ({ mainProcess, stuck }) => {
   await chooseAsync(mainProcess, stuck, "Allow");
   await stuck.showAsync(0, stuck.format("site", "/calm"), "calm");

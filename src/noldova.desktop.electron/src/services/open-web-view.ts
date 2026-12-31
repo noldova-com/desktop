@@ -1084,10 +1084,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const documents = this.documentCount;
     const hasLeft = (): boolean => !this.permissions.holdsDevices || this.documentCount !== documents;
     const isStuck = (): boolean => !hasLeft() && this.isBound(guest) && !guest.isDestroyed();
-    const navigations = this.navigationCount;
     if (guest.sharesProcess())
       await this.stuckPage.freeAsync(guest, Resources.pageReplacementTimeout);
-    const isReplaced = isStuck() && await (this.navigationCount === navigations ? this.replacePageAsync(guest) : this.replacement.replaceAsync(guest, () => false, null));
+    const isReplaced = isStuck() && await (this.isLoadOver(guest) ? this.replacePageAsync(guest) : this.replacement.replaceAsync(guest, () => false, null));
     if (!isReplaced && isStuck())
       await this.endDevicesProcessAsync(guest, readSharing());
     if (isReplaced || hasLeft())
@@ -1099,7 +1098,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.navigationCount += 1;
     this.askedLoad = null;
     const count = this.navigationCount;
-    return this.replacement.replaceAsync(guest, () => this.navigationCount === count, () => {
+    let isOvertaken = false;
+    return this.replacement.replaceAsync(guest, () => !isOvertaken && this.navigationCount === count, () => {
+      isOvertaken = !this.isLoadOver(guest);
+      if (isOvertaken)
+        return;
       this.leaveBoxes(true, null);
       this.startLoad(guest, false, () => {
         this.loadingPolicy = this.personPolicy;
@@ -1129,10 +1132,16 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private loadAfterProcess(guest: IWebViewContents): void {
     const load = this.pendingLoad;
-    if (load?.sendsForm ?? this.isFormPage)
+    const run = load?.run ?? null;
+    if (load?.sendsForm === true || (Object.isNull(run) && this.isFormPage))
       this.emit(WebViewEventKind.Crashed);
     else
-      this.loadAfterEnd(guest, load?.run ?? ((): void => this.loadShownAgain(guest)));
+      this.loadAfterEnd(guest, run ?? ((): void => this.loadShownAgain(guest)));
+  }
+
+  private isLoadOver(guest: IWebViewContents): boolean {
+    this.forgetStoppedLoad(guest);
+    return Object.isNull(this.pendingLoad);
   }
 
   private forgetStoppedLoad(guest: IWebViewContents): void {
@@ -3225,6 +3234,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (navigation.isMainFrame ? this.permits(navigation.url, this.policy, local) : this.permitsFrame(navigation.url, this.policy, local)) {
       this.local.startNavigation(navigation, local);
       if (navigation.isMainFrame) {
+        this.pendingLoad = new WebViewPendingLoad(null);
         this.loadingPolicy = this.policy;
         const initiator = WebViewFrameValues.readOne(() => navigation.initiator?.origin) ?? String.empty;
         const target = this.check.findLocalOrigin(navigation.url);
@@ -3295,7 +3305,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.file?.access.noteStart(navigation);
       this.isNavigating = true;
       if (!Object.isNullOrUndefined(navigation.initiator))
-        this.pendingLoad = null;
+        this.pendingLoad = new WebViewPendingLoad(null);
       if (this.boxes.mayStillLeave && Object.isNullOrUndefined(navigation.initiator))
         this.leaveBoxes(false, null);
       this.boxes.noteStart();

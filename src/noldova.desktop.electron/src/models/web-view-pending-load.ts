@@ -9,10 +9,10 @@
 import { Resources } from "../resources.js";
 
 export class WebViewPendingLoad {
-  public readonly run: () => void;
+  public readonly run: (() => void) | null;
   private isForm: boolean;
 
-  public constructor(run: () => void, isForm: boolean) {
+  public constructor(run: (() => void) | null, isForm: boolean = false) {
     this.run = run;
     this.isForm = isForm;
   }

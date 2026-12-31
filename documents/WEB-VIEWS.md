@@ -1516,7 +1516,7 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
 - The page leaves at once, without being asked whether it may: an empty page with its title takes its place first, so the device ends even while the site doesn't answer, and the site's page then loads as with a reload.
   The address, the history and the page's own `history.state` stay; what the person typed in the page is lost, and it can start at its top.
 - The page of a sent form asks the person before it [sends the form again](#reloading-the-page-of-a-sent-form), as with any reload.
-- When the person starts another load at that moment or while the host waits, that load goes on instead.
+- When another load is already under way, or the person starts one at that moment or while the host waits, that load goes on instead, with the same second to take the page's place.
 - A page that hasn't left after a second has stopped responding.
   The host then ends its process and loads the page again, and with it every other tab whose page ran in that process.
   A tab that was on its way to another address the host loads for it goes there instead.
