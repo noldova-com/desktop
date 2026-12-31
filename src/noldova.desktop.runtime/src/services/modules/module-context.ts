@@ -49,6 +49,7 @@ import { RequestContext } from "../../models/request-context.js";
 import type { OwnedProcess } from "../../models/owned-process.js";
 import type { ProcessRequest } from "../../models/process-request.js";
 import type { AttachedPseudoTerminal } from "../../models/attached-pseudo-terminal.js";
+import type { LastingPseudoTerminalHost } from "../../models/lasting-pseudo-terminal-host.js";
 import type { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
 import type { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
@@ -271,6 +272,12 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     if (this.stopping.signal.aborted)
       return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
     return this.processes.listLastingPseudoTerminalsAsync(this.declaration.id);
+  }
+
+  public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.readLastingPseudoTerminalHostAsync();
   }
 
   public attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal> {

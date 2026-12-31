@@ -91,6 +91,7 @@ describe("TabDestinationsService", () => {
   it("builds the tab menu from the shell's groups, leaving out what can never apply to the tab and disabling what can't run now", () => {
     expect(menuOf(search.key)).toEqual([
       ["Move to", "Split", "Dock", "Move left", "Move right (disabled)", "Move to next group", "Move to previous group"],
+      ["Auto-hide"],
       ["Close", "Close others", "Close to the right (disabled)", "Close all"]
     ]);
     expect(menuOf(todo.key)).toEqual([

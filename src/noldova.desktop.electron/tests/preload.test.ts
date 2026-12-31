@@ -44,7 +44,7 @@ export class PreloadTests {
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "attachWebView",
-      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
+      "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "showDeveloperToolsPart", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
@@ -360,6 +360,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["openDeveloperTools"], "browser", "1", "Right"),
       PreloadTests.invoke(api["closeDeveloperTools"], "browser", "1"),
       PreloadTests.invoke(api["placeDeveloperTools"], "browser", "1", { x: 1, y: 2, width: 3, height: 4 }, true),
+      PreloadTests.invoke(api["showDeveloperToolsPart"], "browser", "1", null),
       PreloadTests.invoke(api["captureDeveloperTools"], "browser", "1"),
       PreloadTests.invoke(api["pasteIntoWebView"], "browser", "1"),
       PreloadTests.invoke(api["zoomWebView"], "browser", "1", "in"),
@@ -439,6 +440,7 @@ export class PreloadTests {
       ["desktop:developerToolsOpen", "browser", "1", "Right"],
       ["desktop:developerToolsClose", "browser", "1"],
       ["desktop:developerToolsPlace", "browser", "1", { x: 1, y: 2, width: 3, height: 4 }, true],
+      ["desktop:developerToolsPart", "browser", "1", null],
       ["desktop:developerToolsPicture", "browser", "1"],
       ["desktop:webViewPaste", "browser", "1"],
       ["desktop:webViewZoom", "browser", "1", "in"],

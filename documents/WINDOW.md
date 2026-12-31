@@ -167,6 +167,16 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A `dock` that names none of the three sides, an empty one included, leaves it disabled rather than taking the current group's dock, and a window part may name only a tab of its own module or of a module it depends on.
   It is enabled while that dock is open and shown, and checked while it is maximized.
   Its default key is `Mod+Shift+Quote`, Ctrl+Shift+' on Windows and Linux and Shift+Cmd+' on macOS, which an app or the person binds to another key through `desktop.keyBindings`; the View menu lists it after the docks, as "Maximize or restore the dock", and search finds it among the commands.
+- `Auto-hide`, in the menu of a dock's views and its Panel actions, keeps that dock closed to its strip, and is off until the person turns it on for the dock.
+  A press on a view in the strip, the dock's toggle or anything else that shows a view then opens the dock over the document area, beside its strip, so nothing else changes its size or place.
+  The dock slides out and back, at once for a person who asks for less motion, and lies above a web page too, which gets no pointer or key where the dock covers it.
+  It closes on a press or the focus outside it, a press in a web page included, on Escape from inside it that nothing there handled, never on one from a page or a field outside it that kept the focus while the pointer opened the dock, on a second press on the view it shows, and on the dock's toggle, and gives the focus back to where it was.
+  A press or the focus on a button in the window's row, the status bar or a toolbar that runs the dock's toggle doesn't close it by itself: the toggle does, once the button is released.
+  It stays open while the press or the focus is in a menu or a dialog, and while the focus only moved without the person's press or key.
+  Its edge resizes it as any dock's, and the window's layout keeps which docks have it.
+  Turning it on slides an open dock shut once, from where it stands, with the documents at their full size under it from the start; turning it off slides the dock open from its strip, or keeps an open one, at the same size, and the documents follow under its edge.
+  A switch in the middle of a movement goes on from where the dock is.
+  The command is `desktop.autoHideDock`, for the dock its arguments name as `desktop.maximizeDock` takes them, checked while it is on.
 - Escape restores a maximized dock when it comes from inside one of the dock's groups and nothing there handled it: a handler inside that calls `preventDefault`, such as a field's own Escape, keeps the dock maximized, and so does Escape with a modifier or while a composition is open.
   A page in a web view keeps its keys, so Escape inside one never reaches the dock.
 - A window part reads which dock is maximized from its context's `maximizedDock`, a signal of the `DockSide`, or null while no dock is, so a view can tell whether the dock that holds it fills the workspace.
@@ -353,6 +363,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It keeps listing them while a dock is maximized.
   In a split page the list has a part for each group, titled by its place, such as Left and Right or Top left, else Pane 1, Pane 2 and so on in reading order, and the selected tab of a group without the focus is drawn muted.
   A folded panel shows the tabs as their images in the dock's strip, each with its title as its tooltip, below each other at a side and beside each other at the bottom.
+  With `Auto-hide` on, the pointer resting on that strip opens the panel over it, each tab exactly where its image is, as does the panel's own icon; a finger, a held button and a press on an image don't.
+  The pointer alone leaves the keyboard where it is, so typing in a page goes on; a press on the panel's icon or the dock's command gives the panel the focus.
+  After Auto-hide is turned on, the pointer opens the panel again only once it has left the whole place where the panel stood.
+  It goes away when the pointer leaves it or a tab is chosen, and stays while a menu, a rename or a drag is open.
   Closing the panel sets the setting back to `Top`; while the choice can't be kept, the panel opens again and the failure is logged.
   The tabs show in the window row again whenever the panel doesn't show them, such as while another view covers it in its dock, also in a maximized one, so they are never out of sight.
   While that dock is maximized the row shows every group of a split page, a lower one too, each in an equal part of the row, and closing the panel or choosing `Top` ends the maximize.
@@ -408,6 +422,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A choice shows its place's checked row's title and icon, or its place's title and icon when no row is checked, and its place's icon when the checked row has none.
 - A row in a menu or a submenu may show a count after its title, at the row's end in the muted text, such as "26 machines" on an SSH submenu: a `MenuRowContribution` gives its own row's `count`, and a window part fills the count of the row that opens one of its places as a submenu or a choice with `provideMenuCount(place, provider)`, which gets the same context object as the place's rows and is asked again whenever the menu is built, so a provider that reads signals keeps it current.
   A null or blank count shows none, and a row without one keeps its layout; the menu bar's native menus and a tab row's buttons show no count.
+- A window part's dynamic group may hold notes, each a `MenuNoteContribution`, among its rows or alone: a short text that is no row, such as "No commands yet", drawn with the kit's `nol-menu-note` on the edge of the rows' labels.
+  A group with only a note shows, and the menu, submenu or choice that holds it opens; the arrow keys pass over a note, a screen reader reads it with its menu, and nothing runs it.
+  While a menu is open, a focused command keeps the focus as notes and other rows come and go; when that command itself goes, the first row takes the focus, or the menu when only a note remains.
+  In macOS's own menu bar, which the system draws, a note is a greyed row of its own on one line, in its place among the rows, since the system has no part for a text that is no row; it can't be chosen.
+  A toolbar, its overflow menu, a tab row's buttons and search show no notes, so a toolbar's group with only a note shows nothing there.
 - The layout menu, the place `desktop.layoutMenu`, shows or hides each dock and each view the window lists, except views with instances, a view opening in its dock, and resets the layout.
 - A window part opens its own palette just under the window row, centred across the window, with its context's `openBelowWindowRowAsync`.
   The window shows one palette at a time: the call answers null without a window row, while a palette is open, or when the part is withdrawn while the component loads, which is then never created; the search's keys close a module's palette and open the search.
@@ -455,7 +474,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   - `desktop.view`: `desktop.search`, `desktop.modules`, `desktop.notifications`, `desktop.docks` with the docks' switches, `desktop.maximizeDock`, `desktop.viewPanels` with the panels, `desktop.bottomDock`, `desktop.groups`, `desktop.viewToolbars` and `desktop.layout`.
   - `desktop.help`: `desktop.support`, and on Windows and Linux `desktop.updates` and `desktop.about`.
   - The macOS application menu, `desktop.app`: `desktop.updates`, `desktop.settings` and `desktop.commandLine`.
-  - `desktop.tab`: `desktop.tabArrange`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit`, `desktop.tabDock` and `desktop.tabWindows`: `desktop.tabDestinations`, `desktop.tabSplitEdges`, `desktop.tabDockSides` and `desktop.tabWindowList`.
+  - `desktop.tab`: `desktop.tabArrange`, `desktop.autoHideDock`, `desktop.tabToolbars` and `desktop.tabClose`; its submenus `desktop.tabMoveTo`, `desktop.tabSplit`, `desktop.tabDock` and `desktop.tabWindows`: `desktop.tabDestinations`, `desktop.tabSplitEdges`, `desktop.tabDockSides` and `desktop.tabWindowList`.
   - `desktop.tabSetChoices`, the tab menu's Add to group: `desktop.tabSetList`.
   - `desktop.tabSet`, the card of a group of tabs: only the groups modules add, with the group's last tab as their context.
   - `desktop.field`: `desktop.fieldSpelling` and `desktop.fieldEditing`.

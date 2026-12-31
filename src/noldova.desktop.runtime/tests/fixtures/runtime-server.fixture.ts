@@ -8,17 +8,20 @@
 
 import { once } from "node:events";
 import type { Socket } from "node:net";
+import path from "node:path";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
 import { BuildIdentity, type FailureCode, Handshake, QualifiedName, type Response, RuntimeHandover } from "@noldova/desktop.protocol";
-import { CapabilityToken, type Endpoint, type IMethodHandler, MethodRegistry, type RequestContext, RuntimeServer, ServerSettings } from "@noldova/desktop.runtime";
+import { CapabilityToken, type Endpoint, type IMethodHandler, type IPeerAccountCheck, MethodRegistry, type RequestContext, RuntimeServer, ServerSettings } from "@noldova/desktop.runtime";
 
 import { HandshakeFailedException } from "../exceptions/handshake-failed.exception.js";
 import { ServerNotListeningException } from "../exceptions/server-not-listening.exception.js";
 import { HandshakeAnswerFixture } from "./handshake-answer.fixture.js";
+import { LocalEndpointFixture } from "./local-endpoint.fixture.js";
 import { RawConnectionFixture } from "./raw-connection.fixture.js";
+import { SocketFolderFixture } from "./socket-folder.fixture.js";
 import { TextOutputFixture } from "./text-output.fixture.js";
 
 export class RuntimeServerFixture implements AsyncDisposable {
@@ -33,6 +36,7 @@ export class RuntimeServerFixture implements AsyncDisposable {
   };
 
   private readonly connections: RawConnectionFixture[] = [];
+  private folder: SocketFolderFixture | null = null;
   private readonly waiters: Set<() => void> = new Set();
 
   public readonly methods: MethodRegistry = new MethodRegistry();
@@ -46,7 +50,8 @@ export class RuntimeServerFixture implements AsyncDisposable {
   public endpoint: Endpoint | null = null;
   public onChange: () => void = () => undefined;
 
-  public constructor(settings: ServerSettings = new ServerSettings(64 * 1024, 1_000, 1_000, 2_000), checksProcesses: boolean = false) {
+  public constructor(settings: ServerSettings = new ServerSettings(64 * 1024, 1_000, 1_000, 2_000), checksProcesses: boolean = false,
+    accounts?: IPeerAccountCheck) {
     this.server = new RuntimeServer(
       RuntimeServerFixture.IDENTITY,
       new CapabilityToken(RuntimeServerFixture.TOKEN),
@@ -69,12 +74,14 @@ export class RuntimeServerFixture implements AsyncDisposable {
           return this.checkMainProcessAsync();
         },
         isSameSender: () => this.isSameSender()
-      });
+      },
+      accounts);
   }
 
   public static async startAsync(settings?: ServerSettings): Promise<RuntimeServerFixture> {
     const fixture = new RuntimeServerFixture(settings);
-    fixture.endpoint = await fixture.server.listenTcpAsync();
+    fixture.folder = await SocketFolderFixture.createAsync("nol-srv-");
+    fixture.endpoint = await LocalEndpointFixture.listenAsync(fixture.server, path.join(fixture.folder.path, "server.sock"));
     return fixture;
   }
 
@@ -120,6 +127,7 @@ export class RuntimeServerFixture implements AsyncDisposable {
     for (const connection of this.connections)
       connection[Symbol.dispose]();
     await this.server.closeAsync();
+    await this.folder?.[Symbol.asyncDispose]();
   }
 
   public static createWaitHandler(signals: AbortSignal[], started: PromiseWithResolvers<void> = Promise.withResolvers<void>()): IMethodHandler {

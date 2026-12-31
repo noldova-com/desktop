@@ -114,7 +114,10 @@ export class RawConnectionFixture implements Disposable {
   }
 
   public reset(): void {
-    this.socket.resetAndDestroy();
+    if (process.platform === "win32")
+      this.socket.resetAndDestroy();
+    else
+      this.socket.destroy();
   }
 
   public async waitForCloseAsync(): Promise<void> {

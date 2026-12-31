@@ -20,6 +20,7 @@ import type { MenuItem } from "../models/menu-item.js";
 import type { MenuPlace } from "../models/menu-place.js";
 import { MenuGroupOrder } from "../models/menu-group-order.js";
 import { MenuSection } from "../models/menu-section.js";
+import { NoteRow } from "../models/note-row.js";
 import { SubmenuRow } from "../models/submenu-row.js";
 import { ShellMenus } from "../models/shell-menus.js";
 import { CommandService } from "./command.service.js";
@@ -77,7 +78,7 @@ export class MenuService {
     const groups = MenuGroupOrder.of(this.declarationsFor(owner).flatMap(t => t.groups).filter(t => t.place === place));
     const sections = groups.filter(t => !this.hidden.includes(t.name))
       .map(t => new MenuSection(t.name, this.itemsOf(t, context).flatMap(u => this.resolveItem(t, u, context, owner))))
-      .filter(t => t.rows.length > 0);
+      .filter(t => t.entries.length > 0);
     return MenuSection.join(sections, place === Resources.pageMenu ? MenuGroupOrder.partsOf(groups) : Resources.joinedMenuGroups);
   }
 
@@ -97,7 +98,9 @@ export class MenuService {
     }
   }
 
-  private resolveItem(group: MenuGroup, item: MenuItem, context: JsonObject, owner: string | null): readonly (CommandRow | SubmenuRow)[] {
+  private resolveItem(group: MenuGroup, item: MenuItem, context: JsonObject, owner: string | null): readonly (CommandRow | SubmenuRow | NoteRow)[] {
+    if (!Object.isNull(item.note))
+      return [new NoteRow(item.note)];
     if (!Object.isNull(item.submenu)) {
       const place = this.findPlace(item.submenu, owner);
       return Object.isNull(place) || this.resolve(place.name, context, owner).length === 0 ? [] : [new SubmenuRow(place.name, place.title, place.icon, context, this.countOf(place.name, context))];
@@ -116,10 +119,10 @@ export class MenuService {
 
   private resolveChoice(placeName: string, context: JsonObject, owner: string | null): readonly SubmenuRow[] {
     const place = this.findPlace(placeName, owner);
-    const rows = Object.isNull(place) ? [] : this.resolve(place.name, context, owner).flatMap(t => t.rows);
-    if (Object.isNull(place) || rows.length === 0)
+    const sections = Object.isNull(place) ? [] : this.resolve(place.name, context, owner);
+    if (Object.isNull(place) || sections.length === 0)
       return [];
-    const checked = rows.find(t => !t.isSubmenu && t.isChecked);
+    const checked = sections.flatMap(t => t.rows).find(t => !t.isSubmenu && t.isChecked);
     return [new SubmenuRow(place.name, checked?.title ?? place.title, checked?.icon ?? place.icon, context, this.countOf(place.name, context))];
   }
 

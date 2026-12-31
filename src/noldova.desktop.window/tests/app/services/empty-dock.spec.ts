@@ -131,6 +131,32 @@ describe("Showing an empty dock", () => {
     });
   }
 
+  for (const side of Object.values(DockSide)) {
+    it(`opens the view closed last at the ${side} over the documents while the dock has Auto-hide, on exactly while it is open, and keeps it through every change of the dock and a restart`, async () => {
+      const name = EmptyDockFixture.viewOf(side, "second").name;
+      layout.toggleAutoHide(side);
+      dock.closeAll(side, ["first", "last", "second"]);
+      const { closedViews } = layout.layout().dock(side);
+      await layout.saveAsync();
+      await layout.loadAsync();
+      const empty = [layout.layout().dock(side).isAutoHide, layout.layout().dock(side).closedViews, dock.stateOf(side)];
+
+      await dock.toggleAsync(side);
+      const opened = [dock.shownIn(side), layout.geometry().isOver(side), dock.stateOf(side)];
+      layout.hideDock(side);
+      const shut = dock.stateOf(side);
+      layout.toggleMaximized(side);
+      layout.toggleMaximized(side);
+      layout.resizeDock(side, 20);
+      layout.toggleAutoHide(side);
+
+      expect(closedViews[0]).toBe(name);
+      expect(empty).toEqual([true, closedViews, [true, false]]);
+      expect([opened, shut]).toEqual([[[name], true, [true, true]], [true, false]]);
+      expect(layout.layout().dock(side).closedViews).toEqual(closedViews);
+    });
+  }
+
   it("counts no view that moved out of a dock as closed there, nor one closed among the documents", async () => {
     dock.closeAll(DockSide.Left, ["first", "second"]);
     layout.place(EmptyDockFixture.viewOf(DockSide.Left, "last"), new SideDropTarget(DockSide.Right));

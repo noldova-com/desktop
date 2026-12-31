@@ -37,6 +37,7 @@ import { EndpointUnavailableException } from "../../exceptions/endpoint-unavaila
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMainProcessCheck } from "../../interfaces/i-main-process-check.js";
+import type { IPeerAccountCheck } from "../../interfaces/i-peer-account-check.js";
 import type { ISessionListener } from "../../interfaces/i-session-listener.js";
 import type { CapabilityToken } from "../../models/capability-token.js";
 import { ClientClosure } from "../../models/client-closure.js";
@@ -52,6 +53,7 @@ import { ClientClosures } from "./client-closures.js";
 import { WindowKeys } from "./window-keys.js";
 import { ClientSession } from "./client-session.js";
 import { MainProcessCheck } from "./main-process-check.js";
+import { PeerAccountCheck } from "./peer-account-check.js";
 
 export class RuntimeServer implements IEventSink {
   public static readonly maximumSocketPathLength: number = Resources.maximumSocketPathLength;
@@ -66,6 +68,7 @@ export class RuntimeServer implements IEventSink {
   private readonly changed: () => void;
   private readonly diagnostics: Writable;
   private readonly mainProcessCheck: IMainProcessCheck;
+  private readonly accounts: IPeerAccountCheck;
   private readonly writer: FrameWriter;
   private readonly listener: ISessionListener;
   private readonly sessions: Set<ClientSession> = new Set();
@@ -95,7 +98,8 @@ export class RuntimeServer implements IEventSink {
     settings: ServerSettings,
     changed: () => void,
     diagnostics: Writable,
-    mainProcessCheck: IMainProcessCheck = MainProcessCheck.create()) {
+    mainProcessCheck: IMainProcessCheck = MainProcessCheck.create(),
+    accounts: IPeerAccountCheck = PeerAccountCheck.create()) {
     this.identity = identity;
     this.token = token;
     this.handover = handover;
@@ -104,6 +108,7 @@ export class RuntimeServer implements IEventSink {
     this.changed = changed;
     this.diagnostics = diagnostics;
     this.mainProcessCheck = mainProcessCheck;
+    this.accounts = accounts;
     this.writer = new FrameWriter(settings.maximumFrameLength);
     this.closures = new ClientClosures(diagnostics);
     this.windowKeys = new WindowKeys(this.closures, diagnostics);
@@ -371,8 +376,17 @@ export class RuntimeServer implements IEventSink {
       socket.destroy();
       return;
     }
+    const connection = this.nextConnection++;
+    try {
+      PeerAccountCheck.require(this.accounts, socket);
+    }
+    catch (error) {
+      socket.destroy();
+      this.diagnostics.write(Resources.formatConnectionRefused(connection, String(error)));
+      return;
+    }
     this.mainProcessCheck.accept?.(socket);
-    const session = new ClientSession(socket, this.nextConnection++, this.settings.maximumFrameLength, this.listener);
+    const session = new ClientSession(socket, connection, this.settings.maximumFrameLength, this.listener);
     this.sessions.add(session);
     const timer = setTimeout(() => setImmediate(() => {
       if (RuntimeServer.isConnecting(session))

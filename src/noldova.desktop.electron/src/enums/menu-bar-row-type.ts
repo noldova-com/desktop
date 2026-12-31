@@ -9,5 +9,6 @@
 export enum MenuBarRowType {
   Command = "Command",
   Submenu = "Submenu",
-  Separator = "Separator"
+  Separator = "Separator",
+  Note = "Note"
 }

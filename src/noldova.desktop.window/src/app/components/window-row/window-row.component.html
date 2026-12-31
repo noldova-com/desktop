@@ -41,7 +41,7 @@ LICENSE file in the root directory of this source tree.
   @if (hasLeftDock) {
     @let isLeftShown = isLeftDockShown();
     @let leftDockLabel = isLeftShown ? resources.hideLeftDockLabel : resources.showLeftDockLabel;
-    <button type="button" nol-icon-button class="nol-window-row-control nol-window-row-left-dock" [icon]="isLeftShown ? leftDockGlyph : resources.showLeftDockGlyph"
+    <button type="button" nol-icon-button class="nol-window-row-control nol-window-row-left-dock" [attr.data-command]="leftDockCommand" [icon]="isLeftShown ? leftDockGlyph : resources.showLeftDockGlyph"
       [label]="leftDockLabel" [attr.aria-disabled]="isAvailable(leftDockCommand, null) ? null : resources.trueValue"
       [nolTooltip]="withKey(leftDockCommand, leftDockLabel)" [nolTooltipSide]="below" (click)="runAvailable(leftDockCommand, null)"></button>
   }
@@ -114,7 +114,7 @@ LICENSE file in the root directory of this source tree.
   @let state = action.state();
   @if (!state.isHidden) {
     @let canRun = isAvailable(state.command, state.commandArguments);
-    <button type="button" nol-icon-button class="nol-window-row-action" [attr.data-nol-item]="action.name" [attr.data-press-owner]="ownerOf(action.name)" [icon]="iconOf(state)" [label]="state.title" [pressed]="pressedOf(state.command, state.commandArguments)"
+    <button type="button" nol-icon-button class="nol-window-row-action" [attr.data-nol-item]="action.name" [attr.data-command]="state.command" [attr.data-press-owner]="ownerOf(action.name)" [icon]="iconOf(state)" [label]="state.title" [pressed]="pressedOf(state.command, state.commandArguments)"
       [attr.aria-disabled]="canRun ? null : resources.trueValue" [nolTooltip]="canRun ? withKey(state.command, state.title) : state.title" [nolTooltipSide]="below"
       (click)="runAvailable(state.command, state.commandArguments)"></button>
   }

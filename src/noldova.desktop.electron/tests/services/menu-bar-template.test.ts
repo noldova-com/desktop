@@ -36,7 +36,10 @@ export class MenuBarTemplateTests {
         },
         { place: "desktop.empty", title: "Empty", rows: [] },
         { place: "desktop.window", title: "Window", rows: [command("desktop.window/notes.windows/0", "Notes window", null, true, "None", false)] },
-        { place: "desktop.help", title: "Help", rows: [command("desktop.help/notes.help/0", "Notes help", null, true, "None", false)] }
+        {
+          place: "desktop.help", title: "Help",
+          rows: [command("desktop.help/notes.help/0", "Notes help", null, true, "None", false), { type: "Note", label: "No other help" }]
+        }
       ],
       undo: null
     });
@@ -73,7 +76,14 @@ export class MenuBarTemplateTests {
           { role: "close", label: "Close Window", accelerator: "Command+Shift+W" }, { type: "separator" }, { role: "front" }, { type: "separator" },
           { id: "desktop.window/notes.windows/0", label: "Notes window", enabled: true, type: "normal", checked: false }]
       },
-      { label: "Help", submenu: [{ id: "desktop.help/notes.help/0", label: "Notes help", enabled: true, type: "normal", checked: false }], role: "help" }
+      {
+        label: "Help",
+        submenu: [
+          { id: "desktop.help/notes.help/0", label: "Notes help", enabled: true, type: "normal", checked: false },
+          { label: "No other help", enabled: false }
+        ],
+        role: "help"
+      }
     ]), JSON.stringify(template));
     Assert.areEqual(JSON.stringify([["desktop:menuCommand", "desktop.file/notes.create/0"]]), JSON.stringify(window.webContents.sent.filter(t => t[0] === "desktop:menuCommand")));
     Assert.areEqual(13, Array.isArray(edit) ? edit.length : 0);

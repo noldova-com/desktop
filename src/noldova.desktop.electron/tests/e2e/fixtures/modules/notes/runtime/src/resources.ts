@@ -19,6 +19,7 @@ export class Resources {
   public static readonly waitForCancelMethod: string = "notes.waitForCancel";
   public static readonly cancelStartedMethod: string = "notes.cancelStarted";
   public static readonly cancelledMethod: string = "notes.cancelled";
+  public static readonly recordLastClosedMethod: string = "notes.recordLastClosed";
   public static readonly abortEvent: string = "abort";
   public static readonly textFile: string = "note.txt";
   public static readonly textMediaType: string = "text/plain";
@@ -37,6 +38,8 @@ export class Resources {
   public static readonly wideMarker: string = "wide";
   public static readonly noDocumentMarker: string = "no-document";
   public static readonly closeWindowMarker: string = "close-window";
+  public static readonly lastClosedFile: string = "last-closed.txt";
+  public static readonly lastClosedField: string = "lastClosed";
   public static readonly undoMarker: string = "undo";
   public static readonly tabRowMarker: string = "tab-row";
   public static readonly cancelMarker: string = "cancel";

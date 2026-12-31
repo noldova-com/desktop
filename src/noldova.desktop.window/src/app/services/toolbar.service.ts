@@ -109,7 +109,8 @@ export class ToolbarService {
   }
 
   private toolbarsOf(name: string, context: JsonObject): readonly Toolbar[] {
-    return this.places().filter(t => t.name === name).map(t => new Toolbar(t.name, t.title, this.menus.resolve(t.name, context)));
+    return this.places().filter(t => t.name === name).map(t => new Toolbar(t.name, t.title,
+      this.menus.resolve(t.name, context).filter(u => u.rows.length > 0).map(u => u.where(v => !v.isNote))));
   }
 
   private listOf(band: string | null): readonly MenuItem[] {
