@@ -1836,6 +1836,7 @@ export class Resources {
   public static readonly runtimeProcessRole: string = "runtime";
   public static readonly processUserArguments: readonly string[] = ["-o", "uid=", "-p"];
   public static readonly folderReplaced: string = "another folder took its place";
+  public static readonly recordNotWritten: string = "the disk takes no more of its record";
   public static readonly earlierRecordKept: string = "an earlier record of its runtime is still there";
   public static readonly runtimeReplaced: string = "another runtime took the data directory over.";
   public static readonly runtimeGone: string = "the runtime this app was connected to is gone.";
@@ -2295,6 +2296,10 @@ export class Resources {
 
   public static formatLogFileClosed(file: string): string {
     return `The log ${file} is closed, so the line was not written.`;
+  }
+
+  public static formatDataDirectoryReplaced(root: string): string {
+    return `The data directory ${root} or its ownership file was replaced while it was being opened.`;
   }
 
   public static formatOwned(productName: string, root: string): string {

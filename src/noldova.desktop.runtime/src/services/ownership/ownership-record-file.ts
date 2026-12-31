@@ -55,8 +55,11 @@ export class OwnershipRecordFile {
     if (Object.isNull(held))
       return;
     try {
-      if (held.record?.folder === folder)
-        await held.emptyAsync();
+      if (!held.canName(folder))
+        return;
+      if (!await held.isInPlaceAsync())
+        throw new Error(Resources.folderReplaced);
+      await held.emptyAsync();
     }
     finally {
       await held.closeAsync();
@@ -88,6 +91,10 @@ export class OwnershipRecordFile {
     return (await this.readHeldAsync())?.text ?? null;
   }
 
+  public async canNameAsync(folder: string): Promise<boolean> {
+    return (await this.readHeldAsync())?.canName(folder) === true;
+  }
+
   private async createAsync(): Promise<void> {
     try {
       await writeFile(this.file, String.empty, { flag: Resources.exclusiveWriteFlag, mode: Resources.privateFileMode });
@@ -98,7 +105,8 @@ export class OwnershipRecordFile {
   }
 
   private async isRecordAsync(): Promise<boolean> {
-    return (await this.readHeldAsync())?.isRuntimes === true;
+    const held = await this.readHeldAsync().catch(() => null);
+    return held?.isRuntimes === true;
   }
 
   private async isProbeAsync(entry: Dirent): Promise<boolean> {

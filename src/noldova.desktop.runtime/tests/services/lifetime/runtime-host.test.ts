@@ -8,8 +8,9 @@
 
 import { spawnSync } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { userInfo } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PassThrough, type Writable } from "node:stream";
@@ -28,8 +29,11 @@ import {
   ServerSettings, ShellDatabase, ShellMigrations, ToolDescriptor, ToolRisk, ToolSession
 } from "@noldova/desktop.runtime";
 
+import { DataDirectoryReplacedException } from "../../../src/exceptions/data-directory-replaced.exception.js";
+import { OwnershipRecord } from "../../../src/models/ownership-record.js";
 import { ProductInfo } from "../../../src/models/product-info.js";
-import { DataFolder } from "../../../src/services/data-directory/data-folder.js";
+import { OpenedDataDirectory } from "../../../src/services/data-directory/opened-data-directory.js";
+import { PrivateFolder } from "../../../src/services/data-directory/private-folder.js";
 import { BackupChecks } from "../../../src/services/database/backup-checks.js";
 import { BackupDays } from "../../../src/services/database/backup-days.js";
 import { BackupRecord } from "../../../src/services/database/backup-record.js";
@@ -41,6 +45,7 @@ import { RestoreRequest } from "../../../src/services/database/restore-request.j
 import { RestoreSource } from "../../../src/services/database/restore-source.js";
 import type { UncheckedBackup } from "../../../src/services/database/unchecked-backup.js";
 import { LogFile } from "../../../src/services/diagnostics/log-file.js";
+import { FilePlace } from "../../../src/services/files/file-place.js";
 import { StartProgress } from "../../../src/services/lifetime/start-progress.js";
 import { ModuleHost } from "../../../src/services/modules/module-host.js";
 import { HeldOwnershipRecord } from "../../../src/services/ownership/held-ownership-record.js";
@@ -54,6 +59,8 @@ import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
 import { IdleParticipantFixture } from "../../fixtures/idle-participant.fixture.js";
 import { ModuleLogFixture } from "../../fixtures/module-log.fixture.js";
 import { ModuleSourceFixture } from "../../fixtures/module-source.fixture.js";
+import { OpeningPatchFixture } from "../../fixtures/opening-patch.fixture.js";
+import { OwnershipRecordFixture } from "../../fixtures/ownership-record.fixture.js";
 import { PermissionAnswererFixture } from "../../fixtures/permission-answerer.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessTableFixture } from "../../fixtures/process-table.fixture.js";
@@ -354,6 +361,72 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  @PlatformFixture.posixOnly()
+  @TestData(false)
+  @TestData(true)
+  public stopsBeforeItTouchesTheRecordOfAnotherRuntimeWhoseDirectoryOrOwnershipFileTookThePlaceOfItsOwn(isFileAlone: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const { root } = fixture.dataDirectory;
+      const next = new DataDirectory(path.join(fixture.root, "next"));
+      const aside = new DataDirectory(path.join(fixture.root, "aside"));
+      for (const folder of [root, next.root, aside.root])
+        await mkdir(folder, { mode: 0o700 });
+      using other = OwnershipLock.acquire(next);
+      const recorded = isFileAlone ? fixture.dataDirectory : next;
+      const record = new OwnershipRecord(new UpdateProcess(4_100, 1_000, 1_010, "runtime"), userInfo().uid, "/opt/app", await FilePlace.readAsync(recorded.root), await FilePlace.readAsync(next.ownershipDatabase), "other");
+      await OwnershipRecordFixture.writeAsync(recorded.root, record);
+      const acquire = OwnershipLock.acquire.bind(OwnershipLock);
+      const taking = mock.method(OwnershipLock, "acquire", (directory: DataDirectory) => {
+        const lock = acquire(directory);
+        const [from, to, kept] = isFileAlone
+          ? [next.ownershipDatabase, directory.ownershipDatabase, aside.ownershipDatabase]
+          : [next.root, root, path.join(aside.root, "data")];
+        renameSync(to, kept);
+        renameSync(from, to);
+        return lock;
+      });
+      let failure: Error;
+      try {
+        failure = await Assert.throwsAsync(() => fixture.startAsync(), DataDirectoryReplacedException);
+      }
+      finally {
+        taking.mock.restore();
+      }
+
+      Assert.isTrue(failure.message.includes(root));
+      Assert.areEqual(JSON.stringify(record.toJson()), await new OwnershipRecordFile(root).readTextAsync());
+      Assert.isTrue(other.isHeld && OwnershipLock.isOwned(fixture.dataDirectory));
+      Assert.isFalse(OwnershipLock.isOwned(isFileAlone ? aside : new DataDirectory(path.join(aside.root, "data"))));
+      Assert.isFalse(existsSync(fixture.dataDirectory.shellDatabase));
+    });
+  }
+
+  @TestMethod
+  public startsAnInstallationWhoseRecordCannotBeOpenedWithoutARecordAndLeavesIt(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const first = await fixture.startAsync();
+      first.requestStop("test");
+      await first.waitForStopAsync();
+      const { root } = fixture.dataDirectory;
+      const record = new OwnershipRecord(new UpdateProcess(4_100, 1_000, 1_010, "runtime"), userInfo().uid, "/opt/app", "0:0", "0:0", "earlier");
+      await OwnershipRecordFixture.writeAsync(root, record);
+      const records = new OwnershipRecordFile(root);
+      const opening = new OpeningPatchFixture(records.file, () => Promise.reject(new Error("EBUSY: in use")), false);
+      try {
+        const host = await fixture.startAsync();
+        host.requestStop("test");
+        await host.waitForStopAsync();
+      }
+      finally {
+        opening[Symbol.dispose]();
+      }
+
+      Assert.areEqual(JSON.stringify(record.toJson()), await records.readTextAsync());
+      Assert.isTrue((await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes("could not record that it holds the data directory: Error: EBUSY: in use"));
+    });
+  }
+
+  @TestMethod
   public startsWithoutARecordAndKeepsAFileInItsPlace(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const root = fixture.dataDirectory.root;
@@ -373,13 +446,16 @@ export class RuntimeHostTests {
   public startsAndLogsItWhenTheDataFolderCannotBeClosedToOtherAccounts(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const line = "The data folder could not be made private to its user.";
-      const closing = mock.method(DataFolder, "closeAsync", () => Promise.resolve(line));
+      const open = OpenedDataDirectory.openAsync.bind(OpenedDataDirectory);
+      const opening = mock.method(OpenedDataDirectory, "openAsync", (directory: DataDirectory) => open(directory, "linux"));
+      const closing = mock.method(PrivateFolder.prototype, "closeAsync", () => Promise.resolve(line));
       try {
         const host = await fixture.startAsync();
         host.requestStop("test");
         await host.waitForStopAsync();
       }
       finally {
+        opening.mock.restore();
         closing.mock.restore();
       }
 

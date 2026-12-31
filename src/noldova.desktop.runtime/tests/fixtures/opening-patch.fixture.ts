@@ -13,12 +13,12 @@ import { syncBuiltinESMExports } from "node:module";
 export class OpeningPatchFixture implements Disposable {
   private readonly open: typeof fs.open = fs.open;
 
-  public constructor(file: string, beforeAsync: () => Promise<void>) {
+  public constructor(file: string, beforeAsync: () => Promise<void>, isOnce: boolean = true) {
     const { open } = this;
     let isDone = false;
     fs.open = async (target: PathLike, ...rest) => {
       if (String(target) === file && !isDone) {
-        isDone = true;
+        isDone = isOnce;
         await beforeAsync();
       }
       return open(target, ...rest);

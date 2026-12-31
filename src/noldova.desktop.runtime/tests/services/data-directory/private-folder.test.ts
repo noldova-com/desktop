@@ -247,6 +247,60 @@ export class PrivateFolderTests {
   }
 
   @TestMethod
+  public async leavesTheFolderMarkedForASecondRepairAndARetryUntilTheEmptiedRecordIsOnTheDisk(): Promise<void> {
+    await using folder = await PrivateFolderTests.createWithRecordAsync();
+    const handles = [1, 2, 3, 4].map(() => new FolderHandleFixture(0o755));
+    const release = Promise.withResolvers<void>();
+    const lines: (string | null)[] = [];
+    const closeAsync = async (index: number): Promise<void> => {
+      lines[index] = await PrivateFolderTests.create(folder.path, handles[index] ?? new FolderHandleFixture(0o755)).closeAsync();
+    };
+    const syncing = await FailedSyncFixture.createAsync(path.join(folder.path, "probe"), "EIO: not flushed");
+    try {
+      syncing.heldUntil = release.promise;
+      const first = closeAsync(0);
+      await syncing.firstCall;
+      Assert.areEqual(String.empty, await new OwnershipRecordFile(folder.path).readTextAsync());
+      await closeAsync(1);
+      release.resolve();
+      await first;
+      await closeAsync(2);
+    }
+    finally {
+      release.resolve();
+      syncing[Symbol.dispose]();
+    }
+    await closeAsync(3);
+
+    const failure = PrivateFolderTests.line(folder.path, "Error: EIO: not flushed");
+    Assert.areEqual(failure, lines[0]);
+    Assert.isTrue(lines[1]?.includes("DataDirectoryOwnedException") === true, String(lines[1]));
+    Assert.areEqual(failure, lines[2]);
+    Assert.isNull(lines[3]);
+    Assert.areEqual("1700,close|1700,close|1700,close|1700,sync,700,sync,close", handles.map(t => t.steps.join()).join("|"));
+  }
+
+  @TestMethod
+  public async stopsWhenAnotherOwnershipFileTakesThePlaceOfTheOneItFound(): Promise<void> {
+    await using folder = await PrivateFolderTests.createWithRecordAsync();
+    const handle = new FolderHandleFixture(0o755);
+    const acquire = OwnershipLock.acquire.bind(OwnershipLock);
+    const taking = mock.method(OwnershipLock, "acquire", (directory: DataDirectory) => {
+      renameSync(directory.ownershipDatabase, path.join(folder.path, "aside.sqlite"));
+      return acquire(directory);
+    });
+    try {
+      Assert.areEqual(PrivateFolderTests.line(folder.path, "another folder took its place"), await PrivateFolderTests.create(folder.path, handle).closeAsync());
+    }
+    finally {
+      taking.mock.restore();
+    }
+
+    Assert.areEqual("1700,close", handle.steps.join());
+    Assert.isNotNull(await new OwnershipRecordFile(folder.path).readAsync());
+  }
+
+  @TestMethod
   public async keepsWhatTakesThePlaceOfTheRecordAfterTheRepairReadIt(): Promise<void> {
     await using folder = await PrivateFolderTests.createWithRecordAsync();
     const file = path.join(folder.path, "ownership", "holder.json");

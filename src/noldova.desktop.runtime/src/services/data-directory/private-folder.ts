@@ -20,6 +20,7 @@ import { Resources } from "../../resources.js";
 import { FilePlace } from "../files/file-place.js";
 import { FolderCreation } from "../files/folder-creation.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { OwnershipPlace } from "../ownership/ownership-place.js";
 import { OwnershipRecordFile } from "../ownership/ownership-record-file.js";
 import { DataDirectory } from "./data-directory.js";
 
@@ -28,6 +29,7 @@ export class PrivateFolder {
   private readonly access: IFolderAccess;
   private readonly user: number;
   private readonly openFolderAsync: (folder: string) => Promise<IFolderHandle>;
+  private privatePlace: string | null = null;
 
   public constructor(folder: string, access: IFolderAccess, user: number = userInfo().uid,
     openFolderAsync: (folder: string) => Promise<IFolderHandle> = t => open(t, constants.O_RDONLY | constants.O_DIRECTORY)) {
@@ -37,13 +39,20 @@ export class PrivateFolder {
     this.openFolderAsync = openFolderAsync;
   }
 
+  public get place(): string | null {
+    return this.privatePlace;
+  }
+
   public async closeAsync(): Promise<string | null> {
     try {
       const made = await FolderCreation.createAsync(this.folder, Resources.privateFolderMode);
       const handle = await this.openFolderAsync(this.folder);
       try {
         const reason = await this.explainPlaceAsync(handle) ?? await this.finishAsync(handle, !Object.isUndefined(made));
-        return Object.isNull(reason) ? null : Resources.formatDataFolderNotClosed(this.folder, reason);
+        if (!Object.isNull(reason))
+          return Resources.formatDataFolderNotClosed(this.folder, reason);
+        this.privatePlace = FilePlace.of(await handle.stat({ bigint: true }));
+        return null;
       }
       finally {
         await handle.close();
@@ -99,13 +108,14 @@ export class PrivateFolder {
   private async emptyRecordAsync(handle: IFolderHandle): Promise<string | null> {
     const records = new OwnershipRecordFile(this.folder);
     const place = FilePlace.of(await handle.stat({ bigint: true }));
-    if ((await records.readAsync())?.folder !== place)
+    if (!await records.canNameAsync(place))
       return null;
-    const lock = OwnershipLock.acquire(new DataDirectory(this.folder));
+    const dataDirectory = new DataDirectory(this.folder);
+    const own = await OwnershipPlace.readAsync(dataDirectory);
+    const lock = OwnershipLock.acquire(dataDirectory);
     try {
-      const replaced = await this.explainPlaceAsync(handle);
-      if (!Object.isNull(replaced))
-        return replaced;
+      if (own.folder !== place || !await own.isCurrentAsync())
+        return Resources.folderReplaced;
       await records.emptyAsync(place);
       return (await records.readAsync())?.folder === place ? Resources.earlierRecordKept : null;
     }

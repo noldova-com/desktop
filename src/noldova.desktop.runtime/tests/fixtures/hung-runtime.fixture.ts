@@ -23,6 +23,7 @@ import {
 
 import { HeldOwnershipRecord } from "../../src/services/ownership/held-ownership-record.js";
 import { OwnershipLock } from "../../src/services/ownership/ownership-lock.js";
+import { OwnershipPlace } from "../../src/services/ownership/ownership-place.js";
 import { OwnershipRecorder } from "../../src/services/ownership/ownership-recorder.js";
 import { FolderProtectorFixture } from "./folder-protector.fixture.js";
 import { RuntimeServerFixture } from "./runtime-server.fixture.js";
@@ -173,7 +174,7 @@ export class HungRuntimeFixture implements AsyncDisposable {
   private static async publishOwnAsync(root: string, sockets: string, isSilent: boolean): Promise<void> {
     await DataFolder.closeAsync(root, process.platform);
     const lock = OwnershipLock.acquire(new DataDirectory(root));
-    const recorder = new OwnershipRecorder(lock, process.platform);
+    const recorder = new OwnershipRecorder(lock, await OwnershipPlace.readAsync(lock.dataDirectory), process.platform);
     await recorder.recordAsync(ProcessPresence.create(process.platform), true);
     const held = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000);"], { stdio: "ignore", windowsHide: true });
     try {

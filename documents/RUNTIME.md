@@ -52,6 +52,8 @@ The name `holder.json` is reserved while the file is empty: whoever made it, an 
 The runtime deletes, renames and replaces nothing there.
 It makes a missing `holder.json` only when nothing has that name, opens it, checks the open file itself and that the name still leads to it, and from then on empties and writes only that open file.
 It changes the file only while it holds the ownership file, so two starts never change it at once.
+Which record it is always comes from the open file, never from its path: right before the first change, and after the record is written, the path is compared with the open file, and a file the path no longer leads to isn't changed.
+A record counts only when all of it is there, so one that is cut off is none, and the runtime publishes its endpoint only after its record is written to the disk, or after its log says that it has none.
 A file that takes the name meanwhile keeps its contents, since the runtime's open file is another one.
 Anything else at that place, such as a file, a link, a folder with other rights or a `holder.json` that isn't a record, also one a crash left half written, stays as it is and is never trusted.
 While such a thing takes the record's place, the runtime starts without a record and writes the file's path to its log, and a hung runtime is ended only when the person says so.
@@ -69,7 +71,7 @@ Private means mode `0700`, the person as its owner and, on macOS, no entry that 
 |---|---|
 | 1. Open the folder and read its owner, rights and access entries | When it is private already, nothing else runs and its record stays |
 | 2. Set `1700` on the open folder | Other accounts are shut out, and the folder is marked as unfinished |
-| 3. When a record names the open folder, take the ownership file, read the record again, empty it, write that to the disk and give the ownership file up | The path still names the open folder, before and after, and no record there names it. When a runtime holds the ownership file, the record is its own and stays, and the work stops. A record that names another folder, as one in a folder that took its place does, stays as it is |
+| 3. When a record names the open folder, or the runtime's record is empty, take the ownership file, read the record again, empty it, write that to the disk and give the ownership file up | The path still names the open folder and the ownership file that was there before it was taken, and no record there names that folder. An empty record is written to the disk again, since the start that emptied it may not have finished that. When another start or a runtime holds the ownership file, the record stays, and the work stops. A record that names another folder, as one in a folder that took its place does, stays as it is |
 | 4. Write the folder to the disk | The mark and the emptied record last through a power loss |
 | 5. Read the access entries, then set `0700` on the open folder and write it to the disk | The path still names the open folder, and no entry gives another account access |
 | 6. Read owner, rights and access entries again | The folder is private, and the path still names it |
@@ -83,16 +85,19 @@ On a disk that drops the mark, a stopped repair can leave the earlier record in 
 
 | Step | What must be true when it is done |
 |---|---|
-| 1. Take the ownership file | No other runtime holds the directory |
-| 2. When the folder is private, open the record's file, empty it, write the new record and keep the file open | The path still names the same folder, ownership file and record's file, before and after. The record names this process, or a process that ended, or there is none |
-| 3. Open the log and databases, start the parts, publish the endpoint | The record is there before anyone can connect |
-| 4. Stop: withdraw the endpoint, close the databases, clean up, close the log | The record still names this process, however long a step takes |
-| 5. Empty the record, through the file kept open, and write that to the disk | Nothing is left to save, and the emptied record lasts through a power loss |
-| 6. Give the ownership file up | The next runtime finds no record of this one |
+| 1. Read the folder's and the ownership file's identity, and make a missing ownership file first | The folder is the one whose rights were just checked |
+| 2. Take the ownership file, and read both identities again | No other runtime holds the directory, and both are the ones from step 1 |
+| 3. When the folder is private, open the record's file, empty it, write the whole new record and keep the file open | Both identities are still the ones from step 1, before the file is changed and after the record is written. The record names this process, or a process that ended, or there is none |
+| 4. Open the log and databases, start the parts, publish the endpoint | The record is there before anyone can connect |
+| 5. Stop: withdraw the endpoint, close the databases, clean up, close the log | The record still names this process, however long a step takes |
+| 6. Empty the record, through the file kept open, and write that to the disk | Nothing is left to save, and the emptied record lasts through a power loss |
+| 7. Give the ownership file up | The next runtime finds no record of this one |
 
 When the record can't be emptied or that can't be written to the disk at the stop, the runtime doesn't give the ownership file up; the system does it when the process ends, and the stop fails.
 So a record always names a process that holds the directory or has ended, and one that has ended is never found running, on Windows too.
+When the folder or the ownership file at the path is another one in step 2 or 3, the start stops, and the record there stays as it is, since it may belong to a runtime that holds that directory.
 When the record can't be opened or written at the start, the runtime starts without one and writes it to its log.
+A record that can't be opened stays as it is and counts as data from before the shell, so an installation that has its database starts, and a new one asks first.
 
 #### Ending a runtime by its record, on macOS and Linux
 

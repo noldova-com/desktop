@@ -53,7 +53,7 @@ import { MainWindowChangedMethod } from "../app-surface/main-window-changed-meth
 import { MainWindowMethod } from "../app-surface/main-window-method.js";
 import { SystemCommand } from "../commands/system-command.js";
 import { DataDirectoryInspector } from "../data-directory/data-directory-inspector.js";
-import { DataFolder } from "../data-directory/data-folder.js";
+import { OpenedDataDirectory } from "../data-directory/opened-data-directory.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { StartupTimeline } from "../diagnostics/startup-timeline.js";
@@ -369,9 +369,9 @@ export class RuntimeHost implements IIdleParticipant {
     const declarations = await ModuleDeclarationReader.readAsync(options.declarationsFile);
     const noldovaDesktop = await ModuleDeclarationReader.readNoldovaDesktopAsync(options.declarationsFile);
     timeline.mark(Resources.startupDeclarationsRead);
-    const unclosed = await DataFolder.closeAsync(options.dataDirectory.root, platform);
+    const { place, unclosed } = await OpenedDataDirectory.openAsync(options.dataDirectory, platform);
     const lock = await RuntimeHost.acquireAsync(options);
-    const recorder = new OwnershipRecorder(lock, platform);
+    const recorder = new OwnershipRecorder(lock, place, platform);
     timeline.mark(Resources.startupOwnershipTaken);
     let log: RuntimeLog | null = null;
     let database: ShellDatabase | null = null;

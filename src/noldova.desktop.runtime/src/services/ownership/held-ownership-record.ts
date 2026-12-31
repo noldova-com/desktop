@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 import { OwnershipRecord } from "../../models/ownership-record.js";
+import { Resources } from "../../resources.js";
 import { FilePlace } from "../files/file-place.js";
 
 export class HeldOwnershipRecord {
@@ -39,13 +40,23 @@ export class HeldOwnershipRecord {
     return this.text === String.empty || !Object.isNull(this.record);
   }
 
+  public canName(folder: string): boolean {
+    return this.text === String.empty || this.record?.folder === folder;
+  }
+
   public async emptyAsync(): Promise<void> {
     await this.handle.truncate();
     await this.handle.sync();
   }
 
   public async writeAsync(record: OwnershipRecord): Promise<void> {
-    await this.handle.write(JSON.stringify(record.toJson()), 0);
+    const bytes = Buffer.from(JSON.stringify(record.toJson()));
+    for (let written = 0; written < bytes.byteLength;) {
+      const { bytesWritten } = await this.handle.write(bytes, written, bytes.byteLength - written, written);
+      if (bytesWritten === 0)
+        throw new Error(Resources.recordNotWritten);
+      written += bytesWritten;
+    }
     await this.handle.sync();
   }
 

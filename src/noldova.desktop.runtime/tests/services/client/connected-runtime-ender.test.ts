@@ -29,6 +29,7 @@ import { ConnectedRuntimeReader } from "../../../src/services/client/connected-r
 import { ConnectedRuntimeEnder } from "../../../src/services/client/connected-runtime-ender.js";
 import { FolderWatch } from "../../../src/services/files/folder-watch.js";
 import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
+import { OwnershipPlace } from "../../../src/services/ownership/ownership-place.js";
 import { OwnershipRecordFile } from "../../../src/services/ownership/ownership-record-file.js";
 import { OwnershipRecorder } from "../../../src/services/ownership/ownership-recorder.js";
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
@@ -350,7 +351,7 @@ export class ConnectedRuntimeEnderTests {
     await released.letGoAsync();
     using next = OwnershipLock.acquire(directory);
     const outcomes = [await launcher.endNowAsync()];
-    const recorder = new OwnershipRecorder(next, process.platform);
+    const recorder = new OwnershipRecorder(next, await OwnershipPlace.readAsync(directory), process.platform);
     await recorder.recordAsync(UpdateBarrierFixture.PRESENCE, true);
     outcomes.push(await launcher.endNowAsync());
     await recorder.releaseAsync();

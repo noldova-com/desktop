@@ -11,16 +11,24 @@ import { type FileHandle, open } from "node:fs/promises";
 export class FailedSyncFixture implements Disposable {
   private readonly handles: FileHandle;
   private readonly sync: FileHandle["sync"];
+  private readonly started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public count: number = 0;
+  public heldUntil: Promise<void> = Promise.resolve();
 
   private constructor(handles: FileHandle, failure: string) {
     this.handles = handles;
     this.sync = handles.sync;
-    handles.sync = () => {
+    handles.sync = async () => {
       this.count++;
-      return Promise.reject(new Error(failure));
+      this.started.resolve();
+      await this.heldUntil;
+      throw new Error(failure);
     };
+  }
+
+  public get firstCall(): Promise<void> {
+    return this.started.promise;
   }
 
   public static async createAsync(probe: string, failure: string): Promise<FailedSyncFixture> {
