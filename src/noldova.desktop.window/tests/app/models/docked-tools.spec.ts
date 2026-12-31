@@ -244,6 +244,21 @@ describe("DockedTools", () => {
       expect(boxOf(picture)).toEqual(boxOf(DomFixture.one(area(), ":scope > :last-child")));
     });
 
+  it("hides the picture with the tools when their page hides while it is taken", async () => {
+    open(WebViewToolsDock.Bottom);
+    await vi.waitFor(() => expect(placed()).toMatch(/ false$/u));
+    let answer: (picture: string) => void = () => undefined;
+    const capture = vi.spyOn(bridge, "captureDeveloperTools").mockReturnValueOnce(new Promise<string>(resolve => answer = resolve));
+    add({ inset: "0" }, "cdk-overlay-pane");
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+    handle.hide();
+    answer(bridge.developerToolsPicture);
+    await vi.waitFor(() => expect(placed()).toBe(`place-developer-tools notes ${handle.id} null false`));
+
+    await vi.waitFor(() => expect(DomFixture.one(area(), "img").hidden).toBe(true));
+    expect([area().style.visibility, errors]).toEqual(["hidden", []]);
+  });
+
   it("goes away behind a damaged picture too, reports nothing, keeps the picture hidden and shows the next good one", async () => {
     const picture = bridge.developerToolsPicture;
     bridge.developerToolsPicture = "data:image/png;base64,AAAA";
