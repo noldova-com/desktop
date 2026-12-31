@@ -30,6 +30,13 @@ const readSizeDifferenceAsync = (mainProcess: MainProcessFixture, size: Rectangl
     return Math.max(Math.abs(bounds.width - width), Math.abs(bounds.height - height));
   }, size);
 
+const placeAsync = (mainProcess: MainProcessFixture, bounds: Rectangle): Promise<void> =>
+  mainProcess.application.evaluate(({ BrowserWindow, screen }, { x, y, width, height }) => {
+    const { workArea } = screen.getPrimaryDisplay();
+    const last = workArea.x + workArea.width - width - x;
+    BrowserWindow.getAllWindows()[0]?.setBounds({ x: Math.min(x, last), y, width, height });
+  }, bounds);
+
 const findMaximizeButtonAsync = (mainProcess: MainProcessFixture): Promise<IPoint> =>
   mainProcess.window.evaluate(() => {
     const area = navigator.windowControlsOverlay?.getTitlebarAreaRect() ?? new DOMRect();
@@ -102,7 +109,7 @@ test.describe("a maximized window on Windows", () => {
         expect(await readTouchControls(mainProcess)).toBe("disabled");
         for (const [name, restoreAsync] of ways)
           await test.step(name, async () => {
-            await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), placed);
+            await placeAsync(mainProcess, placed);
             await expect.poll(() => readSizeDifferenceAsync(mainProcess, placed)).toBeLessThanOrEqual(rounding);
             expect(await systemMouse.readWindowsPartAsync(await findMaximizeButtonAsync(mainProcess))).toBe(layoutsPart);
             await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
@@ -131,7 +138,7 @@ test.describe("a maximized window on Windows", () => {
 
     test("keeps them, with the restore button off, which shows that the engine still reads the switch", async ({ mainProcess, systemMouse }) => {
       await expect(mainProcess.window.locator("nol-empty-window")).toBeVisible();
-      await mainProcess.application.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0]?.setBounds(bounds), placed);
+      await placeAsync(mainProcess, placed);
       await expect.poll(() => readSizeDifferenceAsync(mainProcess, placed)).toBeLessThanOrEqual(rounding);
       await systemMouse.pressAsync(await findMaximizeButtonAsync(mainProcess));
       await expect.poll(() => isMaximizedAsync(mainProcess)).toBe(true);
