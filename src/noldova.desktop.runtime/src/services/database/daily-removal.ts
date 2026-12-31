@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import { Resources } from "../../resources.js";
 import { FileFlush } from "../files/file-flush.js";
 import { BackupGuard } from "./backup-guard.js";
+import { BackupRecord } from "./backup-record.js";
 import { BackupRetention } from "./backup-retention.js";
 import type { KnownFile } from "./known-file.js";
 
@@ -39,9 +40,12 @@ export class DailyRemoval {
         return;
       }
       try {
+        const record = await BackupRecord.readAsync(baseline.file);
+        record.tellProblem(diagnostics);
+        const isChecked = record.matches(baseline.status);
         for (const removal of removals)
           if (await removal.isSafeAsync(baseline))
-            await BackupRetention.removeDailyAsync(removal.backup.file, diagnostics);
+            await BackupRetention.removeDailyAsync(removal.backup.file, isChecked, diagnostics);
         await BackupRetention.removeOrphansAsync(folder, await readdir(folder), series, diagnostics);
       }
       finally {

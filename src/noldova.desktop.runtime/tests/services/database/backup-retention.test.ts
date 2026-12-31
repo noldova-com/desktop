@@ -352,7 +352,7 @@ export class BackupRetentionTests {
       else if (which === "had its seven days")
         await BackupRetention.removeUnneededAsync(file, 7, output);
       else
-        await BackupRetention.removeDailyAsync(file, output);
+        await BackupRetention.removeDailyAsync(file, true, output);
     }, 1, () => writeFileSync(`${file}-restored`, "20261019T110000Z\n"));
 
     Assert.areEqual(`${BackupRetentionTests.HEADER}${stuck}`, await readFile(file, "utf8"), which);

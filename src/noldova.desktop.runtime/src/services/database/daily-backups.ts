@@ -178,7 +178,6 @@ export class DailyBackups {
         yielding.abort();
     });
     try {
-      await BackupRetention.tellUnreadableAsync(this.directory.backupsFolder, entry.owner, this.diagnostics);
       await entry.turns.takeAsync(async () => entry.keep((await judgement.judgeFolderAsync()).staying));
       entry.tell();
     }

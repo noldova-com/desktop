@@ -881,9 +881,9 @@ export class RuntimeHostTests {
             seen.push("unfinished true");
           return removeLeftoversAsync(folder, diagnostics);
         }),
-        mock.method(BackupRetention, "removeDailyAsync", (file: string, diagnostics: Writable) => {
+        mock.method(BackupRetention, "removeDailyAsync", (file: string, hasCheckedSuccessor: boolean, diagnostics: Writable) => {
           seen.push(`older ${String(isTurn)}`);
-          return removeDailyAsync(file, diagnostics);
+          return removeDailyAsync(file, hasCheckedSuccessor, diagnostics);
         }),
         mock.method(BackupRetention, "removeUnneededAsync", (file: string, days: number, diagnostics: Writable) => {
           seen.push(`unneeded ${String(isTurn)}`);

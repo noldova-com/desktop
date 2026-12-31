@@ -768,6 +768,7 @@ SQLite holds every durable record.
   So a protected module that stops giving a script has no new daily backup after three more days.
   A minute after a start, or later once nothing runs, the runtime reads the daily backups the same way when there is more than one, compared with the newest healthy one, so the module can read which are kept.
   A healthy one whose record matches goes before a newer one without such a record, so the last daily backup a restore can offer never goes for one it can't.
+  Only where none has one, as after the folder was moved, is the newest healthy one enough; right before a daily backup whose record matches goes, the one that replaces it must have a matching record too, or it stays until the next time.
   It reads one file at a time, stops when the app quits, and begins again after a daily backup that has become due, which waits for no more than the file being read; until it's done, nothing can be let go.
   Judging, publishing, deleting and letting go take turns, so no two of them see each other's half-done work.
   When the person lets one go, the runtime reads and compares it again: it goes only when its content and its loss, the set of its missing pieces whatever their order, are exactly what the person was shown.

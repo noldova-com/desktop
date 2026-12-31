@@ -102,10 +102,12 @@ export class BackupRetention {
     }
   }
 
-  public static async removeDailyAsync(file: string, diagnostics: Writable): Promise<void> {
+  public static async removeDailyAsync(file: string, hasCheckedSuccessor: boolean, diagnostics: Writable): Promise<void> {
+    const status = await FilePresence.unlessMissingAsync(lstat(file, { bigint: true }));
     const record = await BackupRecord.readAsync(file);
     record.tellProblem(diagnostics);
-    if (!record.isUnreadable)
+    const isLastChecked = !hasCheckedSuccessor && !Object.isNull(status) && record.matches(status);
+    if (!record.isUnreadable && !isLastChecked)
       await BackupRetention.removeAsync(file, [String.empty, ...Resources.backupSideSuffixes], diagnostics);
   }
 

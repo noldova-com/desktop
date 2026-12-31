@@ -147,7 +147,7 @@ export class DailyJudgement {
     const checked: BackupFileName[] = [];
     const others: BackupFileName[] = [];
     for (const name of series.names.toReversed())
-      (await DailyJudgement.isCheckedAsync(series.locate(name)) ? checked : others).push(name);
+      (await this.isCheckedAsync(series.locate(name)) ? checked : others).push(name);
     for (const name of [...checked, ...others]) {
       const reading = await this.readAsync(series, name);
       if (!Object.isNull(reading) && !Object.isNull(reading.content))
@@ -168,6 +168,13 @@ export class DailyJudgement {
     return reading;
   }
 
+  private async isCheckedAsync(file: string): Promise<boolean> {
+    const known = await KnownFile.readAsync(file);
+    const record = await BackupRecord.readAsync(file);
+    record.tellProblem(this.diagnostics);
+    return !Object.isNull(known) && record.matches(known.status);
+  }
+
   private readSeriesAsync(): Promise<DailySeries> {
     return DailySeries.readAsync(this.folder, this.owner);
   }
@@ -181,10 +188,5 @@ export class DailyJudgement {
       if (!this.signal.aborted)
         this.diagnostics.write(Resources.formatDailyBackupNotRepaired(file));
     }
-  }
-
-  private static async isCheckedAsync(file: string): Promise<boolean> {
-    const known = await KnownFile.readAsync(file);
-    return !Object.isNull(known) && (await BackupRecord.readAsync(file)).matches(known.status);
   }
 }
