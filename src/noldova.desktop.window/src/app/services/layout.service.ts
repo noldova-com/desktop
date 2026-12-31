@@ -454,7 +454,7 @@ export class LayoutService {
   }
 
   public isDockShown(side: DockSide): boolean {
-    return this.available().dock(side).isExpanded && !this.geometry().closedSides.has(side);
+    return this.shownLayout().withVisibleTabs(this.registryState()).dock(side).isExpanded && !this.geometry().closedSides.has(side);
   }
 
   public toggleDock(side: DockSide): void {
