@@ -310,7 +310,7 @@ export class MainProcess {
       microphone: this.microphone,
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
-      answerQuit: (open, choice, hasSeenLoss) => this.answerQuit(open, choice, hasSeenLoss),
+      answerQuit: (open, choice, seenLosses) => this.answerQuit(open, choice, seenLosses),
       openWindowFrom: t => this.openFrom(t),
       tabMoves: this.tabMoves,
       placeLayer: (open, name, place) => this.factory.placeLayer(open.window, name, place),
@@ -1027,9 +1027,9 @@ export class MainProcess {
       void dock.show();
   }
 
-  private answerQuit(open: OpenWindow, choice: unknown, hasSeenLoss: unknown = true): boolean {
+  private answerQuit(open: OpenWindow, choice: unknown, seenLosses: unknown): boolean {
     return this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice)
-      || this.quits.flow.answer(open, choice, hasSeenLoss);
+      || this.quits.flow.answer(open, choice, seenLosses);
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {

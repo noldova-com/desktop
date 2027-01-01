@@ -21,11 +21,11 @@ describe("QuitQuestion", () => {
   });
 
   it("reads why the app isn't closed yet when the question says so", () => {
-    const notice = { title: "Busy", paragraphs: ["Wait."], quitText: "Quit now", losesText: true };
+    const notice = { title: "Busy", paragraphs: ["Wait."], quitText: "Quit now", losesText: true, losses: ["main 1"] };
 
     const question = QuitQuestion.fromJson({ descriptions: [], isWaiting: false, isUpdate: false, notice });
 
-    expect(question.notice).toEqual(new QuitNotice("Busy", ["Wait."], "Quit now", true));
+    expect(question.notice).toEqual(new QuitNotice("Busy", ["Wait."], "Quit now", true, ["main 1"]));
     expect(QuitQuestion.fromJson({ descriptions: [], isWaiting: false, isUpdate: false }).notice).toBeNull();
     expect(() => QuitQuestion.fromJson({ descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "Busy" } })).toThrow(JsonException);
   });

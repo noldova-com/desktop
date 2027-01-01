@@ -139,13 +139,10 @@ export class QuitWatch {
     return choice;
   }
 
-  public answer(prompt: IQuitPrompt, choice: unknown, hasSeenLoss: unknown = true): boolean {
+  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean {
     if (this.prompt !== prompt || choice !== QuitChoice.QuitNow && choice !== QuitChoice.Cancel)
       return false;
-    if (choice === QuitChoice.QuitNow && this.notice?.losesText === true && hasSeenLoss !== true)
-      return false;
-    this.finish(choice);
-    return true;
+    return this.take(choice, seenLosses);
   }
 
   public dismiss(prompt: IQuitPrompt): boolean {
@@ -217,8 +214,18 @@ export class QuitWatch {
     this.box = box;
     void this.host.askWithoutWindowAsync(notice, box.signal).then(t => {
       if (!box.signal.aborted)
-        this.finish(t);
+        this.take(t, notice.losses);
     });
+  }
+
+  private take(choice: QuitChoice, seenLosses: unknown): boolean {
+    if (choice === QuitChoice.QuitNow) {
+      this.refresh();
+      if (!Object.isUndefined(seenLosses) && this.notice?.isCoveredBy(seenLosses) === false)
+        return false;
+    }
+    this.finish(choice);
+    return true;
   }
 
   private finish(choice: QuitChoice): void {

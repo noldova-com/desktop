@@ -105,8 +105,8 @@ export class QuitFlow implements ICloseGuard {
     return await (this.watch ?? this.closes.get(prompt))?.coverAsync(signal) ?? false;
   }
 
-  public answer(prompt: IQuitPrompt, choice: unknown, hasSeenLoss: unknown = true): boolean {
-    return (this.watch ?? this.closes.get(prompt))?.answer(prompt, choice, hasSeenLoss) ?? false;
+  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean {
+    return (this.watch ?? this.closes.get(prompt))?.answer(prompt, choice, seenLosses) ?? false;
   }
 
   private async runAsync(): Promise<QuitAnswer | null> {

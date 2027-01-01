@@ -166,7 +166,7 @@ class Preload {
       onQuitQuestion: (listener: (question: unknown) => void): (() => void) => this.listen("quitQuestion", listener),
       onUpdateFailure: (listener: (reason: string) => void): (() => void) => this.listen("updateFailure", listener),
       notifyQuitShown: (): void => this.send("quitShown"),
-      answerQuit: (choice: string, hasSeenLoss: boolean): Promise<boolean> => this.askAsync("quitAnswer", choice, hasSeenLoss),
+      answerQuit: (choice: string, seenLosses: readonly string[]): Promise<boolean> => this.askAsync("quitAnswer", choice, seenLosses),
       readTrayAvailable: (): Promise<unknown> => this.invokeAsync("readTrayAvailable"),
       onTrayAvailable: (listener: (isAvailable: boolean) => void): (() => void) => this.listen("trayAvailable", listener),
       readNotificationsBlocked: (): Promise<unknown> => this.invokeAsync("readNotificationsBlocked"),

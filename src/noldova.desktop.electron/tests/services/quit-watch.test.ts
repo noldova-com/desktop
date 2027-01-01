@@ -258,9 +258,9 @@ export class QuitWatchTests {
       watched.watch.tellNow();
       watched.host.losesText = true;
       watched.watch.tellNow();
-      const late = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, false);
+      const late = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, []);
       const isOpen = !watched.watch.isChosen;
-      const seen = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, true);
+      const seen = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, watched.host.describeWait().losses);
       await setImmediate();
 
       Assert.areEqual("false true true 1", `${late} ${isOpen} ${seen} ${watched.host.accepted}`);
@@ -269,10 +269,50 @@ export class QuitWatchTests {
   }
 
   @TestMethod
+  @TestData("one more text", "b 1,c 1", false)
+  @TestData("the same text lost again after it was kept", "b 1,a 1", false)
+  @TestData("another text of the same window", "b 2", false)
+  @TestData("one text less", "", true)
+  @TestData("the same", "b 1", true)
+  public async takesQuitNowOnlyWhileEverythingLostWasLostInTheNoticeThatWasAnswered(_then: string, losses: string, isTaken: boolean): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.host.losesText = true;
+      watched.host.losses = ["b 1"];
+      watched.watch.tellNow();
+      watched.host.losses = losses.split(",").filter(t => t.length > 0);
+
+      const taken = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, ["b 1"]);
+      await setImmediate();
+
+      Assert.areEqual(`${isTaken} ${isTaken} ${isTaken ? 1 : 0}`, `${taken} ${watched.watch.isChosen} ${watched.host.accepted}`);
+      watched.watch.leave();
+    });
+  }
+
+  @TestMethod
+  public async asksAgainWithoutAWindowWhenMoreIsLostThanItsBoxSaid(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      watched.host.prompt = null;
+      watched.host.losesText = true;
+      watched.host.losses = ["b 1"];
+      watched.watch.tellNow();
+      watched.host.losses = ["b 1", "a 1"];
+      watched.host.answers[0]?.(QuitChoice.QuitNow);
+      await setImmediate();
+      const states = [`${watched.host.answers.length} ${watched.watch.isChosen}`];
+      watched.host.answers[1]?.(QuitChoice.QuitNow);
+      await setImmediate();
+      states.push(`${watched.host.answers.length} ${watched.watch.isChosen}`);
+
+      Assert.areEqual("2 false,2 true", states.join(","));
+    });
+  }
+
+  @TestMethod
   public async agreesToNoLossWhenTheNoticeSaidThatNothingIsLost(): Promise<void> {
     await Watched.runAsync(async watched => {
       watched.watch.tellNow();
-      const taken = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, false);
+      const taken = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, []);
       await setImmediate();
 
       Assert.areEqual("true 0", `${taken} ${watched.host.accepted}`);
@@ -284,7 +324,7 @@ export class QuitWatchTests {
     await Watched.runAsync(async watched => {
       watched.host.failuresLoseText = false;
       const asking = watched.watch.askAsync(QuitWatchTests.FAILURES);
-      watched.watch.answer(watched.prompt, QuitChoice.QuitNow, false);
+      watched.watch.answer(watched.prompt, QuitChoice.QuitNow, []);
       await asking;
       watched.host.losesNew = true;
       watched.host.losesText = true;

@@ -1068,12 +1068,18 @@ export declare class QuitNotice {
   public readonly losesText: boolean;
 
   /**
+   * What ending it now loses, one name for each loss, so that an answer can say which losses the person saw; never shown.
+   */
+  public readonly losses: readonly string[];
+
+  /**
    * Creates the notice.
    *
    * @param title The title.
    * @param paragraphs The text, one paragraph each.
    * @param quitText The text of the button that ends it now.
    * @param losesText Whether ending it now loses something that isn't saved.
+   * @param losses A name for each loss; when left out, the notice's words stand for what it loses.
    * @example
    * ```ts
    * import { QuitNotice } from "@noldova/desktop.electron";
@@ -1081,7 +1087,7 @@ export declare class QuitNotice {
    * export const notice: QuitNotice = new QuitNotice("Notes couldn't save", ["The disk is full."], "Quit now", true);
    * ```
    */
-  public constructor(title: string, paragraphs: readonly string[], quitText: string, losesText: boolean);
+  public constructor(title: string, paragraphs: readonly string[], quitText: string, losesText: boolean, losses?: readonly string[]);
 
   /**
    * Describes a quit or a close that waits because Noldova Desktop Sample is busy.
@@ -1097,7 +1103,7 @@ export declare class QuitNotice {
    * export const notice: QuitNotice = QuitNotice.ofWait(true, false, []);
    * ```
    */
-  public static ofWait(isQuit: boolean, losesText: boolean, kept: readonly KeptModuleText[]): QuitNotice;
+  public static ofWait(isQuit: boolean, losesText: boolean, kept: readonly KeptModuleText[], losses?: readonly string[]): QuitNotice;
 
   /**
    * Describes a quit or a close that stopped because something couldn't be saved.
@@ -1114,12 +1120,27 @@ export declare class QuitNotice {
    * export const notice: QuitNotice = QuitNotice.ofFailures(true, false, [new SaveFailure("Notes couldn't save", "The disk is full.")], []);
    * ```
    */
-  public static ofFailures(isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice;
+  public static ofFailures(
+    isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[], losses?: readonly string[]): QuitNotice;
+
+  /**
+   * Returns whether a person who saw some losses saw every loss of this notice.
+   *
+   * @param losses The losses of the notice the person answered; anything but a list stands for none.
+   * @returns Whether each of this notice's losses is among them.
+   * @example
+   * ```ts
+   * import { QuitNotice } from "@noldova/desktop.electron";
+   *
+   * export const isCovered: boolean = QuitNotice.ofWait(true, true, [], ["main 2"]).isCoveredBy(["main 1"]);
+   * ```
+   */
+  public isCoveredBy(losses: unknown): boolean;
 
   /**
    * Returns the form the window receives.
    *
-   * @returns The `title`, `paragraphs`, `quitText` and `losesText` fields.
+   * @returns The `title`, `paragraphs`, `quitText`, `losesText` and `losses` fields.
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
@@ -2840,9 +2861,9 @@ export declare class QuitWatch {
    *
    * @param prompt The window that answered.
    * @param choice The answer.
-   * @param hasSeenLoss Whether the notice the person answered said that text is lost; `true` when left out.
+   * @param seenLosses The losses of the notice the person answered; left out, the answer is to the shown one.
    * @returns Whether it was taken: `false` for another window, no shown notice, an answer other than `QuitNow` and `Cancel`, or
-   * a `QuitNow` to an earlier notice when the shown one says that text is lost and that one didn't.
+   * a `QuitNow` to an earlier notice when more is lost now than that one said.
    * @example
    * ```ts
    * import { type IQuitPrompt, QuitChoice, type QuitWatch } from "@noldova/desktop.electron";
@@ -2852,7 +2873,7 @@ export declare class QuitWatch {
    * }
    * ```
    */
-  public answer(prompt: IQuitPrompt, choice: unknown, hasSeenLoss?: unknown): boolean;
+  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean;
 
   /**
    * Counts the close of the window that shows the notice as Cancel; another window is ignored.
@@ -3037,7 +3058,7 @@ export declare class QuitFlow implements ICloseGuard {
    *
    * @param prompt The window that answered.
    * @param choice The answer.
-   * @param hasSeenLoss Whether what the person answered said that text is lost; `true` when left out.
+   * @param seenLosses The losses of the notice the person answered; left out, the answer is to the shown one.
    * @returns Whether it was taken.
    * @example
    * ```ts
@@ -3048,7 +3069,7 @@ export declare class QuitFlow implements ICloseGuard {
    * }
    * ```
    */
-  public answer(prompt: IQuitPrompt, choice: unknown, hasSeenLoss?: unknown): boolean;
+  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean;
 }
 
 /**
@@ -11493,6 +11514,12 @@ export declare class CloseCoordinator {
    * couldn't be written to the device, and which the person didn't agree to lose.
    */
   public get losesTextSinceSave(): boolean;
+
+  /**
+   * A number that changes whenever the window's unsaved text counts as another one: with each report, and with each close
+   * that starts. Together with the window's key it names the text that would be lost.
+   */
+  public get lossVersion(): number;
 
   /**
    * The page's unsaved texts kept on the device since the newest close began; none once the page reports its unsaved text again.

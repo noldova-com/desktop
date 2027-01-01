@@ -2704,6 +2704,7 @@ export class Resources {
   public static readonly paragraphsField: string = "paragraphs";
   public static readonly quitTextField: string = "quitText";
   public static readonly losesTextField: string = "losesText";
+  public static readonly lossesField: string = "losses";
   public static readonly saveFailureLimit: number = 5;
   public static readonly saveFailureTextLimit: number = 1_000;
   public static readonly paragraphBreak: string = "\n\n";

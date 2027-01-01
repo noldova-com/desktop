@@ -110,7 +110,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
-  public readonly lossesSeen: boolean[] = [];
+  public readonly lossesSeen: (readonly string[])[] = [];
   private readonly holdListeners: Set<(isHeld: boolean) => void> = new Set();
   public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
@@ -536,8 +536,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.quitsShown++;
   }
 
-  public answerQuit(choice: string, hasSeenLoss: boolean): Promise<boolean> {
-    this.lossesSeen.push(hasSeenLoss);
+  public answerQuit(choice: string, seenLosses: readonly string[]): Promise<boolean> {
+    this.lossesSeen.push(seenLosses);
     this.quitAnswers.push(choice);
     return Promise.resolve(true);
   }

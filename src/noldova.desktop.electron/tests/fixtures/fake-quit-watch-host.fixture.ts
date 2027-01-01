@@ -16,19 +16,24 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   public losesText: boolean = false;
   public failuresLoseText: boolean = true;
   public losesNew: boolean = false;
+  public losses: readonly string[] | undefined;
   public accepted: number = 0;
   public prompt: IQuitPrompt | null = null;
+
+  public constructor() {
+    this.losses = undefined;
+  }
 
   public isLeftToPerson(): boolean {
     return this.isLeft;
   }
 
   public describeWait(): QuitNotice {
-    return new QuitNotice("Busy", ["Wait"], "Quit now", this.losesText);
+    return new QuitNotice("Busy", ["Wait"], "Quit now", this.losesText, this.losses);
   }
 
   public describeFailures(failures: readonly SaveFailure[]): QuitNotice {
-    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", this.failuresLoseText);
+    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", this.failuresLoseText, this.losses);
   }
 
   public losesNewText(): boolean {

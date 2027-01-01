@@ -76,7 +76,7 @@ export class IpcRouter {
     ipc.handle(Resources.readKeptTextsChannel, (event, moduleId) => owners.keptTexts.readAsync(this.findTrusted(event), moduleId));
     ipc.handle(Resources.forgetKeptTextChannel, (event, moduleId, key) => owners.keptTexts.forgetAsync(this.findTrusted(event), moduleId, key));
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
-    ipc.handle(Resources.quitAnswerChannel, (event, choice, hasSeenLoss) => this.answerQuit(event, choice, hasSeenLoss));
+    ipc.handle(Resources.quitAnswerChannel, (event, choice, seenLosses) => this.answerQuit(event, choice, seenLosses));
     ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
     ipc.on(Resources.windowErrorChannel, (event, moduleId, text) => owners.textLog.writeWindowError(this.findTrusted(event), moduleId, text));
@@ -233,9 +233,9 @@ export class IpcRouter {
     return Object.isNull(open) ? null : this.owners.takeOpenPath(open, hasOpener);
   }
 
-  private answerQuit(event: IIpcEvent, choice: unknown, hasSeenLoss: unknown): boolean {
+  private answerQuit(event: IIpcEvent, choice: unknown, seenLosses: unknown): boolean {
     const open = this.findTrusted(event);
-    return !Object.isNull(open) && this.owners.answerQuit(open, choice, hasSeenLoss);
+    return !Object.isNull(open) && this.owners.answerQuit(open, choice, seenLosses);
   }
 
   private async answerFileOriginStorageAsync(event: IIpcEvent, storage: FileOriginStorage): Promise<void> {

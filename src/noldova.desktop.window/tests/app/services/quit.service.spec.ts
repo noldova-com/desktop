@@ -55,10 +55,10 @@ describe("QuitService", () => {
     expect([before, quit.bridge.textCalls.length]).toEqual([[], 1]);
   });
 
-  it("says with the answer whether the question the person answered said that text is lost", async () => {
+  it("says with the answer which losses the question showed when the person answered it", async () => {
     const service = TestBed.inject(QuitService);
-    const tell = (losesText: boolean): void => quit.bridge.askToQuit({
-      descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "It can't quit yet", paragraphs: ["It's very busy."], quitText: "Quit now", losesText }
+    const tell = (losses: readonly string[]): void => quit.bridge.askToQuit({
+      descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "It can't quit yet", paragraphs: ["It's very busy."], quitText: "Quit now", losesText: losses.length > 0, losses }
     });
     let answer: (isKept: boolean) => void = () => undefined;
     TestBed.inject(UnsavedTextsService).register("notes", () => new KeptText("plan", "Your plan", "Ship it."));
@@ -66,14 +66,14 @@ describe("QuitService", () => {
       answer = resolve;
     }));
 
-    tell(false);
+    tell(["main 1"]);
     service.answer(QuitChoice.QuitNow);
-    tell(true);
+    tell(["main 1", "second 1"]);
     answer(true);
-    await vi.waitFor(() => expect(quit.bridge.lossesSeen).toEqual([false]));
+    await vi.waitFor(() => expect(quit.bridge.lossesSeen).toEqual([["main 1"]]));
     service.answer(QuitChoice.QuitNow);
 
-    await vi.waitFor(() => expect(quit.bridge.lossesSeen).toEqual([false, true]));
+    await vi.waitFor(() => expect(quit.bridge.lossesSeen).toEqual([["main 1"], ["main 1", "second 1"]]));
   });
 
   it("tells the main process once that it shows the question, however often the work changes", async () => {
@@ -111,7 +111,7 @@ describe("QuitService", () => {
   });
 
   it("moves the focus to Cancel in the open dialog once text would be lost, and back once none is", async () => {
-    const notice = { title: "It can't quit yet", paragraphs: ["It's very busy."], quitText: "Quit now", losesText: false };
+    const notice = { title: "It can't quit yet", paragraphs: ["It's very busy."], quitText: "Quit now", losesText: false, losses: [] };
     const tell = (losesText: boolean): void => quit.bridge.askToQuit({ descriptions: [], isWaiting: false, isUpdate: false, notice: { ...notice, losesText } });
     const focused = (): string | null | undefined => document.activeElement?.textContent?.trim();
     tell(false);

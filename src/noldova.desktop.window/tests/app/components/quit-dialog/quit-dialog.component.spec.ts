@@ -112,7 +112,7 @@ describe("QuitDialogComponent", () => {
     [false, "QuitNow", "Cancel"],
     [true, "Cancel", "QuitNow"]
   ])("says why the app isn't closed yet, with the choice that loses nothing in front (loses text: %s)", async (losesText, first, other) => {
-    quit.bridge.askToQuit({ descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "It can't quit yet", paragraphs: ["It's very busy.", "You can wait."], quitText: "Quit now", losesText } });
+    quit.bridge.askToQuit({ descriptions: [], isWaiting: false, isUpdate: false, notice: { title: "It can't quit yet", paragraphs: ["It's very busy.", "You can wait."], quitText: "Quit now", losesText, losses: losesText ? ["main 1"] : [] } });
     await vi.waitFor(() => expect(document.activeElement).toBe(button(first)));
 
     const shown = [title(), [...document.querySelectorAll(".nol-quit-text")].map(t => t.textContent?.trim()), buttons()];

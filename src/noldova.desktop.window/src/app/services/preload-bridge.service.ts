@@ -411,8 +411,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.notifyQuitShown();
   }
 
-  public answerQuitAsync(choice: QuitChoice, hasSeenLoss: boolean): Promise<boolean> {
-    return this.bridge.answerQuit(choice, hasSeenLoss);
+  public answerQuitAsync(choice: QuitChoice, seenLosses: readonly string[]): Promise<boolean> {
+    return this.bridge.answerQuit(choice, seenLosses);
   }
 
   public async readTrayAvailableAsync(): Promise<boolean> {

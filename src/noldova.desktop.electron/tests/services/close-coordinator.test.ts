@@ -377,6 +377,37 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
+  public async countsNoCopyUntilThePageConfirmedTheLastRequestToKeepItsTexts(): Promise<void> {
+    const ids: string[] = [];
+    const coordinator = new CloseCoordinator(t => ids.push(t) > 0, 1);
+    const gone = new CloseCoordinator(() => false, 1);
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    const states: string[] = [];
+    const note = (): number => states.push(`${coordinator.losesText} ${coordinator.losesTextSinceSave} ${coordinator.kept.length}`);
+    let asked = 0;
+    let told = 0;
+    coordinator.onUnsavedTextTimeout(() => Promise.resolve(++asked === 0));
+    coordinator.setUnsavedText(true);
+    gone.setUnsavedText(true);
+    coordinator.onTextReported(() => told++);
+    await coordinator.requestAsync(CloseRequestKind.Save);
+    coordinator.startKeeping()([plan], true);
+    gone.startKeeping()([plan], true);
+    note();
+    const canClose = await coordinator.requestAsync(CloseRequestKind.Keep);
+    note();
+    const keeping = coordinator.requestAsync(CloseRequestKind.Keep);
+    const isLate = coordinator.answer(ids[1], true);
+    note();
+    coordinator.answer(ids[2], true);
+    note();
+
+    Assert.areEqual("false false 1,true true 0,true true 0,false false 1", states.join(","));
+    Assert.areEqual("false 1 false true 1", `${canClose} ${asked} ${isLate} ${await keeping} ${told}`);
+    Assert.areEqual("true false", `${await gone.requestAsync(CloseRequestKind.Keep)} ${gone.losesText}`);
+  }
+
+  @TestMethod
   public async holdsOnlyAPendingRequest(): Promise<void> {
     const requestIds: string[] = [];
     const coordinator = new CloseCoordinator(t => requestIds.push(t) > 0, 60000);

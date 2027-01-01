@@ -30,6 +30,7 @@ export class CloseCoordinator {
   private hasOutstandingText: boolean = false;
   private saves: number = 0;
   private keepings: number = 0;
+  private unconfirmedKeep: string | null = null;
   private textVersion: number = 0;
   private isKeptByTimeoutValue: boolean = false;
   private isAccepted: boolean = false;
@@ -53,7 +54,7 @@ export class CloseCoordinator {
   }
 
   public get losesText(): boolean {
-    return this.hasUnsavedTextValue && !this.isAllKept;
+    return this.hasUnsavedTextValue && (!this.isAllKept || !Object.isNull(this.unconfirmedKeep));
   }
 
   public get hasTextSinceSave(): boolean {
@@ -61,11 +62,15 @@ export class CloseCoordinator {
   }
 
   public get losesTextSinceSave(): boolean {
-    return this.hasOutstandingText && this.losesText && !this.isAccepted;
+    return (this.hasOutstandingText || !Object.isNull(this.unconfirmedKeep)) && this.losesText && !this.isAccepted;
+  }
+
+  public get lossVersion(): number {
+    return this.textVersion;
   }
 
   public get kept(): readonly KeptModuleText[] {
-    return this.keptValue;
+    return Object.isNull(this.unconfirmedKeep) ? this.keptValue : [];
   }
 
   public get isKeptByTimeout(): boolean {
@@ -121,6 +126,7 @@ export class CloseCoordinator {
       this.forgetDecision();
       this.clearKept();
       this.saves = 0;
+      this.unconfirmedKeep = null;
     }
     if (kind === CloseRequestKind.Save && this.saves++ === 0)
       this.hasOutstandingText = false;
@@ -136,8 +142,12 @@ export class CloseCoordinator {
       };
       this.timers.set(requestId, setTimeout(() => finish(this.allowTimeoutAsync()), this.timeout));
       this.pending.set(requestId, finish);
-      if (!this.send(requestId, kind))
+      if (kind === CloseRequestKind.Keep)
+        this.unconfirmedKeep = requestId;
+      if (!this.send(requestId, kind)) {
+        this.confirmKeep(requestId);
         finish(true);
+      }
     });
   }
 
@@ -148,6 +158,7 @@ export class CloseCoordinator {
     this.isKeptByTimeoutValue = false;
     this.failuresValue = SaveFailure.listFrom(failures);
     finish(isSaved);
+    this.confirmKeep(requestId);
     return true;
   }
 
@@ -172,6 +183,14 @@ export class CloseCoordinator {
     this.forgetDecision();
     this.question?.abort(reason);
     this.onReported();
+  }
+
+  private confirmKeep(requestId: unknown): void {
+    if (this.unconfirmedKeep !== requestId)
+      return;
+    this.unconfirmedKeep = null;
+    if (this.hasUnsavedTextValue)
+      this.onReported();
   }
 
   private async allowTimeoutAsync(): Promise<boolean> {

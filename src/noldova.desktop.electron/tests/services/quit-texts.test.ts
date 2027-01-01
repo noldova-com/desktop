@@ -59,7 +59,16 @@ class QuittingWindows {
     this.electron.app.quit();
   }
 
+  public get losses(): readonly string[] {
+    const notice = this.electron.windows.flatMap(t => t.webContents.sent).filter(t => t[0] === "desktop:quitQuestion" && !Object.isNull(t[1])).at(-1)?.[1];
+    return JsonReader.fromValue(JsonReader.fromValue(notice).toJson()["notice"]).readStringArray("losses");
+  }
+
   public type(window: FakeMainProcessWindow, hasText: boolean = true): void {
+    if (hasText)
+      this.electron.silentKeeps.add(window);
+    else
+      this.electron.silentKeeps.delete(window);
     this.invoke(window, "desktop:setUnsavedText", hasText);
   }
 
@@ -76,8 +85,8 @@ class QuittingWindows {
     this.invoke(window, "desktop:closeAnswer", QuittingWindows.requestsOf(window, kind)[count - 1], !hasFailed, hasFailed ? [QuittingWindows.FAILURE] : []);
   }
 
-  public choose(choice: string, hasSeenLoss: boolean = true): boolean {
-    return this.electron.windows.some(t => this.invoke(t, "desktop:quitAnswer", choice, hasSeenLoss) === true);
+  public choose(choice: string, losses: readonly string[] = this.losses): boolean {
+    return this.electron.windows.some(t => this.invoke(t, "desktop:quitAnswer", choice, losses) === true);
   }
 
   public async readAfterRestartAsync(): Promise<string> {
@@ -146,7 +155,7 @@ export class QuitTextsTests {
       await Condition.waitAsync(() => windows.isGone);
 
       Assert.isTrue(isOpen);
-      Assert.areEqual("2,1,0", [QuittingWindows.requestsOf(windows.first, "Save"), QuittingWindows.requestsOf(windows.second, "Save"),
+      Assert.areEqual("2,1,1", [QuittingWindows.requestsOf(windows.first, "Save"), QuittingWindows.requestsOf(windows.second, "Save"),
         QuittingWindows.requestsOf(windows.first, "Keep")].map(t => t.length).join(","));
       Assert.areEqual(String.empty, windows.notices);
     });
@@ -170,7 +179,7 @@ export class QuitTextsTests {
       await Condition.waitAsync(() => windows.isGone);
 
       Assert.isTrue(isOpen);
-      Assert.areEqual(0, QuittingWindows.requestsOf(windows.second, "Keep").length);
+      Assert.areEqual(1, QuittingWindows.requestsOf(windows.second, "Keep").length);
       Assert.areEqual(String.empty, windows.notices);
       Assert.areEqual("[{\"key\":\"plan\",\"name\":\"Your plan\",\"text\":\"Ship it now.\",\"hasFiles\":false}]", await windows.readAfterRestartAsync());
     });
@@ -301,6 +310,108 @@ export class QuitTextsTests {
   }
 
   @TestMethod
+  public async asksEveryWindowForItsLastTextSoThatAReportStillOnItsWayCounts(): Promise<void> {
+    await QuittingWindows.runAsync(async windows => {
+      windows.electron.silentKeeps.add(windows.first);
+      windows.quit();
+      await windows.answerAsync(windows.first, "Save", 1);
+      await windows.answerAsync(windows.second, "Save", 1);
+      await Condition.waitAsync(() => windows.isGone || QuittingWindows.requestsOf(windows.first, "Keep").length === 1);
+      const isOpen = !windows.isGone;
+      windows.type(windows.first);
+      await windows.keepAsync(windows.first, "Ship it now.");
+      await windows.answerAsync(windows.first, "Keep", 1);
+      await windows.answerAsync(windows.first, "Keep", 2);
+      await Condition.waitAsync(() => windows.isGone);
+
+      Assert.isTrue(isOpen);
+      Assert.areEqual(String.empty, windows.notices);
+      Assert.isTrue((await windows.readAfterRestartAsync()).includes("Ship it now."));
+    });
+  }
+
+  @TestMethod
+  public async asksWhenAPageNeverConfirmsThatItsEarlierCopyIsTheLastOne(): Promise<void> {
+    await QuittingWindows.runAsync(async windows => {
+      const stopped = Promise.withResolvers<Response>();
+      windows.connection.deferred.set("desktop.stop", () => stopped.promise);
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        windows.quit();
+        await windows.answerAsync(windows.first, "Save", 1);
+        await windows.answerAsync(windows.second, "Save", 1);
+        await Condition.waitAsync(() => windows.connection.calls.includes("desktop.stop"));
+        windows.type(windows.first);
+        await windows.keepAsync(windows.first, "Ship it");
+        stopped.resolve(Response.success("r", {}));
+        await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.first, "Keep").length === 1);
+        mock.timers.tick(2_000);
+        mock.timers.tick(3_000);
+        await setImmediate();
+
+        Assert.areEqual("Noldova Desktop Sample can't quit yet true false", `${windows.notices} ${windows.isGone}`);
+        Assert.isTrue(windows.choose("Cancel"));
+        await Condition.waitAsync(() => QuittingWindows.holdsOf(windows.first).endsWith("false"));
+        Assert.isFalse(windows.isGone);
+      }
+      finally {
+        mock.timers.reset();
+      }
+    });
+  }
+
+  @TestMethod
+  public async asksAgainWhenAPageDoesNotConfirmItsLastCopyInTheTimeOfQuitNow(): Promise<void> {
+    await QuittingWindows.runAsync(async windows => {
+      windows.connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        windows.quit();
+        await windows.answerAsync(windows.first, "Save", 1);
+        await windows.answerAsync(windows.second, "Save", 1);
+        await Condition.waitAsync(() => windows.connection.calls.includes("desktop.stop"));
+        windows.type(windows.first);
+        await windows.keepAsync(windows.first, "Ship it");
+        mock.timers.tick(2_000);
+        Assert.isTrue(windows.choose("QuitNow"));
+        await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.first, "Keep").length === 1);
+        await setImmediate();
+        mock.timers.tick(3_000);
+        await Condition.waitAsync(() => windows.notices.includes(",") || windows.electron.app.calls.some(t => t.startsWith("exit ")));
+
+        Assert.areEqual("Noldova Desktop Sample can't quit yet false,Noldova Desktop Sample can't quit yet true", windows.notices);
+        Assert.isFalse(windows.electron.app.calls.some(t => t.startsWith("exit ")));
+        Assert.isTrue(windows.choose("Cancel"));
+      }
+      finally {
+        mock.timers.reset();
+      }
+    });
+  }
+
+  @TestMethod
+  public async givesUpOnlyWhatTheQuestionSaidWhenAnotherCopyFailsBeforeTheAnswerArrives(): Promise<void> {
+    await QuittingWindows.runAsync(async windows => {
+      windows.type(windows.first);
+      windows.type(windows.second);
+      windows.quit();
+      await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.first, "Save").length === 1);
+      await windows.keepAsync(windows.first, "Ship it");
+      await windows.answerAsync(windows.first, "Save", 1);
+      await windows.answerAsync(windows.second, "Save", 1, true);
+      await Condition.waitAsync(() => windows.notices.length > 0);
+      const seen = windows.losses;
+      const isKept = await windows.startKeepingAsync(windows.first, "x".repeat(1_000_001));
+      const isTaken = windows.choose("QuitNow", seen);
+
+      Assert.areEqual("false false false", `${isKept} ${isTaken} ${windows.isGone}`);
+      Assert.areEqual("Notes couldn't save true,Notes couldn't save true", windows.notices);
+      Assert.areEqual("1 2", `${seen.length} ${windows.losses.length}`);
+      Assert.isTrue(windows.choose("Cancel"));
+    });
+  }
+
+  @TestMethod
   public async asksAgainWhenTextTypedAfterQuitNowCannotBeKeptThoughTheQuestionSaidAllWas(): Promise<void> {
     await QuittingWindows.runAsync(async windows => {
       const stopped = Promise.withResolvers<Response>();
@@ -312,7 +423,7 @@ export class QuitTextsTests {
       await windows.keepAsync(windows.second, "Milk");
       await windows.answerAsync(windows.second, "Save", 1, true);
       await Condition.waitAsync(() => windows.notices.length > 0);
-      Assert.isTrue(windows.choose("QuitNow", false));
+      Assert.isTrue(windows.choose("QuitNow", []));
       await Condition.waitAsync(() => windows.connection.calls.includes("desktop.stop"));
       windows.type(windows.first);
       stopped.resolve(Response.success("r", {}));
@@ -321,7 +432,7 @@ export class QuitTextsTests {
       await Condition.waitAsync(() => windows.isGone || windows.notices.includes(","));
 
       Assert.areEqual("Notes couldn't save false,Noldova Desktop Sample can't quit yet true false", `${windows.notices} ${windows.isGone}`);
-      Assert.isFalse(windows.choose("QuitNow", false));
+      Assert.isFalse(windows.choose("QuitNow", []));
       Assert.isTrue(windows.choose("Cancel"));
     });
   }

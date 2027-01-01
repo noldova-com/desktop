@@ -65,7 +65,19 @@ export class QuitNoticeTests {
     const notice = new QuitNotice("Busy", paragraphs, "Quit now", true);
     paragraphs.push("Two.");
 
-    Assert.areEqual(JSON.stringify({ title: "Busy", paragraphs: ["One."], quitText: "Quit now", losesText: true }), JSON.stringify(notice.toJson()));
+    Assert.areEqual(JSON.stringify({ title: "Busy", paragraphs: ["One."], quitText: "Quit now", losesText: true, losses: ["[\"Busy\",\"One.\"]"] }), JSON.stringify(notice.toJson()));
+  }
+
+  @TestMethod
+  public knowsWhetherTheLossesAPersonSawCoverItsOwn(): void {
+    const kept = new SaveFailure("Notes couldn't save", "The disk is full.", true);
+    const lost = new SaveFailure("Tasks couldn't save", "Locked.");
+    const notices = [QuitNotice.ofWait(true, true, [], ["main 1"]), QuitNotice.ofWait(true, false, []), QuitNotice.ofFailures(true, true, [kept, lost], [], ["main 1"]), QuitNotice.ofFailures(true, true, [lost], [])];
+    const seen = [["main 1"], ["main 2"], ["main 1", "[\"Tasks couldn't save\",\"Locked.\"]"], null];
+
+    Assert.areEqual("true false true false,true true true true,false false true false,false false false false",
+      notices.map(t => seen.map(u => t.isCoveredBy(u)).join(" ")).join(","));
+    Assert.isTrue(notices.every(t => t.isCoveredBy(t.losses)));
   }
 
   private static kept(title: string, hasFiles: boolean): KeptModuleText {

@@ -104,7 +104,7 @@ export class QuitControl {
 
   private async keepTextsAsync(): Promise<QuitRefusal | null> {
     this.parts.windows.sendToAll(Resources.holdInputChannel, true);
-    return await this.requestInPassesAsync(this.parts.windows.all.filter(t => t.coordinator.hasUnsavedText), t => t.keepTextsAsync());
+    return await this.requestInPassesAsync(this.parts.windows.all, t => t.keepTextsAsync());
   }
 
   private async keepTextsNowAsync(): Promise<void> {
@@ -131,12 +131,12 @@ export class QuitControl {
     const isQuit = Object.isNull(prompt);
     const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
     const listKept = (): readonly KeptModuleText[] => listWindows().flatMap(t => t.coordinator.kept);
-    const losesText = (): boolean => listWindows().some(t => t.coordinator.losesText);
+    const listLosses = (): readonly string[] => listWindows().filter(t => t.coordinator.losesText).map(t => `${t.key} ${t.coordinator.lossVersion}`);
     const box = new QuitNoticeBox(this.parts.dialog);
     return new QuitWatch({
       isLeftToPerson: () => this.parts.phase.isExiting || listWindows().some(t => t.coordinator.isLeftToPerson),
-      describeWait: () => QuitNotice.ofWait(isQuit, losesText(), listKept()),
-      describeFailures: t => QuitNotice.ofFailures(isQuit, losesText(), t, listKept()),
+      describeWait: () => QuitNotice.ofWait(isQuit, listLosses().length > 0, listKept(), listLosses()),
+      describeFailures: t => QuitNotice.ofFailures(isQuit, listLosses().length > 0, t, listKept(), listLosses()),
       losesNewText: () => listWindows().some(t => t.coordinator.losesTextSinceSave),
       acceptLoss: () => listWindows().forEach(t => t.coordinator.acceptLoss()),
       findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,

@@ -948,7 +948,7 @@ describe("PreloadBridgeService", () => {
     bridge.askToQuit(null);
     stop();
     bridge.askToQuit(null);
-    const isTaken = await service.answerQuitAsync(QuitChoice.Wait, false);
+    const isTaken = await service.answerQuitAsync(QuitChoice.Wait, []);
     service.logModule("clock", "Ticked");
     service.logError("clock", "Error: It broke.");
     service.writeStartupPhase("parts activated", 412.5);

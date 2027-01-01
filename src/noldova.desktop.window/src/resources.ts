@@ -1571,6 +1571,7 @@ export class Resources {
   public static readonly paragraphsField: string = "paragraphs";
   public static readonly quitTextField: string = "quitText";
   public static readonly losesTextField: string = "losesText";
+  public static readonly lossesField: string = "losses";
   public static readonly quitTitle: string = "Work is still running";
   public static readonly quitHint: string = "Wait for it to finish, or stop it now.";
   public static readonly quitWaitingTitle: string = "Waiting for the work to finish";
