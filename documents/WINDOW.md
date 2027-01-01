@@ -597,6 +597,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   In a row too narrow for both, the checkbox goes under its field or slider, at the row's start, the kit's `--nol-space-2` gap below it.
   Checking it saves `null`; the field, or the slider, is then disabled, and the field shows no number, so a stored `null` reads as Unlimited.
   Unchecking it saves the last number the row showed, whether the checkbox, a reset or a new value turned Unlimited on, or, when it showed none, the default, or the minimum when the default is `null` too.
+- For muted modules and spelling languages, the window sends the original and changed selections together.
+  The runtime applies only the differences to the latest selection, so two windows can change different checkboxes without losing either edit.
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
   Each edit sends the list it started from with the changed list.
   The runtime appends new items to the latest list and follows an edited or removed item by its text at the nearest position.
@@ -1056,7 +1058,7 @@ A web view needs no layer: it is a part of the page.
   Each setting shows the latest change while earlier saves finish, so the next change builds on it.
   If the last save fails and the field has no draft, the setting shows the value the runtime has again.
   Unless a part's save failed, the window sends each setting's last change at once and answers that it may close without waiting for the saves.
-  When the last change edits a list, it sends the preceding changes in order too, since each edit starts from the previous list.
+  When the last change edits a list or checkbox selection, it sends the preceding changes in order too, since each edit starts from the previous value.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
   A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.

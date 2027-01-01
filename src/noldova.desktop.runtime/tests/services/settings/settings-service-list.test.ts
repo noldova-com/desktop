@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
-import { SettingsService, SettingValueInvalidException } from "@noldova/desktop.runtime";
+import { SettingsService, SettingValueInvalidException, ShellSettings } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
@@ -22,6 +22,36 @@ export class SettingsServiceListTests {
       SettingLocality.Shared, [], "Files", "Search"),
     new SettingDefinition(SettingsServiceListTests.FOLDERS, "Folders", "Lists the folders to search.", SettingType.list(20), [], SettingLocality.Shared, [], "Files", "Search")
   ];
+
+  @TestMethod
+  public async keepsMutedModuleChangesFromTwoWindowsThatStartedWithTheSameSelection(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(ShellSettings.definitionsFor("linux"));
+    const key = new SettingKey(ShellSettings.mutedModules);
+    const base = ["notes"];
+    await settings.service.write(new SettingValue(key, base));
+
+    const unmute = new SettingValue(key, [], base);
+    const mute = new SettingValue(key, ["notes", "reminder"], base);
+    await Promise.all([settings.service.write(unmute), settings.service.write(mute)]);
+
+    Assert.areEqual('["reminder"]', JSON.stringify(settings.service.read(key)));
+  }
+
+  @TestMethod
+  public async keepsSpellingLanguagesAddedByTwoWindowsWithoutRepeatingALanguage(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(ShellSettings.definitionsFor("linux"));
+    const key = new SettingKey(ShellSettings.spellCheckLanguages, null, "d1");
+    const base = ["fr"];
+    await settings.service.write(new SettingValue(key, base));
+
+    const english = new SettingValue(key, ["en-US", "fr"], base);
+    const german = new SettingValue(key, ["de", "fr"], base);
+    await Promise.all([settings.service.write(english), settings.service.write(german)]);
+    await settings.service.write(english);
+
+    const stored = settings.service.read(key);
+    Assert.areEqual('["de","en-US","fr"]', JSON.stringify(Array.isArray(stored) ? [...stored].sort() : stored));
+  }
 
   @TestMethod
   public async keepsListEditsFromTwoWindowsThatReadTheSameItems(): Promise<void> {

@@ -9789,7 +9789,7 @@ export declare class SettingValue {
   public readonly value: JsonValue;
 
   /**
-   * The shortcuts or list the window edited, absent for a replacement.
+   * The shortcuts, list or checkbox selection the window edited, absent for a replacement.
    */
   public readonly base: JsonValue | undefined;
 
@@ -9798,9 +9798,9 @@ export declare class SettingValue {
    *
    * @param key Which value.
    * @param value The value.
-   * @param base The original shortcuts or list for an edit.
-   * The runtime applies only changed commands or one list addition, removal
-   * or correction to the latest value.
+   * @param base The original shortcuts, list or checkbox selection for an edit.
+   * The runtime applies only changed commands, changed selections or one
+   * list addition, removal or correction to the latest value.
    *
    * @example
    * ```ts

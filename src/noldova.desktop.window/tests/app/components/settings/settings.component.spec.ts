@@ -1028,6 +1028,7 @@ describe("SettingsComponent", () => {
 
     expect(boxes).toEqual([["Notes notifications", true], ["Reminder notifications", true]]);
     expect(settings.calls).toEqual(["set desktop.mutedModules [\"notes\"]"]);
+    expect(settings.bases).toEqual([[]]);
   });
 
   it("takes the next arrow press from the latest opacity while an earlier save answers", async () => {
@@ -1713,6 +1714,9 @@ describe("SettingsComponent", () => {
 
     expect([...row.querySelectorAll(".nol-checkbox-text")].map(t => t.textContent?.trim())).toEqual(["English (United States)"]);
     expect(row.querySelector(".nol-setting-row-note")?.textContent).toBe("None of this device's languages has a dictionary here, so words are checked in English (United States).");
+    await page.getByRole("checkbox", { name: "English (United States)" }).click();
+    expect(settings.calls).toEqual(['set desktop.spellCheckLanguages ["en-US"]']);
+    expect(settings.bases).toEqual([[]]);
   });
 
   it("shows the line a module sets under its setting until the module removes it", async () => {

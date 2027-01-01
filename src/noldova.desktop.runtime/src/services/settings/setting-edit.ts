@@ -17,8 +17,12 @@ export class SettingEdit {
     if (definition.type.accepts(base)) {
       if (definition.type.kind === SettingKind.KeyBindings)
         return SettingEdit.bindings(JsonReader.fromValue(base).toJson(), JsonReader.fromValue(value).toJson(), JsonReader.fromValue(current).toJson());
-      if (definition.type.kind === SettingKind.List && Array.isArray(base) && Array.isArray(value) && Array.isArray(current))
-        return SettingEdit.list(definition.name.text, base, value, current);
+      if (Array.isArray(base) && Array.isArray(value) && Array.isArray(current)) {
+        if (definition.type.kind === SettingKind.List)
+          return SettingEdit.list(definition.name.text, base, value, current);
+        if (definition.type.kind === SettingKind.Modules || definition.type.kind === SettingKind.Languages)
+          return SettingEdit.selection(base, value, current);
+      }
     }
     throw new SettingValueInvalidException(definition.name.text);
   }
@@ -32,6 +36,16 @@ export class SettingEdit {
       if (base[name] !== key)
         result.set(name, key);
     return Object.fromEntries(result);
+  }
+
+  private static selection(base: readonly JsonValue[], value: readonly JsonValue[], current: readonly JsonValue[]): readonly JsonValue[] {
+    const original = new Set(base);
+    const stored = new Set(current);
+    const result = new Set(value.filter(item => !original.has(item) || stored.has(item)));
+    for (const item of current)
+      if (!original.has(item))
+        result.add(item);
+    return [...result];
   }
 
   private static list(name: string, base: readonly JsonValue[], value: readonly JsonValue[], current: readonly JsonValue[]): readonly JsonValue[] {
