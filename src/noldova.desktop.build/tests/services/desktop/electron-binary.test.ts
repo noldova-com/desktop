@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { channel } from "node:diagnostics_channel";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -15,8 +17,11 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { Resources } from "../../../src/resources.js";
+import { ProcessRunner } from "../../../src/services/processes/process-runner.js";
 import { ElectronBinary } from "../../../src/services/desktop/electron-binary.js";
 import { DevelopmentFolderFixture } from "../../fixtures/development-folder.fixture.js";
+import { PausedClockFixture } from "../../fixtures/paused-clock.fixture.js";
+import { TarballServerFixture } from "../../fixtures/tarball-server.fixture.js";
 import { PausedTimersFixture } from "../../fixtures/paused-timers.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
 
@@ -70,12 +75,113 @@ export class ElectronBinaryTests {
 
     Assert.areEqual([
       ElectronBinaryTests.INSTALLING,
-      "Electron's binary could not be installed (attempt 1 of 4); trying again in 15 seconds.\n",
-      "Electron's binary could not be installed (attempt 2 of 4); trying again in 15 seconds.\n"
+      "Electron's binary could not be installed (attempt 1 of 7): exit code 1: TypeError: fetch failed. Trying again in 5 seconds.\n",
+      "Electron's binary could not be installed (attempt 2 of 7): exit code 1: Error: Response code 503 (Service Unavailable). Trying again in 15 seconds.\n"
     ].join(String.empty), chunks.join(String.empty));
-    Assert.areEqual(`${path.basename(process.execPath)} ${installer}`, [...new Set(runner.captured)].join("|"));
+    Assert.areEqual(1, new Set(runner.captured).size);
+    Assert.isTrue(runner.captured.every(t => t.startsWith(`${path.basename(process.execPath)} --import file:`) && t.endsWith(`electron-download-errors.js ${installer}`)));
     Assert.areEqual(3, runner.captured.length);
     Assert.areEqual("arm64|kept", [runner.environments[0]?.["npm_config_arch"], runner.environments[0]?.["SAMPLE_SETTING"]].join("|"));
+  }
+
+  @TestMethod
+  public async spreadsRepeatedNetworkFailuresOverTenMinutesAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeAsync(["node_modules", "electron", "install.js"], String.empty);
+    const attempts: number[] = [];
+    const runner = new ScriptedRunnerFixture(() => {
+      attempts.push(Date.now());
+      return new ProcessResult(1, String.empty, "Error: connect ECONNREFUSED");
+    });
+    const output = new PassThrough();
+    const chunks: string[] = [];
+    output.on("data", (t: Buffer) => chunks.push(t.toString()));
+
+    await Assert.throwsAsync(() => PausedClockFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(output), 5_000), BuildException);
+
+    const start = attempts[0] ?? 0;
+    Assert.areEqual("0,5000,20000,60000,150000,330000,600000", attempts.map(t => t - start).join());
+    Assert.areEqual(6, chunks.join(String.empty).split("ECONNREFUSED").length - 1);
+  }
+
+  @TestMethod
+  public async reportsOnlyTheNetworkCodeWithoutRequestDetailsAsync(): Promise<void> {
+    const errors = channel("undici:request:error");
+    const { ElectronDownloadErrors } = await import("../../../src/services/desktop/electron-download-errors.js");
+    const chunks: string[] = [];
+    const writing = mock.method(process.stderr, "write", (text: string) => {
+      chunks.push(text);
+      return true;
+    });
+    try {
+      errors.publish(null);
+      errors.publish({});
+      errors.publish({ error: new Error("request failed") });
+      errors.publish({ error: Object.assign(new Error("request failed"), { code: "ECONNREFUSED" }), request: "request details" });
+    }
+    finally {
+      errors.unsubscribe(ElectronDownloadErrors.report);
+      writing.mock.restore();
+    }
+
+    Assert.areEqual("ECONNREFUSED\n", chunks.join(String.empty));
+  }
+
+  @TestMethod
+  public async reportsTheNetworkCauseWhenTheInstallerPrintsOnlyTheStackAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await using server = await TarballServerFixture.inTurnAsync([request => request.socket.destroy()]);
+    await folder.writeAsync(["node_modules", "electron", "install.js"],
+      `fetch("${server.url}").catch(error => { console.error(error.stack); process.exitCode = 1; });`);
+    const runner = new ScriptedRunnerFixture(async (command, args) => {
+      if (server.requests() === 0) {
+        const result = await new ProcessRunner().captureAsync(command, args, folder.path, 30_000);
+        mock.timers.enable({ apis: ["setTimeout"] });
+        setImmediate(() => mock.timers.tick(5_000));
+        return result;
+      }
+      await ElectronBinaryTests.installElectronAsync(folder);
+      return ScriptedRunnerFixture.SUCCESS;
+    });
+    const output = new PassThrough();
+    const chunks: string[] = [];
+    output.on("data", (t: Buffer) => chunks.push(t.toString()));
+    try {
+      await new ElectronBinary(folder.path, runner).installAsync(output);
+    }
+    finally {
+      mock.timers.reset();
+    }
+
+    const text = chunks.join(String.empty);
+    Assert.isTrue(/UND_ERR_SOCKET|ECONNRESET/.test(text), text);
+    Assert.areEqual(2, runner.captured.length);
+  }
+
+  @TestMethod
+  public async stopsWhenTheUnderlyingNameCannotResolveAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeAsync(["node_modules", "electron", "install.js"], String.empty);
+    const runner = new ScriptedRunnerFixture(() => new ProcessResult(1, String.empty, "ENOTFOUND\nTypeError: fetch failed"));
+
+    const error = await Assert.throwsAsync(
+      () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(new PassThrough()), ElectronBinaryTests.PAUSE), BuildException);
+
+    Assert.isTrue(error.message.includes("ENOTFOUND"));
+    Assert.areEqual(1, runner.captured.length);
+  }
+
+  @TestMethod
+  public async stopsAtOnceOnAChecksumMismatchAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeAsync(["node_modules", "electron", "install.js"], String.empty);
+    const runner = new ScriptedRunnerFixture(() => new ProcessResult(1, String.empty, "Error: checksum mismatch"));
+
+    const failure = await Assert.throwsAsync(
+      () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(new PassThrough()), ElectronBinaryTests.PAUSE), BuildException);
+
+    Assert.isTrue(failure.message.includes("checksum mismatch"));
+    Assert.areEqual(1, runner.captured.length);
   }
 
   @TestMethod
@@ -87,8 +193,8 @@ export class ElectronBinaryTests {
     const error = await Assert.throwsAsync(
       () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(new PassThrough()), ElectronBinaryTests.PAUSE), BuildException);
 
-    Assert.areEqual("Electron's binary could not be installed in 4 attempts; the last failed with exit code 1: TypeError: fetch failed.", error.message);
-    Assert.areEqual(4, runner.captured.length);
+    Assert.areEqual("Electron's binary could not be installed in 7 attempts; the last failed with exit code 1: TypeError: fetch failed.", error.message);
+    Assert.areEqual(7, runner.captured.length);
   }
 
   @TestMethod
