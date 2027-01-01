@@ -1498,7 +1498,7 @@ export class Resources {
   public static readonly resumeAgentsLabel: string = "Resume";
   public static readonly resumeAgentControlCommand: string = "desktop.resumeAgentControl";
   public static readonly stopAgentControlCommand: string = "desktop.stopAgentControl";
-  public static readonly stopKeyWaylandNote: string = "On Wayland, this key may work only in this app. If you have a tray icon, you can also use Stop agents there.";
+  public static readonly stopKeyWaylandNote: string = "On Wayland, this key may work only in this app.";
   public static readonly moduleContributionKinds: readonly (readonly [string, string])[] = [
     [Resources.commandsKind, "Commands"],
     [Resources.settingsKind, "Settings"],

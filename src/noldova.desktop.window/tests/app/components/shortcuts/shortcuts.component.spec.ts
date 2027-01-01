@@ -221,7 +221,7 @@ describe("ShortcutsComponent", () => {
     });
 
   for (const [platform, note] of [
-    ["linux", "On Wayland, this key may work only in this app. If you have a tray icon, you can also use Stop agents there."],
+    ["linux", "On Wayland, this key may work only in this app."],
     ["win32", null]
   ] as const)
     it(`says under the stop key's id ${Object.isNull(note) ? "nothing" : "that it may work only in this app on Wayland"} on ${platform}, and nothing under other commands`, async () => {
