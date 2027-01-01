@@ -14,7 +14,6 @@ import type { IFindInPageOptions } from "../interfaces/i-find-in-page-options.js
 import type { IIsolatedScript } from "../interfaces/i-isolated-script.js";
 import type { IWebViewBoxRequest } from "../interfaces/i-web-view-box-request.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
-import type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 import type { IWebViewDialog } from "../interfaces/i-web-view-dialog.js";
 import type { IWebViewKeyEvent } from "../interfaces/i-web-view-key-event.js";
 import type { IWebViewMenuFrame } from "../interfaces/i-web-view-menu-frame.js";
@@ -27,6 +26,7 @@ import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import type { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { ElectronPopUpWindow } from "./electron-pop-up-window.js";
+import { ElectronWebViewDebugger } from "./electron-web-view-debugger.js";
 import type { WebViewEngineGate } from "./web-view-engine-gate.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 import { WebViewLinkSearch } from "./web-view-link-search.js";
@@ -38,15 +38,15 @@ export class ElectronWebViewContents implements IWebViewContents {
   private readonly gate: WebViewEngineGate;
 
   public readonly id: number;
-  public readonly debugger: IWebViewDebugger;
+  public readonly debugger: ElectronWebViewDebugger;
 
-  public constructor(page: WebContents, gate: WebViewEngineGate) {
+  public constructor(page: WebContents, gate: WebViewEngineGate, isPopUp: boolean = false) {
     this.page = page;
     this.gate = gate;
     this.history = page.navigationHistory;
     this.events = page;
     this.id = page.id;
-    this.debugger = page.debugger;
+    this.debugger = new ElectronWebViewDebugger(page.debugger, isPopUp);
   }
 
   public loadURL(url: string, form: WebViewSentForm | null = null): Promise<void> {
@@ -250,8 +250,8 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public async sendMouseEvent(event: IWebViewMouseEvent, scale: number = 1): Promise<boolean> {
-    if (this.page.debugger.isAttached()) {
-      await this.page.debugger.sendCommand(Resources.dispatchMouseEventMethod, new WebViewMouseCommand(event, this.page.getZoomFactor() * scale).toParams()).catch(() => undefined);
+    if (this.debugger.isAttached()) {
+      await this.debugger.sendCommand(Resources.dispatchMouseEventMethod, new WebViewMouseCommand(event, this.page.getZoomFactor() * scale).toParams()).catch(() => undefined);
       return true;
     }
     const held = event.type === Resources.mouseDownType ? [Resources.heldButtonModifiers[event.button]] : [];
@@ -343,13 +343,13 @@ export class ElectronWebViewContents implements IWebViewContents {
   }
 
   public async executeJavaScriptInNamedWorld(worldName: string, code: string, isPress: boolean = false): Promise<unknown> {
-    const tree = await this.page.debugger.sendCommand(Resources.getFrameTreeMethod, {});
-    const world = await this.page.debugger.sendCommand(Resources.createIsolatedWorldMethod,
+    const tree = await this.debugger.sendCommand(Resources.getFrameTreeMethod, {});
+    const world = await this.debugger.sendCommand(Resources.createIsolatedWorldMethod,
       { [Resources.frameIdField]: tree.frameTree.frame.id, [Resources.worldNameField]: worldName });
     if (worldName === Resources.linkRecordWorld && code === Resources.linkRecordScript)
-      await this.page.debugger.sendCommand(Resources.addBindingMethod,
+      await this.debugger.sendCommand(Resources.addBindingMethod,
         { [Resources.nameField]: Resources.linkBinding, [Resources.executionContextNameField]: worldName }).catch(() => undefined);
-    const evaluated = await this.page.debugger.sendCommand(Resources.evaluateMethod,
+    const evaluated = await this.debugger.sendCommand(Resources.evaluateMethod,
       { [Resources.contextIdField]: world.executionContextId, [Resources.expressionField]: code, [Resources.returnByValueField]: true, [Resources.userGestureField]: isPress });
     return evaluated.result.value;
   }
