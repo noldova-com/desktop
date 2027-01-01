@@ -1369,7 +1369,8 @@ export class RuntimeHostTests {
       await WaitFixture.reachAsync("the look for the process", () => table.reads === 1);
       const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
       listed.resolve(String.empty);
-      await RuntimeHostFixture.callAsync(connection, "main:1", ShellMethods.work, null);
+      await WaitFixture.reachAsync("the launcher's end in the log", async () => (await readFile(fixture.dataDirectory.runtimeLog, "utf8")).includes(
+        "The process that started the runtime ended, so the runtime stops once nothing uses it."));
       const whileConnected = await WaitFixture.isPendingAsync(host.waitForStopAsync());
 
       if (hasNewClient)
