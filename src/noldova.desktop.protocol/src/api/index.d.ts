@@ -559,7 +559,12 @@ export declare enum WebViewPermission {
   /**
    * Reading what the person copied.
    */
-  ClipboardRead = "ClipboardRead"
+  ClipboardRead = "ClipboardRead",
+
+  /**
+   * Playing protected content, such as a film of a streaming service, in an app whose engine can play it.
+   */
+  ProtectedContent = "ProtectedContent"
 }
 
 /**

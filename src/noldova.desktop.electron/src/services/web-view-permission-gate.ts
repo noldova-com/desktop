@@ -21,6 +21,8 @@ import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 
 export class WebViewPermissionGate {
+  private static readonly DEVICES: ReadonlySet<WebViewPermission> = new Set([WebViewPermission.Camera, WebViewPermission.Microphone]);
+
   private readonly declared: readonly WebViewPermission[];
   private readonly book: WebViewPermissionBook;
   private readonly readState: () => IWebViewPermissionState;
@@ -122,8 +124,9 @@ export class WebViewPermissionGate {
       return false;
     if (controls !== this.controls || (isReading && !this.isPersons(relays)))
       return this.refuseFor(Resources.permissionRequest, permissions, request);
-    if (!isReading) {
-      this.devices = new Set([...this.devices, ...permissions]);
+    const devices = permissions.filter(t => WebViewPermissionGate.DEVICES.has(t));
+    if (devices.length > 0) {
+      this.devices = new Set([...this.devices, ...devices]);
       this.devicesOrigin = origin;
     }
     if (undecided.length === 0)

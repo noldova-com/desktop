@@ -20,6 +20,8 @@ export class WebViewPermissionNames {
   public static read(permission: string, media: readonly string[]): readonly WebViewPermission[] {
     if (permission === Resources.clipboardReadPermission)
       return [WebViewPermission.ClipboardRead];
+    if (permission === Resources.protectedContentPermission)
+      return [WebViewPermission.ProtectedContent];
     if (permission !== Resources.mediaPermission || !media.every(t => WebViewPermissionNames.MEDIA.has(t)))
       return [];
     return [...WebViewPermissionNames.MEDIA].filter(([name]) => media.includes(name)).map(([, t]) => t);

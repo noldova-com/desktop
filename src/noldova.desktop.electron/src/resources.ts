@@ -226,6 +226,10 @@ export class Resources {
   public static readonly localNetworkPermissions: readonly string[] = ["local-network", "loopback-network", "local-network-access"];
   public static readonly clipboardReadPermission: string = "clipboard-read";
   public static readonly mediaPermission: string = "media";
+  public static readonly protectedContentPermission: string = "mediaKeySystem";
+  public static readonly componentsField: string = "components";
+  public static readonly componentsReadyField: string = "whenReady";
+  public static readonly componentErrorsField: string = "errors";
   public static readonly videoMedia: string = "video";
   public static readonly audioMedia: string = "audio";
   public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";
@@ -3062,6 +3066,10 @@ export class Resources {
 
   public static get aboutTitle(): string {
     return `About ${Resources.applicationName}`;
+  }
+
+  public static formatComponentsNotReady(errors: readonly string[]): string {
+    return `The engine could not get the parts it loads at the start, so what needs them, such as protected content, may not work until a later start: ${errors.join("; ")}`;
   }
 
   public static formatMicrophonePlaceInvalid(reason: string): string {

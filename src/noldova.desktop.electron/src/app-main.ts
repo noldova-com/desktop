@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
 import { promisify } from "node:util";
 
-import {
+import engine, {
   BrowserWindow, Menu, Notification, Tray, app, autoUpdater, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, protocol, safeStorage, screen, session, shell,
   powerMonitor, powerSaveBlocker, systemPreferences, utilityProcess
 } from "electron";
@@ -47,6 +47,7 @@ import { ElectronMicrophone } from "./services/electron-microphone.js";
 import { ElectronWebViewEngine } from "./services/electron-web-view-engine.js";
 import { ElectronWindowCover } from "./services/electron-window-cover.js";
 import { ElectronWindowLayer } from "./services/electron-window-layer.js";
+import { EngineComponents } from "./services/engine-components.js";
 import { FeedRequestGuard } from "./services/feed-request-guard.js";
 import { FeedSession } from "./services/feed-session.js";
 import { FeedUpdater } from "./services/feed-updater.js";
@@ -177,6 +178,7 @@ await MainProcess.startAsync(
     safeStorage,
     powerSaveBlocker,
     powerMonitor,
+    components: EngineComponents.find(engine),
     createWindow: t => new BrowserWindow(t),
     createLayer: t => new ElectronWindowLayer(t.id),
     createCover: t => ElectronWindowCover.create(t.id)

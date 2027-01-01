@@ -79,6 +79,28 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("never answered", 0)
+  @TestData("refused", 1)
+  public async opensItsWindowWithoutWaitingForTheEnginesParts(way: string, failures: number): Promise<void> {
+    const electron = new FakeElectron();
+    const process = new FakeMainProcessEnvironment("linux");
+    let asked = 0;
+    electron.components = {
+      whenReady: () => {
+        asked += 1;
+        return way === "refused" ? Promise.reject(new Error("Update check error")) : Promise.withResolvers<void>().promise;
+      }
+    };
+
+    await MainProcessStartFixture.startAsync(electron, process);
+    await electron.app.becomeReadyAsync();
+    await Condition.waitAsync(() => electron.windows.length === 1);
+
+    Assert.areEqual(1, asked);
+    Assert.areEqual(failures, MainProcessStartFixture.readErrors(process, "The engine could not get the parts it loads at the start").length);
+  }
+
+  @TestMethod
   public async makesEveryCallElectronAllowsOnlyBeforeReadyBeforeItsFirstAwait(): Promise<void> {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("linux");

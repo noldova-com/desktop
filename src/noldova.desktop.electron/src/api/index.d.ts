@@ -10506,6 +10506,19 @@ export interface IMicrophoneListener {
 }
 
 /**
+ * The parts that an engine gets by itself as it starts. The main process waits for them only to write a failure to its
+ * log; no window waits.
+ */
+export interface IEngineComponents {
+  /**
+   * Waits until every part is there.
+   *
+   * @returns A promise that resolves once they are, and rejects when one can't be had.
+   */
+  whenReady(): Promise<unknown>;
+}
+
+/**
  * The parts of Electron's main-process API the main process uses, which the real modules satisfy and package tests replace
  * with fakes.
  */
@@ -10518,6 +10531,12 @@ export interface IElectron {
    * the microphone for its own window.
    */
   readonly microphone?: IMicrophoneHost;
+
+  /**
+   * The parts an engine gets at its first start, such as the one that plays protected content; left out by an engine
+   * that has none, as Electron's own.
+   */
+  readonly components?: IEngineComponents | undefined;
 
   /**
    * The application's lifecycle.

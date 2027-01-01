@@ -837,6 +837,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A dialog the barrier needs waits for Electron to be ready, and a start the barrier refuses exits without starting the runtime.
   On Windows the runtime starts through an Electron utility process, which Electron creates only once it is ready, so there the start's own work runs at once and the runtime process waits for Electron to be ready.
   Until the window is open, the main process holds the start's state and the runtime's events; the window then reads the current state as it loads, as any window does, and gets the held events in order, so it works the same whether the runtime is ready before it or after, and its saved bounds are restored once.
+- Some builds of Electron get a part of their own as they start, such as the one that plays protected content.
+  The main process takes that result itself: no window waits for it, and a part that can't be had is a line in the log, which names each reason.
 - A new window is 1280 by 800 pixels, at most nine tenths of the primary display's work area on each side, and centred; saved bounds keep their size where they fit, and the window is never smaller than 640 by 480 pixels.
   A window manager that sizes it smaller anyway, such as a tiling one, gets it saved at that minimum.
   Saved bounds whose top row has less than 160 pixels on any display's work area, such as above the top of the only display or all but a sliver past its side, move by the least into the work area of the display that shows most of them, so the window row stays in reach.

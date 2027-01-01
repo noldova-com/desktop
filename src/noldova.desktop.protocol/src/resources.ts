@@ -667,7 +667,7 @@ export class Resources {
   public static readonly webViewKeyNameInvalid: string = "A declared key's name must start with a lowercase letter followed by letters and digits.";
   public static readonly webViewKeysRepeated: string = `A web view declaration names each key once across its keys and loading keys, and gives each key once on each platform, with at most ${Resources.webViewKeysLimit} names in all.`;
   public static readonly webViewPermissionsRepeated: string = "The permissions of a web view declaration must differ.";
-  public static readonly webViewPermissionUnknown: string = "A web view permission must be Camera, Microphone or ClipboardRead.";
+  public static readonly webViewPermissionUnknown: string = "A web view permission must be Camera, Microphone, ClipboardRead or ProtectedContent.";
   public static readonly webViewSiteOriginInvalid: string = "A site must be an origin, such as https://example.com.";
   public static readonly webViewZoomInvalid: string = `A web view's zoom must be from ${Resources.webViewZoomMinimum} to ${Resources.webViewZoomMaximum}.`;
   public static readonly webViewZoomHostsInvalid: string = `The zooms of hosts must be at most ${Resources.webViewZoomHostsLimit}, each from ${Resources.webViewZoomMinimum} to `
