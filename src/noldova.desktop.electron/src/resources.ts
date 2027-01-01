@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
+import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewCertificateProblem, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -136,6 +136,7 @@ export class Resources {
   public static readonly webViewPermissionsChannel: string = "desktop:webViewPermissions";
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
+  public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
@@ -1109,6 +1110,18 @@ export class Resources {
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
   public static readonly isPdfHiddenField: string = "isPdfHidden";
+  public static readonly isUntrustedField: string = "isUntrusted";
+  public static readonly certificateField: string = "certificate";
+  public static readonly isStrictField: string = "isStrict";
+  public static readonly fingerprintField: string = "fingerprint";
+  public static readonly engineErrorPrefix: RegExp = /^net::/;
+  public static readonly certificateProblems: ReadonlyMap<string, WebViewCertificateProblem> = new Map([
+    ["ERR_CERT_AUTHORITY_INVALID", WebViewCertificateProblem.Untrusted],
+    ["ERR_CERT_DATE_INVALID", WebViewCertificateProblem.Expired],
+    ["ERR_CERT_COMMON_NAME_INVALID", WebViewCertificateProblem.WrongName]
+  ]);
+  public static readonly openableCertificateErrors: readonly string[] = [...Resources.certificateProblems.keys(),
+    "ERR_CERT_WEAK_SIGNATURE_ALGORITHM", "ERR_CERT_WEAK_KEY", "ERR_CERT_VALIDITY_TOO_LONG", "ERR_CERTIFICATE_TRANSPARENCY_REQUIRED"];
   public static readonly requestField: string = "request";
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
@@ -2274,6 +2287,7 @@ export class Resources {
     webViewPermissions: Resources.webViewPermissionsChannel,
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
+    webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -5730,6 +5744,10 @@ export class Resources {
 
   public static formatHostPage(host: string): string {
     return `http://${host}/`;
+  }
+
+  public static formatStrictCheck(host: string, id: string): string {
+    return `http://${host}/${id}`;
   }
 
   public static formatSubdomainSuffix(hostname: string): string {

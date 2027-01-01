@@ -36,6 +36,7 @@ export { WebViewPermissionSetting } from "../enums/web-view-permission-setting.j
 export { WebViewReferrer } from "../enums/web-view-referrer.js";
 export { WebViewResourceType } from "../enums/web-view-resource-type.js";
 export { WebViewSleepAnswer } from "../enums/web-view-sleep-answer.js";
+export { WebViewCertificateProblem } from "../enums/web-view-certificate-problem.js";
 export { WebViewToolsDock } from "../enums/web-view-tools-dock.js";
 export { WebViewThirdPartyCookies } from "../enums/web-view-third-party-cookies.js";
 export { WebViewVerdict } from "../enums/web-view-verdict.js";

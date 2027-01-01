@@ -91,7 +91,7 @@ LICENSE file in the root directory of this source tree.
             [query]="query()" [modules]="isMutedModules(definition) ? notifyingModules() : modules()" [isInverse]="isMutedModules(definition)" [canRun]="canRun(definition)"
             [languages]="spelling.options()" [note]="noteFor(definition)" [noteAction]="settingNotes.readAction(definition.name.text)"
             [canRunNote]="canRunNote(definition)" (noteRun)="runNote($event)"
-            [draft]="draftFor(definition)" [isRequired]="isFormat(definition)" [supplied]="settingOptions.read(definition.name.text)"
+            [draft]="draftFor(definition)" [isPending]="isPending(definition)" [isRequired]="isFormat(definition)" [supplied]="settingOptions.read(definition.name.text)"
             [check]="settingChecks.read(definition.name.text)" (changed)="change(definition, $event)" (drafted)="draft(definition, $event)" (reset)="reset(definition)" (run)="run(definition)" />
         }
       </div>

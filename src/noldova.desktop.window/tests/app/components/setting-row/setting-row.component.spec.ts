@@ -475,6 +475,19 @@ describe("SettingRowComponent", () => {
     expect([changes, drafts]).toEqual([[], []]);
   });
 
+  it("leaves Enter to the input method while composing and skips Enter on an untouched field", async () => {
+    const field = DomFixture.oneOf(render(SettingsFixture.greeting), "input", HTMLInputElement);
+    field.focus();
+    await userEvent.keyboard("{Enter}");
+    field.value = "Midday";
+    field.dispatchEvent(new Event("input"));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+
+    expect(changes).toEqual([]);
+    field.blur();
+    expect(changes).toEqual(["Midday"]);
+  });
+
   it("changes text when the field is committed", () => {
     const row = render(SettingsFixture.greeting);
     const field = DomFixture.oneOf(row, "input", HTMLInputElement);

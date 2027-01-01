@@ -41,6 +41,8 @@ export interface IWebViewHandle {
   setDownloadsAsync(choice: WebViewDownloads): Promise<void>;
 
   answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
+
+  openUntrustedAsync?(question: string): Promise<boolean>;
   answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean>;
   getZoomAsync(): Promise<number>;
   setZoomAsync(factor: number): Promise<number>;
