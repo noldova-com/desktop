@@ -6,10 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { LibraryCopy } from "../models/library-copy.js";
+import type { IPseudoTerminalLibrary } from "./i-pseudo-terminal-library.js";
 
 export interface ILibraryCopies {
-  acquireAsync(moduleId: string, libraryUrl: string): Promise<LibraryCopy>;
-
-  releaseAsync(folder: string): Promise<void>;
+  loadAsync(moduleId: string, libraryUrl: string): Promise<IPseudoTerminalLibrary>;
 }

@@ -26,7 +26,7 @@ import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, No
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
-  LaunchException, type LaunchSettings, type LeftoverRuntime, type ProcessPresence, type ProductTrayItem, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
+  LaunchException, type LaunchSettings, type LeftoverRuntime, type ProcessPresence, type ProductTrayItem, type RunningTerminalHost, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
 } from "@noldova/desktop.runtime";
 
 export { LinkPolicy } from "@noldova/desktop.protocol";
@@ -1136,6 +1136,8 @@ export declare class UpdateStop {
    * `UpdateBackup.createAsync` of `@noldova/desktop.runtime` by default.
    * @param requireSpaceAsync Checks, before the first copy, that each drive has the space for all the databases it gets a
    * copy of; `UpdateBackup.requireSpaceAsync` of `@noldova/desktop.runtime` by default.
+   * @param requireListedAsync Checks, before anything stops, that the update waits for every terminal host it has to in a
+   * recorded data directory, as `UpdateTargetConnector.requireListedAsync` does; checks nothing by default.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -1163,7 +1165,8 @@ export declare class UpdateStop {
     restart: AppImageRestart | null,
     log: (text: string) => void,
     backUpAsync?: (dataDirectory: string) => Promise<unknown>,
-    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>);
+    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>,
+    requireListedAsync?: (dataDirectory: string, processes: readonly UpdateProcess[]) => Promise<void>);
 
   /**
    * Stops the installation for an update and calls the handoff. It asks about work in progress, holds the launch barrier
@@ -1267,6 +1270,9 @@ export declare class UpdateTargetConnector {
    * @param presence Identifies the runtime's process.
    * @param now Reads the current time, in milliseconds.
    * @param wait Resolves after the given number of milliseconds.
+   * @param listHostsAsync Lists the terminal hosts that run in a data directory; `RunningTerminalHost.listAsync` of
+   * `@noldova/desktop.runtime` by default.
+   * @param platform The platform, as `process.platform` names it, the running one by default.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -1286,7 +1292,9 @@ export declare class UpdateTargetConnector {
     createLauncher: (dataDirectory: DataDirectory) => IRuntimeLauncher,
     presence: Pick<ProcessPresence, "stampAsync">,
     now: () => number,
-    wait: (milliseconds: number) => Promise<void>);
+    wait: (milliseconds: number) => Promise<void>,
+    listHostsAsync?: (dataDirectory: DataDirectory) => Promise<readonly RunningTerminalHost[]>,
+    platform?: string);
 
   /**
    * Connects to the data directory's runtime; where none runs but the
@@ -1310,6 +1318,25 @@ export declare class UpdateTargetConnector {
    * ```
    */
   public connectAsync(root: string, onChange: () => void, onResumed: () => void): Promise<IUpdateTarget | null>;
+
+  /**
+   * Requires that every terminal host of this build that the installation runs in the data directory is among the processes the
+   * update waits for, and on Windows that none of another version runs there.
+   *
+   * @param root The data directory's root.
+   * @param processes The processes the update waits for.
+   * @returns A promise that resolves when it is so.
+   * @throws {UpdateStopException} Rejected with a readable reason when it isn't, or can't be known.
+   * @example
+   * ```ts
+   * import type { UpdateTargetConnector } from "@noldova/desktop.electron";
+   *
+   * export function requireAsync(connector: UpdateTargetConnector): Promise<void> {
+   *   return connector.requireListedAsync("/home/person/.noldova-desktop", []);
+   * }
+   * ```
+   */
+  public requireListedAsync(root: string, processes: readonly UpdateProcess[]): Promise<void>;
 }
 
 /**
@@ -16953,6 +16980,7 @@ export declare class UpdateRefusedException extends UpdateStopException {
    *
    * @param dataDirectory The data folder.
    * @param failure The runtime's answer.
+   * @param options What led to it, as the cause, if anything.
    * @example
    * ```ts
    * import { Failure, FailureCode } from "@noldova/desktop.protocol";
@@ -16961,7 +16989,7 @@ export declare class UpdateRefusedException extends UpdateStopException {
    * export const failure: UpdateRefusedException = new UpdateRefusedException("/home/person/data", new Failure(FailureCode.Conflict, "Work is running."));
    * ```
    */
-  public constructor(dataDirectory: string, failure: Failure);
+  public constructor(dataDirectory: string, failure: Failure, options?: ExceptionOptions);
 }
 
 /**

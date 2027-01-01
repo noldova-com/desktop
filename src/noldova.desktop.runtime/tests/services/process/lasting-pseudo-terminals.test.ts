@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
-  LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, PseudoTerminalKeyTakenException,
+  LastingPseudoTerminalOptions, MethodFailureException, PosixProcessApi, ProcessClock, ProcessStartFailedException, ProcessSupervisor, PseudoTerminalHostChangedException, PseudoTerminalKeyTakenException,
   PseudoTerminalNotFoundException, PseudoTerminalRequest, PseudoTerminalStopOutcome, TerminalHostUnreachableException, UpdatePreparingException, WindowsProcessApi
 } from "@noldova/desktop.runtime";
 
@@ -487,6 +487,69 @@ export class LastingPseudoTerminalsTests {
     Assert.isNotNull(running);
     Assert.areEqual(1, running.runtimeRuns);
     Assert.isNull(ended);
+  }
+
+  @TestMethod
+  public async neverShowsOrEndsAShellOfAnotherHostWithTheSameKey(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using first = await HeldTerminalLinkFixture.createAsync();
+    await using second = await HeldTerminalLinkFixture.createAsync();
+    let current = first;
+    const connector = new ScriptedConnectorFixture(t => current.connectAsync(t), t => current.findAsync(t));
+    const processes = LastingPseudoTerminalsTests.create(settings, connector);
+    const other = LastingPseudoTerminalsTests.create(settings, second);
+    const moduleId = ProcessSupervisorFixture.MODULE;
+    const started = await processes.startPseudoTerminalAsync(moduleId, LastingPseudoTerminalsTests.request(first, "shell-1"));
+    await other.startPseudoTerminalAsync(moduleId, LastingPseudoTerminalsTests.request(second, "shell-1"));
+    const before = await processes.readLastingPseudoTerminalsAsync(moduleId);
+    const attached = await processes.attachPseudoTerminalAsync(moduleId, "shell-1", before.host?.id);
+    const listOther = async (): Promise<string> => (await other.listLastingPseudoTerminalsAsync(moduleId)).map(t => `${t.key} ${t.isEnding}`).join();
+
+    current = second;
+    first.host.requestStop();
+    await first.host.waitForStopAsync();
+    await attached.terminal.exited;
+    const after = await processes.readLastingPseudoTerminalsAsync(moduleId);
+    const attaching = await Assert.throwsAsync(() => processes.attachPseudoTerminalAsync(moduleId, "shell-1", before.host?.id), PseudoTerminalHostChangedException);
+    const forgetting = await Assert.throwsAsync(() => processes.forgetPseudoTerminalAsync(moduleId, "shell-1", before.host?.id), PseudoTerminalHostChangedException);
+    for (const terminal of [started, attached.terminal])
+      await terminal.stopAsync().catch(() => undefined);
+    const kept = await listOther();
+    await processes.forgetPseudoTerminalAsync(moduleId, "shell-1", after.host?.id);
+    const left = await listOther();
+    await other.stopAllAsync(true);
+    await second.host.waitForStopAsync();
+
+    Assert.areEqual("shell-1", before.records.map(t => t.key).join());
+    Assert.areEqual("shell-1", after.records.map(t => t.key).join());
+    Assert.areNotEqual(before.host?.id, after.host?.id);
+    Assert.areEqual("shell-1 shell-1", `${attaching.key} ${forgetting.key}`);
+    Assert.areEqual("shell-1 false", kept);
+    Assert.areEqual(String.empty, left);
+    await Assert.throwsAsync(() => processes.forgetPseudoTerminalAsync(moduleId, "shell-1", after.host?.id), PseudoTerminalHostChangedException);
+  }
+
+  @TestMethod
+  public async saysThatOthersMayRunUnlessItIsSureThatNoneDoes(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    const find = (): Promise<null> => Promise.resolve(null);
+    const start = (): Promise<never> => Promise.reject(new Error("no start"));
+    const readAsync = async (hasOthersAsync?: () => Promise<boolean>): Promise<boolean> => {
+      const connector: ITerminalHostConnector = new ScriptedConnectorFixture(start, find);
+      if (Object.isUndefined(hasOthersAsync))
+        delete connector.hasOtherHostsAsync;
+      else
+        connector.hasOtherHostsAsync = hasOthersAsync;
+      const list = await LastingPseudoTerminalsTests.create(settings, connector).readLastingPseudoTerminalsAsync(ProcessSupervisorFixture.MODULE);
+      Assert.isNull(list.host);
+      Assert.areEqual(0, list.records.length);
+      return list.mayOthersRun;
+    };
+
+    Assert.isTrue(await readAsync());
+    Assert.isTrue(await readAsync(() => Promise.resolve(true)));
+    Assert.isTrue(await readAsync(() => Promise.reject(new Error("no list"))));
+    Assert.isFalse(await readAsync(() => Promise.resolve(false)));
   }
 
   private static async countAsync(processes: ProcessSupervisor): Promise<string> {

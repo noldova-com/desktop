@@ -13,6 +13,7 @@ import { type Event, FailureCode, type QualifiedName } from "@noldova/desktop.pr
 
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
 import type { ILibraryCopies } from "../../../src/interfaces/i-library-copies.js";
+import type { IPseudoTerminalLibrary } from "../../../src/interfaces/i-pseudo-terminal-library.js";
 import type { IPseudoTerminalExit } from "../../../src/interfaces/i-pseudo-terminal-exit.js";
 import type { IPseudoTerminalHandle } from "../../../src/interfaces/i-pseudo-terminal-handle.js";
 import type { IPseudoTerminalOptions } from "../../../src/interfaces/i-pseudo-terminal-options.js";
@@ -25,7 +26,6 @@ import { HeldTerminalSignal } from "../../../src/models/held-terminal-signal.js"
 import { HeldTerminalSize } from "../../../src/models/held-terminal-size.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
 import { HeldTerminalText } from "../../../src/models/held-terminal-text.js";
-import { LibraryCopy } from "../../../src/models/library-copy.js";
 import { RequestContext } from "../../../src/models/request-context.js";
 import { MethodRegistry } from "../../../src/services/registry/method-registry.js";
 import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
@@ -110,23 +110,18 @@ class FakeCopies implements ILibraryCopies {
   public isSpawnBroken: boolean = false;
   public isStalled: boolean = false;
 
-  public acquireAsync(moduleId: string, libraryUrl: string): Promise<LibraryCopy> {
-    this.calls.push(`acquire ${moduleId} ${libraryUrl}`);
+  public loadAsync(moduleId: string, libraryUrl: string): Promise<IPseudoTerminalLibrary> {
+    this.calls.push(`load ${moduleId} ${libraryUrl}`);
     if (this.isStalled)
-      return Promise.withResolvers<LibraryCopy>().promise;
-    return Promise.resolve(new LibraryCopy(`/copies/${moduleId}`, {
+      return Promise.withResolvers<IPseudoTerminalLibrary>().promise;
+    return Promise.resolve({
       spawn: (file, args, options) => {
         if (this.isSpawnBroken)
           throw new Error("The library broke.");
         this.spawned.push(new SpawnCall(file, args, options));
         return this.handle;
       }
-    }));
-  }
-
-  public releaseAsync(folder: string): Promise<void> {
-    this.calls.push(`release ${folder}`);
-    return Promise.resolve();
+    });
   }
 }
 
@@ -150,7 +145,7 @@ export class HeldTerminalsTests {
     Assert.areEqual("A pseudo-terminal with the key shell-1 is already held.", taken.failure.message);
     Assert.areEqual(2, terminals.count);
     Assert.areEqual(2, changes);
-    Assert.areEqual("acquire notes file:///modules/notes/node-pty/lib/index.js", copies.calls[0]);
+    Assert.areEqual("load notes file:///modules/notes/node-pty/lib/index.js", copies.calls[0]);
     Assert.areEqual("/bin/bash", copies.spawned[0]?.file);
     Assert.areEqual(JSON.stringify(["-l"]), JSON.stringify(copies.spawned[0]?.args));
     Assert.areEqual("cmd /k", copies.spawned[1]?.args);
@@ -238,7 +233,7 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
-  public async releasesTheCopyAndReportsAStartTheLibraryRefuses(): Promise<void> {
+  public async reportsAStartTheLibraryRefuses(): Promise<void> {
     const copies = new FakeCopies();
     copies.isSpawnBroken = true;
     const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
@@ -247,7 +242,7 @@ export class HeldTerminalsTests {
 
     Assert.areEqual(FailureCode.Unavailable, refused.failure.code);
     Assert.isTrue(refused.failure.message.startsWith("The held pseudo-terminal did not start: Error: The library broke."), refused.failure.message);
-    Assert.areEqual("release /copies/notes", copies.calls[1]);
+    Assert.areEqual(1, copies.calls.length);
     Assert.areEqual(0, terminals.count);
   }
 
@@ -398,7 +393,7 @@ export class HeldTerminalsTests {
 
     Assert.areEqual(JSON.stringify({ exitCode: 0, signal: 15 }), JSON.stringify(exited?.exit?.toJson()));
     Assert.areEqual(`1 terminals.exited ${JSON.stringify({ module: "notes", key: "shell-1", exit: { exitCode: 0, signal: 15 } })}`, sent[0]);
-    Assert.areEqual("release /copies/notes", copies.calls[1]);
+    Assert.areEqual(1, copies.calls.length);
     Assert.areEqual(0, handle.calls.length);
     Assert.areEqual("Ended", forgotten);
     Assert.areEqual(FailureCode.NotFound, gone.failure.code);
@@ -425,10 +420,9 @@ export class HeldTerminalsTests {
     Assert.areEqual(0, terminals.count);
     Assert.areEqual(1, copies.handle.dataListenerCount);
     Assert.areEqual(FailureCode.NotFound, (await starting).failure.code);
-    Assert.areEqual("release /copies/notes", copies.calls[1]);
     copies.handle.end({ exitCode: 0 });
     await HeldTerminalsTests.settleAsync();
-    Assert.areEqual(2, copies.calls.length);
+    Assert.areEqual(1, copies.calls.length);
     copies.handle = new FakeHandle(7);
     Assert.areEqual(7, await terminals.startAsync(HeldTerminalsTests.start([]), 1));
   }
@@ -538,7 +532,7 @@ export class HeldTerminalsTests {
   }
 
   @TestMethod
-  public async startsNothingMoreOnceItEndsAllAndReleasesTheCopyOfAStartUnderWay(): Promise<void> {
+  public async startsNothingMoreOnceItEndsAllNorTheStartUnderWay(): Promise<void> {
     const copies = new FakeCopies();
     const terminals = new HeldTerminals(copies, "linux", () => true, () => undefined, HeldTerminalEnderFixture.create());
 
@@ -551,7 +545,7 @@ export class HeldTerminalsTests {
       Assert.areEqual("The terminal host is stopping, so it starts no pseudo-terminal.", refused.failure.message);
     }
     Assert.areEqual(0, copies.spawned.length);
-    Assert.areEqual("acquire notes file:///modules/notes/node-pty/lib/index.js|release /copies/notes", copies.calls.join("|"));
+    Assert.areEqual("load notes file:///modules/notes/node-pty/lib/index.js", copies.calls.join("|"));
     Assert.areEqual(0, terminals.count);
   }
 

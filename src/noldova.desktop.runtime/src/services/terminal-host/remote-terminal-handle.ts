@@ -33,6 +33,7 @@ export class RemoteTerminalHandle implements IPseudoTerminalHandle {
   private isDetached: boolean = false;
 
   public readonly name: HeldTerminalName;
+  public hostId: string | null = null;
 
   public constructor(name: HeldTerminalName, send: (method: QualifiedName, payload: JsonValue) => void) {
     this.name = name;
@@ -65,7 +66,8 @@ export class RemoteTerminalHandle implements IPseudoTerminalHandle {
     return { dispose: () => this.exitListeners.delete(listener) };
   }
 
-  public open(processId: number, after: number): void {
+  public open(processId: number, after: number, hostId: string | null = null): void {
+    this.hostId = hostId;
     this.processId = processId;
     this.after = after;
     for (const output of this.pending.splice(0))

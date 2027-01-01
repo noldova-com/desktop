@@ -15,4 +15,5 @@ export interface IRuntimeDiscoveryJson {
   readonly productVersion: string;
   readonly protocolVersion: number;
   readonly build: string;
+  readonly place?: string;
 }

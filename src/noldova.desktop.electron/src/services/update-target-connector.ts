@@ -6,13 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import path from "node:path";
-
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import { Failure, FailureCode, ShellEvents, StopPolicy } from "@noldova/desktop.protocol";
-import { AttachOptions, DataDirectory, DiscoveryReader, type IRuntimeClientListener, NoRuntimeException, OwnershipLock, type ProcessPresence,
-  type RuntimeDiscovery } from "@noldova/desktop.runtime";
+import { Failure, FailureCode, ShellEvents, StopPolicy, type UpdateProcess } from "@noldova/desktop.protocol";
+import { AttachOptions, DataDirectory, DiscoveryReader, type IRuntimeClientListener, KeyFolderNotPrivateException, NoRuntimeException, OwnershipLock,
+  type ProcessPresence, RunningTerminalHost, type RuntimeDiscovery } from "@noldova/desktop.runtime";
 
 import { UpdateRefusedException } from "../exceptions/update-refused.exception.js";
 import { UpdateRuntimeNotFoundException } from "../exceptions/update-runtime-not-found.exception.js";
@@ -31,6 +29,8 @@ export class UpdateTargetConnector {
   private readonly presence: Pick<ProcessPresence, "stampAsync">;
   private readonly now: () => number;
   private readonly wait: (milliseconds: number) => Promise<void>;
+  private readonly listHostsAsync: (dataDirectory: DataDirectory) => Promise<readonly RunningTerminalHost[]>;
+  private readonly platform: string;
 
   public constructor(
     installationFolder: string,
@@ -38,24 +38,29 @@ export class UpdateTargetConnector {
     createLauncher: (dataDirectory: DataDirectory) => IRuntimeLauncher,
     presence: Pick<ProcessPresence, "stampAsync">,
     now: () => number,
-    wait: (milliseconds: number) => Promise<void>) {
+    wait: (milliseconds: number) => Promise<void>,
+    listHostsAsync: (dataDirectory: DataDirectory) => Promise<readonly RunningTerminalHost[]> = t => RunningTerminalHost.listAsync(t, process.emitWarning),
+    platform: string = process.platform) {
     this.installationFolder = installationFolder;
     this.locate = locate;
     this.createLauncher = createLauncher;
     this.presence = presence;
     this.now = now;
     this.wait = wait;
+    this.listHostsAsync = listHostsAsync;
+    this.platform = platform;
   }
 
   public async connectAsync(root: string, onChange: () => void, onResumed: () => void): Promise<IUpdateTarget | null> {
     const dataDirectory = new DataDirectory(root);
     let connection: IRuntimeConnection | null = null;
     try {
+      const holdsTerminals = (await this.listReplaceableHostsAsync(dataDirectory)).length > 0;
       const discovery = await this.findDiscoveryAsync(dataDirectory, root);
       const isRunning = !Object.isNull(discovery) && OwnershipLock.isOwned(dataDirectory);
-      if (isRunning && !this.isInstalled(discovery) && await this.holdsTerminalsAsync(dataDirectory))
+      if (isRunning && !this.isInstalled(discovery) && holdsTerminals)
         throw new UpdateRefusedException(root, new Failure(FailureCode.Conflict, Resources.otherCopyHoldsDirectory));
-      const starts = !isRunning && await this.holdsTerminalsAsync(dataDirectory);
+      const starts = !isRunning && holdsTerminals;
       if (!starts && (Object.isNull(discovery) || !this.isInstalled(discovery)))
         return null;
       connection = await this.attachAsync(dataDirectory, UpdateTargetConnector.listen(onChange, onResumed), starts);
@@ -69,6 +74,17 @@ export class UpdateTargetConnector {
     }
     catch (error) {
       connection?.close();
+      throw error instanceof UpdateStopException ? error : new UpdateRuntimeNotReachedException(root, new ExceptionOptions(error));
+    }
+  }
+
+  public async requireListedAsync(root: string, processes: readonly UpdateProcess[]): Promise<void> {
+    try {
+      const hosts = await this.listReplaceableHostsAsync(new DataDirectory(root));
+      if (hosts.some(t => !processes.some(u => u.processId === t.processId)))
+        throw new UpdateRefusedException(root, new Failure(FailureCode.Conflict, Resources.terminalsOpenedMeanwhile));
+    }
+    catch (error) {
       throw error instanceof UpdateStopException ? error : new UpdateRuntimeNotReachedException(root, new ExceptionOptions(error));
     }
   }
@@ -104,16 +120,22 @@ export class UpdateTargetConnector {
     return this.locate(discovery.executablePath) === this.installationFolder;
   }
 
-  private async holdsTerminalsAsync(dataDirectory: DataDirectory): Promise<boolean> {
-    const instance = path.basename(this.installationFolder);
-    const separate = path.join(dataDirectory.discoveryFolder, instance + path.extname(dataDirectory.terminalHostFile));
-    const owned = OwnershipLock.isOwned(new DataDirectory(path.join(dataDirectory.terminalHostFolder, instance)));
-    for (const file of owned ? [separate, dataDirectory.terminalHostFile] : [dataDirectory.terminalHostFile]) {
-      const host = await DiscoveryReader.readFileAsync(file);
-      if (!Object.isNull(host) && this.isInstalled(host) && (await this.presence.stampAsync([[host.processId, Resources.terminalHostRole]])).length > 0)
-        return true;
+  private async listReplaceableHostsAsync(dataDirectory: DataDirectory): Promise<readonly RunningTerminalHost[]> {
+    const hosts = (await this.readHostsAsync(dataDirectory)).filter(t => Object.isNull(t.program) || this.locate(t.program) === this.installationFolder);
+    if (this.platform === Resources.windowsPlatform && hosts.some(t => !t.isOfThisBuild))
+      throw new UpdateRefusedException(dataDirectory.root, new Failure(FailureCode.Conflict, Resources.olderTerminalsHoldUpdate));
+    return hosts.filter(t => t.isOfThisBuild);
+  }
+
+  private async readHostsAsync(dataDirectory: DataDirectory): Promise<readonly RunningTerminalHost[]> {
+    try {
+      return await this.listHostsAsync(dataDirectory);
     }
-    return false;
+    catch (error) {
+      throw error instanceof KeyFolderNotPrivateException
+        ? new UpdateRefusedException(dataDirectory.root, new Failure(FailureCode.Unavailable, error.message), new ExceptionOptions(error))
+        : error;
+    }
   }
 
   private async attachAsync(dataDirectory: DataDirectory, listener: IRuntimeClientListener, starts: boolean): Promise<IRuntimeConnection | null> {

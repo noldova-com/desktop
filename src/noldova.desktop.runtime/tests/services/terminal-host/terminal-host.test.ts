@@ -12,6 +12,7 @@ import { existsSync, readFileSync, watch } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
@@ -31,11 +32,13 @@ import type { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js"
 import type { IRuntimePeerCheck } from "../../../src/interfaces/i-runtime-peer-check.js";
 import { HeldTerminalMethods } from "../../../src/models/held-terminal-methods.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
+import { HeldTerminalStarted } from "../../../src/models/held-terminal-started.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
 import { RequestContext } from "../../../src/models/request-context.js";
 import { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { TerminalHost } from "../../../src/services/terminal-host/terminal-host.js";
 import { TerminalHostEntry } from "../../../src/services/terminal-host/terminal-host-entry.js";
+import { TerminalHostServer } from "../../../src/services/terminal-host/terminal-host-server.js";
 import { AnsweringPeerCheckFixture } from "../../fixtures/answering-peer-check.fixture.js";
 import { ClientListenerFixture } from "../../fixtures/client-listener.fixture.js";
 import { CoverageEnvironmentFixture } from "../../fixtures/coverage-environment.fixture.js";
@@ -118,7 +121,7 @@ export class TerminalHostTests {
     const start = (): Promise<TerminalHost> => TerminalHost.startAsync(options, "win32", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture());
     const first = await start();
     try {
-      const copy = path.join(options.libraryFolder, "notes", "0123456789abcdef");
+      const copy = path.join(options.copiesFolder, "notes", "0123456789abcdef");
       await mkdir(copy, { recursive: true });
       await Assert.throwsAsync(async () => {
         const second = await start();
@@ -156,6 +159,7 @@ export class TerminalHostTests {
   public async closesItsListenerWhenItCannotListenOrPublish(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const unpublished = new DataDirectory(path.join(folder.path, "unpublished"));
+    const unlistened = await TerminalHostTests.createDataDirectoryAsync(path.join(folder.path, "unlistened"));
     const otherPlatform = process.platform === "win32" ? "linux" : "win32";
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
     await mkdir(dataDirectory.terminalHostFile);
@@ -163,6 +167,14 @@ export class TerminalHostTests {
 
     await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(dataDirectory), "linux", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
     Assert.isTrue(existsSync(dataDirectory.terminalHostSocket));
+    const listening = mock.method(TerminalHostServer.prototype, "listenSocketAsync", () => Promise.reject(new Error("no socket")));
+    try {
+      const failure = await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(unlistened), "linux", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
+      Assert.areEqual("no socket", failure.message);
+    }
+    finally {
+      listening.mock.restore();
+    }
     await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(unpublished), otherPlatform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
     await Assert.throwsAsync(() => TerminalHost.startAsync(new TerminalHostOptions(dataDirectory), "win32", TerminalHostTests.ANY_RUNTIME, new TextOutputFixture()), Error);
 
@@ -285,11 +297,14 @@ export class TerminalHostTests {
   }
 
   @TestMethod
-  public async clearsLeftLibraryCopiesAndStaysUpWhileItHoldsATerminal(): Promise<void> {
+  public async leavesWhatLiesInItsFolderAndStaysUpWhileItHoldsATerminal(): Promise<void> {
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
-    const libraries = path.join(dataDirectory.terminalHostFolder, "libraries");
-    await mkdir(path.join(libraries, "notes", "0123456789abcdef"), { recursive: true });
+    const left = ["libraries", "copies", "0123456789abcdef"].map(t => path.join(dataDirectory.terminalHostFolder, t, "notes", "mine.txt"));
+    for (const file of left) {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, "mine");
+    }
     const library = path.join(folder.path, "pty");
     await mkdir(path.join(library, "lib"), { recursive: true });
     await writeFile(path.join(library, "package.json"), JSON.stringify({ name: "fake-pty", main: "lib/index.js" }));
@@ -298,15 +313,14 @@ export class TerminalHostTests {
     using timers = new MockedTimersFixture();
     const host = await TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 50), process.platform, TerminalHostTests.ANY_RUNTIME, new TextOutputFixture(),
       RuntimeBuild.identity, HeldTerminalEnderFixture.create());
-    const isLeftCopyCleared = !existsSync(path.join(libraries, "notes", "0123456789abcdef"));
     const name = new HeldTerminalName("notes", "shell-1");
     const start = new HeldTerminalStart(name, pathToFileURL(path.join(library, "lib", "index.js")).href, "/bin/sh", [], null, 80, 24, folder.path, {}, false);
-    const processId = await TerminalHostTests.callAsync(host, HeldTerminalMethods.start, start.toJson());
+    const { processId } = HeldTerminalStarted.fromJson(await TerminalHostTests.callAsync(host, HeldTerminalMethods.start, start.toJson()));
     const isIdleWhileHeld = host.isIdle;
     await TerminalHostTests.callAsync(host, HeldTerminalMethods.forget, name.toJson());
     await timers.tickUntilAsync(host.waitForStopAsync(), 50);
 
-    Assert.isTrue(isLeftCopyCleared);
+    Assert.areEqual("mine,mine,mine", (await Promise.all(left.map(t => readFile(t, "utf8")))).join(","));
     Assert.areEqual(5, processId);
     Assert.isFalse(isIdleWhileHeld);
   }
@@ -317,7 +331,7 @@ export class TerminalHostTests {
       return;
     await using folder = await SocketFolderFixture.createAsync("nol-th-");
     const dataDirectory = await TerminalHostTests.createDataDirectoryAsync(folder.path);
-    const copy = path.join(dataDirectory.terminalHostFolder, "libraries", "notes", "0123456789abcdef");
+    const copy = path.join(dataDirectory.terminalHostFolder, "copies", "notes", "0123456789abcdef");
     const start = (): Promise<TerminalHost> => TerminalHost.startAsync(new TerminalHostOptions(dataDirectory, 60_000), process.platform, TerminalHostTests.ANY_RUNTIME,
       new TextOutputFixture());
     const host = await start();

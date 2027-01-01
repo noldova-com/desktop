@@ -44,6 +44,8 @@ import { HeldTerminalStart } from "../../models/held-terminal-start.js";
 import { KeptProgram } from "../../models/kept-program.js";
 import { LastingPseudoTerminalHost } from "../../models/lasting-pseudo-terminal-host.js";
 import type { LastingPseudoTerminalOptions } from "../../models/lasting-pseudo-terminal-options.js";
+import { LastingPseudoTerminals } from "../../models/lasting-pseudo-terminals.js";
+import type { HeldTerminalRecord } from "../../models/held-terminal-record.js";
 import { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
 import { LeftProgram } from "../../models/left-program.js";
 import { OwnedProcess } from "../../models/owned-process.js";
@@ -206,8 +208,17 @@ export class ProcessSupervisor {
 
   public async listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]> {
     const records = Object.isNull(this.lasting) ? [] : await this.lasting.listAsync(moduleId);
-    return records.map(t => new LastingPseudoTerminalRecord(t.key, t.program, t.processId, t.started, t.columns, t.rows,
-      Object.isNull(t.exit) ? null : PseudoTerminalExit.from(t.exit), t.isEnding));
+    return records.map(t => ProcessSupervisor.describe(t));
+  }
+
+  public async readLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminals> {
+    if (Object.isNull(this.lasting))
+      return new LastingPseudoTerminals(null, [], false);
+    const list = await this.lasting.readHeldAsync(moduleId);
+    const mayOthersRun = await this.lasting.mayOthersRunAsync();
+    return Object.isNull(list)
+      ? new LastingPseudoTerminals(null, [], mayOthersRun)
+      : new LastingPseudoTerminals(new LastingPseudoTerminalHost(list.host.id, list.host.runtimeRuns), list.records.map(t => ProcessSupervisor.describe(t)), mayOthersRun);
   }
 
   public async readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null> {
@@ -215,17 +226,17 @@ export class ProcessSupervisor {
     return Object.isNull(host) ? null : new LastingPseudoTerminalHost(host.id, host.runtimeRuns);
   }
 
-  public async attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal> {
+  public async attachPseudoTerminalAsync(moduleId: string, key: string, hostId: string | null = null): Promise<AttachedPseudoTerminal> {
     const link = this.requireLink(key);
     const name = new HeldTerminalName(moduleId, key);
-    const attach = await link.attachAsync(name);
+    const attach = await link.attachAsync(name, hostId);
     const attachment = attach.attachment;
     const terminal = this.createLasting(link, name, attach.handle, attachment.record.program, attachment.record.started);
     return new AttachedPseudoTerminal(terminal, attachment.replay.text, attachment.replay.isTruncated);
   }
 
-  public async forgetPseudoTerminalAsync(moduleId: string, key: string): Promise<void> {
-    await this.requireLink(key).forgetAsync(new HeldTerminalName(moduleId, key));
+  public async forgetPseudoTerminalAsync(moduleId: string, key: string, hostId: string | null = null): Promise<void> {
+    await this.requireLink(key).forgetAsync(new HeldTerminalName(moduleId, key), hostId);
   }
 
   public async endLastingOfAsync(moduleId: string): Promise<void> {
@@ -441,7 +452,7 @@ export class ProcessSupervisor {
   }
 
   private createLasting(link: HeldTerminalLink, name: HeldTerminalName, handle: RemoteTerminalHandle, program: string, started: Date): PseudoTerminal {
-    return new PseudoTerminal(handle, program, started, t => this.endLastingAsync(link, name, t), this.readForegroundGroupAsync, this.readForegroundAsync,
+    return new PseudoTerminal(handle, program, started, t => this.endLastingAsync(link, handle, t), this.readForegroundGroupAsync, this.readForegroundAsync,
       name.key, handle.detached, this.readFolderAsync, t => this.outcomes.get(t) ?? PseudoTerminalStopOutcome.MayStillRun);
   }
 
@@ -455,14 +466,20 @@ export class ProcessSupervisor {
   }
 
   private async endEachLastingAsync(link: HeldTerminalLink, moduleId: string): Promise<void> {
-    for (const record of await link.listAsync(moduleId))
+    const list = await link.readHeldAsync(moduleId);
+    for (const record of list?.records ?? [])
       try {
-        await link.forgetAsync(new HeldTerminalName(moduleId, record.key));
+        await link.forgetAsync(new HeldTerminalName(moduleId, record.key), list?.host.id);
       }
       catch (error) {
         if (!(error instanceof PseudoTerminalNotFoundException))
           this.diagnostics.write(Resources.formatLastingEndFailed(inspect(error)));
       }
+  }
+
+  private static describe(record: HeldTerminalRecord): LastingPseudoTerminalRecord {
+    return new LastingPseudoTerminalRecord(record.key, record.program, record.processId, record.started, record.columns, record.rows,
+      Object.isNull(record.exit) ? null : PseudoTerminalExit.from(record.exit), record.isEnding);
   }
 
   private requireLink(key: string): HeldTerminalLink {
@@ -471,9 +488,9 @@ export class ProcessSupervisor {
     return this.lasting;
   }
 
-  private async endLastingAsync(link: HeldTerminalLink, name: HeldTerminalName, terminal: PseudoTerminal): Promise<boolean> {
+  private async endLastingAsync(link: HeldTerminalLink, handle: RemoteTerminalHandle, terminal: PseudoTerminal): Promise<boolean> {
     try {
-      this.outcomes.set(terminal, await link.forgetAsync(name));
+      this.outcomes.set(terminal, await link.forgetAsync(handle.name, handle.hostId));
     }
     catch (error) {
       if (error instanceof PseudoTerminalNotFoundException)
