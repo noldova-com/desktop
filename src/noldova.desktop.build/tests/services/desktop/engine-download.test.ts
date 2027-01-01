@@ -50,11 +50,25 @@ export class EngineDownloadTests {
   public async triesAgainAfterAFailureThatMayPassAsync(): Promise<void> {
     const output = new PassThrough();
 
-    const data = await EngineDownloadTests.createAsync([new TypeError("fetch failed"), new Response("busy", { status: 503 }), new Response("archive")], [], output);
+    const answers = [EngineDownloadTests.fail("ENOTFOUND"), new TypeError("fetch failed"), new Response("busy", { status: 503 }), new Response("archive")];
+
+    const data = await EngineDownloadTests.createAsync(answers, [], output);
     output.end();
 
     Assert.areEqual("archive", data.toString());
-    Assert.areEqual(2, (await text(output)).split("trying again").length - 1);
+    Assert.areEqual(["TypeError: fetch failed (ENOTFOUND)", "TypeError: fetch failed", "HTTP 503"]
+      .map((t, index) => `Electron from ${EngineDownloadTests.ADDRESS} could not be installed (attempt ${index + 1} of 7): ${t}. Trying again in 0 seconds.\n`).join(String.empty), await text(output));
+  }
+
+  @TestMethod
+  public async stopsAtOnceOnACertificateThatCannotBeTrustedAsync(): Promise<void> {
+    const seen: string[] = [];
+
+    const error = await Assert.throwsAsync(() => EngineDownloadTests.createAsync([EngineDownloadTests.fail("CERT_HAS_EXPIRED")], seen), BuildException);
+
+    Assert.areEqual(1, seen.length);
+    Assert.areEqual(`Electron from ${EngineDownloadTests.ADDRESS} could not be installed; it failed with TypeError: fetch failed (CERT_HAS_EXPIRED), `
+      + "which isn't a network failure that trying again could fix.", error.message);
   }
 
   @TestMethod
@@ -75,6 +89,10 @@ export class EngineDownloadTests {
     Assert.isTrue(unled.message.includes("HTTP status 302"), unled.message);
   }
 
+  private static fail(code: string): Error {
+    return new TypeError("fetch failed", { cause: Object.assign(new Error("No connection"), { code }) });
+  }
+
   private static lead(location: string): Response {
     return new Response("moved", { status: 302, headers: { location } });
   }
@@ -85,6 +103,6 @@ export class EngineDownloadTests {
       seen.push(`${String(options?.redirect)} ${String(address)}`);
       const answer = left.shift();
       return answer instanceof Response ? Promise.resolve(answer) : Promise.reject(answer ?? new Error("No answer is left."));
-    }, 0, 10).runAsync(output);
+    }, Array<number>(6).fill(0), 10).runAsync(output);
   }
 }

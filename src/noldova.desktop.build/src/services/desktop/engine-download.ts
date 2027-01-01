@@ -14,6 +14,7 @@ import { BuildException } from "../../exceptions/build.exception.ts";
 import { NamedEngine } from "../../models/packages/named-engine.ts";
 import { ResponseBody } from "../../models/response-body.ts";
 import { Resources } from "../../resources.ts";
+import { FileErrors } from "../files/file-errors.ts";
 import { ContentHash } from "../packages/content-hash.ts";
 import { RetriedDownload } from "../processes/retried-download.ts";
 
@@ -21,20 +22,22 @@ export class EngineDownload {
   private readonly address: string;
   private readonly checksum: string;
   private readonly download: typeof fetch;
-  private readonly pause: number;
+  private readonly pauses: readonly number[];
   private readonly sizeLimit: number;
 
-  public constructor(address: string, checksum: string, download: typeof fetch = fetch, pause: number = Resources.downloadRetryPause, sizeLimit: number = Resources.engineSizeLimit) {
+  public constructor(address: string, checksum: string, download: typeof fetch = fetch, pauses: readonly number[] = Resources.electronRetryPauses,
+    sizeLimit: number = Resources.engineSizeLimit) {
     this.address = address;
     this.checksum = checksum;
     this.download = download;
-    this.pause = pause;
+    this.pauses = pauses;
     this.sizeLimit = sizeLimit;
   }
 
   public async runAsync(output: Writable): Promise<Buffer> {
     let data: Buffer = Buffer.alloc(0);
-    await RetriedDownload.runAsync(Resources.formatEngineSubject(this.address), output, async () => {
+    const subject = Resources.formatEngineSubject(this.address);
+    await RetriedDownload.runWithPausesAsync(subject, output, async () => {
       try {
         const response = await this.followAsync(AbortSignal.timeout(Resources.downloadAttemptTimeout));
         if (response.ok) {
@@ -49,9 +52,12 @@ export class EngineDownload {
       catch (error) {
         if (error instanceof BuildException)
           throw error;
-        return String(error);
+        const failure = EngineDownload.describe(error);
+        if (Resources.downloadPermanentPattern.test(failure))
+          throw new BuildException(Resources.formatDownloadNotRetried(subject, failure));
+        return failure;
       }
-    }, this.pause);
+    }, this.pauses, (attempt, delay, failure) => Resources.formatElectronRetry(attempt, delay, failure, subject));
     const found = ContentHash.ofBytes(data);
     if (found !== this.checksum)
       throw new BuildException(Resources.formatEngineChecksumWrong(this.address, this.checksum, found));
@@ -84,5 +90,10 @@ export class EngineDownload {
       chunks.push(chunk);
     }
     return Buffer.concat(chunks);
+  }
+
+  private static describe(error: unknown): string {
+    const code = FileErrors.codeOf(error instanceof Error ? error.cause : null);
+    return String.isNullOrEmpty(code) ? String(error) : `${String(error)} (${code})`;
   }
 }

@@ -151,7 +151,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
       await this.installWindowsAsync(environment ?? {}, commandArguments);
     }
     else if (name.startsWith("Uninstall "))
-      await this.uninstallWindowsAsync(commandArguments);
+      await this.uninstallWindowsAsync(commandArguments, environment);
     else if (name === `${SmokeRunnerFixture.FILE_NAME}-1.2.3-linux-x64.AppImage`)
       await this.extractAppImageAsync(directory);
     else if (name === "ditto")
@@ -321,14 +321,17 @@ export class SmokeRunnerFixture extends ProcessRunner {
       await rmdir(menu);
   }
 
-  private async uninstallWindowsAsync(commandArguments: readonly string[]): Promise<void> {
+  private async uninstallWindowsAsync(commandArguments: readonly string[], environment?: NodeJS.ProcessEnv): Promise<void> {
     const option = "_?=";
     const folder = commandArguments.find(t => t.startsWith(option))?.slice(option.length) ?? String.empty;
     for (const name of await readdir(folder))
       if (!name.startsWith("Uninstall "))
         await rm(path.join(folder, name), { recursive: true, force: true });
-    if (!Object.isNull(this.shortcut) && !this.uninstallKeepsShortcut && await SmokeRunnerFixture.readShortcutAsync(this.shortcut) === this.program)
-      await rm(this.shortcut);
+    const roaming = environment?.["APPDATA"];
+    const shortcut = Object.isUndefined(roaming) ? this.shortcut : path.join(roaming, "Microsoft", "Windows", "Start Menu", "Programs", `${SmokeRunnerFixture.PRODUCT_NAME}.lnk`);
+    const program = path.join(folder, `${SmokeRunnerFixture.PRODUCT_NAME}.exe`);
+    if (!Object.isNull(shortcut) && !this.uninstallKeepsShortcut && await SmokeRunnerFixture.readShortcutAsync(shortcut) === program)
+      await rm(shortcut);
     if (!this.uninstallKeepsPath)
       this.userPath = (this.userPath ?? String.empty).split(";").filter(t => t !== path.join(folder, "bin")).join(";");
   }
