@@ -6,10 +6,10 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (question(); as question) {
+@if (asked; as question) {
   <nol-dialog [title]="question.title" (dismissed)="answer(false)">
     <p class="nol-confirmation-text" nolDialogDescription>{{ question.text }}</p>
-    @if (listed(); as list) {
+    @if (listed; as list) {
       <ul class="nol-confirmation-rows" nolDialogDescription>
         @for (row of list.rows; track $index) {
           <li class="nol-confirmation-row">

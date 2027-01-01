@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type Signal, computed, inject } from "@angular/core";
+import { Component, inject } from "@angular/core";
 
 import { ButtonComponent, ButtonVariant, DialogComponent, DialogDescriptionDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -25,15 +25,11 @@ import { Resources } from "../../../resources.js";
 })
 export class ConfirmationDialogComponent {
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
-  private readonly asked: Confirmation | null = this.confirmations.question();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
-  protected readonly question: Signal<Confirmation | null> = computed(() => this.confirmations.question() === this.asked ? this.asked : null);
-  protected readonly listed: Signal<ListedConfirmation | null> = computed(() => {
-    const question = this.question();
-    return question instanceof ListedConfirmation ? question : null;
-  });
+  protected readonly asked: Confirmation | null = this.confirmations.question();
+  protected readonly listed: ListedConfirmation | null = this.asked instanceof ListedConfirmation ? this.asked : null;
 
   protected answer(isConfirmed: boolean): void {
     this.confirmations.answer(isConfirmed, this.asked);
