@@ -12,6 +12,8 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewCacheFixture } from "./fixtures/web-view-cache.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
+const temporary = /The sites of module "pages" open without their saved sign-ins, which this start can't decrypt\. Nothing they save is kept\./u;
+
 test.describe("the HTTP cache of web views", () => {
   test.use({ mainProcessArguments: WebViewCacheFixture.ARGUMENTS });
 
@@ -247,11 +249,13 @@ test.describe("the HTTP cache of web views", () => {
 
     expect([await cache.fetchAsync("/passing-file"), await cache.fetchAsync("/passing-file")]).toEqual(["200 4", "200 4"]);
     expect(cache.takeAsked()).toEqual(["GET /passing-file"]);
+    const expectWarningAsync = (): Promise<void> => expect.poll(() => mainProcess.acceptFailures(temporary).length).toBeGreaterThan(0);
+    await expectWarningAsync();
 
     await mainProcess.restartAsync(async () => {
       expect(await WebViewCacheFixture.findNamingAsync(folder, "/passing-file")).toEqual([]);
     });
-    mainProcess.acceptFailures(/The sites of module "pages" open without their saved sign-ins, which this start can't decrypt\. Nothing they save is kept\./u);
+    await expectWarningAsync();
     mainProcess.acceptFailures(/This system protects no secrets, so no web view's session is kept for the next start\./u);
   });
 
