@@ -36,7 +36,7 @@ export class ClockSettingService {
   });
   public readonly isSet: Signal<boolean> = computed(() => this.isTimeSet() || this.isDateTimeSet());
 
-  public async chooseAsync(clock: JsonValue, track: TrackFormat = ClockSettingService.saveAsync): Promise<void> {
+  public async chooseAsync(clock: JsonValue, track: TrackFormat): Promise<void> {
     const [time, dateTime] = Resources.clockFormats[clock === ClockChoice.TwentyFourHour ? ClockChoice.TwentyFourHour : ClockChoice.TwelveHour];
     await Promise.all([
       track(Resources.timeFormatSetting, time, this.switches.setAsync(Resources.timeFormatSetting, time)),
@@ -44,15 +44,11 @@ export class ClockSettingService {
     ]);
   }
 
-  public async resetAsync(track: TrackFormat = ClockSettingService.saveAsync): Promise<void> {
+  public async resetAsync(track: TrackFormat): Promise<void> {
     const [time, dateTime] = Resources.clockFormats[ClockChoice.TwelveHour];
     await Promise.all([
       track(Resources.timeFormatSetting, time, this.switches.resetValueAsync(Resources.timeFormatSetting, time)),
       track(Resources.dateTimeFormatSetting, dateTime, this.switches.resetValueAsync(Resources.dateTimeFormatSetting, dateTime))
     ]);
-  }
-
-  private static saveAsync(_name: string, _value: string, saving: Promise<void>): Promise<void> {
-    return saving;
   }
 }

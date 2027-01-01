@@ -516,13 +516,14 @@ describe("SettingsComponent", () => {
     });
   }
 
-  for (const action of ["Reset", "Clock", "number"]) {
+  for (const action of ["Reset", "Clock", "number", "leading zero"]) {
     for (const fails of [true, false]) {
       for (const same of [true, false]) {
         it(`settles a ${same ? "matching" : "different"} draft when ${action} ${fails ? "fails" : "succeeds"}`, async () => {
           const clock = action === "Clock";
           const name = clock ? "desktop.timeFormat" : "desktop.panelSize";
-          const expected = clock ? "HH:mm" : action === "Reset" ? "13" : "14";
+          const number = action === "leading zero" ? "014" : "14";
+          const expected = clock ? "HH:mm" : action === "Reset" ? "13" : number;
           const typed = same ? expected : clock ? "HH:mm:ss" : "16";
           const external = clock ? "H:mm" : 15;
           const failure = new Error("The disk is full.");
@@ -547,7 +548,7 @@ describe("SettingsComponent", () => {
           else {
             field.focus();
             field.select();
-            await userEvent.keyboard("014{Enter}");
+            await userEvent.keyboard(action === "leading zero" ? "14{Enter}" : "014{Enter}");
           }
           await vi.waitFor(() => expect(settings.calls).toHaveLength(clock ? 2 : 1));
           field.focus();
@@ -598,6 +599,30 @@ describe("SettingsComponent", () => {
 
     expect([time.value, time.getAttribute("aria-invalid"), dateTime.value, dateTime.getAttribute("aria-invalid")]).toEqual(["HH:mm", "true", "yyyy HH:mm", null]);
   });
+
+  for (const partial of ["1.0", "-0"]) {
+    it(`lets typing continue from ${partial} when the earlier number save finishes`, async () => {
+      settings.definitions.set([SettingsFixture.define("clock.offset", "Offset", "The offset.", SettingType.number(-20, 20, 0.05), 2, "Clock", "Ticks")]);
+      render();
+      await page.getByRole("treeitem", { name: "Clock", exact: true }).click();
+      const field = DomFixture.oneOf(element(), "[data-setting='clock.offset'] input", HTMLInputElement);
+      let save = (): void => undefined;
+      settings.held = new Promise<void>(resolve => save = resolve);
+      field.focus();
+      field.select();
+      await userEvent.keyboard(String(Number(partial)) + "{Enter}");
+      await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+      field.select();
+      await userEvent.keyboard(partial);
+      expect(field.value).toBe(partial);
+      save();
+      await vi.waitFor(() => expect(TestBed.inject(ModuleSwitchService).pending().size).toBe(0));
+      fixture.detectChanges();
+      await userEvent.keyboard(partial === "-0" ? ".5" : "5");
+
+      expect(field.value).toBe(partial === "-0" ? "-0.5" : "1.05");
+    });
+  }
 
   it("keeps a blank number draft when a pending zero is saved", async () => {
     settings.definitions.set([SettingsFixture.define("clock.offset", "Offset", "The offset.", SettingType.number(-20, 20, 0.5), 1, "Clock", "Ticks")]);

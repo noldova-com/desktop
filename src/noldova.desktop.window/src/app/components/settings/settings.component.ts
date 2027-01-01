@@ -371,7 +371,7 @@ export class SettingsComponent {
     const entry = this.drafts().get(name);
     if (Object.isUndefined(entry) || this.switches.pending().has(name))
       return;
-    const matches = Object.isNumber(value) ? !String.isNullOrWhitespace(entry.text) && Number(entry.text) === value : entry.text === value;
+    const matches = Object.isNumber(value) ? entry.acceptedNumber === value || entry.text === String(value) : entry.text === value;
     if (!matches)
       return;
     const drafts = new Map(this.drafts());
