@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import "@noldova/context.core";
 
 import type { ProcessResult } from "../../src/models/processes/process-result.js";
@@ -37,7 +39,7 @@ export class HeldShortcutRunnerFixture extends ProcessRunner {
     const script = Buffer.from(commandArguments.at(-1) ?? String.empty, "base64").toString("utf16le");
     const interfered = script.replace(HeldShortcutRunnerFixture.CHECK, () => this.interfere());
     return await super.captureAsync(command, [...commandArguments.slice(0, -1), HeldShortcutRunnerFixture.encode(interfered)], directory, timeout,
-      { ...environment, NOLDOVA_DESKTOP_ATTEMPTS: this.attempts });
+      { ...environment, TMP: path.dirname(this.attempts), TEMP: path.dirname(this.attempts), NOLDOVA_DESKTOP_ATTEMPTS: this.attempts });
   }
 
   private interfere(): string {
