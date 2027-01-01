@@ -236,7 +236,7 @@ export class StartMenuEntryTests {
     await StartMenuEntryTests.withFolderAsync(async folder => {
       const shortcut = path.join(StartMenuEntryTests.locatePrograms(folder), "Sample App.lnk");
       const earlier = path.join(path.dirname(shortcut), "Sample Makers", "Sample App.lnk");
-      const entry = StartMenuEntryTests.createEntry(StartMenuEntryTests.createRunner(), folder, "Sample Makers");
+      const entry = StartMenuEntryTests.createEntry(new SmokeRunnerFixture(), folder, "Sample Makers");
       const placed: string[] = [];
 
       const kept = await entry.requireOthersKeptAsync(process.execPath, async () => {
