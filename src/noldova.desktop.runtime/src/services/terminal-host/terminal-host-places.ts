@@ -10,7 +10,6 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { ProcessIdentity } from "@noldova/context.processes";
 import { BuildIdentity } from "@noldova/desktop.protocol";
 
 import { TerminalHostPlaceState } from "../../enums/terminal-host-place-state.js";
@@ -26,8 +25,8 @@ import { FolderWatch } from "../files/folder-watch.js";
 import { Installation } from "../installation/installation.js";
 import { NameDigest } from "../installation/name-digest.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
-import { ProcessExecutableReader } from "../process/process-executable.reader.js";
 import { ProcessSignals } from "../process/process-signals.js";
+import { ReusedProcessNumber } from "./reused-process-number.js";
 
 export class TerminalHostPlaces {
   private readonly dataDirectory: DataDirectory;
@@ -35,18 +34,21 @@ export class TerminalHostPlaces {
   private readonly identity: BuildIdentity;
   private readonly idleGrace: number;
   private readonly installation: string;
+  private readonly reused: ReusedProcessNumber;
   private readonly log: (text: string) => void;
 
   public readonly first: TerminalHostOptions;
   public readonly moved: TerminalHostOptions;
   public readonly own: TerminalHostOptions;
 
-  public constructor(dataDirectory: DataDirectory, program: string, platform: string, identity: BuildIdentity, idleGrace: number, log: (text: string) => void) {
+  public constructor(dataDirectory: DataDirectory, program: string, platform: string, identity: BuildIdentity, idleGrace: number, log: (text: string) => void,
+    reused: ReusedProcessNumber = ReusedProcessNumber.create(platform)) {
     this.dataDirectory = dataDirectory;
     this.platform = platform;
     this.identity = identity;
     this.idleGrace = idleGrace;
     this.log = log;
+    this.reused = reused;
     this.installation = Installation.locate(dataDirectory.root, program, platform);
     this.first = this.createOptions(null);
     const [moved, own] = TerminalHostPlaces.nameInstances(this.installation, identity);
@@ -79,7 +81,7 @@ export class TerminalHostPlaces {
       return new TerminalHostPlace(options, isLocked ? TerminalHostPlaceState.Unknown : TerminalHostPlaceState.Free, null);
     if (this.isOwnBuild(record))
       return isLocked ? new TerminalHostPlace(options, TerminalHostPlaceState.Own, record) : new TerminalHostPlace(options, TerminalHostPlaceState.Free, null);
-    return !isLocked && await this.isNumberReusedAsync(record, written)
+    return !isLocked && !Object.isNull(written) && await this.reused.isProvenAsync(record, written)
       ? new TerminalHostPlace(options, TerminalHostPlaceState.Free, null)
       : new TerminalHostPlace(options, TerminalHostPlaceState.Other, record);
   }
@@ -114,15 +116,6 @@ export class TerminalHostPlaces {
 
   private createOptions(instance: string | null): TerminalHostOptions {
     return new TerminalHostOptions(this.dataDirectory, this.idleGrace, undefined, instance);
-  }
-
-  private async isNumberReusedAsync(record: RuntimeDiscovery, written: number | null): Promise<boolean> {
-    const identity = await ProcessIdentity.readAsync(record.processId).catch(() => undefined);
-    if (Object.isNull(written) || Object.isUndefined(identity) || identity.startTime <= written + Resources.processStartMargin)
-      return false;
-    const executables = ProcessExecutableReader.create(this.platform);
-    const program = await executables.readAsync(record.processId);
-    return Object.isNull(program) || !executables.isSame(program, record.executablePath);
   }
 
   private readRecordAsync(options: TerminalHostOptions): Promise<RuntimeDiscovery | null> {

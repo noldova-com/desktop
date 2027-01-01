@@ -518,8 +518,8 @@ A runtime part starts a program only through its context, and the runtime, not t
   A record in the first place that belongs to another place, or on Windows one of an earlier version, which names none, stays as it is once its process has ended, and a new host starts in the runtime's own place.
   Anything else with a record's name stays too, and no host starts there.
   Each host takes an exclusive lock in its own folder before listening, including on Windows where two listeners can get different ports.
-  Hosts up to 0.0.99 hold no lock, so in the first place a running process with the record's ID counts as a host, unless it started after the record was written and runs another program, as when the system gave an ended host's ID away again.
-  Another process of the same program with that ID counts as the host until it ends.
+  Hosts up to 0.0.99 hold no lock, so in the first place a running process with the record's ID counts as a host, unless it started more than 2 seconds after the record was written and is known to run another program, as when the system gave an ended host's ID away again.
+  A process of the same program with that ID, or one whose start or program can't be read, counts as the host until it ends.
   A record only tells which place to use: every connection still has to pass the same peer, token and build checks.
   Before the first lock or record is read there, `terminal-host` in the data directory is made private like the discovery folder; when it can't be, only terminals don't open, and the rest of the app works.
   Each of these is told once per start, and a message goes away once it's no longer so: `desktop.olderTerminals` for terminals of another version of this installation, `desktop.otherTerminals` for those of a copy in another folder, and `desktop.terminalsUnavailable` when no terminal opens for about 10 seconds, the folder can't be kept private, or something else lies where a host's record or socket belongs.

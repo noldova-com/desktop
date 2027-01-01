@@ -103,6 +103,7 @@ export class ProcessExecutableReaderTests {
 
     Assert.areEqual(executable, await reader.readAsync(process.pid));
     Assert.areEqual(image, await reader.readAsync(child.pid ?? 0));
+    Assert.areEqual(executable, await reader.readImageAsync(child.pid ?? 0));
   }
 
   @TestMethod
