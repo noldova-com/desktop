@@ -113,8 +113,7 @@ export class WebViewMenuFixture {
       const events = await WebViewMenuFixture.listenAsync(window);
       const menus = new WebViewMenuFixture(server, held, sent, mainProcess, events, id, WebViewMenuFixture.portOf(server));
       await PageBridgeFixture.payloadAsync(window, "pages.allow", [menus.origin, menus.otherOrigin]);
-      await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/menus` });
-      await expect(view).toHaveText("Menus");
+      await menus.openPageAsync("/menus", "Menus");
       const loaded = "document.querySelector(\"iframe\").contentDocument.querySelector(\"audio\")?.readyState ?? 0";
       await expect.poll(() => menus.readAsync(loaded)).toBeGreaterThan(0);
       await menus.waitUntilPlacedAsync();
