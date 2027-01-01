@@ -191,7 +191,7 @@ describe("LiveViewService", () => {
 
   it("takes no input in the views of a module that is held, from the moment it is held and also in a view made meanwhile", async () => {
     const first = await showAsync(firstNote, 0);
-    const other = await showAsync(plan, 1);
+    const other = await showAsync(LayoutFixture.files, 1);
     const field = first.element.appendChild(document.createElement("input"));
     field.focus();
 

@@ -113,13 +113,13 @@ export class ModuleSavesTests {
 
   private static failuresOf(windows: unknown): readonly unknown[] {
     Assert.isTrue(Array.isArray(windows));
-    return windows.map(t => JsonReader.fromValue(t).toJson()["failures"]);
+    return windows.map(t => JsonReader.parse(JSON.stringify(t)).toJson()["failures"]);
   }
 
   private static withoutKeys(windows: unknown): readonly unknown[] {
     Assert.isTrue(Array.isArray(windows));
     return windows.map(t => {
-      const { key, ...rest } = JsonReader.fromValue(t).toJson();
+      const { key, ...rest } = JsonReader.parse(JSON.stringify(t)).toJson();
       Assert.isTrue(Object.isString(key) && key.length > 0);
       return rest;
     });

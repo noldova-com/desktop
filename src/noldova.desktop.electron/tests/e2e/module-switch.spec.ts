@@ -73,6 +73,7 @@ test.describe("module switch", () => {
     await expect(content).toHaveJSProperty("inert", false);
     await mainProcess.checkpointAsync("module-off-unfinished");
     await question.getByRole("button", { name: "Cancel" }).click();
+    await window.evaluate(() => sessionStorage.removeItem("noldova-desktop.fixture.clock.failSave"));
 
     await expect(box).toBeChecked();
     expect(mainProcess.acceptFailures(/Window error in clock: /).length).toBeGreaterThan(0);
