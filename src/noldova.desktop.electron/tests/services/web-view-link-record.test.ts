@@ -78,6 +78,52 @@ export class WebViewLinkRecordTests {
       note(7);
       page.click();
     }],
+    ["the number before the press", (page, note) => {
+      const pressed = page.time;
+      page.time += 2;
+      note(7);
+      page.down(pressed);
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
+    ["the numbers of two presses before both", (page, note) => {
+      const pressed = page.time;
+      page.time += 2;
+      note(6);
+      note(7);
+      page.down(pressed);
+      page.down(pressed + 1);
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
+    ["the number of the press before it, late", (page, note) => {
+      const pressed = page.time;
+      page.time += 2;
+      note(7);
+      note(8);
+      page.down(pressed);
+      page.down(pressed + 1);
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
+    ["a frame's press before it", (page, note) => {
+      note(7);
+      page.time += 2;
+      page.down();
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
+    ["a frame's press before it and its own number", (page, note) => {
+      note(6);
+      page.time += 2;
+      page.down();
+      note(7);
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
+    ["an early number that was forgotten", (page, note) => {
+      const pressed = page.time;
+      page.time += 2;
+      note(7);
+      page.run(Resources.forgetLinkScript);
+      page.down(pressed);
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
     ["another link", (page, note) => {
       page.down();
       note(7);
@@ -96,6 +142,12 @@ export class WebViewLinkRecordTests {
   @TestData("the number after the click", true)
   @TestData("a key", true)
   @TestData("a held key", true)
+  @TestData("the number before the press", true)
+  @TestData("the numbers of two presses before both", true)
+  @TestData("the number of the press before it, late", false)
+  @TestData("a frame's press before it", false)
+  @TestData("a frame's press before it and its own number", true)
+  @TestData("an early number that was forgotten", false)
   @TestData("a frame's press after it", false)
   @TestData("a frame's press between it and its click", false)
   @TestData("a held key without a number of its own", false)

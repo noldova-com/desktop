@@ -37,8 +37,8 @@ export class FakeLinkPage {
     runInContext(Resources.linkRecordScript, this.page);
   }
 
-  public down(): void {
-    this.send("pointerdown", {});
+  public down(at: number = this.time): void {
+    this.send("pointerdown", { timeStamp: at });
   }
 
   public key(key: string, isRepeat: boolean = false): void {
