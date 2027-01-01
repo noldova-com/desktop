@@ -27,6 +27,7 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public logRefusal: (text: string) => void = () => undefined;
   public claim: (windowId: number, partition: string, view: string) => boolean = () => false;
   public attached: (windowId: number, contents: IWebViewContents) => void = () => undefined;
+  public startsSound: (windowId: number, partition: string, view: string) => boolean = () => false;
   public readonly systemAsks: WebViewPermission[] = [];
   public answerSystem: () => Promise<boolean> = () => Promise.resolve(true);
   public time: number = 1000;
@@ -60,11 +61,13 @@ export class FakeWebViewEngine implements IWebViewEngine {
   }
 
   public watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim: (windowId: number, partition: string, view: string) => boolean = () => false, attached: (windowId: number, contents: IWebViewContents) => void = () => undefined): void {
+    claim: (windowId: number, partition: string, view: string) => boolean = () => false, attached: (windowId: number, contents: IWebViewContents) => void = () => undefined,
+    startsSound: (windowId: number, partition: string, view: string) => boolean = () => false): void {
     this.isAllowed = isAllowed;
     this.logRefusal = log;
     this.claim = claim;
     this.attached = attached;
+    this.startsSound = startsSound;
   }
 
   public askSystemAsync(permission: WebViewPermission): Promise<boolean> {

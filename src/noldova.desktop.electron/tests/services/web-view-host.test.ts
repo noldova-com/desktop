@@ -7,7 +7,7 @@
  */
 
 import { existsSync, renameSync, rmSync, rmdirSync } from "node:fs";
-import { link, open, readdir, readFile, rm, rmdir, stat, statfs, writeFile } from "node:fs/promises";
+import { link, mkdtemp, open, readFile, readdir, rm, rmdir, stat, statfs, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
@@ -140,6 +140,32 @@ class SessionHostHarness implements AsyncDisposable {
   }
 }
 
+class SoundHostHarness extends SessionHostHarness {
+  public constructor(folder: string | null, downloads: WebViewDownloadRegistry) {
+    super(folder, downloads, WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }], permissions: ["Autoplay"], privacy: { settings: true } }));
+  }
+
+  public async openSoundAsync(startAddress: string | null): Promise<{ readonly view: string; readonly guest: FakeWebView; readonly startsSound: boolean }> {
+    const opened = await this.host.openAsync(1, "browser", { name: "browser.pane" }, "workspace-1", null, undefined, new WebViewHistoryRules(null, false, null, false, false, startAddress).toJson());
+    const view = JsonReader.fromValue(opened).readObject("view").readString("id");
+    return { view, ...await this.attachSoundAsync(view) };
+  }
+
+  public async attachSoundAsync(view: string): Promise<{ readonly guest: FakeWebView; readonly startsSound: boolean }> {
+    const partition = "persist:browser.workspace-1";
+    const guest = this.engine.createGuest(1, partition);
+    this.engine.claim(1, partition, view);
+    const startsSound = this.engine.startsSound(1, partition, view);
+    this.engine.attached(1, guest.contents);
+    await this.host.attachAsync(1, "browser", view, guest.contents.id);
+    return { guest, startsSound };
+  }
+
+  public chooseSoundAsync(origin: string, setting: string): Promise<boolean> {
+    return this.host.setPermissionAsync("browser", "workspace-1", { origin, permission: "Autoplay", setting });
+  }
+}
+
 @TestClass
 export class WebViewHostTests {
   private static readonly PARTITION: string = "persist:browser.workspace-1";
@@ -172,6 +198,121 @@ export class WebViewHostTests {
   });
 
   private calls: number = 0;
+
+  @TestMethod
+  public async letsAViewStartItsSoundAtASiteThePersonAllowsAndMutesItOnTheWayToAnother(): Promise<void> {
+    await using harness = new SoundHostHarness(null, WebViewHostTests.createDownloads());
+    const before = await harness.openSoundAsync("https://example.com/watch");
+    await harness.chooseSoundAsync("https://example.com", "Allow");
+
+    const allowed = await harness.openSoundAsync("https://example.com/watch");
+    const other = await harness.openSoundAsync("https://example.net/");
+    const blank = await harness.openSoundAsync(null);
+    allowed.guest.contents.show("https://example.com/watch");
+    const shown = allowed.guest.contents.isMuted;
+    allowed.guest.contents.loading = true;
+    allowed.guest.contents.emit("did-start-navigation", { url: "https://example.com/go", isMainFrame: true, isSameDocument: false });
+    const own = allowed.guest.contents.isMuted;
+    allowed.guest.contents.emit("did-redirect-navigation", { url: "https://example.net/", isMainFrame: false, isSameDocument: false });
+    const frame = allowed.guest.contents.isMuted;
+    allowed.guest.contents.emit("did-redirect-navigation", { url: "https://example.net/", isMainFrame: true, isSameDocument: false });
+    const redirected = allowed.guest.contents.isMuted;
+    allowed.guest.contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.com/go", true, 1, 1);
+    const late = allowed.guest.contents.isMuted;
+    allowed.guest.contents.loading = false;
+    allowed.guest.contents.emit("did-stop-loading");
+
+    Assert.areEqual("false,true,false,false", [before, allowed, other, blank].map(t => t.startsSound).join(","));
+    Assert.areEqual("false,false,false,true,true,false", [shown, own, frame, redirected, late, allowed.guest.contents.isMuted].join(","));
+  }
+
+  @TestMethod
+  public async startsTheSoundOfAViewThatComesBackByThePageItShowedAndOnlyWhileItShows(): Promise<void> {
+    await using harness = new SoundHostHarness(null, WebViewHostTests.createDownloads());
+    await harness.chooseSoundAsync("https://example.net", "Allow");
+    const { view, guest } = await harness.openSoundAsync("https://example.com/");
+    guest.contents.show("https://example.net/watch");
+
+    harness.host.setShown(1, "browser", view, false);
+    const hidden = await harness.attachSoundAsync(view);
+    harness.host.setShown(1, "browser", view, true);
+    const shown = await harness.attachSoundAsync(view);
+
+    Assert.areEqual("false,true", [hidden.startsSound, shown.startsSound].join(","));
+  }
+
+  @TestMethod
+  public async followsThePersonsChoiceInAnOpenView(): Promise<void> {
+    await using harness = new SoundHostHarness(null, WebViewHostTests.createDownloads());
+    await harness.chooseSoundAsync("https://example.com", "Allow");
+    const { guest } = await harness.openSoundAsync("https://example.com/watch");
+    guest.contents.show("https://example.com/watch");
+
+    await harness.chooseSoundAsync("https://example.com", "Block");
+    const blocked = guest.contents.isMuted;
+    await harness.chooseSoundAsync("https://example.com", "Allow");
+    const allowed = guest.contents.isMuted;
+    await harness.host.clearPermissionsAsync("browser", "workspace-1", "https://example.com");
+
+    Assert.areEqual("true,false,true", [blocked, allowed, guest.contents.isMuted].join(","));
+  }
+
+  @TestMethod
+  @TestData("an agent's input")
+  @TestData("another page of the view")
+  @TestData("the page's crash")
+  public async learnsNoSiteOnceSomethingElseEndsItsSevenSeconds(end: string): Promise<void> {
+    const folder = await mkdtemp(join(tmpdir(), "web-view-sound-"));
+    try {
+      await using harness = new SoundHostHarness(folder, WebViewHostTests.createDownloads());
+      const { view, guest } = await harness.openSoundAsync("https://example.com/watch");
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
+      guest.contents.show("https://example.com/watch");
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.isAudible = true;
+      guest.contents.emit("audio-state-changed");
+
+      if (end === "an agent's input") {
+        void harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.Send, view, { method: "Input.insertText", params: { text: "k" }, timeoutMilliseconds: 1000 }));
+        await Condition.waitAsync(() => guest.contents.texts.length > 0);
+      }
+      else if (end === "another page of the view")
+        await harness.attachSoundAsync(view);
+      else
+        guest.contents.emit("render-process-gone", {}, { reason: "crashed" });
+      harness.engine.clock.advance(7_000);
+      await setImmediate();
+
+      Assert.isFalse((await harness.openSoundAsync("https://example.com/watch")).startsSound);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  public async learnsASiteFromTheSoundAfterThePersonsPressAndForgetsItWithItsData(): Promise<void> {
+    const folder = await mkdtemp(join(tmpdir(), "web-view-sound-"));
+    try {
+      await using harness = new SoundHostHarness(folder, WebViewHostTests.createDownloads());
+      const first = await harness.openSoundAsync("https://example.com/watch");
+      first.guest.contents.show("https://example.com/watch");
+      first.guest.contents.inputInPage("mouseDown");
+      first.guest.contents.isAudible = true;
+      first.guest.contents.emit("audio-state-changed");
+      harness.engine.clock.advance(7_000);
+      await setImmediate();
+
+      const learned = await harness.openSoundAsync("https://example.com/watch");
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://www.example.com" }));
+      const cleared = await harness.openSoundAsync("https://example.com/watch");
+
+      Assert.areEqual("true,false", [learned.startsSound, cleared.startsSound].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
 
   @TestMethod
   public async opensAViewOnTheModulesOwnProfileAndAnswersItsPartitionBeforeAnyPageAttaches(): Promise<void> {
@@ -6157,10 +6298,11 @@ export class WebViewHostTests {
 
     Assert.areEqual("Unavailable", answered.failure?.kind);
     Assert.areEqual(1, harness.engine.readSession(WebViewHostTests.PARTITION).clears);
-    Assert.areEqual(6, harness.logs.length);
+    Assert.areEqual(8, harness.logs.length);
     Assert.areEqual(2, harness.logs.filter(t => t.startsWith("The cookies of module \"browser\" can't be read, so they count as protected: ")).length);
     Assert.areEqual(1, harness.logs.filter(t => t.startsWith("Whether a profile's cache ended cleanly could not be kept: ")).length);
     Assert.areEqual("read,saved", harness.logs.flatMap(u => /^The permissions of browser's sites could not be (read|saved), /.exec(u)?.[1] ?? []).join(","));
+    Assert.areEqual("read,saved", harness.logs.flatMap(u => /^The sites of browser that may start their sound could not be (read|saved), /.exec(u)?.[1] ?? []).join(","));
   }
 
   @TestMethod
@@ -6546,7 +6688,7 @@ export class WebViewHostTests {
     const popUp = new FakePopUpWindow(807);
     const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
       "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated",
-      "will-prevent-unload", "update-target-url"];
+      "will-prevent-unload", "update-target-url", "did-redirect-navigation", "audio-state-changed"];
 
     guest.contents.inputInPage("mouseDown");
     guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);

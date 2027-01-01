@@ -13,24 +13,28 @@ import { WebViewUnusedPage } from "../models/web-view-unused-page.js";
 import { Resources } from "../resources.js";
 import { WebViewOriginCheck } from "./web-view-origin-check.js";
 import { WebViewSite } from "./web-view-site.js";
+import type { WebViewSoundLearning } from "./web-view-sound-learning.js";
 import type { WebViewSound } from "./web-view-sound.js";
 
 export class WebViewSiteUse {
   private readonly isAsked: boolean;
   private readonly report: (origin: string) => void;
   private readonly sound: WebViewSound;
+  private readonly learning: WebViewSoundLearning | null;
   private unused: WebViewUnusedPage | null = null;
   private isTapping: boolean = false;
 
-  public constructor(isAsked: boolean, report: (origin: string) => void, sound: WebViewSound) {
+  public constructor(isAsked: boolean, report: (origin: string) => void, sound: WebViewSound, learning: WebViewSoundLearning | null = null) {
     this.isAsked = isAsked;
     this.report = report;
     this.sound = sound;
+    this.learning = learning;
   }
 
   public noteDocument(contents: IWebViewContents, url: string): void {
     this.unused = new WebViewUnusedPage(contents, url, this.isAsked);
-    this.sound.notePage(this.unused);
+    this.learning?.stop();
+    this.sound.noteDocument(contents, url);
     this.isTapping = false;
   }
 
@@ -41,6 +45,7 @@ export class WebViewSiteUse {
 
   public forgetDocument(): void {
     this.unused = null;
+    this.learning?.stop();
   }
 
   public noteTouch(type: string, isPersons: boolean): void {
@@ -64,9 +69,12 @@ export class WebViewSiteUse {
     if (Object.isNull(page))
       return;
     this.unused = null;
-    this.sound.noteUse(page);
     const origin = URL.parse(page.address)?.origin ?? Resources.nullOrigin;
-    if (page.isTold && WebViewOriginCheck.isSiteOrigin(origin))
+    const isSite = WebViewOriginCheck.isSiteOrigin(origin);
+    if (isSite)
+      this.learning?.start(page.address);
+    this.sound.noteUse(page.address);
+    if (isSite && page.isTold)
       this.report(origin);
   }
 }

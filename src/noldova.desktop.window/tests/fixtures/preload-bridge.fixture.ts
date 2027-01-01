@@ -726,7 +726,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, history: JsonObject,
     allowInspect: boolean): Promise<unknown> {
-    const choice = `${downloads["choice"] === "Refuse" ? String.empty : ` downloads ${Object.values(downloads).join(" ")}`}${Object.values(history).some(t => t !== null && t !== false) ? ` history ${Object.values(history).join(" ")}` : String.empty}`;
+    const { startAddress, ...rules } = history;
+    const choice = `${downloads["choice"] === "Refuse" ? String.empty : ` downloads ${Object.values(downloads).join(" ")}`}${Object.values(history).some(t => t !== null && t !== false) ? ` history ${Object.values(rules).join(" ")}${Object.isNullOrUndefined(startAddress) ? String.empty : ` starting at ${String(startAddress)}`}` : String.empty}`;
     this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}${allowInspect ? " with developer tools" : String.empty}`);
     if (!this.isWebViewOpened)
       return Promise.resolve(null);
