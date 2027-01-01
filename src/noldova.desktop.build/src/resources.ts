@@ -3438,7 +3438,11 @@ export class Resources {
   }
 
   public static formatOtherShortcutsTaken(shortcuts: readonly string[]): string {
-    return `An update or uninstall removed or changed ${shortcuts.join(Resources.listSeparator)}, though it started another program.`;
+    return `An update or uninstall removed or changed ${shortcuts.join(Resources.listSeparator)}, though it started another program. A changed one stays.`;
+  }
+
+  public static formatShortcutLeft(shortcut: string): string {
+    return `${shortcut} changed during the check, so it stays.`;
   }
 
   public static formatOtherShortcutsKept(shortcuts: readonly string[]): string {

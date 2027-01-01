@@ -122,6 +122,7 @@ export class StartMenuEntry {
 
   public async requireOthersKeptAsync(program: string, changeAsync: () => Promise<void>): Promise<string> {
     const others = new Map<string, Buffer>();
+    const left: string[] = [];
     await rm(this.shortcut);
     try {
       for (const shortcut of this.shortcuts) {
@@ -139,10 +140,11 @@ export class StartMenuEntry {
     }
     finally {
       for (const shortcut of others.keys())
-        await rm(shortcut, { force: true });
+        if (!await this.removeStartingAsync(shortcut, program) && existsSync(shortcut))
+          left.push(shortcut);
       await this.removeEmptyFolderAsync();
     }
-    return Resources.formatOtherShortcutsKept([...others.keys()]);
+    return [Resources.formatOtherShortcutsKept([...others.keys()]), ...left.map(t => Resources.formatShortcutLeft(t))].join(Resources.lineSeparator);
   }
 
   public async requireRestoredAsync(program: string, mainProcess: StartedProcess, pauseAsync: (delay: number) => Promise<unknown>, readTailAsync: () => Promise<string>): Promise<string> {

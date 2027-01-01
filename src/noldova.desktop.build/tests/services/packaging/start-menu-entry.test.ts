@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -221,8 +221,30 @@ export class StartMenuEntryTests {
       Assert.areEqual([process.execPath, process.execPath].join(), placed.join());
       Assert.areEqual(`An update and an uninstall left ${shortcut}, ${earlier}, which started another program under the app's name.`, kept);
       Assert.areEqual(String.empty, left);
-      Assert.areEqual(`An update or uninstall removed or changed ${shortcut}, ${earlier}, though it started another program.`, taken.message);
-      Assert.areEqual("Other App.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
+      Assert.areEqual(`An update or uninstall removed or changed ${shortcut}, ${earlier}, though it started another program. A changed one stays.`, taken.message);
+      Assert.areEqual("Other App.lnk,Sample App.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
+      Assert.areEqual("changed", await readFile(shortcut, "utf8"));
+    });
+  }
+
+  @TestMethod
+  @TestData("Sample App.lnk")
+  @TestData("Sample Makers/Sample App.lnk")
+  public async leavesAShortcutThatSomeoneElsePutInPlaceOfItsOwnBeforeTheCleanupAsync(file: string): Promise<void> {
+    await StartMenuEntryTests.withFolderAsync(async folder => {
+      const replaced = path.join(StartMenuEntryTests.locatePrograms(folder), ...file.split("/"));
+      const runner = new SmokeRunnerFixture();
+      runner.answer = (_name, _arguments, environment) => {
+        if (environment?.["NOLDOVA_DESKTOP_SHORTCUT_REMOVED"] === replaced)
+          writeFileSync(replaced, "another app's");
+        return null;
+      };
+
+      const message = await StartMenuEntryTests.createEntry(runner, folder, "Sample Makers").requireOthersKeptAsync(process.execPath, () => Promise.resolve());
+
+      Assert.isTrue(message.endsWith(`\n${replaced} changed during the check, so it stays.`), message);
+      Assert.areEqual("another app's", await readFile(replaced, "utf8"));
+      Assert.areEqual("Sample App.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
     });
   }
 
