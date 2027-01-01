@@ -33,7 +33,7 @@ export class EngineDownload {
   }
 
   public async runAsync(output: Writable): Promise<Buffer> {
-    let data = Buffer.alloc(0);
+    let data: Buffer = Buffer.alloc(0);
     await RetriedDownload.runAsync(Resources.formatEngineSubject(this.address), output, async () => {
       try {
         const response = await this.followAsync(AbortSignal.timeout(Resources.downloadAttemptTimeout));

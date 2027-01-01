@@ -20,7 +20,7 @@ export class NamedEngine {
 
   public constructor(version: string, url: string, checksums: ReadonlyMap<string, string>) {
     const targets = PackageTarget.listAll().map(t => t.addonTarget);
-    const tokens = url.match(Resources.engineUrlTokenPattern) ?? [];
+    const tokens: readonly string[] = url.match(Resources.engineUrlTokenPattern) ?? [];
     const namesEach = tokens.includes(Resources.engineVersionToken) && tokens.includes(Resources.engineTargetToken);
     NamedEngine.require(Resources.engineVersionPattern.test(version), Resources.engineVersionField, Resources.engineVersionExpected);
     NamedEngine.require(tokens.every(t => t === Resources.engineVersionToken || t === Resources.engineTargetToken) && (namesEach || tokens.length === 0),
