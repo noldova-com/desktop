@@ -3369,6 +3369,10 @@ export class Resources {
     return `The background program's runtime could not use a native part: ${line}`;
   }
 
+  public static formatSmokeBackgroundStillRunning(processId: number, limit: number): string {
+    return `The background program's runtime, process ${String(processId)}, still ran ${String(limit)} ms after it was killed.`;
+  }
+
   public static formatSmokeBackgroundNoAnswer(exitCode: number | null, text: string, tail: string): string {
     return `The background program's runtime gave no answer; its command line exited with ${String(exitCode)}:\n${text}\nThe runtime's output:\n${tail}`;
   }
