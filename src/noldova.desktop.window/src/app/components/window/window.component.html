@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
   <nol-startup />
 }
 @if (hasStatusBar) {
-  <nol-status-bar />
+  <nol-status-bar [hint]="fullScreenPage() ? null : commands.shortcutHint()" />
 } @else if (!documentTabs.isBrowserStyle) {
   <div class="nol-window-foot"></div>
 }
@@ -31,3 +31,7 @@ LICENSE file in the root directory of this source tree.
 <nol-link-menu />
 <nol-selection-menu />
 <nol-page-menu />
+@if (!hasStatusBar || fullScreenPage()) {
+  <div #shortcutHint class="nol-shortcut-hint" popover="manual" aria-hidden="true">{{ commands.shortcutHint() }}</div>
+}
+<div class="nol-shortcut-announcement" role="status" aria-atomic="true">{{ commands.shortcutAnnouncement() }}</div>

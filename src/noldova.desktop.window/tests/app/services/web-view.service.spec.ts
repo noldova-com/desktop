@@ -25,6 +25,7 @@ import { WebViewInputKind } from "../../../src/app/enums/web-view-input-kind";
 import { WebViewClosedException } from "../../../src/app/exceptions/web-view-closed.exception";
 import { WebViewNotOpenedException } from "../../../src/app/exceptions/web-view-not-opened.exception";
 import type { IWebViewLink } from "../../../src/app/interfaces/i-web-view-link";
+import { CommandContribution } from "../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../src/app/models/contribution-match";
 import { DocumentTab } from "../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../src/app/models/layout/layout";
@@ -1617,6 +1618,30 @@ describe("WebViewService", () => {
     const keys = TestBed.inject(CommandService).shortcuts().keys.map(t => t.text);
 
     expect([keys.includes("Mod+Slash"), bridge.webViewKeys.at(-1)]).toEqual([true, keys.filter(t => t !== "Mod+Slash")]);
+  });
+
+  it("tells a page to hold the second press and cancels when the page loses focus", () => {
+    const commands = TestBed.inject(CommandService);
+    commands.setCommands([new CommandContribution("notes.open", "Open", null, "Mod+E D", () => Promise.resolve(null))]);
+    const stroke = { key: "e", code: "KeyE", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false };
+
+    bridge.publishWebViewShortcut({ ...stroke, press: 1 });
+    expect(commands.shortcutHint()).toBe("Ctrl+E, …");
+    bridge.publishWebViewShortcut(null);
+    expect(commands.shortcutHint()).toBeNull();
+    expect(bridge.shortcutAnswers).toEqual([[1, "waiting"]]);
+  });
+
+  it("sends a two-press Close tab back to the pop-up that had the keys", () => {
+    const commands = TestBed.inject(CommandService);
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "desktop.closeTab": "Mod+E W" }, isSet: true });
+    const stroke = { key: "e", code: "KeyE", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, isInPopUp: true };
+
+    bridge.publishWebViewShortcut({ ...stroke, press: 1 });
+    bridge.publishWebViewShortcut({ ...stroke, key: "w", code: "KeyW", ctrlKey: false, press: 2 });
+
+    expect(bridge.shortcutAnswers).toEqual([[1, "waiting"], [2, "closePopUp"]]);
+    expect(commands.shortcutHint()).toBeNull();
   });
 
   it("runs a shortcut pressed in a view as one pressed in the window", () => {

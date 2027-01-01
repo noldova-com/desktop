@@ -75,3 +75,25 @@ nol-workspace,
   margin-top: var(--nol-window-row-height);
   overflow: clip visible;
 }
+
+.nol-shortcut-hint {
+  position: fixed;
+  inset: auto auto 0 0;
+  margin: 0;
+  padding: var(--nol-space-1) var(--nol-pill-padding);
+  border: var(--nol-border-width) solid var(--nol-notification-border);
+  border-radius: 0 var(--nol-radius-hover) 0 0;
+  background: var(--nol-notification);
+  color: var(--nol-text);
+  font-size: var(--nol-text-label);
+  line-height: max(var(--nol-status-bar-height), var(--nol-line-label));
+  pointer-events: none;
+}
+
+.nol-shortcut-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

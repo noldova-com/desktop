@@ -192,6 +192,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
   pasteAsync(moduleId: string): Promise<JsonValue>;
 
   findWindowCommand(event: KeyboardEvent): string | null;
+  findWindowCommands(event: KeyboardEvent): readonly string[];
 
   keyOf(name: string): Signal<ICommandKey | null>;
 

@@ -59,6 +59,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
   isAllowed: FakeMember.answered(t => t.isAllowed("notes.read")),
   runCommandAsync: FakeMember.answered(t => t.runCommandAsync("notes.newNote")),
   findWindowCommand: FakeMember.answered(t => t.findWindowCommand(new KeyboardEvent("keydown", { key: "n" }))),
+  findWindowCommands: FakeMember.answered(t => t.findWindowCommands?.(new KeyboardEvent("keydown", { key: "n" }))),
   keyOf: FakeMember.answered(t => t.keyOf("notes.newNote")),
   postNotificationAsync: FakeMember.answered(t => t.postNotificationAsync(new NotificationPost(QualifiedName.parse("notes.saved"), null, "Saved", null, NotificationSeverity.Info,
     null, [], null))),

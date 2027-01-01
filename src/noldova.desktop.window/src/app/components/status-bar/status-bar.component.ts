@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, inject } from "@angular/core";
+import { Component, inject, input } from "@angular/core";
 
 import { BarItemsService } from "../../services/bar-items.service.js";
 import { ModuleFailuresComponent } from "../module-failures/module-failures.component.js";
@@ -25,6 +25,8 @@ import { UpdateItemComponent } from "../update-item/update-item.component.js";
   }
 })
 export class StatusBarComponent {
+  public readonly hint = input<string | null>(null);
+
   protected readonly bars: BarItemsService = inject(BarItemsService);
   protected readonly updates: UpdateService = inject(UpdateService);
 }

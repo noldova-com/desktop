@@ -125,14 +125,18 @@ export class SettingsComponent {
     return this.commands.shortcutCommands().map(command => {
       const collision = map.collisions.find(t => t.refused === command.name);
       const chords = map.keysOf(command.name);
+      const conflicts = map.collisions.filter(t => chords.some(key => Object.isNull(key.second) !== Object.isNull(t.key.second)
+        && key.first.isSameOn(t.key.first, this.bridge.platform)))
+        .map(t => Resources.formatKeyConflict(t.key.first.label(this.bridge.platform), this.commands.titleOf(t.refused)));
       const key = chords.length === 0 ? null : chords.map(t => t.label(this.bridge.platform)).join(Resources.keyListSeparator);
       const chord = map.keyOf(command.name);
-      const paneNotes = Object.isNull(chord) ? [] : [...new Set(paneKeys.filter(t => t[1].isSameOn(chord, this.bridge.platform)).map(t => this.statuses.nameOf(t[0])))]
-        .map(t => Resources.formatKeyTakenInPages(chord.label(this.bridge.platform), t));
+      const paneNotes = Object.isNull(chord) ? [] : [...new Set(paneKeys.filter(t => t[1].isSameOn(chord.first, this.bridge.platform)).map(t => this.statuses.nameOf(t[0])))]
+        .map(t => Resources.formatKeyTakenInPages(chord.first.label(this.bridge.platform), t));
       const partNotes = chords.filter(t => map.isPartFirst(t) && map.holderOf(t) === command.name).map(t => Resources.formatKeyTakenInPart(t.label(this.bridge.platform)));
       const notes = [...paneNotes, ...partNotes];
       return new ShortcutRow(command.name, command.title, this.commands.ownerOf(command.name), key ?? Resources.noKey, !Object.isNull(key), bindings.has(command.name),
-        Object.isUndefined(collision) ? null : Resources.formatKeyTaken(collision.key.label(this.bridge.platform), this.commands.titleOf(collision.keptBy)),
+        Object.isUndefined(collision) ? (conflicts.length === 0 ? null : conflicts.join(Resources.paneNoteSeparator))
+          : Resources.formatKeyTaken(collision.key.label(this.bridge.platform), this.commands.titleOf(collision.keptBy)),
         notes.length === 0 ? null : notes.join(Resources.paneNoteSeparator));
     });
   });

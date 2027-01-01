@@ -217,6 +217,10 @@ export class Resources {
   public static readonly macPlatform: string = "darwin";
   public static readonly standardPlatform: string = "win32";
   public static readonly linuxPlatform: string = "linux";
+  public static readonly pressLabelSeparator: string = ", ";
+  public static readonly pressSeparator: string = " ";
+  public static readonly cancelPress: string = "Escape";
+  public static readonly stopAgentControlMember: string = "stopAgentControl";
   public static readonly keySeparator: string = "+";
   public static readonly modToken: string = "Mod";
   public static readonly ctrlToken: string = "Ctrl";
