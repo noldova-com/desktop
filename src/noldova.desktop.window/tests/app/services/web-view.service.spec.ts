@@ -173,6 +173,19 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls).toEqual(["open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1", "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1"]);
   });
 
+  it("tells the main process the address a view starts at only where its tab shows, so a tab opened behind another starts without it", async () => {
+    const openAtAsync = (tab: DocumentTab): Promise<WebViewHandle> => service.openAsync("notes", new WebViewPane(QualifiedName.parse("notes.note"), tab.instance), tab, "workspace-1", null,
+      new WebViewDownloadRules(), new WebViewHistoryRules(null, false, null, false, false, "https://example.com/"), TestBed.inject(Injector));
+
+    await openAtAsync(plan);
+    await openAtAsync(todo);
+
+    expect(bridge.webViewCalls.filter(t => t.startsWith("open "))).toEqual([
+      "open notes {\"name\":\"notes.note\",\"instance\":\"plan\"} workspace-1 history  false  false false starting at https://example.com/",
+      "open notes {\"name\":\"notes.note\",\"instance\":\"todo\"} workspace-1"
+    ]);
+  });
+
   it("keeps a view's element unseen until its first page commits, and again after the element attaches anew, so its empty start never shows", async () => {
     const { guest } = await openAsync();
     const seen = (): boolean => guest.style.opacity !== "0";

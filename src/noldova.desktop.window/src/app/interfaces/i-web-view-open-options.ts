@@ -18,5 +18,6 @@ export interface IWebViewOpenOptions {
   readonly historyOf?: string;
   readonly startsFresh?: boolean;
   readonly keepsClosedHistory?: boolean;
+  readonly startAddress?: string;
   readonly developerTools?: boolean;
 }

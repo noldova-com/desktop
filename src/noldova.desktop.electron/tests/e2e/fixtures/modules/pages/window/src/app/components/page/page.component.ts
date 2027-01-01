@@ -40,6 +40,7 @@ export class PageComponent {
   private static readonly COPY: string = "copy";
   private static readonly INSPECTING: string = "inspecting";
   private static readonly OTHER: string = "other";
+  private static readonly SOUNDING: string = "sounding-";
   private static keepingView: string | undefined = undefined;
   private static readonly STEPS: readonly string[] = ["next", "previous"];
 
@@ -189,6 +190,7 @@ export class PageComponent {
         ...this.instance() === PageComponent.WAITING ? { downloadsWait: true, downloadsNeedPermit: true } : {},
         ...this.instance() === PageComponent.KEEPING || this.title() === "file:///Resume.html" ? { sessionKey: `page-${index}`, keepsClosedHistory: true } : {},
         ...this.instance() === PageComponent.COPY && index === 0 && !Object.isUndefined(PageComponent.keepingView) ? { historyOf: PageComponent.keepingView } : {},
+        ...this.instance().startsWith(PageComponent.SOUNDING) && index === 0 ? { sessionKey: this.instance(), startAddress: this.title() } : {},
         developerTools: this.instance() === PageComponent.INSPECTING
       });
       if (this.isClosed) {
