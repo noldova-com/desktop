@@ -86,6 +86,7 @@ import { MovingViews } from "./moving-views.js";
 import { OpenWebView } from "./open-web-view.js";
 import { SavedPageBatch } from "./saved-page-batch.js";
 import type { SiteGate } from "./site-gate.js";
+import { WebViewAppLinkShell } from "./web-view-app-link-shell.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import { WebViewCacheSign } from "./web-view-cache-sign.js";
 import { WebViewCertificateBook } from "./web-view-certificate-book.js";
@@ -126,7 +127,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.AppLinkRequested, WebViewEventKind.AppLinkSettled, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
     WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
@@ -171,6 +172,7 @@ export class WebViewHost {
   private readonly caches: Map<string, WebViewCacheGuard> = new Map();
   private readonly certificateBooks: Map<string, WebViewCertificateBook> = new Map();
   private readonly permissionBooks: Map<string, WebViewPermissionBook> = new Map();
+  private readonly appShell: WebViewAppLinkShell | null;
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
   private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
@@ -234,6 +236,7 @@ export class WebViewHost {
     this.isConnected = isConnected;
     this.deliver = deliver;
     this.log = log;
+    this.appShell = Object.isUndefined(engine.apps) ? null : new WebViewAppLinkShell(engine.apps, platform, log);
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
     this.readWindowPlace = readWindowPlace;
@@ -304,7 +307,7 @@ export class WebViewHost {
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
-      this.smallWindow, this.certificateBookOf(owner, key, session), () => this.cancelShortcut(windowId));
+      this.smallWindow, this.appShell, this.certificateBookOf(owner, key, session), () => this.cancelShortcut(windowId));
     const instance = info.pane.instance;
     if (owner === this.localModule && !Object.isNull(instance)) {
       const batch = [...this.offeredFiles].find(t => t.windowId === windowId && t.has(instance));
@@ -436,6 +439,11 @@ export class WebViewHost {
       return false;
     const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, origin), book.clearAsync(origin)]);
     return !clears.includes(false);
+  }
+
+  public answerAppLinkAsync(windowId: number, module: unknown, view: unknown, question: unknown, isOpened: unknown): Promise<boolean> {
+    const links = this.find(windowId, module, view)?.appLinks ?? null;
+    return Object.isNull(links) || !Object.isBoolean(isOpened) ? Promise.resolve(false) : links.answerAsync(String(question), isOpened);
   }
 
   public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown, explainAsync: () => Promise<void>): Promise<IBrowserLink | null> {
@@ -1178,6 +1186,10 @@ export class WebViewHost {
       }
       if (permission === Resources.copyPermission && !Object.isNull(open)) {
         void open.takesCopyAsync(request).then(callback);
+        return;
+      }
+      if (permission === Resources.openExternalPermission && open?.followsExternalLink(request) === true) {
+        callback(false);
         return;
       }
       const permissions = WebViewPermissionNames.read(permission, request.mediaTypes ?? []);

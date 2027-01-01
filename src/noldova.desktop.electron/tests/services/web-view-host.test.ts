@@ -413,6 +413,57 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async asksEachTimeWhetherASiteMayOpenAnApp(): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron, launcher, connection] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ appLinks: true }), notes: new WebViewDeclaration() }, "linux", fake);
+      await WebViewHostTests.openAsync(electron);
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", ["https://example.com"]);
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const event = MainProcessStartFixture.trustedEvent("linux");
+      const callAsync = async (channel: string, ...values: readonly unknown[]): Promise<string> => JSON.stringify(await electron.ipcMain.invoke(`desktop:${channel}`, event, ...values));
+      const { contents } = WebViewHostTests.view(electron, 0);
+      const session = electron.webViews.session(WebViewHostTests.PARTITION);
+      const main = new FakeWebViewFrame(1, "https://example.com");
+      const pressAsync = async (): Promise<boolean> => {
+        contents.inputInPage("mouseDown");
+        contents.navigateFrame("https://example.com/go", true, main);
+        return session.askPermissionAsync(contents.id, "openExternal", { requestingUrl: "https://example.com/", isMainFrame: true, externalURL: "meetings:join" });
+      };
+      electron.webViews.appName = "example-meetings.desktop";
+      contents.origin = "https://example.com";
+      contents.debugger.replies.set("Page.getFrameTree", () => Promise.resolve({ frameTree: { frame: { id: "main" } } }));
+      contents.debugger.replies.set("Page.createIsolatedWorld", () => Promise.resolve({ executionContextId: 7 }));
+      contents.debugger.replies.set("Runtime.evaluate", () => Promise.resolve({ result: { value: 0 } }));
+
+      const isGranted = await pressAsync();
+      await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).some(t => JSON.stringify(t).includes("AppLinkRequested")));
+      const refused = [await callAsync("webViewAppLinkAnswer", "notes", "1", "1", true), await callAsync("webViewAppLinkAnswer", "browser", "1", "1", "true"),
+        await callAsync("webViewAppLinkAnswer", "browser", "1", "9", true)];
+      const isTaken = await callAsync("webViewAppLinkAnswer", "browser", "1", "1", true);
+      const isGrantedAgain = await pressAsync();
+      await Condition.waitAsync(() => WebViewHostTests.windowEvents(window).filter(t => JSON.stringify(t).includes("AppLinkRequested")).length === 2);
+
+      Assert.areEqual("false,false,false,true,false,false", [...refused, isTaken, isGranted, isGrantedAgain].join(","));
+      Assert.areEqual("meetings:join", electron.webViews.openedApps.join("|"));
+    });
+  }
+
+  @TestMethod
+  public async opensNoAppWithAnEngineThatKnowsNone(): Promise<void> {
+    const fake = new FakeElectron(true, false, new FakeWebViewEngine(false));
+    const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ appLinks: true }) }, "linux", fake);
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.origin = "https://example.com";
+
+    contents.inputInPage("mouseDown");
+    contents.navigateFrame("mailto:ada@example.com", true, new FakeWebViewFrame(1, "https://example.com"));
+    await setImmediate();
+
+    Assert.isTrue(WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).some(t => t["kind"] === "NavigationRefused"));
+  }
+
+  @TestMethod
   public async setsListsAndClearsWhatThePersonChoseForASiteOnlyForAModuleThatDeclaresIt(): Promise<void> {
     await WebViewHostTests.runWithProfilesAsync(async fake => {
       const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Camera"] }), notes: new WebViewDeclaration() }, "linux", fake);

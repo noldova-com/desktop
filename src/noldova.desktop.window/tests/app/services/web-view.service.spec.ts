@@ -862,6 +862,19 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("sleep"))).toEqual(["sleep notes 1 true", "sleep notes 1 true"]);
   });
 
+  it("answers a link's question without taking the focus, but none once the view is closed", async () => {
+    const handle = await openAsync();
+    const focus = vi.spyOn(handle.guest, "focus");
+
+    const taken = await handle.answerAppLinkAsync("3", true);
+    handle.close();
+    const closed = await handle.answerAppLinkAsync("4", true);
+
+    expect([taken, closed]).toEqual([true, false]);
+    expect(focus).not.toHaveBeenCalled();
+    expect(bridge.webViewCalls.filter(t => t.startsWith("app-link"))).toEqual(["app-link notes 1 3 true"]);
+  });
+
   it("opens a page whose certificate isn't trusted, but none once the view is closed", async () => {
     const handle = await openAsync();
 

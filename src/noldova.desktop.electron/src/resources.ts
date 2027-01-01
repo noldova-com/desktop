@@ -141,6 +141,7 @@ export class Resources {
   public static readonly webViewPermissionsChannel: string = "desktop:webViewPermissions";
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
+  public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
   public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
@@ -483,6 +484,21 @@ export class Resources {
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
   public static readonly aboutScheme: string = "about:";
+  public static readonly openedAppLinkSchemes: readonly string[] = ["mailto:", "tel:"];
+  public static readonly refusedAppLinkSchemes: readonly string[] = [
+    "http", "https", "ws", "wss", "ftp", "about", "blob", "data", "filesystem", "javascript", "view-source", "devtools",
+    Resources.sharedFileScheme, Resources.savedPageScheme, Resources.windowPageScheme,
+    "file", "afp", "cifs", "nfs", "smb", "disk", "disks", "shell", "search", "search-ms", "res", "mk", "its", "ms-its", "jar",
+    "applescript", "vbscript", "x-man-page", "help", "hcp", "ms-help", "ms-msdt", "ms-officecmd", "ms-appinstaller", "ie.http", "nntp", "vnd.ms.radio"
+  ];
+  public static readonly addressSchemeEnd: string = "://";
+  public static readonly desktopEntrySuffix: string = ".desktop";
+  public static readonly appLinkNameLimit: number = 256;
+  public static readonly openExternalPermission: string = "openExternal";
+  public static readonly appMissingRequest: string = "appMissing";
+  public static readonly schemeField: string = "scheme";
+  public static readonly appField: string = "app";
+  public static readonly refusedAppLinkPrefixes: readonly string[] = ["chrome", "local+", "ms-cxh", "ms-settings", "x-apple.systempreferences"];
   public static readonly webViewPartitionPrefix: string = "persist:";
   public static readonly webViewPartitionSeparator: string = ".";
   public static readonly webViewsPerPane: number = 32;
@@ -1407,7 +1423,7 @@ export class Resources {
   public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
   public static readonly executionContextNameField: string = "executionContextName";
   public static readonly linkRecordWorld: string = "noldova.linkRecord";
-  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; const plain = address => { const url = URL.parse(address); if (url === null) return address; url.username = url.password = ""; return url.href; }; const matches = address => record !== null && !record.event.defaultPrevented && [record.address, plain(record.address)].includes(address); globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; })()`;
+  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; let press = null; let isWaiting = false; let early = []; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href, press }; }; const expect = event => { const at = early.findIndex(t => event.timeStamp <= t.at); record = null; press = early[at]?.number ?? null; isWaiting = at < 0; early = isWaiting ? [] : early.slice(at + 1); }; const forget = () => { record = null; press = null; isWaiting = false; early = []; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { expect(event); isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (!event.isTrusted || keep.includes(event.key)) return; if (event.repeat) record = null; else expect(event); }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = forget; globalThis.noldovaNotePress = number => { press = isWaiting ? number : null; if (isWaiting && record !== null) record.press = number; if (!isWaiting) early = [...early.filter(t => performance.now() - t.at <= span), { number, at: performance.now() }]; isWaiting = false; }; globalThis.noldovaExpectKeys = () => { forget(); relayedUntil = performance.now() + span; }; const plain = address => { const url = URL.parse(address); if (url === null) return address; url.username = url.password = ""; return url.href; }; const matches = address => record !== null && performance.now() - record.event.timeStamp <= span && !record.event.defaultPrevented && [record.address, plain(record.address)].includes(address); globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; globalThis.noldovaTakePressedLink = (address, number) => { if (!matches(address)) return null; const isSame = record.press === number; record = null; return isSame; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly downloadRequestLimit: number = 5;
@@ -2293,6 +2309,7 @@ export class Resources {
     webViewPermissions: Resources.webViewPermissionsChannel,
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
+    webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
     webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
@@ -3088,6 +3105,14 @@ export class Resources {
     return `console.warn(${JSON.stringify(`"${name}" was refused: a page here can't use it, or only right after the person's own press in the frame that asks.`)})`;
   }
 
+  public static formatNotePressScript(press: number): string {
+    return `globalThis.noldovaNotePress?.(${press})`;
+  }
+
+  public static formatTakePressedLinkScript(address: string, press: number): string {
+    return `globalThis.noldovaTakePressedLink?.(${JSON.stringify(address)}, ${press})`;
+  }
+
   public static formatTakeLinkScript(address: string): string {
     return `globalThis.noldovaTakeLink?.(${JSON.stringify(address)}) === true`;
   }
@@ -3548,6 +3573,10 @@ export class Resources {
 
   public static formatWebViewPermissionsUnread(module: string, error: string): string {
     return `The permissions of ${module}'s sites could not be read, so its pages ask again: ${error}`;
+  }
+
+  public static formatAppLinkNotOpened(protocol: string): string {
+    return `The system opened no app for a page's ${protocol} link.`;
   }
 
   public static formatWebViewPermissionsUnsaved(module: string, error: string): string {

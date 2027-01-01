@@ -132,6 +132,7 @@ describe("PreloadBridgeService", () => {
     readWebViewPermissions: (): Promise<unknown> => Promise.resolve([]),
     setWebViewPermission: (): Promise<boolean> => Promise.resolve(false),
     clearWebViewPermissions: (): Promise<boolean> => Promise.resolve(false),
+    answerWebViewAppLink: (): Promise<boolean> => Promise.resolve(false),
     openUntrustedWebView: (): Promise<boolean> => Promise.resolve(false),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
     navigateWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -274,6 +275,7 @@ describe("PreloadBridgeService", () => {
     ["no readWebViewPermissions", { ...complete, readWebViewPermissions: null }],
     ["no setWebViewPermission", { ...complete, setWebViewPermission: null }],
     ["no clearWebViewPermissions", { ...complete, clearWebViewPermissions: null }],
+    ["no answerWebViewAppLink", { ...complete, answerWebViewAppLink: null }],
     ["no openUntrustedWebView", { ...complete, openUntrustedWebView: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
     ["no navigateWebView", { ...complete, navigateWebView: null }],
@@ -995,6 +997,16 @@ describe("PreloadBridgeService", () => {
     expect([listed, none, done]).toEqual([[choice], [], [true, true, true]]);
     expect(bridge.webViewCalls).toEqual(["permissions notes one", "permissions notes one", "permission notes 1 2 AllowOnce",
       `set-permission notes one ${JSON.stringify(choice.toJson())}`, "clear-permissions notes one null"]);
+  });
+
+  it("answers a link's question", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+
+    const isTaken = await service.answerWebViewAppLinkAsync("notes", "1", "2", true);
+
+    expect(isTaken).toBe(true);
+    expect(bridge.webViewCalls).toEqual(["app-link notes 1 2 true"]);
   });
 
   it("opens a page whose certificate isn't trusted", async () => {
