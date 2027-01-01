@@ -51,14 +51,18 @@ export class StartMenuEntry {
     if (Object.isUndefined(appData) || !path.isAbsolute(appData))
       throw new BuildException(Resources.appDataMissing);
     const entry = new StartMenuEntry(runner, environment, appData, path.basename(program, Resources.windowsProgramExtension), null, folder, program);
-    if (existsSync(entry.shortcut) && await entry.readTargetAsync(entry.shortcut) === program)
+    if (existsSync(entry.shortcut) && StartMenuEntry.sameTarget(await entry.readTargetAsync(entry.shortcut), program))
       await rm(entry.shortcut);
   }
 
-  public async requireVacantAsync(): Promise<void> {
-    for (const shortcut of this.shortcuts)
-      if (existsSync(shortcut))
-        throw new BuildException(Resources.formatShortcutOccupied(shortcut, await this.readTargetAsync(shortcut)));
+  public async requireNoOtherProgramAsync(program: string): Promise<void> {
+    for (const shortcut of this.shortcuts) {
+      if (!existsSync(shortcut))
+        continue;
+      const target = await this.readTargetAsync(shortcut);
+      if (!StartMenuEntry.sameTarget(target, program) && !StartMenuEntry.sameTarget(target, this.oldProgram))
+        throw new BuildException(Resources.formatShortcutOccupied(shortcut, target));
+    }
   }
 
   public async placeEarlierAsync(): Promise<void> {
@@ -194,6 +198,10 @@ export class StartMenuEntry {
       throw new BuildException(Resources.formatInstalledFilesMissing([this.shortcut]));
   }
 
+  private static sameTarget(target: string, program: string): boolean {
+    return target.toUpperCase() === program.toUpperCase();
+  }
+
   private async readTargetAsync(shortcut: string): Promise<string> {
     const result = await this.runAsync(Resources.shortcutScript, { [Resources.shortcutVariable]: shortcut });
     if (!result.isSuccessful)
@@ -203,7 +211,7 @@ export class StartMenuEntry {
 
   private async requireTargetAsync(shortcut: string, program: string): Promise<void> {
     const target = await this.readTargetAsync(shortcut);
-    if (target.toUpperCase() !== program.toUpperCase())
+    if (!StartMenuEntry.sameTarget(target, program))
       throw new BuildException(Resources.formatShortcutElsewhere(shortcut, target, program));
   }
 

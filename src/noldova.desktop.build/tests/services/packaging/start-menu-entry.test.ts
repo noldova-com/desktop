@@ -35,7 +35,7 @@ export class StartMenuEntryTests {
       await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);
       Assert.areEqual("shortcut", await readFile(shortcut, "utf8"));
 
-      target = program;
+      target = program.toUpperCase();
       await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);
       Assert.areEqual(0, (await StartMenuEntryTests.listAsync(folder)).length);
       await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);

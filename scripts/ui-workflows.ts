@@ -16,6 +16,7 @@ import { DevelopmentBinary } from "../src/noldova.desktop.build/src/services/des
 import { BuildRecord } from "../src/noldova.desktop.build/src/models/packages/build-record.ts";
 import { ProcessTimeoutException } from "../src/noldova.desktop.build/src/exceptions/process-timeout.exception.ts";
 import { ContentHash } from "../src/noldova.desktop.build/src/services/packages/content-hash.ts";
+import { PackageInstaller } from "../src/noldova.desktop.build/src/services/packaging/package-installer.ts";
 import { StartMenuEntry } from "../src/noldova.desktop.build/src/services/packaging/start-menu-entry.ts";
 import { ProcessRunner } from "../src/noldova.desktop.build/src/services/processes/process-runner.ts";
 import { Git } from "../src/noldova.desktop.build/src/services/repository/git.ts";
@@ -85,8 +86,10 @@ export class UiWorkflows {
   }
 
   private async cleanShortcutAsync(program: string): Promise<void> {
-    if (this.platform === Resources.windowsPlatform)
-      await StartMenuEntry.removeTestShortcutAsync(this.runner, this.environment, this.root, program);
+    if (this.platform === Resources.windowsPlatform) {
+      const installer = new PackageInstaller(this.root, this.runner, this.environment);
+      await StartMenuEntry.removeTestShortcutAsync(this.runner, installer.createInstallerEnvironment(), this.root, program);
+    }
   }
 
   private async buildAsync(build: UiWorkflowBuild, isBuildOnly: boolean): Promise<number | null> {

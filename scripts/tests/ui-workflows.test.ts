@@ -44,6 +44,7 @@ describe("the Windows test app's Start menu entry", () => {
       assert.equal(await folder.runWorkflowsAsync([]), 0);
 
       assert.equal(folder.hadShortcutAtLaunch, !own);
+      assert.equal(folder.modules, "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules;D:\\Modules");
       if (own)
         assert.equal(existsSync(shortcut), false);
       else

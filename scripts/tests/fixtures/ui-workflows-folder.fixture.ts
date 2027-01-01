@@ -29,6 +29,7 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
   public readonly captured: string[] = [];
   public readonly tracked: string[] = [];
   public readonly timeouts: (number | null)[] = [];
+  public modules: string | undefined;
   public shortcut: string | null = null;
   public createdTarget: string | null = null;
   public hadShortcutAtLaunch: boolean = false;
@@ -66,7 +67,7 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
   }
 
   public async runWorkflowsAsync(commandArguments: readonly string[]): Promise<number> {
-    return await new UiWorkflows(this.root, this, this.output, this.binary, { APPDATA: this.root }, "win32").runAsync(commandArguments);
+    return await new UiWorkflows(this.root, this, this.output, this.binary, { APPDATA: this.root, SystemRoot: "C:\\Windows", PSModulePath: "D:\\Modules" }, "win32").runAsync(commandArguments);
   }
 
   public readOutput(): string {
@@ -75,8 +76,10 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
 
   public override async captureAsync(command: string, commandArguments: readonly string[], _directory: string, _timeout: number, environment?: NodeJS.ProcessEnv): Promise<ProcessResult> {
     const link = environment?.["NOLDOVA_DESKTOP_SHORTCUT"];
-    if (!Object.isUndefined(link))
+    if (!Object.isUndefined(link)) {
+      this.modules = environment?.["PSModulePath"];
       return new ProcessResult(0, await readFile(link, "utf8"), String.empty);
+    }
     this.captured.push(this.format(command, commandArguments));
     return new ProcessResult(0, commandArguments === Resources.repositoryFilesListArguments ? this.tracked.join(Resources.repositoryFilesEntrySeparator) : String.empty, String.empty);
   }

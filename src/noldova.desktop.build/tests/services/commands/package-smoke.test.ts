@@ -392,6 +392,27 @@ export class PackageSmokeTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async leavesTheAppsOwnTargetForTheInstallerToReclaimAsync(isEarlier: boolean): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.installFolder = "Sample Makers";
+    const shortcut = PackageSmokeTests.shortcutIn(parent.path);
+    const programs = path.join(parent.path, "local", "Programs");
+    const folder = isEarlier ? path.join(programs, SmokeRunnerFixture.SLUG) : path.join(programs, runner.installFolder, SmokeRunnerFixture.PRODUCT_NAME);
+    const target = path.join(folder, "Sample App.exe").toUpperCase();
+    await mkdir(path.dirname(shortcut), { recursive: true });
+    await writeFile(shortcut, target);
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, ["--remove-leftover"], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(0, result.exitCode, result.output);
+    Assert.areEqual(target, await readFile(shortcut, "utf8"));
+  }
+
+  @TestMethod
   @TestData(false, "")
   @TestData(true, "")
   @TestData(false, "--remove-leftover")
