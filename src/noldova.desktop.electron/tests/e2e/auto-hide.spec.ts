@@ -56,6 +56,9 @@ test.describe("a dock with Auto-hide", () => {
     const page = window.locator("webview").first();
     const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first();
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    const shown = (await boxAsync(dock)).width;
+    await window.getByRole("separator", { name: "Resize the left dock" }).press("ArrowLeft");
+    await expect.poll(async () => (await boxAsync(dock)).width).toBeCloseTo(shown - 8, 0);
     const size = (await boxAsync(dock)).width;
     const inside = await middleAsync(page);
 
