@@ -11,6 +11,7 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
 - **An app's own Electron:** an app may use another build of Electron than the one the package names as its peer, and names it in its root `package.json` under `desktop.electron`:
   `version`, one exact version of the same major version, such as `1.2.3+build`; `url`, an https address with `{version}` and `{target}` in it, or with neither when it names one file; and `checksums`, the SHA-256 of the archive for each target the app builds, such as `linux-x64`, `darwin-arm64` or `win32-x64`.
   Without the entry the app uses the `electron` package's own, and deleting the entry goes back to it; that package stays installed either way, and is never changed.
+  An app that names an Electron that can play protected content lets any page play it, and the app isn't asked.
   `install-electron`, `build`, `start`, `desktop-tools` and `package` all take the one Electron the entry names, and install it when it isn't there.
   The download follows at most 5 redirects, each to an https address, and no environment variable changes where it goes; its checksum is compared before anything is unpacked.
   The unpacked Electron must then call itself by exactly the named version, hold native files of the target's system and processor only, and bring both license texts.
