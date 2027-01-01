@@ -1407,7 +1407,7 @@ export class Resources {
   public static readonly windowPartPathOpenFailed: string = "Its window part failed to open the path the app was launched with.";
   public static readonly windowPartDependencyListenerFailed: string = "Its window part failed to follow a change of a module it optionally depends on.";
   public static readonly partSaveTimeout: number = 4000;
-  public static readonly partsGoneLimit: number = 5000;
+  public static readonly turnOnLimit: number = 5000;
   public static readonly keepTextInterval: number = 1000;
   public static readonly moduleField: string = "module";
   public static readonly textField: string = "text";

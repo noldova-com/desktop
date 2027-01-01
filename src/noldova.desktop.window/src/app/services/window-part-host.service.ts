@@ -917,7 +917,8 @@ export class WindowPartHostService implements IWindowPartHost {
       .flatMap(t => held.filter(u => u.id === t.id))
       .map(t => [t.id, t] as const));
     this.statuses.report(report.modules);
-    const commands = CommandList.fromJson(await this.bridge.requestAsync(ShellMethods.commands.text, null));
+    const [answer] = await Promise.all([this.bridge.requestAsync(ShellMethods.commands.text, null), this.input.loadAsync()]);
+    const commands = CommandList.fromJson(answer);
     if (!this.isConnected(connection))
       return false;
     this.takeRuntimeCommands(commands);

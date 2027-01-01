@@ -4394,7 +4394,13 @@ describe("WindowPartHostService", () => {
     expect([layout.registry().drawsWindowRow("notes.note"), layout.registry().drawsWindowRow("notes.page")]).toEqual([true, false]);
   });
 
-  it("starts no part before it knows whether the window takes input, and asks again with the next start when it can't learn it", async () => {
+  it.each([
+    ["start", (): void => {
+      bridge.publishStartup({ kind: "Connecting", details: [] });
+      bridge.publishStartup({ kind: "Ready", details: [] });
+    }],
+    ["report of the modules", (): void => bridge.publishEvent("desktop.modulesChanged", { modules: [status("notes")] })]
+  ])("starts no part before it knows whether the window takes input, and asks again with the next %s when it can't learn it", async (_, goOn) => {
     const failure = new Error("No answer.");
     let answer: (hold: unknown) => void = () => undefined;
     vi.spyOn(bridge, "readInputHold").mockRejectedValueOnce(failure).mockReturnValueOnce(new Promise(resolve => {
@@ -4405,8 +4411,7 @@ describe("WindowPartHostService", () => {
     start([source("notes", notes)], [status("notes")]);
     await vi.waitFor(() => expect(errors).toEqual([failure]));
 
-    bridge.publishStartup({ kind: "Connecting", details: [] });
-    bridge.publishStartup({ kind: "Ready", details: [] });
+    goOn();
     await vi.waitFor(() => expect(bridge.readInputHold).toHaveBeenCalledTimes(2));
     await new Promise(resolve => requestAnimationFrame(resolve));
     const early = [...log];

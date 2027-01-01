@@ -45,6 +45,7 @@ export class SettingsService {
   private readonly hidden: readonly QualifiedName[];
   private readonly fixed: ReadonlySet<string>;
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
+  private readonly saving: Map<string, Promise<void>> = new Map();
   private readonly deviceListeners: Set<() => void> = new Set();
   private readonly reported: Set<string> = new Set();
   private ownDevice: string | null = null;
@@ -155,6 +156,11 @@ export class SettingsService {
     return this.reportAsync(t => Resources.formatScopeNotSaved(Resources.formatScopeName(scope.name.text, scope.id), t), this.table.removeScopeAsync(scope));
   }
 
+  public async whenSavedAsync(name: QualifiedName): Promise<void> {
+    for (let saving = this.saving.get(name.text); !Object.isUndefined(saving); saving = this.saving.get(name.text))
+      await saving;
+  }
+
   public onChanged(listener: (change: SettingChange) => void): Disposable {
     this.listeners.add(listener);
     return { [Symbol.dispose]: () => this.listeners.delete(listener) };
@@ -181,7 +187,17 @@ export class SettingsService {
   private saveAsync(definition: SettingDefinition, key: SettingKey, text: string | null, isEdit = false): Promise<string | null> {
     const columns = SettingsService.columns(key);
     const rows = definition.type.kind === SettingKind.KeyBindings ? this.bindingRows(columns, text, isEdit) : [new SettingRow(columns, text)];
-    return this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(rows, () => this.revert(definition, key)));
+    const saving = this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(rows, () => this.revert(definition, key)));
+    this.follow(key.name.text, saving);
+    return saving;
+  }
+
+  private follow(name: string, saving: Promise<string | null>): void {
+    const saved = Promise.allSettled([this.saving.get(name), saving]).then(() => {
+      if (this.saving.get(name) === saved)
+        this.saving.delete(name);
+    });
+    this.saving.set(name, saved);
   }
 
   private static pairedColumns(columns: SettingColumns): SettingColumns {

@@ -170,6 +170,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.answerUpdateSave(requestId, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept, isSaving: t.isSaving })));
   }
 
+  public takeSwitchTurnAsync(): Promise<boolean> {
+    return this.bridge.takeSwitchTurn();
+  }
+
   public startTurnOffAsync(moduleIds: readonly string[]): Promise<boolean> {
     return this.bridge.startTurnOff(moduleIds);
   }
@@ -185,8 +189,12 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.commitTurnOff();
   }
 
-  public endTurnOffAsync(isOff: boolean): Promise<boolean> {
-    return this.bridge.endTurnOff(isOff);
+  public endSwitchTurnAsync(isOff: boolean): Promise<boolean> {
+    return this.bridge.endSwitchTurn(isOff);
+  }
+
+  public notePartsGone(): void {
+    this.bridge.notePartsGone();
   }
 
   public async readInputHoldAsync(): Promise<InputHold> {
@@ -431,7 +439,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public onHoldInput(listener: (hold: InputHold) => void): () => void {
-    return this.bridge.onHoldInput((isHeld, moduleIds) => listener(new InputHold(isHeld, PreloadBridgeService.readNames(moduleIds))));
+    return this.bridge.onHoldInput((isHeld, moduleIds, isLeaving) => listener(new InputHold(isHeld, PreloadBridgeService.readNames(moduleIds), isLeaving)));
   }
 
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
@@ -1063,10 +1071,12 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.forgetKeptText))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateSaveRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerUpdateSave))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeSwitchTurn))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.startTurnOff))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.saveModules))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.commitTurnOff))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.endTurnOff))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.endSwitchTurn))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notePartsGone))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readInputHold))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.noteLateText))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.showTurnOff))) &&

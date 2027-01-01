@@ -389,6 +389,18 @@ describe("ClosingService", () => {
     expect([named, running.has("notes"), ran]).toEqual([[["Notes", true]], false, []]);
   });
 
+  it("counts a module without a save step as saved once its command has ended", async () => {
+    let end: () => void = () => undefined;
+    void TestBed.inject(RunningCommandsService).track("notes", new Promise<void>(resolve => {
+      end = resolve;
+    }));
+
+    const saving = TestBed.inject(ClosingService).saveHereToTurnOffAsync(new Set(["notes"]));
+    end();
+
+    expect(await saving).toEqual([]);
+  });
+
   it("tells of each text the modules register after their save until the window takes input again, and passes on the answer and the end", async () => {
     const closing = TestBed.inject(ClosingService);
     const unsaved = TestBed.inject(UnsavedTextsService);
@@ -399,17 +411,18 @@ describe("ClosingService", () => {
     const stop = TestBed.inject(InputHoldService).listen();
     bridge.commitAnswers.push(false);
 
+    const hasTurn = await closing.takeTurnAsync();
     await closing.startTurnOffAsync(new Set(["notes"]));
     register();
     await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     register();
     const isCommitted = await closing.commitTurnOffAsync();
-    closing.endTurnOff(false);
+    await closing.endTurnAsync(false);
     bridge.holdInput(false);
     register();
     stop();
 
-    expect([isCommitted, bridge.turnOffCalls]).toEqual([false, ["start notes", "save", "late text", "commit", "end false"]]);
+    expect([hasTurn, isCommitted, bridge.turnOffCalls]).toEqual([true, false, ["turn", "start notes", "save", "late text", "commit", "end false"]]);
   });
 
   it("counts a registered text of a module without a save step as not saved before the module is turned off, until the text is gone", async () => {

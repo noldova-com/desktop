@@ -30,10 +30,12 @@ export interface IPreloadBridge {
   forgetKeptText(moduleId: string, key: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly unknown[]): Promise<boolean>;
+  takeSwitchTurn(): Promise<boolean>;
   startTurnOff(moduleIds: readonly string[]): Promise<boolean>;
   saveModules(): Promise<unknown>;
   commitTurnOff(): Promise<boolean>;
-  endTurnOff(isOff: boolean): Promise<boolean>;
+  endSwitchTurn(isOff: boolean): Promise<boolean>;
+  notePartsGone(): void;
   readInputHold(): Promise<unknown>;
   noteLateText(): void;
   showTurnOff(): void;
@@ -79,7 +81,7 @@ export interface IPreloadBridge {
   takeBrowserLinks(moduleId: string): Promise<unknown>;
   onCommandWaiting(listener: () => void): () => void;
   onFileDialogOpened(listener: () => void): () => void;
-  onHoldInput(listener: (isHeld: boolean, moduleIds: unknown) => void): () => void;
+  onHoldInput(listener: (isHeld: boolean, moduleIds: unknown, isLeaving: boolean) => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   onUpdateFailure(listener: (reason: unknown) => void): () => void;
   notifyQuitShown(): void;

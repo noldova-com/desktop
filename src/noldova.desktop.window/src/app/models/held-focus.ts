@@ -16,7 +16,7 @@ export class HeldFocus {
     this.element = element;
   }
 
-  public get isFree(): boolean {
+  private get isFree(): boolean {
     const { activeElement, body } = this.element.ownerDocument;
     return Object.isNull(activeElement) || activeElement === body;
   }
@@ -29,9 +29,8 @@ export class HeldFocus {
     activeElement.blur();
   }
 
-  public giveBack(mayFocus: boolean): void {
-    if (mayFocus)
-      this.focused?.focus({ preventScroll: true });
+  public giveBack(): void {
+    this.focused?.focus({ preventScroll: true });
     this.focused = null;
   }
 }

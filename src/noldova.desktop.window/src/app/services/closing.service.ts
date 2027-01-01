@@ -60,6 +60,10 @@ export class ClosingService implements IModuleSaver {
     return outcomes.every(t => t !== PartSaveOutcome.Failed);
   }
 
+  public takeTurnAsync(): Promise<boolean> {
+    return this.bridge.takeSwitchTurnAsync();
+  }
+
   public startTurnOffAsync(moduleIds: ReadonlySet<string>): Promise<boolean> {
     return this.input.startTurnOffAsync(moduleIds);
   }
@@ -86,8 +90,8 @@ export class ClosingService implements IModuleSaver {
     return this.bridge.commitTurnOffAsync();
   }
 
-  public endTurnOff(isOff: boolean): void {
-    this.bridge.endTurnOffAsync(isOff).catch((error: unknown) => this.errors.handleError(error));
+  public async endTurnAsync(isOff: boolean): Promise<void> {
+    await this.bridge.endSwitchTurnAsync(isOff);
   }
 
   public async saveHereToTurnOffAsync(moduleIds: ReadonlySet<string>): Promise<readonly SaveFailure[]> {

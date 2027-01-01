@@ -91,10 +91,12 @@ export interface IPreloadChannels {
   readonly updateFailure: string;
   readonly updateSaveAnswer: string;
   readonly updateSaveRequest: string;
+  readonly takeSwitchTurn: string;
   readonly startTurnOff: string;
   readonly saveModules: string;
   readonly commitTurnOff: string;
-  readonly endTurnOff: string;
+  readonly endSwitchTurn: string;
+  readonly notePartsGone: string;
   readonly readInputHold: string;
   readonly noteLateText: string;
   readonly showTurnOff: string;

@@ -249,7 +249,7 @@ The runtime decides which modules are active, and the window and the command lin
    The calls that reach the system do nothing either: the folder chooser answers no folder and the save dialog answers cancelled without showing, opening a link, a file or a file's folder opens and shows nothing, a link's menu doesn't show, and the part doesn't become the in-app browser.
    Their refusals live in the main process, so these five calls answer without checking their values.
 8. A module whose `switchSetting` is `false` is off: no host activates it, it shows as off with no cause, and each module that depends on it shows as blocked by it.
-   When that setting changes while the app runs, the runtime turns the module off or on at once, and the window and the command line follow it.
+   When that setting changes while the app runs, the runtime turns the module off or on as soon as the change is saved, so one that can't be saved changes nothing, and the window and the command line follow it.
    Turning it off deactivates its dependents, then the module, in every host, as in step 7; a method call or a command run in flight to one of them sees its signal abort.
    An answer its handler gives right then still counts; the runtime answers any other itself, as `Unavailable` with "The module clock stopped before it answered this request.", naming the module.
    The runtime takes one change at a time, in the order they come, and each reads the setting when it runs, so changes in a row settle on the value the setting ends with.

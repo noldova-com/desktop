@@ -36,7 +36,6 @@ describe("InputHoldService", () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     stop();
     document.removeEventListener("keydown", note);
     field.remove();
@@ -81,32 +80,49 @@ describe("InputHoldService", () => {
     expect([alone, stopped, document.body.inert]).toEqual([[false, true], false, false]);
   });
 
-  it("keeps the input of a window whose modules turned off until none of their parts is left there, and no longer than five seconds", () => {
-    vi.useFakeTimers();
+  it("says that no part of the modules that turned off is left here once that is so, and takes no input until the main process says so", () => {
     const statuses = TestBed.inject(ModuleStatusService);
     const status = (id: string, state: ModuleState): ModuleStatus => new ModuleStatus(id, "0.0.1", id, id, [], new Map(), state, null, null, [], `${id}.enabled`);
-    const held = (): boolean => document.body.inert;
-    const seen: boolean[][] = [];
-
-    for (const isGone of [true, false]) {
-      statuses.set([status("notes", ModuleState.Active), status("clock", ModuleState.Active)]);
-      bridge.holdInput(true, ["notes"]);
-      bridge.holdInput(false, ["notes"]);
+    const seen: unknown[] = [];
+    const see = (): void => {
       TestBed.tick();
-      const waiting = [held(), service.isTurningOff("notes"), service.isHeld()];
-      if (isGone) {
-        statuses.set([status("notes", ModuleState.Off), status("clock", ModuleState.Active)]);
-        TestBed.tick();
-      }
-      else {
-        vi.advanceTimersByTime(4999);
-        waiting.push(held());
-        vi.advanceTimersByTime(1);
-      }
-      seen.push([...waiting, held(), service.isTurningOff("notes")]);
-    }
+      seen.push([document.body.inert, service.isTurningOff("notes"), bridge.turnOffCalls.length]);
+    };
 
-    expect(seen).toEqual([[true, true, true, false, false], [true, true, true, true, false, false]]);
+    statuses.set([status("notes", ModuleState.Active), status("clock", ModuleState.Active)]);
+    bridge.holdInput(true, ["notes"]);
+    see();
+    bridge.holdInput(true, ["notes"], true);
+    see();
+    statuses.set([status("notes", ModuleState.Off), status("clock", ModuleState.Active)]);
+    see();
+    bridge.holdInput(false);
+    see();
+
+    expect(seen).toEqual([[true, true, 0], [true, true, 0], [true, true, 1], [false, false, 1]]);
+    expect(bridge.turnOffCalls).toEqual(["parts gone"]);
+  });
+
+  it("tells only of the texts of the modules that are turned off now, from their own save on", () => {
+    const unsaved = TestBed.inject(UnsavedTextsService);
+    const register = (): void => {
+      for (const moduleId of ["notes", "clock"])
+        unsaved.register(moduleId, null)(true);
+    };
+    const told: number[] = [];
+    const act = (change: () => void): void => {
+      change();
+      register();
+      told.push(bridge.turnOffCalls.length);
+    };
+
+    act(() => bridge.holdInput(true, ["notes"]));
+    act(() => service.watchText());
+    act(() => bridge.holdInput(true, ["notes"], true));
+    act(() => bridge.holdInput(true, ["clock"]));
+    act(() => service.watchText());
+
+    expect([told, bridge.turnOffCalls]).toEqual([[0, 1, 1, 1, 2], ["late text", "late text"]]);
   });
 
   it("holds the input from the answer to its start on, and not when the start is refused", async () => {

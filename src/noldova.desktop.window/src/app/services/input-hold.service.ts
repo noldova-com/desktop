@@ -27,20 +27,19 @@ export class InputHoldService {
   private readonly documents: WindowDocumentsService = inject(WindowDocumentsService);
   private readonly focuses: Map<Document, HeldFocus> = new Map();
   private readonly askers: Set<object> = new Set();
-  private readonly lifted: (() => void)[] = [];
   private readonly hold: WritableSignal<InputHold> = signal(new InputHold(false, []));
-  private limit: ReturnType<typeof setTimeout> | undefined;
+  private stopWatching: (() => void) | null = null;
   private reading: Promise<void> | null = null;
   private isTold: boolean = false;
   private dispatchKey: (event: KeyboardEvent) => boolean = () => false;
 
-  public readonly isHeld: Signal<boolean> = computed(() => this.hold().isHeld || this.hold().moduleIds.length > 0);
+  public readonly isHeld: Signal<boolean> = computed(() => this.hold().isHeld);
 
   public constructor() {
     effect(() => {
-      const { isHeld, moduleIds } = this.hold();
-      if (!isHeld && moduleIds.length > 0 && !this.statuses.modules().some(t => t.state === ModuleState.Active && moduleIds.includes(t.id)))
-        untracked(() => this.receive(new InputHold(false, [])));
+      const { moduleIds, isLeaving } = this.hold();
+      if (isLeaving && !this.statuses.modules().some(t => t.state === ModuleState.Active && moduleIds.includes(t.id)))
+        this.bridge.notePartsGone();
     });
   }
 
@@ -77,11 +76,11 @@ export class InputHoldService {
   }
 
   public watchText(): void {
-    this.lifted.push(this.unsaved.onRegistered(t => {
-      if (this.isTurningOff(t))
+    this.stopWatching?.();
+    this.stopWatching = this.unsaved.onRegistered(t => {
+      if (this.hold().moduleIds.includes(t))
         this.bridge.noteLateText();
-    }));
-    this.apply();
+    });
   }
 
   public setAsking(asker: object, isAsking: boolean): void {
@@ -97,7 +96,8 @@ export class InputHoldService {
       const hold = await this.bridge.readInputHoldAsync();
       if (!this.isTold)
         this.receive(hold);
-      this.watchText();
+      if (this.hold().moduleIds.length > 0)
+        this.watchText();
     }
     catch (error) {
       this.reading = null;
@@ -106,11 +106,12 @@ export class InputHoldService {
   }
 
   private receive(hold: InputHold): void {
-    clearTimeout(this.limit);
     this.isTold = true;
     this.hold.set(hold);
-    if (!hold.isHeld && hold.moduleIds.length > 0)
-      this.limit = setTimeout(() => this.receive(new InputHold(false, [])), Resources.partsGoneLimit);
+    if (hold.moduleIds.length === 0 || hold.isLeaving) {
+      this.stopWatching?.();
+      this.stopWatching = null;
+    }
     this.apply();
   }
 
@@ -122,11 +123,8 @@ export class InputHoldService {
         focus.take();
       document.body.inert = isInert;
       if (!isHeld)
-        focus.giveBack(true);
+        focus.giveBack();
     }
-    if (!isHeld)
-      for (const act of this.lifted.splice(0))
-        act();
   }
 
   private follow(document: Document, signal: AbortSignal): void {

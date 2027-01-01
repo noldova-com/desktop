@@ -17493,6 +17493,28 @@ export declare class SettingsService {
   public removeScope(scope: SettingScope): Promise<string | null>;
 
   /**
+   * Waits until no change of a setting is still being saved.
+   *
+   * A change is in effect at once, before it is saved, and goes back when it can't be saved. Whoever must not act on a value
+   * that may still go back waits for this first, and reads the setting then.
+   *
+   * @param name The setting's name.
+   * @returns A promise that settles once every change of the setting made so far, and any made meanwhile, is saved or has gone back.
+   * @example
+   * ```ts
+   * import type { JsonValue } from "@noldova/context.json";
+   * import type { SettingKey } from "@noldova/desktop.protocol";
+   * import type { SettingsService } from "@noldova/desktop.runtime";
+   *
+   * export async function readSavedAsync(settings: SettingsService, key: SettingKey): Promise<JsonValue> {
+   *   await settings.whenSavedAsync(key.name);
+   *   return settings.read(key);
+   * }
+   * ```
+   */
+  public whenSavedAsync(name: QualifiedName): Promise<void>;
+
+  /**
    * Follows every change: each value set or reset, with the value then in
    * effect for its key, after the change commits.
    *

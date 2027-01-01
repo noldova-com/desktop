@@ -23,7 +23,7 @@ export class InputHoldTests {
     second.setPageTitle("Plan — Noldova Desktop Sample");
     const failures = [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true }];
 
-    const isStarted = InputHoldTests.invoke(electron, first, "desktop:startTurnOff", ["notes", "tasks"]);
+    const isStarted = await InputHoldTests.startTurnOffAsync(electron, first, ["notes", "tasks"]);
     const saving = InputHoldTests.invoke(electron, first, "desktop:saveModules");
     await Condition.waitAsync(() => InputHoldTests.requestsOf(second).length === 1);
     const request = InputHoldTests.requestsOf(second)[0];
@@ -42,7 +42,7 @@ export class InputHoldTests {
     await Condition.waitAsync(() => electron.windows.length === 3);
     const third = electron.windows[2];
     Assert.isDefined(third);
-    InputHoldTests.invoke(electron, first, "desktop:startTurnOff", ["notes"]);
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
 
     const saving = InputHoldTests.invoke(electron, first, "desktop:saveModules");
     await Condition.waitAsync(() => InputHoldTests.requestsOf(second).length === 1);
@@ -59,54 +59,130 @@ export class InputHoldTests {
     const { electron, first, second } = await InputHoldTests.startAsync();
     const stranger = { ...MainProcessStartFixture.trustedEvent("linux", first.id), senderFrame: null };
 
+    const unasked = InputHoldTests.invoke(electron, first, "desktop:startTurnOff", ["notes"]);
+    const turns = [await electron.ipcMain.invoke("desktop:takeSwitchTurn", stranger), await InputHoldTests.takeTurnAsync(electron, first)];
     const started = [
-      electron.ipcMain.invoke("desktop:startTurnOff", stranger, ["notes"]),
+      unasked, electron.ipcMain.invoke("desktop:startTurnOff", stranger, ["notes"]),
       ...["notes", [], ["notes", 1]].map(t => InputHoldTests.invoke(electron, first, "desktop:startTurnOff", t))
     ];
     const rest = [
-      await electron.ipcMain.invoke("desktop:saveModules", stranger), await InputHoldTests.invoke(electron, first, "desktop:saveModules"),
-      InputHoldTests.invoke(electron, first, "desktop:commitTurnOff"), InputHoldTests.invoke(electron, first, "desktop:endTurnOff", true),
+      await electron.ipcMain.invoke("desktop:saveModules", stranger), await InputHoldTests.invoke(electron, second, "desktop:saveModules"),
+      InputHoldTests.invoke(electron, second, "desktop:commitTurnOff"), await InputHoldTests.invoke(electron, second, "desktop:endSwitchTurn", true),
       electron.ipcMain.invoke("desktop:readInputHold", stranger), InputHoldTests.invoke(electron, first, "desktop:readInputHold")
     ];
     electron.ipcMain.send("desktop:noteLateText", stranger);
+    electron.ipcMain.send("desktop:notePartsGone", stranger);
     electron.ipcMain.send("desktop:showTurnOff", stranger);
 
-    Assert.areEqual("false,false,false,false", started.join(","));
+    Assert.areEqual("false,true", turns.join(","));
+    Assert.areEqual("false,false,false,false,false", started.join(","));
     Assert.areEqual("[null,null,false,false,null,{\"isHeld\":false,\"moduleIds\":[]}]", JSON.stringify(rest));
     Assert.areEqual("", InputHoldTests.heldOf(second));
   }
 
   @TestMethod
-  @TestData("on", "false:")
-  @TestData("off", "false:notes")
-  @TestData("close", "false:")
-  @TestData("closeWriting", "false:notes")
-  @TestData("leave", "false:")
-  public async holdsEveryWindowFromTheStartRefusesAnotherAndLiftsOnceItEndedOrItsWindowIsGone(end: string, lifted: string): Promise<void> {
+  @TestData("cancel")
+  @TestData("close")
+  @TestData("leave")
+  public async holdsEveryWindowFromTheStartAndLiftsAtOnceWhenNothingWasWritten(end: string): Promise<void> {
     const { electron, first, second } = await InputHoldTests.startAsync();
-    electron.ipcMain.send("desktop:page", MainProcessStartFixture.trustedEvent("linux", first.id), "page");
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
 
-    InputHoldTests.invoke(electron, first, "desktop:startTurnOff", ["notes"]);
-    const again = [first, second].map(t => InputHoldTests.invoke(electron, t, "desktop:startTurnOff", ["clock"]));
-    const others = [await InputHoldTests.invoke(electron, second, "desktop:saveModules"), InputHoldTests.invoke(electron, second, "desktop:commitTurnOff"), InputHoldTests.invoke(electron, second, "desktop:endTurnOff", true)];
+    const others = [
+      InputHoldTests.invoke(electron, second, "desktop:startTurnOff", ["clock"]), await InputHoldTests.invoke(electron, second, "desktop:saveModules"),
+      InputHoldTests.invoke(electron, second, "desktop:commitTurnOff"), await InputHoldTests.invoke(electron, second, "desktop:endSwitchTurn", true)
+    ];
     const read = JSON.stringify(InputHoldTests.invoke(electron, second, "desktop:readInputHold"));
-    if (end === "closeWriting")
-      Assert.areEqual(true, InputHoldTests.invoke(electron, first, "desktop:commitTurnOff"));
-    if (end.startsWith("close"))
+    if (end === "close")
       first.destroy();
     else if (end === "leave")
-      electron.ipcMain.send("desktop:page", MainProcessStartFixture.trustedEvent("linux", first.id), "next");
+      InputHoldTests.openPage(electron, first, "next");
     else
-      Assert.areEqual(true, InputHoldTests.invoke(electron, first, "desktop:endTurnOff", end === "off"));
+      Assert.areEqual(true, await InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", false));
 
-    Assert.areEqual("false,false", again.join(","));
-    Assert.areEqual("[null,false,false]", JSON.stringify(others));
+    Assert.areEqual("[false,null,false,false]", JSON.stringify(others));
     Assert.areEqual("{\"isHeld\":true,\"moduleIds\":[\"notes\"]}", read);
-    Assert.areEqual(`true:notes|${lifted}`, InputHoldTests.heldOf(second));
-    Assert.areEqual(true, InputHoldTests.invoke(electron, second, "desktop:startTurnOff", ["clock"]));
-    if (!end.startsWith("close"))
+    Assert.areEqual("true:notes:false|false::false", InputHoldTests.heldOf(second));
+  }
+
+  @TestMethod
+  @TestData("end")
+  @TestData("close")
+  public async takesInputAgainInAllWindowsTogetherOnceTheLastOneHasNoPartLeft(end: string): Promise<void> {
+    const { electron, first, second } = await InputHoldTests.startAsync();
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
+    InputHoldTests.noteGone(electron, first);
+    InputHoldTests.noteGone(electron, second);
+    InputHoldTests.invoke(electron, first, "desktop:commitTurnOff");
+
+    if (end === "close")
       first.destroy();
-    Assert.areEqual("{\"isHeld\":true,\"moduleIds\":[\"clock\"]}", JSON.stringify(InputHoldTests.invoke(electron, second, "desktop:readInputHold")));
+    else {
+      InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", true);
+      InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", false);
+      InputHoldTests.noteGone(electron, first);
+      InputHoldTests.noteGone(electron, first);
+    }
+    const waiting = InputHoldTests.heldOf(second);
+    InputHoldTests.noteGone(electron, second);
+
+    Assert.areEqual("true:notes:false|true:notes:true", waiting);
+    Assert.areEqual(`${waiting}|false::false`, InputHoldTests.heldOf(second));
+  }
+
+  @TestMethod
+  @TestData("close")
+  @TestData("leave")
+  public async waitsForNoWindowWhosePageHasGone(end: string): Promise<void> {
+    const { electron, first, second } = await InputHoldTests.startAsync();
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
+    InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", true);
+    InputHoldTests.noteGone(electron, first);
+
+    if (end === "close")
+      second.destroy();
+    else
+      InputHoldTests.openPage(electron, second, "next");
+
+    Assert.areEqual("true:notes:false|true:notes:true|false::false", InputHoldTests.heldOf(first));
+  }
+
+  @TestMethod
+  public async takesInputAgainAfterFiveSecondsWhenAWindowNeverSaysThatItsPartsAreGone(): Promise<void> {
+    const { electron, first, second } = await InputHoldTests.startAsync();
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
+    const start = performance.now();
+
+    const isEnded = await InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", true);
+
+    Assert.areEqual(true, isEnded);
+    Assert.isTrue(performance.now() - start >= 4_900);
+    Assert.areEqual("true:notes:false|true:notes:true|false::false", InputHoldTests.heldOf(second));
+  }
+
+  @TestMethod
+  public async startsTheNextSwitchOfAnyWindowOnlyOnceTheOneBeforeHasEndedForGood(): Promise<void> {
+    const { electron, first, second } = await InputHoldTests.startAsync();
+    const order: string[] = [];
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
+    const gone = InputHoldTests.takeTurnAsync(electron, second).then(t => order.push(`gone ${t}`));
+    InputHoldTests.openPage(electron, second, "next");
+    const on = InputHoldTests.takeTurnAsync(electron, second).then(t => order.push(`on ${t}`));
+    const off = InputHoldTests.takeTurnAsync(electron, first).then(t => order.push(`off ${t}`));
+
+    const ending = InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", true);
+    InputHoldTests.noteGone(electron, first);
+    await new Promise(resolve => setImmediate(resolve));
+    order.push("parts gone");
+    InputHoldTests.noteGone(electron, second);
+    await Promise.all([ending, gone, on]);
+    await new Promise(resolve => setImmediate(resolve));
+    order.push("on ends");
+    await InputHoldTests.invoke(electron, second, "desktop:endSwitchTurn", false);
+    await off;
+
+    Assert.areEqual("parts gone,gone false,on true,on ends,off true", order.join(","));
+    Assert.areEqual("true:notes:false|true:notes:true|false::false|false::false", InputHoldTests.heldOf(second));
   }
 
   @TestMethod
@@ -115,11 +191,14 @@ export class InputHoldTests {
     const answers: unknown[] = [];
 
     for (const isLate of [true, false]) {
-      InputHoldTests.invoke(electron, first, "desktop:startTurnOff", ["notes"]);
+      await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
       if (isLate)
         electron.ipcMain.send("desktop:noteLateText", MainProcessStartFixture.trustedEvent("linux", second.id));
       answers.push(InputHoldTests.invoke(electron, first, "desktop:commitTurnOff"));
-      InputHoldTests.invoke(electron, first, "desktop:endTurnOff", !isLate);
+      const ending = InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", !isLate);
+      for (const window of [first, second])
+        InputHoldTests.noteGone(electron, window);
+      await ending;
       electron.ipcMain.send("desktop:noteLateText", MainProcessStartFixture.trustedEvent("linux", second.id));
     }
 
@@ -136,7 +215,7 @@ export class InputHoldTests {
     };
 
     const before = showFrom(second);
-    InputHoldTests.invoke(electron, first, "desktop:startTurnOff", ["notes"]);
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
     const own = showFrom(first);
     const other = showFrom(second);
 
@@ -149,12 +228,31 @@ export class InputHoldTests {
     await MainProcessStartFixture.startReadyAsync("linux", undefined, electron, undefined, undefined, undefined, undefined, null, true);
     electron.ipcMain.invoke("desktop:windowAction", MainProcessStartFixture.trustedEvent("linux"), "NewWindow");
     await Condition.waitAsync(() => electron.windows.length === 2);
-    for (const window of electron.windows)
+    for (const window of electron.windows) {
       await MainProcessStartFixture.showAsync(electron, "linux", window);
+      InputHoldTests.openPage(electron, window, "page");
+    }
     const [first, second] = electron.windows;
     Assert.isDefined(first);
     Assert.isDefined(second);
     return { electron, first, second };
+  }
+
+  private static openPage(electron: FakeElectron, window: FakeMainProcessWindow, page: string): void {
+    electron.ipcMain.send("desktop:page", MainProcessStartFixture.trustedEvent("linux", window.id), page);
+  }
+
+  private static noteGone(electron: FakeElectron, window: FakeMainProcessWindow): void {
+    electron.ipcMain.send("desktop:notePartsGone", MainProcessStartFixture.trustedEvent("linux", window.id));
+  }
+
+  private static takeTurnAsync(electron: FakeElectron, window: FakeMainProcessWindow): Promise<unknown> {
+    return Promise.resolve(InputHoldTests.invoke(electron, window, "desktop:takeSwitchTurn"));
+  }
+
+  private static async startTurnOffAsync(electron: FakeElectron, window: FakeMainProcessWindow, moduleIds: readonly string[]): Promise<unknown> {
+    Assert.areEqual(true, await InputHoldTests.takeTurnAsync(electron, window));
+    return InputHoldTests.invoke(electron, window, "desktop:startTurnOff", moduleIds);
   }
 
   private static failuresOf(windows: unknown): readonly unknown[] {
@@ -163,7 +261,7 @@ export class InputHoldTests {
   }
 
   private static heldOf(window: FakeMainProcessWindow): string {
-    return window.webContents.sent.filter(t => t[0] === "desktop:holdInput").map(t => `${String(t[1])}:${String(t[2])}`).join("|");
+    return window.webContents.sent.filter(t => t[0] === "desktop:holdInput").map(t => t.slice(1).map(String).join(":")).join("|");
   }
 
   private static requestsOf(window: FakeMainProcessWindow): readonly (readonly unknown[])[] {

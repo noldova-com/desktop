@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { TurnOffAttempt } from "../models/turn-off-attempt.js";
+import { SwitchTurn } from "../models/switch-turn.js";
 import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
@@ -16,7 +16,8 @@ import type { OpenWindow } from "./open-window.js";
 export class InputHold {
   private readonly windows: WindowRegistry;
   private isQuitting: boolean = false;
-  private attempt: TurnOffAttempt | null = null;
+  private turn: SwitchTurn | null = null;
+  private last: Promise<unknown> = Promise.resolve();
 
   public constructor(windows: WindowRegistry) {
     this.windows = windows;
@@ -24,47 +25,67 @@ export class InputHold {
 
   public holdToQuit(isHeld: boolean): void {
     this.isQuitting = isHeld;
-    this.tell([]);
+    this.tell();
   }
 
-  public start(asker: OpenWindow | null, moduleIds: unknown): boolean {
-    const ids: readonly unknown[] = Array.isArray(moduleIds) ? moduleIds : [];
-    if (Object.isNull(asker) || !Object.isNull(this.attempt) || ids.length === 0 || !ids.every(t => Object.isString(t)))
+  public async takeTurnAsync(asker: OpenWindow | null): Promise<boolean> {
+    if (Object.isNull(asker))
       return false;
-    const attempt = new TurnOffAttempt(asker, ids);
-    this.attempt = attempt;
-    this.windows.findPage(asker.window.webContents.id)?.signal.addEventListener(Resources.abortEvent, () => this.finish(attempt, attempt.isWriting), { once: true });
-    this.tell([]);
+    const turn = new SwitchTurn(asker);
+    if (!this.followPage(turn, asker, () => this.finish(turn, turn.isWriting)))
+      return false;
+    const before = this.last;
+    this.last = Promise.all([before, turn.over]);
+    await before;
+    if (turn.isOver)
+      return false;
+    this.turn = turn;
+    return true;
+  }
+
+  public startTurnOff(asker: OpenWindow | null, moduleIds: unknown): boolean {
+    const turn = this.turnOf(asker);
+    const ids: readonly unknown[] = Array.isArray(moduleIds) ? moduleIds : [];
+    if (Object.isNull(turn) || ids.length === 0 || !ids.every(t => Object.isString(t)))
+      return false;
+    turn.moduleIds = ids;
+    this.tell();
     return true;
   }
 
   public async saveAsync(asker: OpenWindow | null): Promise<readonly object[] | null> {
-    const attempt = this.attemptOf(asker);
-    if (Object.isNull(attempt))
+    const turn = this.turnOf(asker);
+    if (Object.isNull(turn))
       return null;
     return await Promise.all(this.windows.all.filter(t => t !== asker && !t.window.isDestroyed())
-      .map(async t => ({ title: t.window.getTitle(), failures: await t.saveModulesAsync(attempt.moduleIds) })));
+      .map(async t => ({ title: t.window.getTitle(), failures: await t.saveModulesAsync(turn.moduleIds) })));
   }
 
   public noteLateText(window: OpenWindow | null): void {
-    if (!Object.isNull(window) && !Object.isNull(this.attempt))
-      this.attempt.hasLateText = true;
+    if (!Object.isNull(window) && !Object.isNull(this.turn))
+      this.turn.hasLateText = true;
   }
 
   public commit(asker: OpenWindow | null): boolean {
-    const attempt = this.attemptOf(asker);
-    if (Object.isNull(attempt) || attempt.hasLateText)
+    const turn = this.turnOf(asker);
+    if (Object.isNull(turn) || turn.hasLateText)
       return false;
-    attempt.isWriting = true;
+    turn.isWriting = true;
     return true;
   }
 
-  public end(asker: OpenWindow | null, isOff: unknown): boolean {
-    const attempt = this.attemptOf(asker);
-    if (Object.isNull(attempt))
+  public async endTurnAsync(asker: OpenWindow | null, isOff: unknown): Promise<boolean> {
+    const turn = this.turnOf(asker);
+    if (Object.isNull(turn))
       return false;
-    this.finish(attempt, isOff === true);
+    this.finish(turn, isOff === true);
+    await turn.over;
     return true;
+  }
+
+  public notePartsGone(window: OpenWindow | null): void {
+    if (!Object.isNull(window) && !Object.isNull(this.turn))
+      this.letGo(this.turn, window);
   }
 
   public read(window: OpenWindow | null): object | null {
@@ -72,30 +93,62 @@ export class InputHold {
   }
 
   public showAsker(window: OpenWindow | null): void {
-    if (!Object.isNull(window) && window !== this.attempt?.asker)
-      this.attempt?.asker.comeForward();
+    if (!Object.isNull(window) && window !== this.turn?.asker)
+      this.turn?.asker.comeForward();
   }
 
   private get isHeld(): boolean {
-    return this.isQuitting || !Object.isNull(this.attempt);
+    return this.isQuitting || this.moduleIds.length > 0;
   }
 
   private get moduleIds(): readonly string[] {
-    return this.attempt?.moduleIds ?? [];
+    return this.turn?.moduleIds ?? [];
   }
 
-  private attemptOf(asker: OpenWindow | null): TurnOffAttempt | null {
-    return !Object.isNull(asker) && this.attempt?.asker === asker ? this.attempt : null;
+  private turnOf(asker: OpenWindow | null): SwitchTurn | null {
+    return !Object.isNull(asker) && this.turn?.asker === asker ? this.turn : null;
   }
 
-  private finish(attempt: TurnOffAttempt, isOff: boolean): void {
-    if (this.attempt !== attempt)
+  private followPage(turn: SwitchTurn, window: OpenWindow, onGone: () => void): boolean {
+    const signal = this.windows.findPage(window.window.webContents.id)?.signal;
+    if (Object.isUndefined(signal) || signal.aborted)
+      return false;
+    signal.addEventListener(Resources.abortEvent, onGone, { once: true, signal: turn.signal });
+    return true;
+  }
+
+  private finish(turn: SwitchTurn, isOff: boolean): void {
+    if (turn.isOver || turn.isLeaving)
       return;
-    this.attempt = null;
-    this.tell(isOff ? attempt.moduleIds : []);
+    if (!isOff || turn.moduleIds.length === 0) {
+      this.end(turn);
+      return;
+    }
+    turn.isLeaving = true;
+    for (const open of this.windows.all.filter(t => !t.window.isDestroyed()))
+      if (this.followPage(turn, open, () => this.letGo(turn, open)))
+        turn.waitingFor.add(open);
+    turn.limit = setTimeout(() => this.end(turn), Resources.partsGoneLimit);
+    if (turn.waitingFor.size === 0)
+      this.end(turn);
+    else
+      this.tell();
   }
 
-  private tell(leaving: readonly string[]): void {
-    this.windows.sendToAll(Resources.holdInputChannel, this.isHeld, [...this.moduleIds, ...leaving]);
+  private letGo(turn: SwitchTurn, window: OpenWindow): void {
+    if (turn.waitingFor.delete(window) && turn.waitingFor.size === 0)
+      this.end(turn);
+  }
+
+  private end(turn: SwitchTurn): void {
+    turn.end();
+    if (this.turn !== turn)
+      return;
+    this.turn = null;
+    this.tell();
+  }
+
+  private tell(): void {
+    this.windows.sendToAll(Resources.holdInputChannel, this.isHeld, this.moduleIds, this.turn?.isLeaving === true);
   }
 }

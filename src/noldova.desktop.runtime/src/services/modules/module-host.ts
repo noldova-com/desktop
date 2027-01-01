@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
-import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type SettingDefinition, SettingKey, ShellEvents } from "@noldova/desktop.protocol";
+import { ModuleState, ModuleStatus, ModuleStatusList, QualifiedName, type SettingChange, type SettingDefinition, SettingKey, ShellEvents } from "@noldova/desktop.protocol";
 
 import type { IModuleDailyBackup } from "../../interfaces/i-module-daily-backup.js";
 import type { IModuleTrash } from "../../interfaces/i-module-trash.js";
@@ -235,7 +235,7 @@ export class ModuleHost {
     this.switchListener = settings.onChanged(change => {
       const declaration = switches.get(change.key.name.text);
       if (!Object.isUndefined(declaration))
-        this.switchingValue = this.switchingValue.then(() => this.switchAsync(declaration, settings, processes));
+        this.switchingValue = this.switchingValue.then(() => this.switchAsync(declaration, change, settings, processes));
     });
     try {
       for (const declaration of this.order()) {
@@ -303,8 +303,9 @@ export class ModuleHost {
       throw new AggregateError(failures, Resources.moduleDeactivationFailed);
   }
 
-  private async switchAsync(declaration: ModuleDeclaration, settings: SettingsService, processes: ProcessSupervisor): Promise<void> {
+  private async switchAsync(declaration: ModuleDeclaration, change: SettingChange, settings: SettingsService, processes: ProcessSupervisor): Promise<void> {
     try {
+      await settings.whenSavedAsync(change.key.name);
       const isOff = ModuleHost.isOff(declaration, settings);
       if (isOff === (this.statuses.get(declaration.id)?.state === ModuleState.Off))
         return;

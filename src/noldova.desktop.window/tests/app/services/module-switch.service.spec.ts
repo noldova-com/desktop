@@ -12,6 +12,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { ModuleState, ModuleStatus, QualifiedName, SettingDefinition, SettingLocality, SettingType } from "@noldova/desktop.protocol";
 
+import { UnconfirmedAction } from "../../../src/app/enums/unconfirmed-action";
+import { ActionNotConfirmedException } from "../../../src/app/exceptions/action-not-confirmed.exception";
 import { Confirmation } from "../../../src/app/models/confirmation";
 import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens";
 import { TurnOffProblem } from "../../../src/app/models/turn-off-problem";
@@ -30,11 +32,13 @@ describe("ModuleSwitchService", () => {
   let holds: string[];
   let atSend: string[];
   let problems: readonly TurnOffProblem[];
+  let turns: boolean[];
   let starts: boolean[];
   let commits: boolean[];
   let ends: string[];
   let saving: Promise<void>;
   let confirming: Promise<void>;
+  let leaving: Promise<void>;
 
   const status = (id: string, dependencies: readonly string[], switchSetting: string | null = null): ModuleStatus =>
     new ModuleStatus(id, "0.0.1", id, `${id} for the specs.`, dependencies, new Map(), ModuleState.Active, null, null, [], switchSetting);
@@ -47,11 +51,13 @@ describe("ModuleSwitchService", () => {
     holds = [];
     atSend = [];
     problems = [];
+    turns = [];
     starts = [];
     commits = [];
     ends = [];
     saving = Promise.resolve();
     confirming = Promise.resolve();
+    leaving = Promise.resolve();
     TestBed.configureTestingModule({
       providers: [
         {
@@ -63,12 +69,13 @@ describe("ModuleSwitchService", () => {
             },
             resetAsync: (name: string): Promise<void> => {
               calls.push(`reset ${name}`);
-              return Promise.resolve();
+              return confirming;
             }
           }
         },
         {
           provide: ModuleSwitchTokens.saver, useValue: {
+            takeTurnAsync: (): Promise<boolean> => Promise.resolve(turns.shift() ?? true),
             startTurnOffAsync: (): Promise<boolean> => Promise.resolve(starts.shift() ?? true),
             saveToTurnOffAsync: async (moduleId: string, moduleIds: ReadonlySet<string>): Promise<readonly TurnOffProblem[]> => {
               calls.push(`save ${[...moduleIds].join(",")} for ${moduleId}`);
@@ -77,9 +84,10 @@ describe("ModuleSwitchService", () => {
               return problems;
             },
             commitTurnOffAsync: (): Promise<boolean> => Promise.resolve(commits.shift() ?? true),
-            endTurnOff: (isOff: boolean): void => {
+            endTurnAsync: (isOff: boolean): Promise<void> => {
               holds = [];
               ends.push(String(isOff));
+              return leaving;
             },
             reportSaveFailed: (moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void => {
               calls.push(`report ${[...moduleIds].join(",")}: ${formatFailed("Clock")}: ${text}`);
@@ -96,7 +104,10 @@ describe("ModuleSwitchService", () => {
     ]);
   });
 
-  afterEach(() => PreloadBridgeFixture.remove());
+  afterEach(() => {
+    vi.useRealTimers();
+    PreloadBridgeFixture.remove();
+  });
 
   it("saves a module and every module that needs it before it writes false to the module's switch", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
@@ -106,13 +117,60 @@ describe("ModuleSwitchService", () => {
     expect([calls, ends]).toEqual([["save clock,alarm,snooze for clock", "set clock.enabled false"], ["true"]]);
   });
 
-  it("saves and writes nothing while another switch to off runs, and ends none", async () => {
+  it.each([
+    ["it gets no turn", (): void => void turns.push(false), true, []],
+    ["it gets no turn", (): void => void turns.push(false), false, []],
+    ["the window may not start", (): void => void starts.push(false), false, ["false"]]
+  ])("saves and writes nothing when %s", async (_, refuse, value, ended) => {
     const switches = TestBed.inject(ModuleSwitchService);
-    starts = [false];
+    refuse();
 
-    await switches.setAsync("clock.enabled", false);
+    await switches.setAsync("clock.enabled", value);
 
-    expect([calls, ends, [...switches.pending()]]).toEqual([[], [], []]);
+    expect([calls, ends, [...switches.pending()]]).toEqual([[], ended, []]);
+  });
+
+  it("turns a module on again only once its parts have gone", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    let release: () => void = () => undefined;
+    leaving = new Promise<void>(resolve => {
+      release = resolve;
+    });
+
+    const off = switches.setAsync("clock.enabled", false);
+    const on = switches.setAsync("clock.enabled", true);
+    await vi.waitFor(() => expect(ends).toEqual(["true"]));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const before = [...calls];
+    release();
+    await Promise.all([off, on]);
+
+    expect([before.length, calls.slice(before.length), ends]).toEqual([2, ["set clock.enabled true"], ["true", "false"]]);
+  });
+
+  it("keeps its turn after turning a module on until the module is no longer off, and five seconds at most", async () => {
+    vi.useFakeTimers();
+    const switches = TestBed.inject(ModuleSwitchService);
+    const statuses = TestBed.inject(ModuleStatusService);
+    const off = new ModuleStatus("clock", "0.0.1", "clock", "clock", [], new Map(), ModuleState.Off, null, null, [], "clock.enabled");
+    const seen: number[] = [];
+
+    for (const isOn of [true, false]) {
+      statuses.set([off]);
+      const on = switches.setAsync("clock.enabled", true);
+      await vi.advanceTimersByTimeAsync(4999);
+      seen.push(ends.length);
+      if (isOn) {
+        statuses.set([status("clock", [], "clock.enabled")]);
+        TestBed.tick();
+      }
+      else
+        vi.advanceTimersByTime(1);
+      await on;
+      seen.push(ends.length);
+    }
+
+    expect(seen).toEqual([0, 1, 1, 2]);
   });
 
   it("asks once when a save fails, naming each problem, without input from before the save until the answer, and turns the module off only when the person says so", async () => {
@@ -212,14 +270,18 @@ describe("ModuleSwitchService", () => {
     expect(isInert).toEqual([true, false, true]);
   });
 
-  it("ends the switch as still on when its save or its write fails", async () => {
+  it("ends a switch as written only when its write succeeded or may have, because the runtime left before it answered", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
     confirming = Promise.reject(new Error("The write broke."));
     await expect(switches.setAsync("clock.enabled", false)).rejects.toThrow("The write broke.");
+    await expect(switches.resetAsync(define("snooze.enabled", false))).rejects.toThrow("The write broke.");
+    confirming = Promise.reject(new ActionNotConfirmedException(UnconfirmedAction.Setting, "clock.enabled", new Error("Gone.")));
+    await expect(switches.setAsync("clock.enabled", false)).rejects.toBeInstanceOf(ActionNotConfirmedException);
+    await expect(switches.setAsync("clock.enabled", true)).rejects.toBeInstanceOf(ActionNotConfirmedException);
     saving = Promise.reject(new Error("The save broke."));
     await expect(switches.setAsync("clock.enabled", false)).rejects.toThrow("The save broke.");
 
-    expect(ends).toEqual(["false", "false"]);
+    expect(ends).toEqual(["false", "false", "true", "false", "false"]);
   });
 
   it("says that the text can be lost if the module is turned off now while nothing has failed yet", async () => {

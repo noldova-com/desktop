@@ -40,7 +40,7 @@ export class PreloadTests {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "startTurnOff", "saveModules", "commitTurnOff", "endTurnOff", "readInputHold", "noteLateText", "showTurnOff", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "takeSwitchTurn", "startTurnOff", "saveModules", "commitTurnOff", "endSwitchTurn", "notePartsGone", "readInputHold", "noteLateText", "showTurnOff", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onHoldInput", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "openUntrustedWebView", "attachWebView",
@@ -198,6 +198,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["notifyReady"], "ready");
     PreloadTests.invoke(api["notifyAppearance"], "appearance");
     PreloadTests.invoke(api["notifyQuitShown"]);
+    PreloadTests.invoke(api["notePartsGone"]);
     PreloadTests.invoke(api["noteLateText"]);
     PreloadTests.invoke(api["showTurnOff"]);
     PreloadTests.invoke(api["keepAppearance"], "preferences");
@@ -227,6 +228,7 @@ export class PreloadTests {
       ["desktop:ready", "ready"],
       ["desktop:appearance", "appearance"],
       ["desktop:quitShown"],
+      ["desktop:notePartsGone"],
       ["desktop:noteLateText"],
       ["desktop:showTurnOff"],
       ["desktop:keepAppearance", "preferences"],
@@ -303,10 +305,11 @@ export class PreloadTests {
       PreloadTests.invoke(api["readKeptTexts"], "notes"),
       PreloadTests.invoke(api["forgetKeptText"], "notes", "plan"),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
+      PreloadTests.invoke(api["takeSwitchTurn"]),
       PreloadTests.invoke(api["startTurnOff"], ["notes"]),
       PreloadTests.invoke(api["saveModules"]),
       PreloadTests.invoke(api["commitTurnOff"]),
-      PreloadTests.invoke(api["endTurnOff"], true),
+      PreloadTests.invoke(api["endSwitchTurn"], true),
       PreloadTests.invoke(api["readInputHold"]),
       PreloadTests.invoke(api["readStartup"]),
       PreloadTests.invoke(api["actOnStartup"], "retry"),
@@ -393,10 +396,11 @@ export class PreloadTests {
       ["desktop:readKeptTexts", "notes"],
       ["desktop:forgetKeptText", "notes", "plan"],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],
+      ["desktop:takeSwitchTurn"],
       ["desktop:startTurnOff", ["notes"]],
       ["desktop:saveModules"],
       ["desktop:commitTurnOff"],
-      ["desktop:endTurnOff", true],
+      ["desktop:endSwitchTurn", true],
       ["desktop:readInputHold"],
       ["desktop:readStartup"],
       ["desktop:startupAction", "retry"],
@@ -539,7 +543,7 @@ export class PreloadTests {
   @TestData("onBrowserLinksWaiting", "desktop:browserLinksWaiting", 0)
   @TestData("onCommandWaiting", "desktop:commandWaiting", 0)
   @TestData("onFileDialogOpened", "desktop:fileDialogOpened", 0)
-  @TestData("onHoldInput", "desktop:holdInput", 2)
+  @TestData("onHoldInput", "desktop:holdInput", 3)
   @TestData("onQuitQuestion", "desktop:quitQuestion", 1)
   @TestData("onUpdateFailure", "desktop:updateFailure", 1)
   @TestData("onUpdate", "desktop:updateState", 1)
@@ -561,7 +565,7 @@ export class PreloadTests {
   public passesEachEventToItsListenerUntilTheListenerIsRemoved(member: string, channel: string, valueCount: number): void {
     const electron = FakePreloadElectron.load();
     const heard: unknown[][] = [];
-    const values = ["first", "second"].slice(0, valueCount);
+    const values = ["first", "second", "third"].slice(0, valueCount);
 
     const remove = PreloadTests.invoke(electron.api("desktop")[member], (...received: unknown[]) => heard.push(received));
     electron.emit(channel, ...values);

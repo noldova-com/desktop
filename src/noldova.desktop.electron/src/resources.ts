@@ -59,10 +59,13 @@ export class Resources {
   public static readonly forgetKeptTextChannel: string = "desktop:forgetKeptText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
+  public static readonly takeSwitchTurnChannel: string = "desktop:takeSwitchTurn";
   public static readonly startTurnOffChannel: string = "desktop:startTurnOff";
   public static readonly saveModulesChannel: string = "desktop:saveModules";
   public static readonly commitTurnOffChannel: string = "desktop:commitTurnOff";
-  public static readonly endTurnOffChannel: string = "desktop:endTurnOff";
+  public static readonly endSwitchTurnChannel: string = "desktop:endSwitchTurn";
+  public static readonly notePartsGoneChannel: string = "desktop:notePartsGone";
+  public static readonly partsGoneLimit: number = 5_000;
   public static readonly readInputHoldChannel: string = "desktop:readInputHold";
   public static readonly noteLateTextChannel: string = "desktop:noteLateText";
   public static readonly showTurnOffChannel: string = "desktop:showTurnOff";
@@ -2287,10 +2290,12 @@ export class Resources {
     updateFailure: Resources.updateFailureChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
     updateSaveRequest: Resources.updateSaveRequestChannel,
+    takeSwitchTurn: Resources.takeSwitchTurnChannel,
     startTurnOff: Resources.startTurnOffChannel,
     saveModules: Resources.saveModulesChannel,
     commitTurnOff: Resources.commitTurnOffChannel,
-    endTurnOff: Resources.endTurnOffChannel,
+    endSwitchTurn: Resources.endSwitchTurnChannel,
+    notePartsGone: Resources.notePartsGoneChannel,
     readInputHold: Resources.readInputHoldChannel,
     noteLateText: Resources.noteLateTextChannel,
     showTurnOff: Resources.showTurnOffChannel,

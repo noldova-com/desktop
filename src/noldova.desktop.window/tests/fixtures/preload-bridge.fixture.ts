@@ -69,6 +69,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public keptTexts: unknown = [];
   public readonly updateSaveAnswers: string[] = [];
   public readonly turnOffCalls: string[] = [];
+  public readonly turnAnswers: boolean[] = [];
   public readonly turnOffAnswers: boolean[] = [];
   public readonly commitAnswers: boolean[] = [];
   public moduleSaveProblems: unknown = [];
@@ -117,7 +118,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
   public readonly quitNumbers: number[] = [];
-  private readonly holdListeners: Set<(isHeld: boolean, moduleIds: unknown) => void> = new Set();
+  private readonly holdListeners: Set<(isHeld: boolean, moduleIds: unknown, isLeaving: boolean) => void> = new Set();
   public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
   public readonly logged: string[] = [];
@@ -288,6 +289,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
+  public takeSwitchTurn(): Promise<boolean> {
+    this.turnOffCalls.push("turn");
+    return Promise.resolve(this.turnAnswers.shift() ?? true);
+  }
+
   public startTurnOff(moduleIds: readonly string[]): Promise<boolean> {
     this.turnOffCalls.push(`start ${moduleIds.join(",")}`);
     return Promise.resolve(this.turnOffAnswers.shift() ?? true);
@@ -303,9 +309,13 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.commitAnswers.shift() ?? true);
   }
 
-  public endTurnOff(isOff: boolean): Promise<boolean> {
+  public endSwitchTurn(isOff: boolean): Promise<boolean> {
     this.turnOffCalls.push(`end ${isOff}`);
     return Promise.resolve(true);
+  }
+
+  public notePartsGone(): void {
+    this.turnOffCalls.push("parts gone");
   }
 
   public readInputHold(): Promise<unknown> {
@@ -547,14 +557,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.fileDialogListeners.delete(listener);
   }
 
-  public onHoldInput(listener: (isHeld: boolean, moduleIds: unknown) => void): () => void {
+  public onHoldInput(listener: (isHeld: boolean, moduleIds: unknown, isLeaving: boolean) => void): () => void {
     this.holdListeners.add(listener);
     return () => this.holdListeners.delete(listener);
   }
 
-  public holdInput(isHeld: boolean, moduleIds: unknown = []): void {
+  public holdInput(isHeld: boolean, moduleIds: unknown = [], isLeaving: boolean = false): void {
     for (const listener of this.holdListeners)
-      listener(isHeld, moduleIds);
+      listener(isHeld, moduleIds, isLeaving);
   }
 
   public onQuitQuestion(listener: (question: unknown) => void): () => void {
