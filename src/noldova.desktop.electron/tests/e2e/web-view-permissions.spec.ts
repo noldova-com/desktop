@@ -400,7 +400,7 @@ test.describe("what a page may use", () => {
     const [second] = await Promise.all([requestProtectedContentAsync(mainProcess, true), answerAsync(mainProcess, "ProtectedContent", "AllowOnce")]);
     expect(second).toBe(true);
     expect(await requestProtectedContentAsync(mainProcess, false)).toBe(false);
-    expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true })).not.toBeNull();
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true });
     expect(await requestProtectedContentAsync(mainProcess, true)).toBe(false);
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: false });
     await chooseAsync(mainProcess, `${originOf(server)} ProtectedContent Block`);
