@@ -20,6 +20,7 @@ import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { RootManifest } from "../../models/packages/root-manifest.ts";
 import { ProductIcons } from "../packages/product-icons.ts";
 import { UpdateFeed } from "../packages/update-feed.ts";
+import { BackgroundProgram } from "../packaging/background-program.ts";
 import { ElectronDistribution } from "../packaging/electron-distribution.ts";
 import { EngineLicenses } from "../packaging/engine-licenses.ts";
 import type { IPackageSigning } from "../../interfaces/i-package-signing.ts";
@@ -94,6 +95,8 @@ export class Package {
       const metadata = await PackageMetadata.readAsync(this.root);
       const target = PackageTarget.fromProcess(this.platform, this.architecture).withInstallFolder(product.installFolder);
       const version = (await RootManifest.readAsync(this.root)).productVersion;
+      if (fixtures.length > 0)
+        BackgroundProgram.requireArchitecture(target);
       const signing = options.length === 0 ? null : this.createSigning(target, layout, credentials, product, version);
       await new ProductIcons(this.root).writeAsync();
       const electron = new ElectronDistribution(this.root, layout.electron);
@@ -107,7 +110,9 @@ export class Package {
       const unpackedFiles = new Set([...natives, ...await UnpackedFiles.listAsync(this.stage.folder, target)]);
       await StageBundle.bundleAsync(this.stage.folder, unpackedFiles, this.output);
       const patterns = PackagedUnpackedFiles.toPatterns([...unpackedFiles]);
-      await configuration.writeAsync(layout.configuration, patterns);
+      const background = fixtures.length === 0 ? null : new BackgroundProgram(layout.backgroundProgram, product.slug, target, this.runner);
+      await background?.buildAsync(this.stage.folder, [...unpackedFiles], this.output);
+      await configuration.writeAsync(layout.configuration, patterns, background?.file ?? null);
       await rm(layout.output, { recursive: true, force: true });
       await electron.copyAsync();
       try {

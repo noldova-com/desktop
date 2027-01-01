@@ -31,6 +31,7 @@ import { InstalledAppFixture } from "../../fixtures/installed-app.fixture.js";
 import { PausedClockFixture } from "../../fixtures/paused-clock.fixture.js";
 import { RecordingTemporaryFolderFixture } from "../../fixtures/recording-temporary-folder.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
+import { SmokeProcessFixture } from "../../fixtures/smoke-process.fixture.js";
 import { SmokeRunnerFixture } from "../../fixtures/smoke-runner.fixture.js";
 import { WatchPathsFixture } from "../../fixtures/watch-paths.fixture.js";
 
@@ -55,7 +56,13 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
   public static readonly PROGRAM: number = 4545;
   public static readonly HOST: number = 4646;
   public static readonly REPLACEMENT: number = 4747;
+  public static readonly BACKGROUND: string = `${SmokeRunnerFixture.SLUG}-background`;
 
+  private backgroundData: string = String.empty;
+
+  public readonly background: SmokeProcessFixture = new SmokeProcessFixture(4848, null, () => undefined);
+  public backgroundVersion: string = "1.2.3";
+  public backgroundLog: string = "started\n";
   public replacementChecks: number = 0;
   public replacementRuns: boolean = true;
 
@@ -69,6 +76,8 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
   public override async captureAsync(command: string, commandArguments: readonly string[], directory: string, timeout: number, environment?: NodeJS.ProcessEnv):
     Promise<ProcessResult> {
     const data = this.data ?? String.empty;
+    if (path.basename(command) === LastingSmokeRunner.BACKGROUND)
+      return this.answerBackground(commandArguments);
     if (commandArguments.includes("clock.startProgram")) {
       this.captured.push(commandArguments.slice(1, 4).join(" "));
       this.running.add(LastingSmokeRunner.PROGRAM);
@@ -88,6 +97,16 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
     return await super.captureAsync(command, commandArguments, directory, timeout, environment);
   }
 
+  public override async startAsync(command: string, commandArguments: readonly string[], directory: string, log: string): Promise<SmokeProcessFixture> {
+    if (path.basename(command) !== LastingSmokeRunner.BACKGROUND)
+      return await super.startAsync(command, commandArguments, directory, log);
+    this.backgroundData = commandArguments.at(-1) ?? String.empty;
+    this.captured.push(`background ${commandArguments.slice(0, -1).join(" ")}`);
+    await mkdir(path.join(this.backgroundData, "logs"), { recursive: true });
+    await writeFile(path.join(this.backgroundData, "logs", "runtime.log"), this.backgroundLog);
+    return this.background;
+  }
+
   public override isRunning(processId: number): boolean {
     if (processId !== LastingSmokeRunner.REPLACEMENT)
       return super.isRunning(processId);
@@ -99,6 +118,14 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
     super.kill(processId);
     if (processId === SmokeRunnerFixture.RUNTIME)
       writeFileSync(path.join(this.data ?? String.empty, "discovery", "runtime.json"), JSON.stringify({ processId: LastingSmokeRunner.REPLACEMENT }));
+  }
+
+  private answerBackground(commandArguments: readonly string[]): ProcessResult {
+    if (commandArguments[0] === "terminal-host")
+      return new ProcessResult(2, String.empty, "Usage");
+    if (!commandArguments.includes("status"))
+      return new ProcessResult(64, String.empty, "refused");
+    return new ProcessResult(0, JSON.stringify({ build: { productVersion: this.backgroundVersion }, dataDirectory: this.backgroundData, modules: this.modules }), String.empty);
   }
 }
 
@@ -911,6 +938,36 @@ export class PackageSmokeTests {
       SmokeRunnerFixture.RUNTIME, LastingSmokeRunner.REPLACEMENT))), result.output);
     Assert.areEqual("run clock.startProgram \"lasting\"|run clock.attachProgram|run clock.stopProgram", runner.captured.filter(t => t.includes("clock.")).join("|"));
     Assert.areEqual(String(SmokeRunnerFixture.RUNTIME), runner.killed.join("|"));
+    Assert.isTrue(result.output.includes(Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentBackgroundProgram, "1.2.3", path.join(result.folder, "background-data"))), result.output);
+    Assert.areEqual("background runtime --data-dir", runner.captured.filter(t => t.startsWith("background ")).join("|"));
+    Assert.areEqual("SIGKILL", runner.background.signals.join());
+  }
+
+  @TestMethod
+  public async findsAFailedAddonFarBeforeTheEndOfTheBackgroundProgramsLogAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+    const failure = "AddonMissingException: The runtime has no build of its addon sample.node.";
+    runner.backgroundLog = `${failure}\n${"An ordinary line.\n".repeat(Resources.smokeLogTailLength)}`;
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner), Resources.smokePollInterval);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatSmokeBackgroundAddonFailed(failure)), result.output);
+  }
+
+  @TestMethod
+  public async failsWhenTheBackgroundProgramIsOfAnotherVersionAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+    runner.backgroundVersion = "1.2.2";
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner), Resources.smokePollInterval);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes("1.2.2"), result.output);
   }
 
   @TestMethod

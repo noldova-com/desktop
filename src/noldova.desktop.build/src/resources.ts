@@ -242,6 +242,7 @@ export class Resources {
   public static readonly dittoCommand: string = "ditto";
   public static readonly dittoExtractArguments: readonly string[] = ["-x", "-k"];
   public static readonly codesignCommand: string = "codesign";
+  public static readonly codesignAdHocArguments: readonly string[] = ["--force", "--sign", "-"];
   public static readonly codesignVerifyOption: string = "--verify";
   public static readonly codesignDeepOption: string = "--deep";
   public static readonly codesignStrictOption: string = "--strict";
@@ -805,6 +806,14 @@ export class Resources {
   public static readonly hashbang: string = "#!";
   public static readonly sourceStacksEntryName: string = "source-stacks-entry";
   public static readonly sourceStacksFile: string = "source-stacks.mjs";
+  public static readonly programGateEntryName: string = "program-gate-entry";
+  public static readonly programGateFile: string = "program-gate.mjs";
+  public static readonly backgroundProgramFolder: string = "background";
+  public static readonly backgroundProgramSuffix: string = "-background";
+  public static readonly backgroundProgramConfigurationFile: string = "program.json";
+  public static readonly backgroundProgramNodeOptions: readonly string[] = ["--no-warnings", "--disable-sigusr1"];
+  public static readonly backgroundProgramLimit: number = 120_000;
+  public static readonly buildProgramOption: string = "--build-sea";
   public static readonly bundleAddressesPlugin: string = "module-addresses";
   public static readonly bundleStacksPlace: string = "noldova:source-stacks";
   public static readonly bundleBanner: string = `import "${Resources.bundleStacksPlace}";`;
@@ -1875,6 +1884,16 @@ export class Resources {
   public static readonly smokeNothingLeft: string = "Nothing an earlier run installed was left.";
   public static readonly smokeNoRuntimeExitCode: number = 3;
   public static readonly smokeCommandLimit: number = 30_000;
+  public static readonly backgroundRuntimeRole: string = "runtime";
+  public static readonly backgroundTerminalHostRole: string = "terminal-host";
+  public static readonly backgroundCommandLineRole: string = "command-line";
+  public static readonly smokeBackgroundDataFolder: string = "background-data";
+  public static readonly smokeBackgroundLogFile: string = "background.log";
+  public static readonly smokeBackgroundAddonFailure: RegExp = /Addon\w*Exception/u;
+  public static readonly smokeBackgroundUsageExitCode: number = 2;
+  public static readonly smokeBackgroundEnvironment: NodeJS.ProcessEnv = { NODE_OPTIONS: "--require=./no-such-file.cjs --inspect=127.0.0.1:0", NODE_PATH: "." };
+  public static readonly smokeBackgroundRefused: readonly (readonly string[])[] = [[], ["-e", "process.exit(0)"], ["--eval=process.exit(0)"], ["--inspect=127.0.0.1:0", "command-line", "help"],
+    ["--node-options=--inspect=127.0.0.1:0", "command-line", "help"], ["./no-such-file.cjs"]];
   public static readonly smokeLastingFixture: string = "clock";
   public static readonly smokeLastingLimit: number = 60_000;
   public static readonly smokeLastingStartArguments: readonly string[] = ["run", "clock.startProgram", JSON.stringify("lasting"), "--json"];
@@ -2036,6 +2055,7 @@ export class Resources {
   public static readonly smokeMomentAppImageCommandLine: string = "through the AppImage's --command-line flag, with no display";
   public static readonly displayVariables: readonly string[] = ["DISPLAY", "WAYLAND_DISPLAY"];
   public static readonly commandLineOption: string = "--command-line";
+  public static readonly smokeMomentBackgroundProgram: string = "through the background program";
   public static readonly smokeMomentReplaced: string = "after the AppImage was replaced";
   public static readonly smokeMainQuit: string = "The main process quit.\n";
   public static readonly smokeFingersNotHeard: string = "doesn't hear when fingers leave the trackpad";
@@ -3319,6 +3339,38 @@ export class Resources {
 
   public static formatPackagedCommandPath(name: string): string {
     return `${Resources.commandFolder}${Resources.pathSegmentSeparator}${name}`;
+  }
+
+  public static formatPackagedBackgroundProgramPath(name: string): string {
+    return `${Resources.backgroundProgramFolder}${Resources.pathSegmentSeparator}${name}`;
+  }
+
+  public static formatBackgroundProgramBuilt(name: string, size: number, files: number, outsideFiles: number, version: string, checksum: string): string {
+    return `Built the background program ${name}, ${size} bytes, from Node.js ${version} with SHA-256 ${checksum}: ${files} files inside, ${outsideFiles} of them checked outside.\n`;
+  }
+
+  public static formatBackgroundProgramArchitecture(target: string, architecture: string): string {
+    return `A package with a fixture module holds a background program made from the Node.js that builds it, so a package for ${target} needs Node.js for ${target}, not for ${architecture}.`;
+  }
+
+  public static formatBackgroundProgramMissing(file: string): string {
+    return `Node.js made no background program at ${file}.`;
+  }
+
+  public static formatSmokeBackgroundNotRefused(programArguments: readonly string[], exitCode: number | null, text: string): string {
+    return `The background program did not refuse the arguments ${JSON.stringify(programArguments)}; it exited with ${String(exitCode)}:\n${text}`;
+  }
+
+  public static formatSmokeBackgroundHostFailed(exitCode: number | null, text: string): string {
+    return `The background program's terminal host did not ask for its arguments; it exited with ${String(exitCode)}:\n${text}`;
+  }
+
+  public static formatSmokeBackgroundAddonFailed(line: string): string {
+    return `The background program's runtime could not use a native part: ${line}`;
+  }
+
+  public static formatSmokeBackgroundNoAnswer(exitCode: number | null, text: string, tail: string): string {
+    return `The background program's runtime gave no answer; its command line exited with ${String(exitCode)}:\n${text}\nThe runtime's output:\n${tail}`;
   }
 
   public static formatPackagedLicensePath(name: string): string {

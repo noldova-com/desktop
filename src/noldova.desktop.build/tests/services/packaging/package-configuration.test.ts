@@ -474,6 +474,19 @@ export class PackageConfigurationTests {
   }
 
   @TestMethod
+  public shipsABackgroundProgramOnlyWhenOneWasBuilt(): void {
+    const configuration = PackageConfigurationTests.create(new PackageTarget("linux", "x64"), false, null, false);
+    const program = path.join(PackageConfigurationTests.ROOT, "background", "sample-background");
+
+    const without = JSON.stringify(configuration.toJson([])["extraResources"]);
+    const withProgram = configuration.toJson([], program)["extraResources"];
+
+    Assert.isFalse(without.includes("background"), without);
+    Assert.isTrue(Array.isArray(withProgram));
+    Assert.areEqual(JSON.stringify({ from: program, to: "background/sample-background" }), JSON.stringify(Array.isArray(withProgram) ? withProgram.at(-1) : null));
+  }
+
+  @TestMethod
   public namesTheTargetsPackageFiles(): void {
     const configuration = PackageConfigurationTests.create(new PackageTarget("macos", "arm64"), false, null, false);
 

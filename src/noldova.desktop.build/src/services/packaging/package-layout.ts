@@ -39,6 +39,10 @@ export class PackageLayout {
     return path.join(this.folder, Resources.packageToolCacheFolder);
   }
 
+  public get backgroundProgram(): string {
+    return path.join(this.folder, Resources.backgroundProgramFolder);
+  }
+
   public get output(): string {
     return path.join(this.folder, Resources.packageOutputFolder);
   }

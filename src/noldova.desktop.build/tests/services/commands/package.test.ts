@@ -634,7 +634,7 @@ export class PackageTests {
     await writeFile(path.join(archives, BuildLayout.nameArchive(runtime, "0.0.1")), TarballFixture.create({ "package.json": JSON.stringify({ name: runtime, version: "0.0.1", license: "MIT" }) }));
     const build = new StandInBuildFixture(app.path);
 
-    const result = await PackageTests.buildAsync(app, "linux", "x64", true, ["--with-fixture", "clock"], {}, undefined, build);
+    const result = await PackageTests.buildAsync(app, "linux", process.arch, true, ["--with-fixture", "clock"], {}, undefined, build);
     const report = JsonReader.parse(await readFile(new PackageLayout(app.path).report, "utf8"));
     const contents = await PackageContents.readAsync(new PackageLayout(app.path).contents);
 
@@ -642,6 +642,24 @@ export class PackageTests {
     Assert.areEqual("clock,true", [...contents.modules.map(t => t.id), contents.hasWebViews].join());
     Assert.areEqual("clock", build.fixtures.join(","));
     Assert.areEqual(JSON.stringify(["clock"]), JSON.stringify(report.readStringArray("fixtures")));
+    Assert.isTrue(result.output.includes("Built the background program sample-app-background, "), result.output);
+    Assert.areEqual("background/sample-app-background", (await app.readConfigurationAsync()).readObjectArray("extraResources").at(-1)?.readString("to"));
+  }
+
+  @TestMethod
+  public async refusesAFixtureForAnotherArchitectureBeforeItStagesAnythingAsync(): Promise<void> {
+    const other = process.arch === "arm64" ? "x64" : "arm64";
+    for (const platform of ["linux", "win32"]) {
+      await using app = await InstalledAppFixture.createAsync();
+
+      const refused = await PackageTests.buildAsync(app, platform, other, true, ["--with-fixture", "clock"]);
+      const isStaged = existsSync(new PackageLayout(app.path).stage);
+      const plain = await PackageTests.buildAsync(app, platform, other, true);
+
+      Assert.areEqual(`1 ${Resources.formatOutputLine(Resources.formatBackgroundProgramArchitecture(other, process.arch))}`, `${String(refused.exitCode)} ${refused.output}`);
+      Assert.isFalse(isStaged);
+      Assert.areEqual(0, plain.exitCode, plain.output);
+    }
   }
 
   @TestMethod
@@ -658,6 +676,7 @@ export class PackageTests {
     Assert.areEqual("linux-x64,false,false,false", [report.readString("target"), String(report.readBoolean("signed")), String(report.readBoolean("checked")),
       String(report.readBoolean("started"))].join());
     Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [], false)), JSON.stringify(await PackageContents.readAsync(layout.contents)));
+    Assert.isFalse(existsSync(layout.backgroundProgram));
     Assert.areEqual(1, result.environments.length);
     Assert.areEqual("/usr/bin", result.environments[0]?.["PATH"]);
     Assert.isTrue(Object.isUndefined(result.environments[0]?.["SAMPLE_SECRET"]));
