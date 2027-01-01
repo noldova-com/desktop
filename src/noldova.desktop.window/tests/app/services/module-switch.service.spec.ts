@@ -97,6 +97,31 @@ describe("ModuleSwitchService", () => {
     expect(calls).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off", "set clock.enabled false", "set clock.enabled true"]);
   });
 
+  it("sends the edits of a list in order on close because each starts with the previous items", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const first = switches.setAsync("notes.ignored", ["a"], []);
+    const second = switches.setAsync("notes.ignored", ["a", "b"], ["a"]);
+
+    switches.sendQueued();
+    switches.sendQueued();
+    await Promise.all([first, second]);
+
+    expect(calls).toEqual(['set notes.ignored ["a"]', 'set notes.ignored ["a","b"]']);
+  });
+
+  it("reports each failed list edit to its caller when closing and clears the pending value", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    confirming = Promise.reject(new Error("The disk is full."));
+    const first = switches.setAsync("notes.ignored", ["a"], []);
+    const second = switches.setAsync("notes.ignored", ["a", "b"], ["a"]);
+
+    switches.sendQueued();
+
+    await Promise.all([first, second].map(t => expect(t).rejects.toThrow("The disk is full.")));
+    expect(calls).toEqual(['set notes.ignored ["a"]', 'set notes.ignored ["a","b"]']);
+    expect(switches.pending().has("notes.ignored")).toBe(false);
+  });
+
   it("sends each setting's last queued change at once when asked, without its save or its confirmation, leaves out those between, and sends nothing again later", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
     let release: () => void = () => undefined;

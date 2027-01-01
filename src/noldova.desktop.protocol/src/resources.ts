@@ -106,6 +106,7 @@ export class Resources {
   public static readonly modulesField: string = "modules";
   public static readonly deviceField: string = "device";
   public static readonly windowField: string = "window";
+  public static readonly baseField: string = "base";
   public static readonly valueField: string = "value";
   public static readonly writesField: string = "writes";
   public static readonly noWindowStateWrites: string = "At least one window's state is needed.";

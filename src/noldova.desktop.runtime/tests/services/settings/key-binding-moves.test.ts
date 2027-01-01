@@ -7,10 +7,10 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SettingKey, SettingValue } from "@noldova/desktop.protocol";
-import { ShellSettings } from "@noldova/desktop.runtime";
+import { SettingsService, ShellSettings } from "@noldova/desktop.runtime";
 
 import { ModuleDeclaration } from "../../../src/models/module-declaration.js";
 import { KeyBindingMoves } from "../../../src/services/settings/key-binding-moves.js";
@@ -21,6 +21,24 @@ export class KeyBindingMovesTests {
   private static readonly KEY: SettingKey = new SettingKey(ShellSettings.keyBindings);
   private static readonly NOTES: ModuleDeclaration = KeyBindingMovesTests.declare("notes", { "notes.create": ["notes.add", "notes.new"], "notes.page": ["notes.sheet"] });
   private static readonly TASKS: ModuleDeclaration = KeyBindingMovesTests.declare("tasks", { "tasks.start": ["tasks.run"] });
+
+  @TestMethod
+  public async movesAValidShortcutWithoutDroppingAnUnreadableSibling(): Promise<void> {
+    const definitions = ShellSettings.definitionsFor("linux");
+    await using settings = await SettingsFixture.createAsync(definitions);
+    const original = { "notes.add": "Mod+K", "notes.new": "not a key", "tasks.run": "Mod+P", "tasks.start": "bad target" };
+    settings.database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('desktop.keyBindings', '', '', '', ?)", JSON.stringify(original));
+    const service = new SettingsService(settings.database, definitions, settings.diagnostics);
+
+    KeyBindingMoves.move(service, [KeyBindingMovesTests.NOTES, KeyBindingMovesTests.TASKS]);
+
+    const bindings = JsonReader.fromValue(service.read(KeyBindingMovesTests.KEY));
+    Assert.areEqual("Mod+K", bindings.readString("notes.create"));
+    Assert.areEqual("not a key", bindings.readString("notes.new"));
+    Assert.areEqual("Mod+P", bindings.readString("tasks.run"));
+    Assert.areEqual("bad target", bindings.readString("tasks.start"));
+    Assert.isFalse(bindings.hasField("notes.add"));
+  }
 
   @TestMethod
   public async movesTheBindingForACommandsFormerNameToTheCommandInOneWrite(): Promise<void> {

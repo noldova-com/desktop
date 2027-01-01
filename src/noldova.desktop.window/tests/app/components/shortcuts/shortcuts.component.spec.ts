@@ -30,6 +30,7 @@ class FakeSettingsService {
   public readonly values: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
   public readonly sets: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly calls: string[] = [];
+  public readonly bases: (JsonValue | undefined)[] = [];
   public readonly late: (() => void)[] = [];
   public failure: Error | null = null;
   public isLate: boolean = false;
@@ -38,7 +39,8 @@ class FakeSettingsService {
     return computed(() => this.sets().has(name));
   }
 
-  public setAsync(name: string, value: JsonValue): Promise<void> {
+  public setAsync(name: string, value: JsonValue, _scope: null, base?: JsonValue): Promise<void> {
+    this.bases.push(base);
     this.calls.push(`set ${name} ${JSON.stringify(value)}`);
     if (!Object.is(this.failure, null))
       return Promise.reject(this.failure);
@@ -63,8 +65,14 @@ class FakeSettingsService {
     this.calls.push(`reset ${name}`);
     if (!Object.is(this.failure, null))
       return Promise.reject(this.failure);
-    this.values.update(t => new Map([...t, [name, {}]]));
-    this.sets.update(t => new Set([...t].filter(u => u !== name)));
+    const apply = (): void => {
+      this.values.update(t => new Map([...t, [name, {}]]));
+      this.sets.update(t => new Set([...t].filter(u => u !== name)));
+    };
+    if (this.isLate)
+      this.late.push(apply);
+    else
+      apply();
     return Promise.resolve();
   }
 }
@@ -455,6 +463,52 @@ describe("ShortcutsComponent", () => {
       "set desktop.keyBindings {\"notes.newNote\":null}"
     ]);
     expect([cells("clock.tick")[2], cells("notes.newNote")[2]]).toEqual(["Ctrl+Alt+T", "No key"]);
+  });
+
+  it("uses the merged shortcuts for the next edit when another window changed a different command", async () => {
+    await renderAsync();
+    settings.isLate = true;
+    await page.getByRole("button", { name: "Remove the key of Tick the clock" }).click();
+    settings.values.set(new Map([["desktop.keyBindings", { "notes.newNote": "F7" }]]));
+    await settleAsync();
+    settings.values.set(new Map([["desktop.keyBindings", { "notes.newNote": "F7", "clock.tick": null }]]));
+    await settleAsync();
+
+    await page.getByRole("button", { name: "Reset Tick the clock" }).click();
+
+    expect(settings.bases).toEqual([{}, { "notes.newNote": "F7", "clock.tick": null }]);
+    expect(settings.calls.at(-1)).toBe('set desktop.keyBindings {"notes.newNote":"F7"}');
+  });
+
+  it("resets a key added by another window when its change arrives together with Reset all", async () => {
+    await renderAsync("linux", { "notes.newNote": "F7" });
+    settings.isLate = true;
+    DomFixture.oneOf(row("clock.tick"), ".nol-shortcut-actions button", HTMLButtonElement).click();
+    DomFixture.oneOf(element(), ".nol-shortcuts-reset-all", HTMLButtonElement).click();
+    settings.deliver();
+    settings.values.set(new Map([["desktop.keyBindings", { "clock.tick": "F8" }]]));
+    await settleAsync();
+
+    await page.getByRole("button", { name: "Reset Tick the clock" }).click();
+
+    expect(settings.bases).toEqual([{ "notes.newNote": "F7" }, { "clock.tick": "F8" }]);
+    expect(settings.calls.at(-1)).toBe("set desktop.keyBindings {}");
+  });
+
+  it("can choose a key again when another window replaced it before the page saw the first choice", async () => {
+    await renderAsync();
+    settings.isLate = true;
+    await recordAsync("clock.tick");
+    await pressAsync("clock.tick", { key: "F7", code: "F7" });
+    settings.deliver();
+    settings.values.set(new Map([["desktop.keyBindings", { "clock.tick": "F8" }]]));
+    await settleAsync();
+
+    await recordAsync("clock.tick");
+    await pressAsync("clock.tick", { key: "F7", code: "F7" });
+
+    expect(settings.bases).toEqual([{}, { "clock.tick": "F8" }]);
+    expect(settings.calls.at(-1)).toBe('set desktop.keyBindings {"clock.tick":"F7"}');
   });
 
   it("builds on the setting again after the writes fail", async () => {

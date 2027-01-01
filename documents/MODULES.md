@@ -579,7 +579,9 @@ A window part may run `desktop.paste` from its own button, menu row or shortcut,
   ```
 
 - A former name is any qualified name but the shell's or another reserved id's, so a command or document that moved from another module keeps what the person kept for it; it names only one of the module's own commands and documents, and never the name itself.
-- When the runtime starts, a binding in `desktop.keyBindings` for a command's former name moves to the command and the former name's entry goes, in one write; a binding the person already set for the command wins, and the former one goes.
+- When the runtime starts, a binding in `desktop.keyBindings` for a command's former name moves to the command in one write.
+  If the command already has a binding, that binding wins and the former entry goes.
+  If either entry is unreadable, both stay where they are.
   A binding whose key the command can't hold, such as a key the shell keeps for itself, stays under the former name.
   A binding for a former name that no module in the build declares stays as it is.
 - A tab the saved layout holds under a document's former name reopens as that document, with its instance, title and place, and the layout saves it under the new name; when the layout already holds that document's tab, the former one stays as it is.
@@ -688,6 +690,8 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
   A change that can't be saved goes back to the last saved value, and `onChanged` hears that value.
 - Setting a value equal to the default where the setting would otherwise take its default removes the stored value.
 - A stored value that the setting's type no longer accepts is kept but ignored, and logged once.
+  For [keyboard shortcuts](WINDOW.md#settings-and-modules), the window skips only the unreadable entries and logs each one every time it reads the setting.
+  The entries stay on disk.
 - A module that owns a kind of object, such as a project, contributes a setting scope for it and says which object encloses each one; an object with none falls under the app.
   A value comes from the most specific scope that sets it, then each enclosing scope, then the app, then the default.
   When an object is deleted, its scope's owner asks Noldova Desktop to remove the values stored for it.
