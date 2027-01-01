@@ -12,10 +12,12 @@ import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
-import { BackupGuard } from "@noldova/desktop.runtime";
+
+import { BackupGuard } from "../../src/services/database/backup-guard.js";
 
 export class BackupHolderFixture implements AsyncDisposable {
-  private static readonly HELD: string = "held";
+  public static readonly HELD: string = "held";
+
   private static readonly START_TIMEOUT: number = 10_000;
 
   private readonly child: ChildProcessByStdio<Writable, Readable, null>;
@@ -25,10 +27,6 @@ export class BackupHolderFixture implements AsyncDisposable {
   private constructor(child: ChildProcessByStdio<Writable, Readable, null>, outcome: string) {
     this.child = child;
     this.outcome = outcome;
-  }
-
-  public get isHeld(): boolean {
-    return this.outcome === BackupHolderFixture.HELD;
   }
 
   public static async startAsync(folder: string): Promise<BackupHolderFixture> {
