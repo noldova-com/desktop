@@ -65,6 +65,19 @@ export class StartMenuEntry {
     }
   }
 
+  public async removeMadeUpAsync(): Promise<readonly string[]> {
+    const program = path.win32.join(Resources.smokeOfflineFolder, path.basename(this.oldProgram));
+    const removed: string[] = [];
+    for (const shortcut of this.shortcuts)
+      if (existsSync(shortcut) && StartMenuEntry.sameTarget(await this.readTargetAsync(shortcut), program)) {
+        await rm(shortcut);
+        removed.push(shortcut);
+      }
+    if (removed.length > 0)
+      await this.removeEmptyFolderAsync();
+    return removed;
+  }
+
   public async placeEarlierAsync(): Promise<void> {
     if (Object.isNull(this.earlier))
       return;
@@ -130,8 +143,7 @@ export class StartMenuEntry {
     finally {
       for (const shortcut of others.keys())
         await rm(shortcut, { force: true });
-      if (!Object.isNull(this.earlier) && existsSync(path.dirname(this.earlier)) && (await readdir(path.dirname(this.earlier))).length === 0)
-        await rmdir(path.dirname(this.earlier));
+      await this.removeEmptyFolderAsync();
     }
     return Resources.formatOtherShortcutsKept([...others.keys()]);
   }
@@ -185,6 +197,11 @@ export class StartMenuEntry {
     if (!existsSync(earlier))
       throw new BuildException(Resources.formatHeldUpdateTookEntry(earlier, this.shortcut));
     await this.requireTargetAsync(earlier, program);
+  }
+
+  private async removeEmptyFolderAsync(): Promise<void> {
+    if (!Object.isNull(this.earlier) && existsSync(path.dirname(this.earlier)) && (await readdir(path.dirname(this.earlier))).length === 0)
+      await rmdir(path.dirname(this.earlier));
   }
 
   private async createAsync(shortcut: string, program: string): Promise<void> {
