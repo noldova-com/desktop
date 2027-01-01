@@ -10,5 +10,6 @@ export enum WebViewPermission {
   Camera = "Camera",
   Microphone = "Microphone",
   ClipboardRead = "ClipboardRead",
+  Autoplay = "Autoplay",
   ProtectedContent = "ProtectedContent"
 }

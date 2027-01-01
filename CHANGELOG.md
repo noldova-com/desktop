@@ -4,6 +4,89 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.101
+
+**What to change or check in an app**
+
+- Listing, attaching and forgetting a lasting pseudo-terminal can now reject with the new `TerminalHostUnreachableException`, where they gave an empty list or "not found" before, while a terminal host runs that can't be reached or one of an earlier version may still hold the terminal (#1952, #1992).
+  A module that treats an empty list as "nothing runs" handles that error.
+- Code with a `switch` or a `Record` over every value of one of these gets new ones: `WebViewEventKind` with `AppLinkRequested` and `AppLinkSettled` (#1927), `StartupStateKind` with `KeyFolderNotPrivate` and `KeyFolderOfAnotherAccount` (#1984), and `CloseRequestKind` with `Keep` (#1987).
+- The provider of `provideMenuGroup` can now also give a `MenuNoteContribution` (#1898).
+  Code that calls a provider and reads its rows, such as a test double of the window part's context, first keeps the entries that are a `MenuRowContribution`.
+- Only a class or a test double that implements one of these interfaces itself has to add the new members; an app that starts Noldova Desktop as usual, or uses `FakeRuntimePartContext` and `FakeWindowPartContext`, changes nothing:
+  - `IRuntimePartContext`: `readLastingPseudoTerminalHostAsync` (#1952), `readLastingPseudoTerminalsAsync` (#1992) and `microphone` (#1941).
+  - `IWindowPartContext`: `prepareDocument` (#1980) and `microphone` (#1941).
+  - `IPowerMonitorHost`: `on` for `lock-screen` and `suspend` (#1941).
+  - `IQuitHost`: `askLastTextsAsync` (#1987).
+  - `IQuitWatchHost`: `numberQuestion` (#1987).
+- On macOS and Linux an app starts only when the folder with its runtime's key, `discovery` in the data folder, is private to the person's account (#1984).
+  A folder that isn't is made private by itself; when that fails, the start says why and shows the folder.
+  An app that lets the person choose the data folder can meet this on a disk that keeps no owner or mode.
+- On macOS and Linux both ends of the runtime's connection check that the other runs as the same account (#1947).
+  A tool of the app's own that connects as another user is refused; the new `PeerAccountException` and `EndpointRefusedException` say so.
+- A program that talks to the runtime without these packages reads the update's number from `desktop.updating`, an `UpdateAnnouncement`, and gives it back in the optional `UpdateSaved.update` (#2004).
+  An answer that names an earlier update is refused; one without a number counts as before.
+
+**Windows and tabs**
+
+- The keyboard follows a switch to another tab (#2010).
+- A window part can have a document's page made behind the tab in front with `prepareDocument(name, instance)`, such as a web page the person opens in a tab behind, so it is loaded when they go there (#1980).
+  Restored tabs, and documents nobody asks for, still wait for their first show.
+- A tab that is closed and opened again at once gets a new page (#1980).
+- The card that names a new tab group opens once the tab row stands still, and stays open while the person types (#1972).
+  The row keeps the current tab whole when a group's name takes more or less room.
+- With Auto-hide, the button that shows or hides a dock does what it said when the press began, however long the press is held (#1970).
+- A module's menu group can hold a short text that is no row, such as "No commands yet", with the new `MenuNoteContribution` (#1898).
+
+**Web views**
+
+- A module can let the person's own press on a mail link, a phone link or a link of another app open that app (#1927).
+  It is off until the module's `webViews.json` says `"appLinks": true`.
+  Mail and phone links open at once, and every other link asks first, naming the site and the app: the event `AppLinkRequested` brings the question, `answerAppLinkAsync` on the view's handle answers it, and `AppLinkSettled` takes it away.
+  When no app opens the link, `RequestRefused` has `appMissing`.
+- In an app without agents, the person can open a site whose certificate isn't trusted, such as a router's or a printer's page (#1978).
+  `LoadFailed` says what is wrong in `certificate`, a `WebViewCertificateProblem`, and has an `id` when the person may go on; `openUntrustedAsync(id)` on the view's handle opens the page.
+  The choice holds for that site and that certificate until the app ends, and `State` has `isUntrusted` for its pages, so the module can show that they aren't secure.
+  A module that does nothing with it refuses such a site as before.
+- Developer tools that open or change their size under a dialog show a right picture, and a picture that fails is tried again (#1948, #1991).
+
+**Settings**
+
+- A setting shows the newest value the person chose while earlier saves still go on, so quick presses on a slider count from there (#1958).
+- A number or a text that can't be used keeps its message after it is typed again, and Enter tries a failed save again (#1995).
+- Changes that two windows make at the same time to shortcuts, lists, muted modules or spelling languages are both kept (#2008).
+  A shortcut that can't be read no longer hides the others, and it stays on the disk.
+  A client sends what it started from in the new optional `base` of a setting's change; without it the value replaces the setting, as before.
+- On macOS, Settings says when the system blocks the app's notifications, with a button to the system's own page (#1901).
+  The app says so once it was allowed on that Mac or has sent a notification from this version on.
+
+**Terminals**
+
+- New terminals open while the terminal host of an earlier version is left over after a crash and an update, and the old one keeps its terminals (#1992).
+  The list behind the bell says so, and a message says why when no terminal can be opened.
+  After a restart of the computer, another program with that host's process number isn't taken for it (#2003).
+- On Windows, an update asks the person to restart the computer first when such a host would be ended by the installer (#1992).
+- A lasting terminal that is being ended stays in the list, with `isEnding`, until its end is known (#1952).
+- `readLastingPseudoTerminalsAsync` gives the kept terminals together with their host's id, and attaching and forgetting take that id, so a module can't reach another host's terminal by mistake; `PseudoTerminalHostChangedException` says that the host changed (#1992).
+  `readLastingPseudoTerminalHostAsync` also counts the runtime's runs (#1952).
+
+**Starting, updating and quitting**
+
+- Text typed in a window while the app quits is saved or kept on the device, or the person is asked before it is lost (#1987).
+  Right before the app ends, each window takes no more input and keeps its unsaved text once more.
+  When a text can't be kept, a dialog says so, names the window when several are open and offers Cancel first, and "Quit now" loses only the texts its question was about.
+- The app quits cleanly while a web view's page still waits to load (#2018).
+- An update stops, and says so, when a window's open tabs can't be saved (#1996).
+- An answer to an earlier update never counts for the next one (#2004).
+- A file of the app on this device that can't be read for a moment is never written over, such as unsaved texts, the list of windows or an update that is ready (#1979).
+- One backup whose record can't be read no longer keeps the others from being made, compared and restored (#1983).
+
+**The app's own microphone**
+
+- An app can name the module that gets the sound of its own microphone in `desktop.product.microphoneModule` (#1941).
+  The module's parts use `microphone` of their contexts, and [MODULES.md](documents/MODULES.md#the-apps-own-microphone) says how.
+  It can't be turned on yet: the question that asks the person comes in a later version, and the microphone stays off until then.
+
 ## 0.0.100
 
 This is the first version whose last number has three digits; compare versions as numbers, part by part, since `0.0.100` sorts before `0.0.99` as text.

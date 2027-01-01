@@ -94,7 +94,8 @@ export interface IWebViewContents {
   on(event: "enter-html-full-screen" | "leave-html-full-screen", listener: () => void): unknown;
   on(event: "will-prevent-unload", listener: (event: IPreventableEvent) => void): unknown;
   on(event: "will-frame-navigate", listener: (navigation: IFrameNavigation) => void): unknown;
-  on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
+  on(event: "did-start-navigation" | "did-redirect-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
+  on(event: "audio-state-changed", listener: () => void): unknown;
   on(event: "will-attach-webview", listener: (event: IPreventableEvent) => void): unknown;
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
   on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;

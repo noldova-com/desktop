@@ -80,8 +80,9 @@ export class ElectronWebViewEngine implements IWebViewEngine {
   }
 
   public watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim: (windowId: number, partition: string, view: string) => boolean = () => false, attached: (windowId: number, contents: IWebViewContents) => void = () => undefined): void {
-    const guard = new WebViewAttachGuard(isAllowed, claim, log);
+    claim: (windowId: number, partition: string, view: string) => boolean = () => false, attached: (windowId: number, contents: IWebViewContents) => void = () => undefined,
+    startsSound: (windowId: number, partition: string, view: string) => boolean = () => false): void {
+    const guard = new WebViewAttachGuard(isAllowed, claim, log, startsSound);
     app.on(Resources.webContentsCreatedEvent, (_event, contents) => {
       contents.on(Resources.willAttachWebviewEvent, (event, preferences, params) =>
         guard.judge(contents.id, contents.getType() === Resources.webViewContentsType, event, preferences, params));

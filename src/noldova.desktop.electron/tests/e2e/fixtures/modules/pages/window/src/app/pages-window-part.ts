@@ -12,6 +12,7 @@ import { HandedLinks } from "./components/page/handed-links";
 
 export class PagesWindowPart implements IWindowPart {
   private linkCount: number = 0;
+  private soundingCount: number = 0;
   private isMarkAllowed: boolean = false;
 
   public readonly moduleId: string = "pages";
@@ -45,6 +46,10 @@ export class PagesWindowPart implements IWindowPart {
       await context.showInDialogAsync("pages.page", { instance: "1", title: "Page" });
       return null;
     }));
+    addEventListener("pages-open-sounding", event => {
+      if (event instanceof CustomEvent && Object.isString(event.detail))
+        context.openDocument("pages.page", `sounding-${++this.soundingCount}`, event.detail);
+    });
     addEventListener("pages-open-behind", () => {
       context.openDocument("pages.page", "behind", "Behind", { activate: false });
       context.prepareDocument("pages.page", "behind");

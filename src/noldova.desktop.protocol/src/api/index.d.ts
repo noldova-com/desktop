@@ -562,6 +562,11 @@ export declare enum WebViewPermission {
   ClipboardRead = "ClipboardRead",
 
   /**
+   * Starting its sound by itself, before the person pressed anything in it; no page asks for it, and while it is `Ask`, the host allows it on the sites the person played sound on.
+   */
+  Autoplay = "Autoplay",
+
+  /**
    * Playing protected content, such as a film of a streaming service, in an app whose engine can play it.
    */
   ProtectedContent = "ProtectedContent"
@@ -6466,6 +6471,11 @@ export declare class WebViewHistoryRules {
   public readonly keepsClosedHistory: boolean;
 
   /**
+   * The address of the view's first page, by which the host decides whether its sound may start by itself, or null when it has none yet.
+   */
+  public readonly startAddress: string | null;
+
+  /**
    * Creates the rules.
    *
    * @param sessionKey The key of the session to keep; none by default.
@@ -6473,6 +6483,7 @@ export declare class WebViewHistoryRules {
    * @param historyOf The id of the view whose history the new view starts with; none by default.
    * @param startsFresh Whether to drop what is kept under the session key; `false` by default.
    * @param keepsClosedHistory Whether to keep the history once the view closed; `false` by default.
+   * @param startAddress The address of the view's first page; none by default.
    *
    * @example
    * ```ts
@@ -6481,7 +6492,8 @@ export declare class WebViewHistoryRules {
    * export const rules: WebViewHistoryRules = new WebViewHistoryRules(null, true, "7");
    * ```
    */
-  public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null, startsFresh?: boolean, keepsClosedHistory?: boolean);
+  public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null, startsFresh?: boolean, keepsClosedHistory?: boolean,
+    startAddress?: string | null);
 
   /**
    * Reads the rules from their wire form.
@@ -6496,11 +6508,25 @@ export declare class WebViewHistoryRules {
    * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
    *
    * export const rules: WebViewHistoryRules = WebViewHistoryRules.fromJson({
-   *   sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false, keepsClosedHistory: true
+   *   sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false, keepsClosedHistory: true, startAddress: null
    * });
    * ```
    */
   public static fromJson(value: unknown, path?: string): WebViewHistoryRules;
+
+  /**
+   * Makes the same rules without the address of the first page, as for a view whose tab doesn't show yet.
+   *
+   * @returns The rules.
+   *
+   * @example
+   * ```ts
+   * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
+   *
+   * export const rules: WebViewHistoryRules = new WebViewHistoryRules("tab-1").withoutStartAddress();
+   * ```
+   */
+  public withoutStartAddress(): WebViewHistoryRules;
 
   /**
    * Writes the rules in their wire form.

@@ -189,6 +189,7 @@ export class Resources {
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
+  public static readonly webViewFreeAutoplayPolicy: "no-user-gesture-required" = "no-user-gesture-required";
   public static readonly webViewZoomMinimum: number = 0.25;
   public static readonly webViewZoomMaximum: number = 5;
   public static readonly webViewFindTimeout: number = 10_000;
@@ -852,6 +853,10 @@ export class Resources {
   public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
   public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
   public static readonly webViewPermissionsFile: string = "noldova-web-view-permissions.json";
+  public static readonly webViewSoundSitesFile: string = "noldova-web-view-sound-sites.json";
+  public static readonly webViewSoundSiteLimit: number = 1_000;
+  public static readonly webViewSoundLearningTime: number = 7_000;
+  public static readonly sitesField: string = "sites";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
   public static readonly webViewSessionSeparator: string = "-";
@@ -2629,6 +2634,8 @@ export class Resources {
   public static readonly inputEvent: "input-event" = "input-event";
   public static readonly didStartLoadingEvent: "did-start-loading" = "did-start-loading";
   public static readonly didStartNavigationEvent: "did-start-navigation" = "did-start-navigation";
+  public static readonly didRedirectNavigationEvent: "did-redirect-navigation" = "did-redirect-navigation";
+  public static readonly audioStateChangedEvent: "audio-state-changed" = "audio-state-changed";
   public static readonly contextMenuEvent: "context-menu" = "context-menu";
   public static readonly unresponsiveEvent: "unresponsive" = "unresponsive";
   public static readonly responsiveEvent: "responsive" = "responsive";
@@ -3584,6 +3591,14 @@ export class Resources {
 
   public static formatWebViewPermissionsUnread(module: string, error: string): string {
     return `The permissions of ${module}'s sites could not be read, so its pages ask again: ${error}`;
+  }
+
+  public static formatWebViewSoundSitesUnread(module: string, error: string): string {
+    return `The sites of ${module} that may start their sound could not be read, so their sound waits for a press: ${error}`;
+  }
+
+  public static formatWebViewSoundSitesUnsaved(module: string, error: string): string {
+    return `The sites of ${module} that may start their sound could not be saved, so the next start reads the earlier ones: ${error}`;
   }
 
   public static formatAppLinkNotOpened(protocol: string): string {
