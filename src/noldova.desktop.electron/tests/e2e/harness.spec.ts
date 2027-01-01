@@ -199,6 +199,7 @@ test.describe("the workflows' checkpoints", () => {
     ["web-view-cache.spec.ts", "It asks its server which files the pages asked for, which the window doesn't show."],
     ["web-view-full-screen-pointer.spec.ts", "It asks where the system's pointer is heard, which the window doesn't show."],
     ["web-view-loads.spec.ts", "It reads which load each page belongs to, which the window doesn't show."],
+    ["tab-switch-keys.spec.ts", "It starts the app without Playwright, which takes the checkpoints, since Playwright tells every page it has the keyboard."],
     ["web-view-pop-ups.spec.ts", "It starts the app without Playwright, which takes the checkpoints, since a pop-up that stays empty without it loads once it is attached."]
   ]);
   const take = (name: string): string => `  await mainProcess.checkpointAsync(${JSON.stringify(name)});`;

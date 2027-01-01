@@ -107,14 +107,17 @@ app.whenReady().then(async () => {
   const run = script => page.executeJavaScript(script);
   await untilAsync("notes", () => run('document.querySelector("[data-fixture-content=notes-list]") !== null'));
   await untilAsync("paint", () => run('performance.getEntriesByName("first-contentful-paint").length > 0'));
-  for (const type of ["keyDown", "keyUp"])
-    page.sendInputEvent({ type, keyCode: "P", modifiers: [process.platform === "darwin" ? "meta" : "control", "shift"] });
-  await untilAsync("search", () => run('document.activeElement?.getAttribute("role") === "combobox" && document.activeElement.value === ">"'));
-  await run('document.activeElement.setSelectionRange(9, 9)');
-  await page.insertText("Open the page");
-  await untilAsync("command", () => run('document.querySelector("[role=option]")?.getAttribute("data-item") === "desktop.commands/pages.openPage"'));
-  for (const type of ["keyDown", "keyUp"])
-    page.sendInputEvent({ type, keyCode: "Enter" });
+  const runCommandAsync = async (title, command) => {
+    for (const type of ["keyDown", "keyUp"])
+      page.sendInputEvent({ type, keyCode: "P", modifiers: [process.platform === "darwin" ? "meta" : "control", "shift"] });
+    await untilAsync("search", () => run('document.activeElement?.getAttribute("role") === "combobox" && document.activeElement.value === ">"'));
+    await run('document.activeElement.setSelectionRange(9, 9)');
+    await page.insertText(title);
+    await untilAsync("command", () => run(\`document.querySelector("[role=option]")?.getAttribute("data-item") === "desktop.commands/\${command}"\`));
+    for (const type of ["keyDown", "keyUp"])
+      page.sendInputEvent({ type, keyCode: "Enter" });
+  };
+  await runCommandAsync("Open the page", "pages.openPage");
   await untilAsync("view", () => run('Boolean(document.querySelector("[data-fixture-content=pages-view-0]")?.getAttribute("data-view"))'));
   const askAsync = (method, payload) => run(\`desktop.request(\${JSON.stringify(method)}, \${JSON.stringify(payload)})\`);
   await askAsync("pages.allow", [address, other]);
