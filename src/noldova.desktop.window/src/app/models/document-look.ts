@@ -10,11 +10,12 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 
-import { type IconName, TabMarker, TabMarkerPlacement, TabMarkerTone, TabStatus, TabTone } from "@noldova/ui.components.angular";
+import { type IconName, TabButton, TabMarker, TabMarkerPlacement, TabMarkerTone, TabStatus, TabTone } from "@noldova/ui.components.angular";
 
 import { DocumentMarkerPlacement } from "../enums/document-marker-placement.js";
 import { DocumentMarkerTone } from "../enums/document-marker-tone.js";
 import { DocumentTone } from "../enums/document-tone.js";
+import type { IDocumentButton } from "../interfaces/i-document-button.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IDocumentMarker } from "../interfaces/i-document-marker.js";
 import type { IDocumentStatus } from "../interfaces/i-document-status.js";
@@ -22,7 +23,7 @@ import { KnownIcon } from "./known-icon.js";
 import { Resources } from "../../resources.js";
 
 export class DocumentLook {
-  public static readonly none: DocumentLook = new DocumentLook(null, null, null, null, null, null);
+  public static readonly none: DocumentLook = new DocumentLook(null, null, null, null, null, null, null, null, false);
 
   private static readonly TONES: Readonly<Record<DocumentTone, TabTone>> = {
     [DocumentTone.Neutral]: TabTone.Neutral,
@@ -48,14 +49,21 @@ export class DocumentLook {
   public readonly marker: TabMarker | null;
   public readonly tooltip: string | null;
   public readonly dimmed: string | null;
+  public readonly button: TabButton | null;
+  public readonly buttonCommand: string | null;
+  public readonly buttonRoom: boolean;
 
-  private constructor(image: string | null, imageGlyph: IconName | null, status: TabStatus | null, marker: TabMarker | null, tooltip: string | null, dimmed: string | null) {
+  private constructor(image: string | null, imageGlyph: IconName | null, status: TabStatus | null, marker: TabMarker | null, tooltip: string | null, dimmed: string | null,
+    button: TabButton | null, buttonCommand: string | null, buttonRoom: boolean) {
     this.image = image;
     this.imageGlyph = imageGlyph;
     this.status = status;
     this.marker = marker;
     this.tooltip = tooltip;
     this.dimmed = dimmed;
+    this.button = button;
+    this.buttonCommand = buttonCommand;
+    this.buttonRoom = buttonRoom;
   }
 
   public static validate(change: IDocumentUpdate): void {
@@ -63,7 +71,7 @@ export class DocumentLook {
   }
 
   public static changes(change: IDocumentUpdate): boolean {
-    return [change.image, change.imageGlyph, change.status, change.marker, change.tooltip, change.dimmed].some(t => !Object.isUndefined(t));
+    return [change.image, change.imageGlyph, change.status, change.marker, change.tooltip, change.dimmed, change.button, change.buttonRoom].some(t => !Object.isUndefined(t));
   }
 
   public static changesPicture(change: IDocumentUpdate): boolean {
@@ -79,17 +87,21 @@ export class DocumentLook {
   }
 
   public withPictureOf(look: DocumentLook): DocumentLook {
-    return new DocumentLook(look.image, look.imageGlyph, this.status, this.marker, this.tooltip, this.dimmed);
+    return new DocumentLook(look.image, look.imageGlyph, this.status, this.marker, this.tooltip, this.dimmed, this.button, this.buttonCommand, this.buttonRoom);
   }
 
   public updated(change: IDocumentUpdate): DocumentLook {
+    const button = Object.isUndefined(change.button) ? this.button : DocumentLook.toButton(change.button);
     return new DocumentLook(
       Object.isUndefined(change.image) ? this.image : DocumentLook.requireImage(change.image),
       Object.isUndefined(change.imageGlyph) ? this.imageGlyph : KnownIcon.of(DocumentLook.requireText(change.imageGlyph, Resources.imageGlyphParameter)),
       Object.isUndefined(change.status) ? this.status : DocumentLook.toStatus(change.status),
       Object.isUndefined(change.marker) ? this.marker : DocumentLook.toMarker(change.marker),
       Object.isUndefined(change.tooltip) ? this.tooltip : DocumentLook.requireText(change.tooltip, Resources.tooltipParameter),
-      Object.isUndefined(change.dimmed) ? this.dimmed : DocumentLook.requireText(change.dimmed, Resources.dimmedParameter));
+      Object.isUndefined(change.dimmed) ? this.dimmed : DocumentLook.requireText(change.dimmed, Resources.dimmedParameter),
+      button,
+      Object.isUndefined(change.button) ? this.buttonCommand : Object.isNull(button) ? null : change.button?.command ?? null,
+      change.buttonRoom ?? this.buttonRoom);
   }
 
   private static requireImage(image: string | null): string | null {
@@ -111,6 +123,15 @@ export class DocumentLook {
     ArgumentException.throwIfNullOrWhitespace(status.description, Resources.statusParameter);
     const glyph = KnownIcon.of(status.glyph);
     return Object.isNull(glyph) ? null : new TabStatus(glyph, status.description, DocumentLook.TONES[status.tone ?? DocumentTone.Neutral]);
+  }
+
+  private static toButton(button: IDocumentButton | null): TabButton | null {
+    if (Object.isNull(button))
+      return null;
+    for (const text of [button.glyph, button.label, button.description, button.command])
+      ArgumentException.throwIfNullOrWhitespace(text, Resources.buttonParameter);
+    const glyph = KnownIcon.of(button.glyph);
+    return Object.isNull(glyph) ? null : new TabButton(glyph, button.label, button.description);
   }
 
   private static toMarker(marker: IDocumentMarker | null): TabMarker | null {

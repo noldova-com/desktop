@@ -82,7 +82,7 @@ describe("TabDragService", () => {
     root = document.createElement("div");
     root.innerHTML = [
       "<div data-drop-group=\"1\"><div data-drop-tabs><span class=\"files\" data-tab-index=\"0\"></span><span class=\"search\" data-tab-index=\"1\"></span>",
-      "<span class=\"close nol-tab-close\"></span><span class=\"actions\"></span></div><div class=\"body\"></div></div>",
+      "<span class=\"close nol-tab-close\"></span><span class=\"sound nol-tab-button\"></span><span class=\"actions\"></span></div><div class=\"body\"></div></div>",
       "<div data-drop-group=\"0\"><div data-drop-tabs><span class=\"plan\" data-tab-index=\"0\"></span><span class=\"todo\" data-tab-index=\"1\"></span>",
       "<span class=\"rest\"></span></div></div>",
       "<div data-drop-group=\"2\"><div data-drop-tabs><span class=\"changes\" data-tab-index=\"0\"></span></div></div>",
@@ -135,8 +135,12 @@ describe("TabDragService", () => {
     document.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 1, clientX: left + x, clientY: 40 }));
   }
 
-  it("starts dragging past the threshold with the primary button and not from a close button or another button", () => {
+  it("starts dragging past the threshold with the primary button and not from a tab's own buttons or another mouse button", () => {
     start(LayoutFixture.files, element("close"));
+    moveOver("side");
+    expect(drag.dragging()).toBeNull();
+
+    start(LayoutFixture.files, element("sound"));
     moveOver("side");
     expect(drag.dragging()).toBeNull();
 

@@ -938,6 +938,17 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("app-link"))).toEqual(["app-link notes 1 3 true"]);
   });
 
+  it("mutes the view and lets it be heard again, but not once it is closed", async () => {
+    const handle = await openAsync();
+
+    const taken = [await handle.setMutedAsync(true), await handle.setMutedAsync(false)];
+    handle.close();
+    taken.push(await handle.setMutedAsync(true));
+
+    expect(taken).toEqual([true, true, false]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("mute"))).toEqual(["mute notes 1 true", "mute notes 1 false"]);
+  });
+
   it("opens a page whose certificate isn't trusted, but none once the view is closed", async () => {
     const handle = await openAsync();
 

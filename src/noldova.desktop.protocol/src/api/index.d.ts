@@ -1072,6 +1072,12 @@ export declare enum WebViewEventKind {
   AppLinkSettled = "AppLinkSettled",
 
   /**
+   * The view's page started or stopped playing sound, or the module muted the view or let it be heard again. Its details are `isPlaying`, which stays `true` through a pause shorter than two seconds
+   * and is `false` for sound the host silences by its own rules, and `isMuted`, whether the module muted the view. Only the window part of the view's module gets it.
+   */
+  SoundChanged = "SoundChanged",
+
+  /**
    * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
    */
   PermissionUsed = "PermissionUsed",
@@ -6471,6 +6477,11 @@ export declare class WebViewHistoryRules {
   public readonly startAddress: string | null;
 
   /**
+   * Whether the view opens muted, until the module lets it be heard.
+   */
+  public readonly startsMuted: boolean;
+
+  /**
    * Creates the rules.
    *
    * @param sessionKey The key of the session to keep; none by default.
@@ -6479,6 +6490,7 @@ export declare class WebViewHistoryRules {
    * @param startsFresh Whether to drop what is kept under the session key; `false` by default.
    * @param keepsClosedHistory Whether to keep the history once the view closed; `false` by default.
    * @param startAddress The address of the view's first page; none by default.
+   * @param startsMuted Whether the view opens muted; `false` by default.
    *
    * @example
    * ```ts
@@ -6488,7 +6500,7 @@ export declare class WebViewHistoryRules {
    * ```
    */
   public constructor(sessionKey?: string | null, keepsFormText?: boolean, historyOf?: string | null, startsFresh?: boolean, keepsClosedHistory?: boolean,
-    startAddress?: string | null);
+    startAddress?: string | null, startsMuted?: boolean);
 
   /**
    * Reads the rules from their wire form.
@@ -6503,7 +6515,7 @@ export declare class WebViewHistoryRules {
    * import { WebViewHistoryRules } from "@noldova/desktop.protocol";
    *
    * export const rules: WebViewHistoryRules = WebViewHistoryRules.fromJson({
-   *   sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false, keepsClosedHistory: true, startAddress: null
+   *   sessionKey: null, keepsFormText: true, historyOf: "7", startsFresh: false, keepsClosedHistory: true, startAddress: null, startsMuted: false
    * });
    * ```
    */

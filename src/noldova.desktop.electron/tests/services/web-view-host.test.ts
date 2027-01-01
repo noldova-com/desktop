@@ -145,7 +145,7 @@ class SessionHostHarness implements AsyncDisposable {
 
 class SoundHostHarness extends SessionHostHarness {
   private constructor(folder: string, downloads: WebViewDownloadRegistry) {
-    super(folder, downloads, WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }], permissions: ["Autoplay"], privacy: { settings: true } }));
+    super(folder, downloads, WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }], permissions: ["Autoplay"], popUps: true, privacy: { settings: true } }));
   }
 
   public static async useAsync(downloads: WebViewDownloadRegistry, run: (harness: SoundHostHarness) => Promise<void>): Promise<void> {
@@ -159,8 +159,8 @@ class SoundHostHarness extends SessionHostHarness {
     }
   }
 
-  public async openSoundAsync(startAddress: string | null): Promise<{ readonly view: string; readonly guest: FakeWebView; readonly startsSound: boolean }> {
-    const opened = await this.host.openAsync(1, "browser", { name: "browser.pane" }, "workspace-1", null, undefined, new WebViewHistoryRules(null, false, null, false, false, startAddress).toJson());
+  public async openSoundAsync(startAddress: string | null, startsMuted: boolean = false): Promise<{ readonly view: string; readonly guest: FakeWebView; readonly startsSound: boolean }> {
+    const opened = await this.host.openAsync(1, "browser", { name: "browser.pane" }, "workspace-1", null, undefined, new WebViewHistoryRules(null, false, null, false, false, startAddress, startsMuted).toJson());
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     return { view, ...await this.attachSoundAsync(view) };
   }
@@ -371,6 +371,39 @@ export class WebViewHostTests {
       await harness.clearAsync({ profileKey: "workspace-1", kinds: ["Permissions"] });
 
       Assert.areEqual("true,false,true,false,true", [blocked, allowed, cleared, again, guest.contents.isMuted].join(","));
+    });
+  }
+
+  @TestMethod
+  public async mutesAViewWithItsPopUpsOnlyForItsOwnModuleAndWindowAndTellsIt(): Promise<void> {
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      const { view, guest } = await harness.openSoundAsync("https://example.com/watch", true);
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
+      guest.contents.show("https://example.com/watch");
+      const open = (id: number): FakePopUpWindow => {
+        const popUp = new FakePopUpWindow(id);
+        guest.contents.inputInPage("mouseDown");
+        guest.contents.openWindow("https://example.com/player", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+        popUp.contents.show("https://example.com/player");
+        return popUp;
+      };
+      const states = (popUp: FakePopUpWindow): string => `${String(guest.contents.isMuted)} ${String(popUp.contents.isMuted)}`;
+      const first = open(811);
+      const seen = [states(first)];
+
+      const refused = [harness.host.mute(2, "browser", view, false), harness.host.mute(1, "notes", view, false), harness.host.mute(1, "browser", view, "no")];
+      const taken = harness.host.mute(1, "browser", view, false);
+      seen.push(states(first));
+      harness.host.mute(1, "browser", view, true);
+      seen.push(states(first));
+      first.close();
+      const second = open(812);
+      seen.push(states(second));
+      harness.host.mute(1, "browser", view, false);
+      seen.push(states(second));
+
+      Assert.areEqual("false,false,false,true", [...refused, taken].join(","));
+      Assert.areEqual("true true,false false,true true,true true,false false", seen.join(","));
     });
   }
 
@@ -726,6 +759,21 @@ export class WebViewHostTests {
       Assert.areEqual("false,false,false,true,false,false", [...refused, isTaken, isGranted, isGrantedAgain].join(","));
       Assert.areEqual("meetings:join", electron.webViews.openedApps.join("|"));
     });
+  }
+
+  @TestMethod
+  public async mutesAViewAndLetsItBeHeardAgainAtTheWindowsCall(): Promise<void> {
+    const [electron] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    contents.show("https://example.com/");
+    contents.inputInPage("mouseDown");
+    const muteAsync = (view: string, isMuted: boolean): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewMute", MainProcessStartFixture.trustedEvent("linux"), "browser", view, isMuted));
+
+    const states = [contents.isMuted, await muteAsync("9", true), await muteAsync("1", true), contents.isMuted, await muteAsync("1", false), contents.isMuted];
+
+    Assert.areEqual("false,false,true,true,true,false", states.join(","));
   }
 
   @TestMethod

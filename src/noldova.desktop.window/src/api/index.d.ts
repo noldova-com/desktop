@@ -603,6 +603,20 @@ export interface IDocumentOptions {
   readonly marker?: IDocumentMarker;
 
   /**
+   * A button the tab shows before its close button, such as a speaker that
+   * mutes the page. Left out, an open document keeps its button, and one that
+   * isn't open has none. The window doesn't keep it for the next start.
+   */
+  readonly button?: IDocumentButton;
+
+  /**
+   * Whether the tab keeps the room for a button while it shows none, so the tab
+   * and its title don't move when one comes or goes. Left out, an open document
+   * keeps what it was given, and one that isn't open keeps no room.
+   */
+  readonly buttonRoom?: boolean;
+
+  /**
    * The tab's tooltip, for a title that doesn't say everything, such as a
    * short name whose tooltip tells where it belongs. It shows whenever the
    * pointer or the keyboard focus rests on the tab, and a screen reader reads
@@ -783,6 +797,44 @@ export interface IDocumentMarker {
 }
 
 /**
+ * A button a document's tab shows before its close button.
+ *
+ * @example
+ * A tab whose page plays sound offers to mute it:
+ * ```ts
+ * context.updateDocument("player.page", id, {
+ *   button: { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "player.toggleMute" }
+ * });
+ * ```
+ */
+export interface IDocumentButton {
+  /**
+   * The button's glyph, such as `volume_up`. It must not be blank.
+   */
+  readonly glyph: string;
+
+  /**
+   * What a press does, such as "Mute tab": the button's tooltip and its name
+   * for a screen reader. It must not be blank.
+   */
+  readonly label: string;
+
+  /**
+   * What the button tells of the tab, such as "playing sound", which joins the
+   * tab's accessible name. It must not be blank.
+   */
+  readonly description: string;
+
+  /**
+   * The command a press runs, with the tab's key as its `tab` argument, as a
+   * row of the tab's menu does; the press doesn't select the tab. The keyboard
+   * reaches the command by that menu, so give it a row there. It must not be
+   * blank.
+   */
+  readonly command: string;
+}
+
+/**
  * What {@link IWindowPartContext.updateDocument} changes about an open
  * document; what is left out stays as it is.
  */
@@ -831,6 +883,18 @@ export interface IDocumentUpdate {
    * removes it.
    */
   readonly marker?: IDocumentMarker | null;
+
+  /**
+   * The new button, as {@link IDocumentOptions.button} describes it; null
+   * removes it.
+   */
+  readonly button?: IDocumentButton | null;
+
+  /**
+   * Whether the tab keeps the room for a button, as
+   * {@link IDocumentOptions.buttonRoom} describes it.
+   */
+  readonly buttonRoom?: boolean;
 
   /**
    * The new tooltip, as {@link IDocumentOptions.tooltip} describes it; null
@@ -1820,6 +1884,29 @@ export interface IWebViewHandle {
    * ```
    */
   answerAppLinkAsync?(question: string, isOpened: boolean): Promise<boolean>;
+
+  /**
+   * Mutes the view, or lets it be heard again, as the person chose. The mute
+   * holds for every page the view shows until it is taken back, and silences
+   * the view's pop-ups too. Letting it be heard again brings back only what
+   * the app lets a page play by its own rules. A `SoundChanged` event follows
+   * each change; {@link IWebViewOpenOptions.startsMuted} opens a view muted.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
+   * @param isMuted Whether the view is muted.
+   * @returns A promise of whether the view was still open.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function muteAsync(view: IWebViewHandle): Promise<boolean> {
+   *   return await view.setMutedAsync?.(true) ?? false;
+   * }
+   * ```
+   */
+  setMutedAsync?(isMuted: boolean): Promise<boolean>;
 
   /**
    * Opens a page the person chose to open though its site's certificate isn't
@@ -5496,6 +5583,13 @@ export interface IWebViewOpenOptions {
    * that is {@link IWebViewHandle.navigateAsync}'s.
    */
   readonly startAddress?: string;
+
+  /**
+   * Whether the view opens muted, such as one of a tab that was muted before it
+   * slept or moved to another window. {@link IWebViewHandle.setMutedAsync} lets
+   * it be heard. `false` when left out.
+   */
+  readonly startsMuted?: boolean;
 
   /**
    * Whether the person may open developer tools on the view's page: the page's

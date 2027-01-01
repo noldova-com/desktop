@@ -274,6 +274,11 @@ export class TabGroupComponent {
     });
   }
 
+  protected pressButton(tab: Tab, command: string | null): void {
+    if (!Object.isNull(command))
+      this.commands.run(command, { [Resources.tabArgument]: tab.key });
+  }
+
   protected onTabDoubleClick(tab: Tab): void {
     if (this.renames.canRename(tab))
       this.renames.begin(tab);

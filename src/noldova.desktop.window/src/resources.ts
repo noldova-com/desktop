@@ -197,7 +197,7 @@ export class Resources {
   public static readonly contentFocusTimeout: number = 10000;
   public static readonly tabGroupSelector: string = "nol-tab-group";
   public static readonly tabGroupData: string = "group";
-  public static readonly tabCloseSelector: string = ".nol-tab-close";
+  public static readonly tabButtonSelector: string = ".nol-tab-close, .nol-tab-button";
   public static readonly selectedTabSelector: string = ".nol-tab-selected";
   public static readonly tabActionsWidthProperty: string = "--nol-tab-group-actions-width";
   public static readonly tabsWidthProperty: string = "--nol-tab-group-tabs-width";
@@ -763,6 +763,7 @@ export class Resources {
   public static readonly imageGlyphParameter: string = "imageGlyph";
   public static readonly statusParameter: string = "status";
   public static readonly markerParameter: string = "marker";
+  public static readonly buttonParameter: string = "button";
   public static readonly breadcrumbIconWithoutBreadcrumb: string = "A breadcrumb's glyph comes with the breadcrumb it goes before.";
   public static readonly breadcrumbSeparator: string = " / ";
   public static readonly textParameter: string = "text";

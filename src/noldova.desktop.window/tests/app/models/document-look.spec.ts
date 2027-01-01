@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 
-import { TabMarker, TabMarkerPlacement, TabMarkerTone, TabStatus, TabTone } from "@noldova/ui.components.angular";
+import { TabButton, TabMarker, TabMarkerPlacement, TabMarkerTone, TabStatus, TabTone } from "@noldova/ui.components.angular";
 
 import { DocumentMarkerPlacement } from "../../../src/app/enums/document-marker-placement";
 import { DocumentMarkerTone } from "../../../src/app/enums/document-marker-tone";
@@ -22,7 +22,7 @@ describe("DocumentLook", () => {
   it("shows nothing of its own until it is given a part", () => {
     const look = DocumentLook.none;
 
-    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed]).toEqual([null, null, null, null, null, null]);
+    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed, look.button, look.buttonCommand, look.buttonRoom]).toEqual([null, null, null, null, null, null, null, null, false]);
   });
 
   it("takes each part it is given and keeps the others", () => {
@@ -50,11 +50,11 @@ describe("DocumentLook", () => {
   });
 
   it("removes each part given as null", () => {
-    const look = DocumentLook.none.updated({ image: favicon, imageGlyph: "public", status: { glyph: "error", description: "Gone" }, marker: { glyph: "link", label: "From" } })
+    const look = DocumentLook.none.updated({ image: favicon, imageGlyph: "public", status: { glyph: "error", description: "Gone" }, marker: { glyph: "link", label: "From" }, button: { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "player.mute" }, buttonRoom: true })
       .updated({ tooltip: "Plans, in Garden", dimmed: "asleep" })
-      .updated({ image: null, imageGlyph: null, status: null, marker: null, tooltip: null, dimmed: null });
+      .updated({ image: null, imageGlyph: null, status: null, marker: null, tooltip: null, dimmed: null, button: null, buttonRoom: false });
 
-    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed]).toEqual([null, null, null, null, null, null]);
+    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed, look.button, look.buttonCommand, look.buttonRoom]).toEqual([null, null, null, null, null, null, null, null, false]);
   });
 
   it("gives each tone its tab tone, and a status without one the neutral tone", () => {
@@ -66,6 +66,18 @@ describe("DocumentLook", () => {
   it("refuses an image that is not a data:image URL", () => {
     for (const image of ["https://example.com/favicon.ico", "data:text/html,<p>", "favicon.png", String.empty])
       expect(() => DocumentLook.none.updated({ image })).toThrowError(ArgumentException);
+  });
+
+  it("keeps a button with its command and its room through other changes, and neither button nor command for an icon the kit doesn't know", () => {
+    const button = { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "player.mute" };
+    const look = DocumentLook.none.updated({ button, buttonRoom: true }).updated({ dimmed: "asleep" }).withPictureOf(DocumentLook.none);
+    const unknown = look.updated({ button: { ...button, glyph: "not_a_kit_icon" } });
+
+    expect([look.button, look.buttonCommand, look.buttonRoom]).toEqual([new TabButton("volume_up", "Mute tab", "playing sound"), "player.mute", true]);
+    expect([unknown.button, unknown.buttonCommand, unknown.buttonRoom]).toEqual([null, null, true]);
+    for (const part of ["glyph", "label", "description", "command"])
+      expect(() => DocumentLook.none.updated({ button: { ...button, [part]: " " } })).toThrowError(ArgumentException);
+    expect([DocumentLook.changes({ button: null }), DocumentLook.changes({ buttonRoom: false })]).toEqual([true, true]);
   });
 
   it("draws no glyph, status or marker whose icon name the kit doesn't know", () => {
