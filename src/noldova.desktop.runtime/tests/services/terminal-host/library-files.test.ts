@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, mkdir, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -29,6 +29,25 @@ export class LibraryFilesTests {
 
     Assert.isTrue(await files.isCopiedToAsync(path.join(folder.path, "copy")));
     Assert.isFalse(await files.isCopiedToAsync(path.join(folder.path, "gone")));
+  }
+
+  @TestMethod
+  public async takesACopyWithAnotherNameOrAFolderInAFilesPlaceForNoCopy(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-lf-");
+    const root = path.join(folder.path, "source");
+    const copy = path.join(folder.path, "copy");
+    await mkdir(root);
+    await writeFile(path.join(root, "index.js"), "exports.spawn = () => undefined;\n");
+    const files = await LibraryFiles.readAsync(root, "file:///pty/index.js");
+    await files.copyAsync(copy);
+    Assert.isTrue(await files.isCopiedToAsync(copy));
+
+    await rename(path.join(copy, "index.js"), path.join(copy, "other.js"));
+    Assert.isFalse(await files.isCopiedToAsync(copy));
+
+    await rm(path.join(copy, "other.js"));
+    await mkdir(path.join(copy, "index.js"));
+    Assert.isFalse(await files.isCopiedToAsync(copy));
   }
 
   @TestMethod
