@@ -14,7 +14,7 @@ import { text } from "node:stream/consumers";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Category, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
@@ -26,6 +26,7 @@ import { RecordingRunnerFixture } from "../../fixtures/recording-runner.fixture.
 import { TemporaryFolderFixture } from "../../fixtures/temporary-folder.fixture.js";
 
 @TestClass
+@Category("Packaging")
 export class BackgroundProgramTests {
   private static readonly LIMIT: number = 30_000;
   private static readonly PART: string = "node_modules/sample/part.node";
