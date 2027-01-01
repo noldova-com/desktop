@@ -9895,10 +9895,18 @@ export declare class SettingValue {
   public readonly value: JsonValue;
 
   /**
+   * The shortcuts, list or checkbox selection the window edited, absent for a replacement.
+   */
+  public readonly base: JsonValue | undefined;
+
+  /**
    * Creates the value.
    *
    * @param key Which value.
    * @param value The value.
+   * @param base The original shortcuts, list or checkbox selection for an edit.
+   * The runtime applies only changed commands, changed selections or one
+   * list addition, removal or correction to the latest value.
    *
    * @example
    * ```ts
@@ -9907,10 +9915,10 @@ export declare class SettingValue {
    * export const value: SettingValue = new SettingValue(new SettingKey(QualifiedName.parse("desktop.mode")), "Dark");
    * ```
    */
-  public constructor(key: SettingKey, value: JsonValue);
+  public constructor(key: SettingKey, value: JsonValue, base?: JsonValue);
 
   /**
-   * Reads a value from its wire form: the key's fields and `value`.
+   * Reads a value from its wire form: the key's fields, `value` and optional `base`.
    *
    * @param value The untrusted value.
    * @param path The path a failure reports; `$` by default.
@@ -9930,7 +9938,7 @@ export declare class SettingValue {
   /**
    * Returns the wire form.
    *
-   * @returns The key's fields and `value`.
+   * @returns The key's fields, `value` and optional `base`.
    *
    * @example
    * ```ts

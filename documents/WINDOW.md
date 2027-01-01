@@ -601,7 +601,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   In a row too narrow for both, the checkbox goes under its field or slider, at the row's start, the kit's `--nol-space-2` gap below it.
   Checking it saves `null`; the field, or the slider, is then disabled, and the field shows no number, so a stored `null` reads as Unlimited.
   Unchecking it saves the last number the row showed, whether the checkbox, a reset or a new value turned Unlimited on, or, when it showed none, the default, or the minimum when the default is `null` too.
+- For muted modules and spelling languages, the window sends the original and changed selections together.
+  The runtime applies only the differences to the latest selection, so two windows can change different checkboxes without losing either edit.
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
+  Each edit sends the list it started from with the changed list.
+  The runtime appends new items to the latest list and follows an edited or removed item by its text at the nearest position.
+  If that item is gone, the edit fails.
   Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.
   When the item with the focus goes for another reason, the focus goes to Add item, so the next key never changes another item.
@@ -613,7 +618,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   `desktop.openAbout`, About with the app's name, opens Settings on it, enabled while Settings is registered.
   On Windows and Linux it's Help's last row; on macOS it's the first row of the app's menu, which brings the window used last to the front, also one that's minimized or hidden, and opens a window when none is open.
   On Windows and Linux, `desktop.quit` is File's last row, Exit on Windows and Quit on Linux, where its key is Ctrl+Q; it quits the app as macOS's own Quit does, asking first about work that still runs and unsaved text, and isn't offered on macOS.
-- Keyboard shortcuts lists every command with its owner and key, also one that doesn't apply right now; each change writes `desktop.keyBindings` whole, in one write.
+- Keyboard shortcuts lists every command with its owner and key, also one that doesn't apply right now; each edit sends the original and edited shortcuts in one request.
+  The runtime applies only the changed commands to the latest `desktop.keyBindings`, keeping other windows' changes and unreadable entries for other commands.
   A command that says it runs only with arguments, with `needsArguments` on its `CommandContribution`, has no row, neither there nor in the window's search, since a key can't give it any.
   Of Noldova Desktop's own commands, these are the ones that act on what a menu or a control names, such as Hide the toolbar or Move the tab to another group.
   While the person has a key on such a command, it keeps its row, so the key can be removed.
@@ -1055,7 +1061,8 @@ A web view needs no layer: it is a part of the page.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
   Each setting shows the latest change while earlier saves finish, so the next change builds on it.
   If the last save fails and the field has no draft, the setting shows the value the runtime has again.
-  Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
+  Unless a part's save failed, the window sends each setting's last change at once and answers that it may close without waiting for the saves.
+  When the last change edits a list or checkbox selection, it sends the preceding changes in order too, since each edit starts from the previous value.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
   A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.

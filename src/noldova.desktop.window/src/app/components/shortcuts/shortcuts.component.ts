@@ -43,6 +43,7 @@ export class ShortcutsComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly platform: string = inject(PreloadBridgeService).platform;
   private pending: KeyBindings | null = null;
+  private beforeWrite: KeyBindings | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly isLinux: boolean = this.platform === Resources.linuxPlatform;
@@ -105,7 +106,7 @@ export class ShortcutsComponent {
 
   protected resetAll(): void {
     this.notice.set(null);
-    this.track(KeyBindings.fromJson({}), this.settings.resetAsync(Resources.keyBindingsSetting));
+    this.track(KeyBindings.fromJson({}), () => this.settings.resetAsync(Resources.keyBindingsSetting));
   }
 
   protected useHere(notice: ShortcutNotice, holder: string): void {
@@ -186,12 +187,20 @@ export class ShortcutsComponent {
   private write(bindings: KeyBindings, command: string): void {
     this.notice.set(null);
     this.focusKey(command);
-    this.track(bindings, this.settings.setAsync(Resources.keyBindingsSetting, bindings.toJson()));
+    const previous = this.bindings;
+    this.track(bindings, () => this.settings.setAsync(Resources.keyBindingsSetting, bindings.toJson(), null, previous.toJson()));
   }
 
-  private track(bindings: KeyBindings, request: Promise<void>): void {
+  private track(bindings: KeyBindings, write: () => Promise<void>): void {
+    const before = this.commands.bindings();
     this.pending = bindings;
-    request.then(() => this.settle(this.commands.bindings()), (error: unknown) => {
+    this.beforeWrite = null;
+    write().then(() => {
+      if (this.pending === bindings) {
+        this.beforeWrite = before;
+        this.settle(this.commands.bindings());
+      }
+    }, (error: unknown) => {
       if (this.pending === bindings)
         this.pending = null;
       this.errors.handleError(error);
@@ -199,8 +208,10 @@ export class ShortcutsComponent {
   }
 
   private settle(bindings: KeyBindings): void {
-    if (this.pending?.isSameAs(bindings) === true)
+    if (!Object.isNull(this.beforeWrite) && (bindings !== this.beforeWrite || this.pending?.isSameAs(bindings) === true)) {
       this.pending = null;
+      this.beforeWrite = null;
+    }
   }
 
   private keepFocus(rows: readonly ShortcutRow[]): void {
