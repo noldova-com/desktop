@@ -42,6 +42,8 @@ test("the app quits cleanly while a web view's new page still waits to load its 
             isWaiting = false;
           });
           setImmediate(() => {
+            if (contents.isDestroyed())
+              return;
             if (isWaiting && !contents.getURL().startsWith("http"))
               return app.quit();
             console.error(`The new page no longer waited for its address as the app quit, at "${contents.getURL()}".`);
