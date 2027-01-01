@@ -1454,6 +1454,7 @@ export class Resources {
   public static readonly restoreFailed: string = "The backup couldn't be put in its place. The database is as it was, and the log says why.";
   public static readonly nothingToRestore: string = "That backup can't be restored any more.";
   public static readonly updateNotPreparing: string = "The runtime is not preparing for an update.";
+  public static readonly updateAnswerOfAnother: string = "The answer names another update than the one the runtime is preparing for.";
   public static readonly barrierUnwatchable: string = "The runtime could not watch its installation's folder for the end of the update.";
   public static readonly barrierUncheckable: string = "The runtime could not check whether the update has ended, so it ended the wait for it.";
   public static readonly installationNotAbsolute: string = "The installation's folder must be an absolute path.";

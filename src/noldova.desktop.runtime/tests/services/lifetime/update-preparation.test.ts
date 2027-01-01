@@ -12,8 +12,8 @@ import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FailureCode, QualifiedName, Request, ShellEvents, ShellMethods, UpdateReady, UpdateRequest, UpdateSaved } from "@noldova/desktop.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { FailureCode, QualifiedName, Request, ShellEvents, ShellMethods, UpdateAnnouncement, UpdateReady, UpdateRequest, UpdateSaved } from "@noldova/desktop.protocol";
 import { ProcessPresence, RuntimeBuild, ServerSettings, UpdateBarrierState } from "@noldova/desktop.runtime";
 
 import { FileReadsFixture } from "../../fixtures/file-reads.fixture.js";
@@ -113,6 +113,37 @@ export class UpdatePreparationTests {
       Assert.areEqual(0, ready.processes.length);
       Assert.areEqual(FailureCode.Updating, late.failure?.code);
       Assert.areEqual(FailureCode.Updating, updater.failure?.code);
+    });
+  }
+
+  @TestMethod
+  @TestData("one that names its update", true)
+  @TestData("one of the version before, which names none", false)
+  public takesForARetriedUpdateOnlyItsOwnAnswer(_name: string, isNamed: boolean): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      await using folder = await TemporaryFolderFixture.createAsync();
+      const installation = UpdateBarrierFixture.open(folder.path);
+      await fixture.startAsync(30_000, undefined, undefined, process.env, new ServerSettings(undefined, undefined, undefined, undefined, 30_000, 20), installation.folder);
+      const { connection: mainProcess } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const { connection: other } = await fixture.handshakeAsync("other", RuntimeBuild.identity);
+      await UpdateBarrierFixture.holdAsync(installation);
+      mainProcess.sendMessages(new Request("main:1", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
+      const first = UpdateAnnouncement.fromJson((await UpdateBarrierFixture.readEventAsync(other, ShellEvents.updating)).payload);
+      await rm(installation.barrierFile);
+      await RuntimeHostFixture.readMessagesAsync(mainProcess, 3);
+      await UpdateBarrierFixture.holdAsync(installation);
+      mainProcess.sendMessages(new Request("main:2", ShellMethods.update, new UpdateRequest(installation.folder).toJson()));
+      const second = UpdateAnnouncement.fromJson((await UpdateBarrierFixture.readEventAsync(other, ShellEvents.updating)).payload);
+
+      const late = await RuntimeHostFixture.callAsync(other, "other:1", ShellMethods.updateSaved, new UpdateSaved(process.pid, [], first.update).toJson());
+      const own = await RuntimeHostFixture.callAsync(other, "other:2", ShellMethods.updateSaved,
+        new UpdateSaved(process.pid, ["The draft could not be saved."], isNamed ? second.update : null).toJson());
+      const { responses } = await RuntimeHostFixture.readMessagesAsync(mainProcess, 2);
+
+      Assert.areEqual("1|2", `${first.update}|${second.update}`);
+      Assert.areEqual(`${FailureCode.Conflict}|The answer names another update than the one the runtime is preparing for.`, `${late.failure?.code}|${late.failure?.message}`);
+      Assert.isFalse(own.hasFailed);
+      Assert.areEqual("The draft could not be saved.", UpdateReady.fromJson(responses.get("main:2")?.payload).problems.join("|"));
     });
   }
 
