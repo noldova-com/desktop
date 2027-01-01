@@ -174,6 +174,21 @@ export class ModuleSettingsTests {
   }
 
   @TestMethod
+  public async hearsTheSavesOfADeviceSettingForTheRuntimesOwnDeviceOnly(): Promise<void> {
+    const width = new SettingDefinition(QualifiedName.parse("tasks.width"), "tasks.width", "A setting.", SettingType.text(20), "a", SettingLocality.Device, [], "Page", "Group");
+    await using settings = await SettingsFixture.createAsync([...ModuleContextFixture.SETTINGS, width]);
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+    const heard: string[] = [];
+    settings.service.useDevice("d1");
+    context.settings.onSaved("tasks.width", () => heard.push(String(context.settings.readSaved("tasks.width").value)));
+
+    await settings.service.write(new SettingValue(new SettingKey(width.name, null, "d2"), "b"));
+    await settings.service.write(new SettingValue(new SettingKey(width.name, null, "d1"), "c"));
+
+    Assert.areEqual("c", heard.join(","));
+  }
+
+  @TestMethod
   public async tellsAPartTheMomentItsDeviceSettingHoldsTheDevicesValueWithNoValueStored(): Promise<void> {
     const height = new SettingDefinition(QualifiedName.parse("tasks.height"), "tasks.height", "A setting.", SettingType.text(20), "h", SettingLocality.Device, [], "Page", "Group");
     await using settings = await SettingsFixture.createAsync([...ModuleContextFixture.SETTINGS, height]);
