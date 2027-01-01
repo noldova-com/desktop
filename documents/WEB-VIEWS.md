@@ -700,9 +700,11 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, `appMissing` for a [link that no app opens](#links-that-open-an-app), [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
+| `AppLinkRequested` | A link the person pressed would open another app, as [Links that open an app](#links-that-open-an-app) says: the question's `id`, the page's `origin`, the link's `scheme` and the `app`'s name; only the window part gets it. |
+| `AppLinkSettled` | The `id` of such a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
 | `DevicesEnded` | The camera or the microphone of the view's page ended, since the person [took one of them back](#taking-a-camera-or-a-microphone-back): the page's `origin` and the `permissions` it had; only the window part gets it. |
 | `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
@@ -1340,7 +1342,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with seventeen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; `savedPageProfile`, the profile for [saved web pages](#saved-web-pages), disabled by default; `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default; and `magnify`, `false` when two fingers don't [magnify its views' pages](#two-fingers-that-magnify-the-page), `true` by default.
+The file is an object with eighteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; `savedPageProfile`, the profile for [saved web pages](#saved-web-pages), disabled by default; `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default; `appLinks`, `true` when a link the person presses in its views may [open another app](#links-that-open-an-app), `false` by default; and `magnify`, `false` when two fingers don't [magnify its views' pages](#two-fingers-that-magnify-the-page), `true` by default.
 
 ```json
 {
@@ -1565,6 +1567,43 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
   The page gets its refusal as always, and its console says what was refused, for the same request and site at most [once a second](#limits) until the person's next press.
 - A request for lasting storage, `navigator.storage.persist()`, never raises the event, since the person can do nothing about it and the page goes on without it.
 - `systemPermission` always comes, since the person can change it in the system's settings.
+
+## Links that open an app
+
+A link such as `mailto:`, `tel:` or one of a meeting app's own isn't a page, so the host refuses it as [any other address](#a-refused-page-navigation).
+A module whose `webViews.json` says `"appLinks": true` lets the person's own press on such a link open the system's app for it.
+
+- `mailto:` and `tel:` open their app at once when the person pressed that very link in the page that is open, since the app only starts a message or a call that the person still sends or places.
+  After a press anywhere else in the page or in a frame, by a redirect, or where the host can't tell, they ask like any other link.
+- Any other scheme asks each time: the window part gets an `AppLinkRequested` event with the page's site and the app's name, shows the question itself, and answers it with the handle's `answerAppLinkAsync`, `true` to open the app and `false` not to.
+  No answer is kept, so the next link asks again.
+- The host looks again when the person answers: when another app would open the link by then, it opens nothing and asks for that app instead.
+- One link is followed in a view at a time; a newer one takes its place.
+  A link ends when its page goes, another load starts, the person stops the load, the view closes, or an agent takes control or sends input, and a link that ended opens and asks nothing; when its question was open, an `AppLinkSettled` event tells the window part to take it away.
+  The host checks this right before it opens the app.
+- When the system knows no app for the link, or doesn't open it, the view raises `RequestRefused` with `appMissing`, so the module can say so.
+- Nothing but the person's press on the module's own button opens another app, mail and phone links as above aside.
+  The module sees to it that this press belongs to one question from its start to its release: it draws a new button for each question's `id`, takes it away with `AppLinkSettled`, and doesn't count the repeats of a held key, so a press begun before the question, or on the one before it, opens nothing.
+- Only the person's own press in the page's document that is open then asks, within 5 seconds, and each press once, so after `false` the page asks again only once the person presses in it anew.
+  The host forgets the press at each new document, at an agent's input, and as an agent's control starts and ends.
+  A press in a frame can make the page around it ask, but never open an app by itself.
+  A link in a frame, a script without a press, a page without a site of its own and a pop-up open and ask nothing.
+  An agent's press never does either, nor does any press while an agent controls the view or within 5 seconds of its input.
+  Each refused navigation raises `NavigationRefused`, as without `appLinks`, and a refused redirect raises nothing.
+- A redirect of a navigation the page started counts as the page's own link, as long as that navigation loads and its press counts.
+- A new window counts only when the person pressed that very link in the page, since the engine doesn't say which frame asked for one.
+  A script's `window.open` for such an address opens nothing, a stated limit: within 5 seconds of the person's press the view raises `RequestRefused` with `newWindow`, and otherwise the request goes the way of every [new window](#new-windows), as `NewWindowRequested` or `RequestRefused`.
+- The log names a link's scheme when the system doesn't open it, never its address, which can hold a name or a secret.
+
+These schemes never open an app and never ask:
+
+| Scheme | Why |
+|---|---|
+| `http`, `https`, `ws`, `wss`, `ftp`, `about`, `blob`, `data`, `filesystem`, `javascript`, `view-source`, `devtools`, and every one that starts with `chrome` | They belong to the browser; the checks for pages judge them. |
+| The app's own, and any the system opens with this app | The link would come back to the app past the checks for pages. |
+| `file`, `afp`, `cifs`, `nfs`, `smb`, `disk`, `disks`, a single letter such as `C`, `shell`, `search`, `search-ms`, `res`, `mk`, `its`, `ms-its`, `jar`, `vnd.ms.radio`, `nntp`, and every one that starts with `local+` | They reach files, folders and drives, or programs that open them. |
+| `applescript`, `vbscript`, `x-man-page`, `help`, `hcp`, `ms-help`, `ms-msdt`, `ms-officecmd`, `ms-appinstaller`, `ie.http` | They run scripts, commands or an installer, or open a system tool that does. |
+| Every one that starts with `ms-settings`, `ms-cxh` or `x-apple.systempreferences` | They open the system's settings. |
 
 ## The host's defaults
 

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { IDeveloperToolsOptions, IWebViewContents, IWebViewEngine } from "@noldova/desktop.electron";
+import type { IDeveloperToolsOptions, IWebViewAppHost, IWebViewContents, IWebViewEngine } from "@noldova/desktop.electron";
 import type { WebViewPermission } from "@noldova/desktop.protocol";
 
 import { FakeSessionMissingException } from "../exceptions/fake-session-missing.exception.js";
@@ -27,6 +27,10 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public logRefusal: (text: string) => void = () => undefined;
   public claim: (windowId: number, partition: string, view: string) => boolean = () => false;
   public attached: (windowId: number, contents: IWebViewContents) => void = () => undefined;
+  public readonly openedApps: string[] = [];
+  public appName: string = String.empty;
+  public appPath: string = "/Applications/Example Meetings.app";
+  public readonly apps?: IWebViewAppHost;
   public readonly systemAsks: WebViewPermission[] = [];
   public answerSystem: () => Promise<boolean> = () => Promise.resolve(true);
   public time: number = 1000;
@@ -36,6 +40,20 @@ export class FakeWebViewEngine implements IWebViewEngine {
   public readonly toolsOptions: IDeveloperToolsOptions[] = [];
   public openTools: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly clock: FakeClock = new FakeClock();
+
+  public constructor(hasApps: boolean = true) {
+    if (hasApps)
+      this.apps = {
+        programs: ["/Applications/Desktop.app/Contents/MacOS/Desktop", "desktop.desktop"],
+        readName: () => this.appName,
+        readPathAsync: () => Promise.resolve(this.appPath),
+        isOwn: () => false,
+        openAsync: t => {
+          this.openedApps.push(t);
+          return Promise.resolve();
+        }
+      };
+  }
 
   public readSession(partition: string): FakeWebViewSession {
     const session = this.sessions.get(partition) ?? new FakeWebViewSession();

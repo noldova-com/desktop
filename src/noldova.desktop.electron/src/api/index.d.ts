@@ -5432,6 +5432,12 @@ export interface IWebViewEngine {
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
 
   /**
+   * What the engine knows of the system's other apps, for the links that open one.
+   * With an engine that leaves it out, no page's link opens an app.
+   */
+  readonly apps?: IWebViewAppHost;
+
+  /**
    * Reads whether the person's system lets a swipe with two fingers move between pages, as macOS' own setting says.
    * An engine without it counts as one whose system doesn't.
    *
@@ -7066,6 +7072,89 @@ export interface IWebViewPermissionRequest {
    * What a `media` request or check is for, `video` for the camera and `audio` for the microphone; absent for other permissions.
    */
   readonly mediaTypes?: readonly string[];
+
+  /**
+   * The address an `openExternal` request wants another app to open; absent for other permissions.
+   */
+  readonly externalURL?: string;
+}
+
+/**
+ * The system's other apps, which a page's link can open.
+ */
+export interface IWebViewAppHost {
+  /**
+   * What tells this app from others: the file it runs from, and its desktop
+   * entry on Linux. A link the system opens with one of them opens no app.
+   */
+  readonly programs: readonly string[];
+
+  /**
+   * Reads the name of the app the system opens an address with.
+   *
+   * @param address The address, of which only the scheme counts, such as `mailto://`.
+   * @returns The app's name, or an empty text when the system knows none.
+   * @example
+   * ```ts
+   * import type { IWebViewAppHost } from "@noldova/desktop.electron";
+   *
+   * export function hasMailApp(apps: IWebViewAppHost): boolean {
+   *   return apps.readName("mailto://").length > 0;
+   * }
+   * ```
+   */
+  readName(address: string): string;
+
+  /**
+   * Reads where the app is that the system opens an address with, on macOS and
+   * Windows. Linux is never asked, since the name there is the app's desktop
+   * entry.
+   *
+   * @param address The address, of which only the scheme counts, such as `mailto://`.
+   * @returns A promise of the app's place; it may be empty, or reject, when the
+   * system doesn't say.
+   * @example
+   * ```ts
+   * import type { IWebViewAppHost } from "@noldova/desktop.electron";
+   *
+   * export async function isInstalledAt(apps: IWebViewAppHost, place: string): Promise<boolean> {
+   *   return await apps.readPathAsync("mailto://") === place;
+   * }
+   * ```
+   */
+  readPathAsync(address: string): Promise<string>;
+
+  /**
+   * Reads whether the system opens a scheme's addresses with this app itself.
+   *
+   * @param scheme The scheme without its colon, such as `mailto`.
+   * @returns Whether it does.
+   * @example
+   * ```ts
+   * import type { IWebViewAppHost } from "@noldova/desktop.electron";
+   *
+   * export function isMailApp(apps: IWebViewAppHost): boolean {
+   *   return apps.isOwn("mailto");
+   * }
+   * ```
+   */
+  isOwn(scheme: string): boolean;
+
+  /**
+   * Has the system open an address with its app.
+   *
+   * @param address The whole address.
+   * @returns A promise that settles once the system took it, and rejects when it did not.
+   * @example
+   * ```ts
+   * import type { IWebViewAppHost } from "@noldova/desktop.electron";
+   *
+   * export function callAsync(apps: IWebViewAppHost): Promise<void> {
+   *   return apps.openAsync("tel:+15550100");
+   * }
+   * ```
+   */
+  openAsync(address: string): Promise<void>;
 }
 
 /**

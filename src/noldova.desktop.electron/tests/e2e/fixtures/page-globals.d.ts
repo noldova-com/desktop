@@ -89,6 +89,7 @@ declare global {
   var desktopOutputFailures: string[] | undefined;
   var desktopSecondInstance: boolean | undefined;
   var desktopClosedLoading: boolean | undefined;
+  var openedAppName: string | undefined;
   var openedLinks: string[] | undefined;
   var desktopOverlays: unknown[] | undefined;
   var desktopWindowCalls: string[] | undefined;
