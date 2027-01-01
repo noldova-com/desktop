@@ -1047,7 +1047,7 @@ export declare enum WebViewEventKind {
 
   /**
    * A page asks for permissions the module declares in `webViews.json` and the person hasn't decided on; its details are the question's `id`, the site's `origin`, the `permissions` asked for together, `fromPress`, whether the person pressed in the page just before, and `canRemember`, whether an `Allow` is kept for the site: not in a page an agent has controlled, where it holds for this request only.
-   * Only the window part of the view's module gets it, and answers with `answerPermissionAsync`; the page waits until then.
+   * Only the window part of the view's module gets it, and answers with `answerPermissionAsync` while the question is open; the page waits for the answer, and leaving the page ends the question.
    * A module built before this kind ignores it, as it ignores any kind it doesn't know.
    */
   PermissionRequested = "PermissionRequested",

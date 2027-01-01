@@ -195,7 +195,7 @@ Use `onSessionEnded` to release anything already held.
   A press while agents are already stopped shows it again, and a held key shows it once.
 - The app's log has a line for each stop, which names where it came from: the stop key, the tray, or a command in the app, which is also a stop from the command line or from a part.
 - When the system refuses the key, such as when another program holds it, Noldova Desktop says so in a notification and on the tray's Stop, which still works, and the key works only inside the app.
-  On Linux under Wayland the desktop's portal decides and never tells the app, so a declined key, or a desktop without the portal, says nothing; the key then works only inside the app, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
+  On Linux under Wayland the desktop's portal decides and never tells the app, so nothing says when the key isn't granted; it then works only inside the app, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
 - While agent control is stopped, Noldova Desktop shows a bar with Resume above every open view and document of a module that declares tools, which runs `desktop.resumeAgentControl`, as [WINDOW.md](WINDOW.md#workspace) says.
 - A window part learns whether agent control is stopped, and when that changes, from its context's `agentControl` signal, which the runtime keeps current through Noldova Desktop's event `desktop.agentControlChanged`.
 

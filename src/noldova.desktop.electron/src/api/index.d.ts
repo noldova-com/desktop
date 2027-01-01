@@ -1491,7 +1491,7 @@ export interface IUpdateHandoff {
   readonly refusal: string | null;
 
   /**
-   * Whether macOS will ask for an administrator's password to install the update, because this account can't write
+   * Whether installing the update may need an administrator's password on macOS, because this account can't write
    * the app or its folder. Restart to update then says so and asks to continue before anything is stopped.
    *
    * @example
