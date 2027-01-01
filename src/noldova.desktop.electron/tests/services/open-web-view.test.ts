@@ -183,7 +183,7 @@ class OpenWebViewHarness {
           this.openedApps.push(t);
           return Promise.resolve(true);
         }
-      }, certificateBook);
+      }, certificateBook, () => undefined);
   }
 
   public get contents(): FakeWebView["contents"] {

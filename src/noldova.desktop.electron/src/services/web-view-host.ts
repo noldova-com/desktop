@@ -224,7 +224,7 @@ export class WebViewHost {
     localModule: string | null,
     findCommand: (windowId: number, stroke: IKeyStroke) => string | null,
     noteFocus: (windowId: number) => void,
-    cancelShortcut: (windowId: number) => void = () => undefined) {
+    cancelShortcut: (windowId: number) => void) {
     this.cancelShortcut = cancelShortcut;
     this.engine = engine;
     this.check = check;

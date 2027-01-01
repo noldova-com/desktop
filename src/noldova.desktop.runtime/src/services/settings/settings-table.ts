@@ -53,8 +53,19 @@ export class SettingsTable {
     return Object.isNull(parent) ? null : new SettingScope(QualifiedName.parse(parent.name), parent.id);
   }
 
-  public async saveAsync(rows: readonly SettingRow[], onReverted: () => void): Promise<string | null> {
-    const values = this.values.value;
+  public saveAsync(rows: readonly SettingRow[], onReverted: () => void): Promise<string | null> {
+    return this.saveValuesAsync(this.values.value, rows, onReverted);
+  }
+
+  public saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
+    return this.saveScopeParentAsync(this.parents.value, scope, parent);
+  }
+
+  public removeScopeAsync(scope: SettingScope): Promise<string | null> {
+    return this.removeValuesAndParentAsync(this.values.value, this.parents.value, scope);
+  }
+
+  private async saveValuesAsync(values: SavedRows<SettingRow>, rows: readonly SettingRow[], onReverted: () => void): Promise<string | null> {
     const pending = rows.map(row => {
       const key = SettingsTable.keyOf(row.columns);
       return [key, values.set(key, row)] as const;
@@ -66,14 +77,6 @@ export class SettingsTable {
     if (reverted.includes(true))
       onReverted();
     return failure;
-  }
-
-  public saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
-    return this.saveScopeParentAsync(this.parents.value, scope, parent);
-  }
-
-  public removeScopeAsync(scope: SettingScope): Promise<string | null> {
-    return this.removeValuesAndParentAsync(this.values.value, this.parents.value, scope);
   }
 
   private async saveScopeParentAsync(parents: SavedRows<ScopeParent | null>, scope: SettingScope, parent: SettingScope | null): Promise<string | null> {

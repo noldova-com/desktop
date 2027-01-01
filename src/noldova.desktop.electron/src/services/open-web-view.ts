@@ -386,8 +386,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     swipesHistory: () => boolean,
     smallWindow: WebViewSmallWindow,
     appShell: IWebViewAppLinkShell | null,
-    certificateBook: WebViewCertificateBook | null = null,
-    cancelShortcut: () => void = () => undefined) {
+    certificateBook: WebViewCertificateBook | null,
+    cancelShortcut: () => void) {
     this.shortcutWait = new WebViewShortcutWait(cancelShortcut);
     this.info = info;
     this.windowId = windowId;
