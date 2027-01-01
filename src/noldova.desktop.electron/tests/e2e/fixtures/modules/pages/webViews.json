@@ -32,7 +32,7 @@
   "newWindows": true,
   "appLinks": true,
   "popUps": true,
-  "permissions": ["Camera", "Microphone", "ClipboardRead"],
+  "permissions": ["Camera", "Microphone", "ClipboardRead", "ProtectedContent"],
   "browser": { "name": "SampleBrowser", "version": "1.2.3" },
   "filter": { "requests": true, "inject": true, "pages": true },
   "privacy": { "settings": true, "partitionConnections": true, "script": true, "siteUse": true }

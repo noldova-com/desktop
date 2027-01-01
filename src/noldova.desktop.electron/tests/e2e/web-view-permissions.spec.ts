@@ -209,6 +209,31 @@ function readConsoleAsync(mainProcess: MainProcessFixture): Promise<readonly str
   return mainProcess.application.evaluate(() => Reflect.get(globalThis, "refusedLines"));
 }
 
+async function keepRequestHandlersAsync(mainProcess: MainProcessFixture): Promise<void> {
+  await mainProcess.application.evaluate(({ session }) => {
+    const sessions: unknown = Object.getPrototypeOf(session.defaultSession);
+    const handlers = new WeakMap<object, unknown>();
+    Reflect.set(globalThis, "requestHandlers", handlers);
+    const keep = session.defaultSession.setPermissionRequestHandler;
+    Reflect.set(Object(sessions), "setPermissionRequestHandler", function (this: Electron.Session, handler: Parameters<typeof keep>[0]): void {
+      handlers.set(this, handler);
+      keep.call(this, handler);
+    });
+  });
+}
+
+function requestProtectedContentAsync(mainProcess: MainProcessFixture, isMainFrame: boolean): Promise<unknown> {
+  return mainProcess.application.evaluate(({ webContents }, isMain) => {
+    const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const handler: unknown = first === undefined ? undefined : Reflect.get(globalThis, "requestHandlers").get(first.session);
+    if (first === undefined || typeof handler !== "function")
+      return "no handler";
+    return new Promise<unknown>(resolve => {
+      handler(first, "mediaKeySystem", resolve, { requestingUrl: first.getURL(), isMainFrame: isMain });
+    });
+  }, isMainFrame);
+}
+
 async function countRefusalsAsync(mainProcess: MainProcessFixture): Promise<number> {
   const events = await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.events", null);
   return Array.isArray(events) ? events.filter(t => String(t).endsWith(" RequestRefused")).length : 0;
@@ -362,6 +387,26 @@ test.describe("what a page may use", () => {
     await expect.poll(() => readConsoleAsync(mainProcess)).toEqual(["persistent-storage", "notifications", "screen-wake-lock"]);
 
     expect(await countRefusalsAsync(mainProcess)).toBe(1);
+  });
+
+  test("an engine's request for protected content asks the person, holds no device, and is refused for a frame and a blocked site", async ({ mainProcess, server }) => {
+    await keepRequestHandlersAsync(mainProcess);
+    await openAsync(mainProcess, server);
+
+    const first = requestProtectedContentAsync(mainProcess, true);
+    await answerAsync(mainProcess, "ProtectedContent", "Dismiss");
+    expect(await first).toBe(false);
+    const second = requestProtectedContentAsync(mainProcess, true);
+    await answerAsync(mainProcess, "ProtectedContent", "AllowOnce");
+    expect(await second).toBe(true);
+    expect(await requestProtectedContentAsync(mainProcess, false)).toBe(false);
+    expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true })).not.toBeNull();
+    expect(await requestProtectedContentAsync(mainProcess, true)).toBe(false);
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: false });
+    await chooseAsync(mainProcess, `${originOf(server)} ProtectedContent Block`);
+
+    expect(await requestProtectedContentAsync(mainProcess, true)).toBe(false);
+    await expect(questions(mainProcess)).toHaveCount(0);
   });
 
   test("a yes of the person doesn't stand above a no of macOS or Windows", async ({ mainProcess, server }) => {
