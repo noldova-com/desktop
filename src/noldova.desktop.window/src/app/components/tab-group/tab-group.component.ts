@@ -61,11 +61,11 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
   styleUrl: "./tab-group.component.css",
   host: {
     "[attr.data-group]": "group().id",
-    "[hidden]": "isListOnly()",
+    "[class.nol-tab-group-concealed]": "isConcealed()",
     "[attr.data-side]": "frame().side",
     "[class.nol-tab-group-over]": "isOver()",
     "[attr.data-over]": "isOver() ? frame().side : null",
-    "[attr.inert]": "isLeaving() ? '' : null",
+    "[attr.inert]": "isLeaving() || isConcealed() ? '' : null",
     "(pointerenter)": "autoHide.enter(frame().side)",
     "(pointerleave)": "autoHide.leave(frame().side)",
     "[attr.data-edges]": "edges()",
@@ -181,7 +181,7 @@ export class TabGroupComponent {
   });
 
   public readonly frame = input.required<GroupFrame>();
-  public readonly isListOnly = input<boolean>(false);
+  public readonly isConcealed = input<boolean>(false);
 
   public constructor() {
     const strips = inject(TabStripService);
@@ -202,7 +202,9 @@ export class TabGroupComponent {
     });
     effect(() => {
       const [bar, list] = [this.barTemplate(), this.listTemplate()];
-      const shown = Object.isNull(this.listSide()) ? this.isInWindowRow() ? bar : null : list;
+      const isListed = !this.isConcealed() || this.windowRowTabs.isPanel();
+      const row = this.isInWindowRow() ? bar : null;
+      const shown = isListed ? Object.isNull(this.listSide()) ? row : list : null;
       for (const template of [bar, list].filter(t => t !== shown))
         this.windowRowTabs.withdraw(this.group().id, template);
       if (!Object.isNull(shown))

@@ -43,6 +43,7 @@ export class LayoutGeometry {
   public readonly middle: Bounds;
   public readonly frames: readonly GroupFrame[];
   public readonly pages: readonly GroupFrame[];
+  public readonly concealed: readonly GroupFrame[];
   public readonly isMaximized: boolean;
   public readonly handles: readonly SplitHandle[];
 
@@ -141,8 +142,13 @@ export class LayoutGeometry {
     this.middle = middle;
     this.frames = frames;
     this.pages = pages;
+    this.concealed = isMaximized ? new LayoutGeometry(width, height, layout.withoutMaximized(), registry, metrics, iconSides, yielded).pages : [];
     this.isMaximized = isMaximized;
     this.handles = handles;
+  }
+
+  public get mounted(): readonly GroupFrame[] {
+    return [...this.frames, ...this.concealed];
   }
 
   public get closedSides(): ReadonlySet<DockSide> {

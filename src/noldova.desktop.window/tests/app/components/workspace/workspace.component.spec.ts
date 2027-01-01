@@ -33,6 +33,7 @@ import { AutomaticFocusService } from "../../../../src/app/services/automatic-fo
 import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
 import { DockGrowthService } from "../../../../src/app/services/dock-growth.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { LiveViewService } from "../../../../src/app/services/live-view.service";
 import { ShellCommandsService } from "../../../../src/app/services/shell-commands.service";
 import { TabFocusService } from "../../../../src/app/services/tab-focus.service";
 import { TabDragService } from "../../../../src/app/services/tab-drag.service";
@@ -844,6 +845,61 @@ describe("WorkspaceComponent", () => {
     await settleAsync(fixture);
 
     expect(document.activeElement?.className).toBe("first");
+  });
+
+  it("keeps the shown document's page in its place while a dock is maximized, out of sight and reach, makes one asked for then, and shows the same page again once the dock is restored", async () => {
+    const { plan, todo } = LayoutFixture;
+    const later = new DocumentTab("notes.note", "later");
+    parts.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestPlanPageComponent), null, ContentPadding.Default));
+    for (const tab of [todo, later])
+      parts.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestTodoPageComponent), null, ContentPadding.Default));
+    const registry = LayoutFixture.createRegistry();
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(later).openDocument(todo).openDocument(plan));
+    const layout = TestBed.inject(LayoutService);
+    const views = TestBed.inject(LiveViewService);
+    const pageOf = (tab: Tab): HTMLElement | null => DomFixture.host(fixture).querySelector(`[data-tab-content="${tab.key}"]`);
+    const shown = DomFixture.present(pageOf(plan));
+    DomFixture.oneOf(shown, "input", HTMLInputElement).value = "draft";
+
+    layout.toggleMaximized(DockSide.Left);
+    await settleAsync(fixture);
+    const whileMaximized = [pageOf(plan) === shown, shown.checkVisibility({ visibilityProperty: true }), !Object.isNull(shown.closest("nol-tab-group[inert]")), views.shownTabs().has(plan.key), pageOf(todo)];
+    views.request(todo);
+    fixture.componentInstance.width.set(1200);
+    await settleAsync(fixture);
+    const made = DomFixture.present(pageOf(todo));
+    const places = [boundsOf(shown), boundsOf(made)];
+    const looks = [made.checkVisibility({ visibilityProperty: true }), pageOf(later), views.requestedTabs()];
+    layout.toggleMaximized(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect(whileMaximized).toEqual([true, false, true, false, null]);
+    expect(looks).toEqual([false, null, []]);
+    expect([pageOf(plan) === shown, shown.checkVisibility({ visibilityProperty: true }), views.shownTabs().has(plan.key), DomFixture.oneOf(shown, "input", HTMLInputElement).value]).toEqual([true, true, true, "draft"]);
+    expect(places).toEqual([boundsOf(shown), boundsOf(shown)]);
+    layout.activate(todo);
+    await settleAsync(fixture);
+    expect([pageOf(todo) === made, made.checkVisibility({ visibilityProperty: true })]).toEqual([true, true]);
+  });
+
+  it("makes the page of the active document only once it is asked for or shows, when the window starts with a maximized dock", async () => {
+    const { plan } = LayoutFixture;
+    parts.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestPlanPageComponent), null, ContentPadding.Default));
+    const registry = LayoutFixture.createRegistry();
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan).toggleMaximized(DockSide.Left));
+    const views = TestBed.inject(LiveViewService);
+    const pageOf = (): HTMLElement | null => DomFixture.host(fixture).querySelector(`[data-tab-content="${plan.key}"]`);
+
+    const before = pageOf();
+    views.request(plan);
+    await settleAsync(fixture);
+    const made = DomFixture.present(pageOf());
+    const isSeen = made.checkVisibility({ visibilityProperty: true });
+    TestBed.inject(LayoutService).toggleMaximized(DockSide.Left);
+    await settleAsync(fixture);
+
+    expect([before, isSeen]).toEqual([null, false]);
+    expect([pageOf() === made, made.checkVisibility({ visibilityProperty: true })]).toEqual([true, true]);
   });
 
   it("follows the size of its region", async () => {

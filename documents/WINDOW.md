@@ -160,6 +160,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
   A maximized dock fills the workspace: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge.
+  The documents' pages stay in the window meanwhile, hidden and inert at the size they have beside the restored dock, so a web page doesn't load again.
   The button then restores the dock's size, its label and tooltip saying which it does, and the saved layout keeps the dock maximized across a reload.
   Hiding the dock, showing another dock, such as from its strip, or showing a document or a view in the documents area ends the maximize.
   While the row scrolls, the maximize button moves into "Show all tabs" with Panel actions, so the tabs keep the room.
@@ -188,7 +189,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   `prepareDocument` makes the page of one of the part's open documents while its tab stays behind, such as a web page the person opened in a tab behind.
   The page lies in its place at its full size, as hidden and inert as one the person has left, so a web view in it loads, and the tab in front keeps the focus; showing the tab shows the same page.
   Until then the page goes on rendering its changes, unlike one the person has left, since it may still be making its content.
-  While a dock is maximized the documents have no place, so the page is made once they show again.
+  While a dock is maximized the page is made too, out of sight where the documents show again.
   Closing the tab ends the call, so a tab opened again needs a new one.
   Without the call nothing is made before the tab shows, and tabs restored from last time are no exception.
   A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.

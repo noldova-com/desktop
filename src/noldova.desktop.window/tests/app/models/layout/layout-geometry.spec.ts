@@ -178,6 +178,21 @@ describe("LayoutGeometry", () => {
     expect(geometry.frames.map(t => [t.group.id, t.bounds])).toEqual([[1, new Bounds(0.25, 0, 116.5, 59.75)]]);
   });
 
+  it("keeps the documents' groups, concealed, where they show once a maximized dock gives the room back, and conceals none otherwise", () => {
+    const open = initial.openDocument(LayoutFixture.plan).openDocument(LayoutFixture.todo).openView(LayoutFixture.terminal, registry);
+    const split = open.splitGroup(LayoutFixture.todo, open.documents.id, PanelEdge.Right);
+    for (const side of sides) {
+      const restored = new LayoutGeometry(120, 60, split, registry, LayoutMetricsFixture.standard);
+      const maximized = new LayoutGeometry(120, 60, split.toggleMaximized(side), registry, LayoutMetricsFixture.standard);
+
+      expect(restored.pages).toHaveLength(2);
+      expect(maximized.concealed.map(t => [t.group.id, t.bounds, t.side])).toEqual(restored.pages.map(t => [t.group.id, t.bounds, t.side]));
+      expect(maximized.mounted).toEqual([...maximized.frames, ...maximized.concealed]);
+      expect([restored.concealed, restored.mounted]).toEqual([[], restored.frames]);
+    }
+    expect(new LayoutGeometry(8, 60, split.toggleMaximized(DockSide.Left), registry, LayoutMetricsFixture.standard).concealed).toEqual([]);
+  });
+
   it("shows the documents again while the window is too narrow for a maximized dock's minimum", () => {
     const geometry = new LayoutGeometry(8, 60, initial.toggleMaximized(DockSide.Left), registry, LayoutMetricsFixture.standard);
 

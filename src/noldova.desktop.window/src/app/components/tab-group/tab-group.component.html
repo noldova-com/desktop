@@ -16,7 +16,7 @@ LICENSE file in the root directory of this source tree.
         <ng-container [ngTemplateOutlet]="groupActions" />
       </div>
     </div>
-  } @else if (!isInWindowRow() && listSide() === null) {
+  } @else if (!isConcealed() && !isInWindowRow() && listSide() === null) {
     <ng-container [ngTemplateOutlet]="bar" />
   }
   <ng-template #bar>
