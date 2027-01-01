@@ -2815,7 +2815,7 @@ export class Resources {
   }
 
   public static formatNativeSystemWrong(file: string, kind: string, expected: string, platform: string): string {
-    return `${file} is a ${kind} file, while every program for ${platform} is a ${expected} file, so this Electron is for another system.`;
+    return `${file} is in the ${kind} format, while every program for ${platform} is in the ${expected} format, so this Electron is for another system.`;
   }
 
   public static formatNativeFilesMissing(folder: string, platform: string): string {

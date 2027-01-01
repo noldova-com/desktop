@@ -127,7 +127,7 @@ export class NamedEngineInstallTests {
       [NamedEngineFixture.listEntries("44.9.1"), "calls itself 44.9.1, not 44.9.1+sample"],
       [NamedEngineFixture.listEntries("v44.9.1+sample"), "calls itself v44.9.1+sample, not 44.9.1+sample"],
       [whole.filter(t => t.name !== "version"), "calls itself nothing, not 44.9.1+sample"],
-      [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, windows), "is a PE file, while every program for linux is a ELF file"],
+      [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, windows), "is in the PE format, while every program for linux is in the ELF format"],
       [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, NamedEngineFixture.elf(183)), "arm64"],
       [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, Buffer.from("#!/bin/sh")), "holds no program for linux"],
       [whole.filter(t => t.name !== "LICENSE"), "is missing or empty"]
