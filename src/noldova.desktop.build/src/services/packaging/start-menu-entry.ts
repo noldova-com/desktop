@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { constants, existsSync } from "node:fs";
-import { copyFile, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -199,16 +199,11 @@ export class StartMenuEntry {
   private async removeStartingAsync(shortcut: string, program: string): Promise<boolean> {
     if (!existsSync(shortcut))
       return false;
-    const checked = await readFile(shortcut);
-    if (!StartMenuEntry.sameTarget(await this.readTargetAsync(shortcut), program))
-      return false;
-    const aside = `${shortcut}.${randomUUID()}`;
-    await rename(shortcut, aside);
-    const isChecked = checked.equals(await readFile(aside));
-    if (!isChecked)
-      await copyFile(aside, shortcut, constants.COPYFILE_EXCL);
-    await rm(aside);
-    return isChecked;
+    const result = await this.runAsync(Resources.shortcutRemoveScript,
+      { [Resources.removedShortcutVariable]: shortcut, [Resources.expectedTargetVariable]: program });
+    if (!result.isSuccessful)
+      throw new BuildException(Resources.formatShortcutNotRemoved(shortcut, result.exitCode, result.text));
+    return result.output.trim() === Resources.shortcutRemovedAnswer;
   }
 
   private async removeEmptyFolderAsync(): Promise<void> {

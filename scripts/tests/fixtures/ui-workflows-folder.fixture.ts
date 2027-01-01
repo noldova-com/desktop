@@ -75,10 +75,13 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
   }
 
   public override async captureAsync(command: string, commandArguments: readonly string[], _directory: string, _timeout: number, environment?: NodeJS.ProcessEnv): Promise<ProcessResult> {
-    const link = environment?.["NOLDOVA_DESKTOP_SHORTCUT"];
+    const link = environment?.["NOLDOVA_DESKTOP_SHORTCUT_REMOVED"];
     if (!Object.isUndefined(link)) {
       this.modules = environment?.["PSModulePath"];
-      return new ProcessResult(0, await readFile(link, "utf8"), String.empty);
+      const isExpected = await readFile(link, "utf8") === environment?.["NOLDOVA_DESKTOP_SHORTCUT_EXPECTED"];
+      if (isExpected)
+        await rm(link);
+      return new ProcessResult(0, isExpected ? "removed\r\n" : String.empty, String.empty);
     }
     this.captured.push(this.format(command, commandArguments));
     return new ProcessResult(0, commandArguments === Resources.repositoryFilesListArguments ? this.tracked.join(Resources.repositoryFilesEntrySeparator) : String.empty, String.empty);

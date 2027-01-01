@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -847,35 +847,6 @@ export class PackageInstallerTests {
       Assert.areEqual(String.empty, folders);
       Assert.areEqual(Resources.formatShortcutOccupied(shortcut, other), error.message);
       Assert.areEqual(other, await readFile(shortcut, "utf8"));
-    });
-  }
-
-  @TestMethod
-  @TestData("Sample App.lnk")
-  @TestData("Sample Makers/Sample App.lnk")
-  public async keepsAStartMenuEntryThatReplacedAMadeUpOneWhileItWasRead(file: string): Promise<void> {
-    await PackageInstallerTests.withFolderAsync(async (folder, installFolder) => {
-      const product = PackageInstallerTests.foldered("Sample Makers");
-      const shortcut = path.join(folder, "roaming", "Microsoft", "Windows", "Start Menu", "Programs", ...file.split("/"));
-      const other = "C:\\Other\\Sample App.exe";
-      const local = { LOCALAPPDATA: path.dirname(path.dirname(installFolder)), APPDATA: path.join(folder, "roaming"), SystemRoot: "C:\\Windows" };
-      const runner = new SmokeRunnerFixture();
-      let reads = 0;
-      runner.answer = (_name, _arguments, environment) => {
-        if (environment?.["NOLDOVA_DESKTOP_SHORTCUT"] !== shortcut || ++reads > 1)
-          return null;
-        const first = new ProcessResult(0, `${readFileSync(shortcut, "utf8")}\r\n`, String.empty);
-        writeFileSync(shortcut, other);
-        return first;
-      };
-      await PackageInstallerTests.writeAsync(shortcut, "\\\\offline.invalid\\apps\\Sample App.exe");
-
-      const error = await Assert.throwsAsync(
-        () => new PackageInstaller(folder, runner, local).removeWindowsLeftoverAsync(product, folder, new UserPath(runner, folder)), BuildException);
-
-      Assert.areEqual(Resources.formatShortcutOccupied(shortcut, other), error.message);
-      Assert.areEqual(other, await readFile(shortcut, "utf8"));
-      Assert.areEqual("Sample App.lnk", (await readdir(path.dirname(shortcut))).join());
     });
   }
 
