@@ -4597,6 +4597,7 @@ export class Resources {
   const { getAttribute, removeAttribute, setAttribute } = Element.prototype;
   const { toLowerCase } = String.prototype;
   const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
+  const { get: readHidden } = Reflect.getOwnPropertyDescriptor(Document.prototype, "hidden");
   const { get: readPrevented } = Reflect.getOwnPropertyDescriptor(Event.prototype, "defaultPrevented");
   const { adoptNode, execCommand: run } = Document.prototype;
   const show = globalThis.print;
@@ -4632,7 +4633,7 @@ export class Resources {
   offer();
   const { print, prompt, execCommand } = {
     print() {
-      if (apply(readState, document, []) === "complete")
+      if (apply(readState, document, []) === "complete" || apply(readHidden, document, []))
         ask();
       else if (!isWaiting) {
         isWaiting = true;

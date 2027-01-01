@@ -495,6 +495,29 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
+  public refusesAPrintAskedOutOfSightAtOnceAlsoWhileThePageLoads(): void {
+    const document = new FakePrintDocument();
+    document.isHidden = true;
+    document.isLoading = true;
+    const texts: unknown[] = [];
+    let shown = 0;
+    const page = createContext({
+      document, visualViewport: new EventTarget(), Document: FakePrintDocument, Element: FakePrintElement, EventTarget, Event, MouseEvent: FakePrintPress, URL, origin: "https://example.com",
+      ...WebViewPrintGuardTests.createVideoGlobals(),
+      navigator: { userActivation: { hasBeenActive: true } }, console: { warn: (t: unknown) => texts.push(t) }, print: () => {
+        shown += 1;
+      }
+    });
+    runInContext(Resources.formatPrintWrapScript("key-1", true), page);
+    runInContext(Resources.formatPrintJudgeScript("key-1", false, null, null, true), page);
+
+    runInContext("print()", page);
+
+    Assert.areEqual(Resources.printRefusedText, texts.join("|"));
+    Assert.areEqual(0, shown);
+  }
+
+  @TestMethod
   public passesAPromptToTheEnginesOwnAndItsAnswerBackWhateverThePageDidToTheMethodsItUses(): void {
     const document = new FakePrintDocument();
     const asked: string[] = [];
@@ -540,7 +563,7 @@ export class WebViewPrintGuardTests {
   @TestData("https://ads.test", true, false, true, true)
   public refusesAFrameOfAnotherSiteWithoutAPressInItAndEveryFrameOfAControlledPageOrOfOneOutOfSight(origin: string, isPressed: boolean, isControlled: boolean, isHidden: boolean, isRefused: boolean): void {
     const document = new FakePrintDocument();
-    document.hidden = isHidden;
+    document.isHidden = isHidden;
     const visualViewport = new EventTarget();
     const port = document.createElement();
     const texts: unknown[] = [];

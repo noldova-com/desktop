@@ -8,7 +8,7 @@
 
 import { once } from "node:events";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 
@@ -19,10 +19,16 @@ import { SystemKeyboard } from "./fixtures/system-keyboard.ts";
 import { SystemMouse } from "./fixtures/system-mouse.ts";
 import { UnattendedApp } from "./fixtures/unattended-app.fixture.ts";
 
-const titles: ReadonlyMap<string, string> = new Map([["/page", "Front"], ["/behind", "Behind"], ["/side", "Side"]]);
+const titles: ReadonlyMap<string, string> = new Map([["/page", "Front"], ["/behind", "Behind"], ["/side", "Side"], ["/slow", "Slow"]]);
 const next = "Control+Tab";
 const previous = "Control+Shift+Tab";
 const toggleSide = process.platform === "darwin" ? "Meta+Alt+b" : "Control+Alt+b";
+
+const slowScript = `
+      addEventListener("beforeprint", () => console.log("prints"));
+      addEventListener("load", () => setTimeout(() => console.log("loaded")));
+      addEventListener("keydown", event => { if (event.key === "p") print(); });
+`;
 
 class TabSwitchKeys {
   private readonly server: Server;
@@ -30,6 +36,8 @@ class TabSwitchKeys {
   private readonly got: string[] = [];
   private readonly shown: string[] = [];
   private readonly closed: Set<string> = new Set();
+  private readonly prints: string[] = [];
+  private readonly held: ServerResponse[] = [];
   private awaited: string | null = null;
 
   private readonly root: string;
@@ -42,11 +50,17 @@ class TabSwitchKeys {
         const [kind, title, value] = body.split(" ");
         if (kind === "state" && title !== undefined && value !== undefined && !this.closed.has(title))
           this.states.set(title, value);
+        if (kind === "print" && title !== undefined)
+          this.prints.push(title);
+        if (request.url === "/held.png") {
+          this.held.push(response);
+          return;
+        }
         if (kind === "key" && title !== undefined && value !== undefined)
           this.got.push(`${title} ${value}`);
         const acted = kind === "press" && title !== undefined && value !== undefined ? SystemMouse.visitAsync(title, value)
           : kind === "shown" && title !== undefined ? this.noteShownAsync(title) : Promise.resolve();
-        void acted.then(() => response.writeHead(200, { "Content-Type": "text/html" }).end(TabSwitchKeys.formatPage(titles.get(String(request.url)))),
+        void acted.then(() => response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/slow-frame" ? slowFrame : TabSwitchKeys.formatPage(titles.get(String(request.url)))),
           (error: unknown) => response.writeHead(500).end(String(error)));
       });
     });
@@ -78,6 +92,18 @@ class TabSwitchKeys {
 
   public async expectKeyboardAsync(title: string): Promise<void> {
     await expect.poll(() => [...this.states].filter(([, state]) => state.endsWith("+focused")).map(([t]) => t), { message: `${title} alone has the keyboard`, timeout: 15_000 }).toEqual([title]);
+  }
+
+  public async finishLoadAsync(refusals: number): Promise<void> {
+    await expect.poll(() => this.held.length, { message: "the page still loads", timeout: 15_000 }).toBe(1);
+    for (const response of this.held.splice(0))
+      response.writeHead(404).end();
+    await expect.poll(() => this.prints, { message: "the page loads and prints nothing", timeout: 15_000 }).toContain("loaded");
+    await expect.poll(() => [...this.prints].sort(), { message: "each print is refused once", timeout: 15_000 }).toEqual(["loaded", ...new Array<string>(refusals).fill("refused")]);
+  }
+
+  public readPrints(): readonly string[] {
+    return this.prints;
   }
 
   public readGot(title: string): readonly string[] {
@@ -129,9 +155,24 @@ class TabSwitchKeys {
       document.addEventListener("visibilitychange", tell);
       addEventListener("keydown", event => { if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) say("key ${title} " + event.key.toLowerCase()); });
       tell();
-    </script>`;
+      ${title === "Slow" ? slowScript : String.empty}
+    </script>${title === "Slow" ? "<iframe src=\"/slow-frame\"></iframe>" : String.empty}`;
   }
 }
+
+const slowFrame = "<!doctype html><script>addEventListener('beforeprint', () => console.log('prints'));</script><img src=\"/held.png\">";
+const loadSlow = `
+  const slow = webContents.getAllWebContents().find(t => t.getURL() === address + "/behind");
+  slow.on("console-message", ({ message }) => {
+    const print = message.startsWith("The print dialog stays closed") ? "refused" : ["loaded", "prints"].find(t => t === message);
+    if (print !== undefined)
+      void fetch(address + "/said", { method: "POST", body: "print " + print });
+  });
+  await run(\`desktop.navigateWebView("pages", \${JSON.stringify(shownbehind)}, \${JSON.stringify(address + "/slow")}, false)\`);
+  const readSlowAsync = () => Promise.all(slow.mainFrame.framesInSubtree.map(t => t.executeJavaScript("[location.pathname, document.hidden, document.readyState !== 'complete'].join()")));
+  await untilAsync("slow page", async () => (await readSlowAsync()).join(" ") === "/slow,true,true /slow-frame,true,true");
+`;
+const printSlow = "await Promise.all(slow.mainFrame.framesInSubtree.map(t => t.executeJavaScript('print()')));";
 
 const open = (start: string, content: string, address: string): string => `
   ${start}
@@ -256,6 +297,27 @@ test("a page behind another opens no print dialog, and the page in front keeps t
   test.setTimeout(240_000);
   await runAsync(`${openBehind}${toFront}${printBehind}`, async keys => {
     await keys.expectKeyboardAsync("Front");
+    await keys.typeAsync("a", "Front");
+  });
+});
+
+test("a page that asked for the print dialog behind while it loaded opens none once it's in front and loaded", async () => {
+  test.setTimeout(240_000);
+  await runAsync(`${openBehind}${toFront}${loadSlow}${printSlow}`, async keys => {
+    await expect.poll(() => keys.readPrints()).toEqual(["refused", "refused"]);
+    await keys.switchAsync(next, "Slow");
+    await keys.finishLoadAsync(2);
+  });
+});
+
+test("a page that asked for the print dialog in front while it loaded opens none when it's behind by then", async () => {
+  test.setTimeout(240_000);
+  await runAsync(`${openBehind}${toFront}${loadSlow}`, async keys => {
+    await keys.switchAsync(next, "Slow");
+    await keys.typeAsync("p", "Slow");
+    await keys.switchAsync(previous, "Front");
+    expect(keys.readPrints()).toEqual([]);
+    await keys.finishLoadAsync(1);
     await keys.typeAsync("a", "Front");
   });
 });
