@@ -93,7 +93,7 @@ export class CommandService {
         }
         if (this.waiting().length > 0) {
           if (event.keyCode === Resources.compositionKeyCode || event.isComposing)
-            held = CompositionHold.start(event);
+            held ??= CompositionHold.start(event);
           swallowed.add(event.code);
           this.dispatch(event);
         }

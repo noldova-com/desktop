@@ -220,6 +220,30 @@ describe("CommandService", () => {
       }
     });
 
+  for (const tag of ["input", "textarea", "div"] as const)
+    it("restores typing after two composing repeats of the first key in " + tag, async () => {
+      const service = start("win32");
+      service.setCommands([command("notes.newNote", "Mod+E D")]);
+      const field = document.createElement(tag);
+      if (field instanceof HTMLDivElement)
+        field.contentEditable = "plaintext-only";
+      added.push(field);
+      document.body.append(field);
+      field.focus();
+      const stroke = { code: "KeyE", key: "Process", windowsVirtualKeyCode: 229 };
+      await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "KeyE", key: "e", windowsVirtualKeyCode: 69, modifiers: 2 });
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", code: "ControlLeft", key: "Control", windowsVirtualKeyCode: 17 });
+      for (let repeat = 0; repeat < 2; repeat++) {
+        await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", autoRepeat: true, ...stroke });
+        expect(field instanceof HTMLDivElement ? field.isContentEditable : !field.readOnly).toBe(false);
+      }
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+      expect(service.shortcutHint()).toBe("Ctrl+E, …");
+      expect(field instanceof HTMLDivElement ? field.contentEditable : field.readOnly).toBe(tag === "div" ? "plaintext-only" : false);
+      await userEvent.keyboard("{Escape}x");
+      expect(field instanceof HTMLDivElement ? field.textContent : field.value).toBe("x");
+    });
+
   for (const movesFocus of [false, true])
     it("restores the editable mode after composition without stealing focus when it moves: " + movesFocus, async () => {
       const service = start("win32");
