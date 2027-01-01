@@ -156,6 +156,7 @@ export class Resources {
   public static readonly moduleField: string = "module";
   public static readonly programField: string = "program";
   public static readonly processIdField: string = "processId";
+  public static readonly updateField: string = "update";
   public static readonly startedAtField: string = "startedAt";
   public static readonly hasExitedField: string = "hasExited";
   public static readonly programsField: string = "programs";

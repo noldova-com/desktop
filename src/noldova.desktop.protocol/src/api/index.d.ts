@@ -2387,6 +2387,67 @@ export declare class UpdateRequest {
 }
 
 /**
+ * The payload of `desktop.updating`, which names the update the runtime is
+ * preparing for.
+ */
+export declare class UpdateAnnouncement {
+  /**
+   * The update's number, which no other update of the same runtime has; `null`
+   * from a runtime of a version that didn't number its updates.
+   */
+  public readonly update: number | null;
+
+  /**
+   * Creates the announcement.
+   *
+   * @param update The update's number, a positive integer, or `null`.
+   * @throws ArgumentOutOfRangeException synchronously when the number is not a
+   * positive integer.
+   *
+   * @example
+   * ```ts
+   * import { UpdateAnnouncement } from "@noldova/desktop.protocol";
+   *
+   * export const announcement: UpdateAnnouncement = new UpdateAnnouncement(1);
+   * ```
+   */
+  public constructor(update: number | null);
+
+  /**
+   * Reads an announcement from its wire form. Fields it doesn't know are left
+   * out.
+   *
+   * @param value The untrusted value; `null` names no update.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The announcement.
+   * @throws JsonException synchronously when the number is missing or invalid;
+   * its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { UpdateAnnouncement } from "@noldova/desktop.protocol";
+   *
+   * export const announcement: UpdateAnnouncement = UpdateAnnouncement.fromJson({ update: 1 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): UpdateAnnouncement;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `update` field, or `null` when it names no update.
+   *
+   * @example
+   * ```ts
+   * import { Event, ShellEvents, UpdateAnnouncement } from "@noldova/desktop.protocol";
+   *
+   * export const event: Event = new Event(ShellEvents.updating, new UpdateAnnouncement(1).toJson());
+   * ```
+   */
+  public toJson(): JsonObject | null;
+}
+
+/**
  * The payload of `desktop.updateSaved`, a client's answer to `desktop.updating`.
  */
 export declare class UpdateSaved {
@@ -2403,13 +2464,21 @@ export declare class UpdateSaved {
   public readonly problems: readonly string[];
 
   /**
+   * The number of the update the client saved for, as `desktop.updating` gave
+   * it; `null` when that event gave none.
+   */
+  public readonly update: number | null;
+
+  /**
    * Creates the answer.
    *
    * @param processId The client's process id; a positive integer.
    * @param problems What kept the state from being saved, each not
    * whitespace only; copied.
-   * @throws ArgumentOutOfRangeException synchronously when the process id is
-   * not a positive integer.
+   * @param update The number `desktop.updating` gave, or `null`, the default,
+   * when it gave none.
+   * @throws ArgumentOutOfRangeException synchronously when the process id or
+   * the update's number is not a positive integer.
    * @throws ArgumentException synchronously when a problem is empty or
    * whitespace only.
    *
@@ -2417,10 +2486,10 @@ export declare class UpdateSaved {
    * ```ts
    * import { UpdateSaved } from "@noldova/desktop.protocol";
    *
-   * export const saved: UpdateSaved = new UpdateSaved(4120, []);
+   * export const saved: UpdateSaved = new UpdateSaved(4120, [], 1);
    * ```
    */
-  public constructor(processId: number, problems: readonly string[]);
+  public constructor(processId: number, problems: readonly string[], update?: number | null);
 
   /**
    * Reads an answer from its wire form.
@@ -2435,7 +2504,7 @@ export declare class UpdateSaved {
    * ```ts
    * import { UpdateSaved } from "@noldova/desktop.protocol";
    *
-   * export const saved: UpdateSaved = UpdateSaved.fromJson({ processId: 4120, problems: [] });
+   * export const saved: UpdateSaved = UpdateSaved.fromJson({ processId: 4120, problems: [], update: 1 });
    * ```
    */
   public static fromJson(value: unknown, path?: string): UpdateSaved;
@@ -2443,13 +2512,14 @@ export declare class UpdateSaved {
   /**
    * Returns the wire form.
    *
-   * @returns The `processId` and `problems` fields.
+   * @returns The `processId` and `problems` fields, and `update` when the
+   * answer names one.
    *
    * @example
    * ```ts
    * import { Request, ShellMethods, UpdateSaved } from "@noldova/desktop.protocol";
    *
-   * export const saved: Request = new Request("r2", ShellMethods.updateSaved, new UpdateSaved(4120, []).toJson());
+   * export const saved: Request = new Request("r2", ShellMethods.updateSaved, new UpdateSaved(4120, [], 1).toJson());
    * ```
    */
   public toJson(): JsonObject;
@@ -8229,7 +8299,7 @@ export declare class ShellEvents {
   /**
    * `desktop.updating`: the runtime is preparing for an update. Every client
    * answers with `desktop.updateSaved`: a main process once its windows have saved,
-   * the command line at once. It has no payload.
+   * the command line at once. Its payload is an `UpdateAnnouncement`.
    */
   public static readonly updating: QualifiedName;
 
@@ -8491,7 +8561,8 @@ export declare class ShellMethods {
 
   /**
    * `desktop.updateSaved`: a client's answer to `desktop.updating`; its payload
-   * is an `UpdateSaved`.
+   * is an `UpdateSaved`. An answer that names an earlier update is refused with
+   * `Conflict` and counts for none.
    */
   public static readonly updateSaved: QualifiedName;
 

@@ -10,15 +10,16 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CliContext } from "@noldova/desktop.cli";
-import { ShellClients, ShellEvents, ShellMethods, UpdateReady, UpdateRequest } from "@noldova/desktop.protocol";
+import { ShellClients, ShellEvents, ShellMethods, UpdateReady, UpdateRequest, UpdateSaved } from "@noldova/desktop.protocol";
 import {
-  AttachOptions, ChildProcessStarter, DataDirectory, Installation, LaunchSettings, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeLauncher, UpdateBarrier, UpdateBarrierState,
-  UpdateBarrierStatus, UpdateInProgressException
+  AttachOptions, ChildProcessStarter, DataDirectory, Installation, LaunchSettings, ProcessPresence, RuntimeBuild, RuntimeClient, RuntimeEntry, RuntimeLauncher, UpdateBarrier,
+  UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException
 } from "@noldova/desktop.runtime";
 
 import { RuntimeAttacher } from "../../src/services/runtime-attacher.js";
@@ -102,12 +103,16 @@ export class RuntimeAttacherTests {
 
     const running = fixture.runAsync(fixture.withDataDirectory(["run", "probe.wait", "--json"]));
     await ProbeBuildFixture.waitUntilWaitingAsync(ProbeBuildFixture.markerPath(fixture.dataDirectory));
+    const calls = mock.method(RuntimeClient.prototype, "callAsync").mock;
     const prepared = await mainProcess.callAsync(ShellMethods.update, new UpdateRequest(installation).toJson());
     const answered = await running;
+    const saved = calls.calls.find(t => t.arguments[0].equals(ShellMethods.updateSaved));
+    calls.restore();
     const refused = await fixture.runAsync(fixture.withDataDirectory(["status", "--json"]), null, fixture.environment, String.empty, undefined, 300);
     mainProcess.close();
 
     Assert.areEqual(`${process.pid} cli`, UpdateReady.fromJson(prepared.payload).processes.map(t => `${t.processId} ${t.role}`).join("|"));
+    Assert.areEqual(JSON.stringify(new UpdateSaved(process.pid, [], 1).toJson()), JSON.stringify(saved?.arguments[1]));
     Assert.areEqual(8, answered.code);
     Assert.areEqual("Updating", JsonReader.parse(answered.error).readString("code"));
     Assert.areEqual(8, refused.code);

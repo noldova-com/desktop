@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   BuildIdentity, Event, Failure, FailureCode, PreShellData, QualifiedName, Response, RunningWork, RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest,
-  UpdateProcess, UpdateSaved
+  UpdateAnnouncement, UpdateProcess, UpdateSaved
 } from "@noldova/desktop.protocol";
 import {
   ChildProcessStarter,
@@ -825,10 +825,10 @@ export class RuntimeStartupTests {
     await startup.startAsync();
     const [first, second] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
     this.updates.saves.push(first.promise, second.promise);
-    launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, new UpdateAnnouncement(1).toJson()));
     await setImmediate();
     launcher.listener?.onEvent(new Event(ShellEvents.updateEnded, null));
-    launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, new UpdateAnnouncement(2).toJson()));
     await setImmediate();
 
     first.resolve(String.isNullOrEmpty(late) ? [] : [late]);
@@ -840,7 +840,7 @@ export class RuntimeStartupTests {
 
     Assert.areEqual(2, this.updates.saveCount);
     Assert.areEqual(0, before);
-    Assert.areEqual(JSON.stringify([new UpdateSaved(4121, ["Notes couldn't save"]).toJson()]), JSON.stringify(connection?.payloads));
+    Assert.areEqual(JSON.stringify([new UpdateSaved(4121, ["Notes couldn't save"], 2).toJson()]), JSON.stringify(connection?.payloads));
     Assert.areEqual(JSON.stringify(["An update ended before the windows had saved for it, so their answer was left out."]), JSON.stringify(this.logged));
   }
 
