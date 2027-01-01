@@ -16,6 +16,7 @@ import {
   SettingChange,
   SettingEntry,
   SettingKey,
+  SettingKind,
   SettingLocality,
   type SettingScope,
   SettingsSnapshot,
@@ -32,6 +33,7 @@ import { SettingColumns } from "../../models/setting-columns.js";
 import { StoredSetting } from "../../models/stored-setting.js";
 import { Resources } from "../../resources.js";
 import type { ShellDatabase } from "../database/shell-database.js";
+import { SettingEdit } from "./setting-edit.js";
 import { SettingsTable } from "./settings-table.js";
 
 export class SettingsService {
@@ -121,10 +123,11 @@ export class SettingsService {
     if (this.fixed.has(key.name.text))
       return Promise.resolve(null);
 
-    if (isDeepStrictEqual(write.value, definition.defaultValue) && isDeepStrictEqual(SettingsService.valueOf(definition, this.resolve(definition, key, true)), write.value))
+    const value = Object.isUndefined(write.base) ? write.value : SettingEdit.apply(definition, write.base, write.value, this.read(key));
+    if (isDeepStrictEqual(value, definition.defaultValue) && isDeepStrictEqual(SettingsService.valueOf(definition, this.resolve(definition, key, true)), value))
       return this.reset(key);
-    const saving = this.saveAsync(definition, key, JSON.stringify(write.value));
-    this.notify(new SettingChange(key, write.value, true));
+    const saving = this.saveAsync(definition, key, JSON.stringify(value));
+    this.notify(new SettingChange(key, value, true));
     return saving;
   }
 
@@ -228,6 +231,8 @@ export class SettingsService {
   private accept(definition: SettingDefinition, text: string, scope: string, device: string): JsonValue | undefined {
     const parsed = SettingsService.parse(text);
     const value = Object.isUndefined(parsed) ? undefined : definition.type.fromStored(parsed);
+    if (definition.type.kind === SettingKind.KeyBindings && Object.isPlainObject(value))
+      return value;
     if (!Object.isUndefined(value) && definition.type.accepts(value))
       return value;
     const report = Resources.formatSettingReport(definition.name.text, scope, device);

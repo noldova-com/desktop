@@ -106,6 +106,7 @@ export class Resources {
   public static readonly modulesField: string = "modules";
   public static readonly deviceField: string = "device";
   public static readonly windowField: string = "window";
+  public static readonly baseField: string = "base";
   public static readonly valueField: string = "value";
   public static readonly writesField: string = "writes";
   public static readonly noWindowStateWrites: string = "At least one window's state is needed.";
@@ -420,6 +421,7 @@ export class Resources {
   public static readonly fileUploadsField: string = "fileUploads";
   public static readonly historyField: string = "history";
   public static readonly magnifyField: string = "magnify";
+  public static readonly appLinksField: string = "appLinks";
   public static readonly videoButtonField: string = "videoButton";
   public static readonly savedPageProfileField: string = "savedPageProfile";
   public static readonly securityKeysField: string = "securityKeys";
@@ -431,6 +433,8 @@ export class Resources {
   public static readonly macWebViewHistoryKeys: readonly string[] = ["Mod+BracketLeft", "Mod+BracketRight"];
   public static readonly permissionsField: string = "permissions";
   public static readonly permissionField: string = "permission";
+  public static readonly schemeField: string = "scheme";
+  public static readonly appField: string = "app";
   public static readonly canRememberField: string = "canRemember";
   public static readonly webViewSettingsField: string = "settings";
   public static readonly partitionConnectionsField: string = "partitionConnections";
@@ -588,7 +592,7 @@ export class Resources {
   public static readonly webViewTimeoutLimit: number = 10000;
   public static readonly notificationActionLimit: number = 2;
   public static readonly indeterminateProgress: "indeterminate" = "indeterminate";
-  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "systemPermission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView", "print", "box"];
+  public static readonly webViewRefusedRequests: readonly string[] = ["download", "newWindow", "permission", "systemPermission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView", "print", "box", "appMissing"];
   public static readonly webViewMethodPattern: RegExp = /^[A-Z][A-Za-z]*\.[a-z][A-Za-z]*$/;
   public static readonly webViewRefusedMethods: readonly string[] = [
     "Page.navigate", "Page.navigateToHistoryEntry", "Page.reload", "Page.setDocumentContent", "Page.resetNavigationHistory",

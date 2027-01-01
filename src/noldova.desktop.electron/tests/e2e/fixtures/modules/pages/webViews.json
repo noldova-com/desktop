@@ -30,6 +30,7 @@
   "videoButton": true,
   "securityKeys": true,
   "newWindows": true,
+  "appLinks": true,
   "popUps": true,
   "permissions": ["Camera", "Microphone", "ClipboardRead", "Autoplay"],
   "browser": { "name": "SampleBrowser", "version": "1.2.3" },

@@ -776,6 +776,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.isPermissionTaken);
   }
 
+  public answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean> {
+    this.webViewCalls.push(`app-link ${moduleId} ${view} ${question} ${isOpened}`);
+    return Promise.resolve(true);
+  }
+
   public openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean> {
     this.webViewCalls.push(`untrusted ${moduleId} ${view} ${question}`);
     return Promise.resolve(true);

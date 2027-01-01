@@ -108,6 +108,7 @@ export interface IPreloadChannels {
   readonly webViewPermissions: string;
   readonly webViewPermissionSet: string;
   readonly webViewPermissionsClear: string;
+  readonly webViewAppLinkAnswer: string;
   readonly webViewUntrustedOpen: string;
   readonly webViewEvent: string;
   readonly webViewFind: string;

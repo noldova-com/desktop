@@ -6,7 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
 import type { Locator, Page } from "@playwright/test";
+
+import { JsonReader } from "@noldova/context.json";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
@@ -44,6 +49,42 @@ async function recordAsync(window: Page, command: string, keys: string): Promise
 test.describe("key bindings", () => {
   test.beforeEach(async ({ mainProcess }) => {
     await expect(note(mainProcess.window, 2)).toBeVisible();
+  });
+
+  test("a bad shortcut leaves the other keys visible and stays on disk when another key changes", async ({ mainProcess }) => {
+    const file = path.join(mainProcess.dataDirectory, "desktop.sqlite");
+    const bindings = { "notes.newNote": "Mod+Shift+Y", "clock.stop": "not a key" };
+    const skipped = /^main: \S+ Window error: The key binding of "clock\.stop" was skipped: its key is not a key chord\.$/;
+    await mainProcess.restartAsync(async () => {
+      const database = new DatabaseSync(file);
+      try {
+        database.prepare("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES ('desktop.keyBindings', '', '', '', ?)").run(JSON.stringify(bindings));
+      }
+      finally {
+        database.close();
+      }
+    });
+    const window = mainProcess.window;
+    await openShortcutsAsync(window);
+    await expect(keyOf(window, "notes.newNote")).toHaveText(label("Ctrl+Shift+Y", "⇧⌘Y"));
+    await expect.poll(() => mainProcess.failures.some(t => skipped.test(t))).toBe(true);
+    expect(mainProcess.acceptFailures(skipped)).toHaveLength(1);
+    await recordAsync(window, "clock.tick", "F7");
+    await expect(keyOf(window, "clock.tick")).toHaveText("F7");
+
+    await mainProcess.restartAsync(async () => {
+      expect(mainProcess.acceptFailures(skipped)).toHaveLength(1);
+      const database = new DatabaseSync(file, { readOnly: true });
+      try {
+        const row = database.prepare("SELECT value FROM setting_values WHERE name = 'desktop.keyBindings'").get();
+        expect(JsonReader.parse(String(row?.["value"])).toJson()).toEqual({ ...bindings, "clock.tick": "F7" });
+      }
+      finally {
+        database.close();
+      }
+    });
+    await expect.poll(() => mainProcess.failures.some(t => skipped.test(t))).toBe(true);
+    expect(mainProcess.acceptFailures(skipped)).toHaveLength(1);
   });
 
   test("a key recorded on Keyboard shortcuts runs its command instead of the default, shows in menus and command search, and outlives a restart", async ({ mainProcess }) => {

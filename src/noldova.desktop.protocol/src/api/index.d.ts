@@ -1041,7 +1041,7 @@ export declare enum WebViewEventKind {
   /**
    * The host refused something without asking; its details are the `request`, `download`, `newWindow`, `permission`,
    * `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`,
-   * `nestedView`, `print` or `box`, and the `origin` that asked.
+   * `nestedView`, `print`, `box` or `appMissing`, for a link that no app on the computer opens, and the `origin` that asked.
    */
   RequestRefused = "RequestRefused",
 
@@ -1057,6 +1057,19 @@ export declare enum WebViewEventKind {
    * Only the window part of the view's module gets it.
    */
   PermissionSettled = "PermissionSettled",
+
+  /**
+   * A press of the person's on a link of another app asks whether the site may open that app; its details are the question's `id`, the site's `origin`, the link's `scheme` without its colon,
+   * and the `app` the system opens for it. It asks each time, and nothing is kept.
+   * The host opens nothing until the module answers. Only the window part of the view's module gets it, and a module built before this kind ignores it.
+   */
+  AppLinkRequested = "AppLinkRequested",
+
+  /**
+   * The question of an {@link WebViewEventKind.AppLinkRequested} ended without the module's answer, since the page left, stopped or closed, an agent took the view, or another link asked, so the module takes it away;
+   * its sole detail is the question's `id`. Only the window part of the view's module gets it.
+   */
+  AppLinkSettled = "AppLinkSettled",
 
   /**
    * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
@@ -5502,6 +5515,12 @@ export declare class WebViewDeclaration {
   public readonly magnify: boolean;
 
   /**
+   * Whether a link the person presses on the module's pages can open an app,
+   * such as the one for mail; the host refuses every such link otherwise.
+   */
+  public readonly appLinks: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -5530,6 +5549,7 @@ export declare class WebViewDeclaration {
    * for a security key; `false` by default.
    * @param savedPageProfile The profile for saved web pages, or `null` by default.
    * @param magnify Whether two fingers magnify the pages; `true` by default.
+   * @param appLinks Whether a link can open an app; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5547,7 +5567,7 @@ export declare class WebViewDeclaration {
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
     browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean,
-    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean);
+    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean, appLinks?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -9921,10 +9941,18 @@ export declare class SettingValue {
   public readonly value: JsonValue;
 
   /**
+   * The shortcuts, list or checkbox selection the window edited, absent for a replacement.
+   */
+  public readonly base: JsonValue | undefined;
+
+  /**
    * Creates the value.
    *
    * @param key Which value.
    * @param value The value.
+   * @param base The original shortcuts, list or checkbox selection for an edit.
+   * The runtime applies only changed commands, changed selections or one
+   * list addition, removal or correction to the latest value.
    *
    * @example
    * ```ts
@@ -9933,10 +9961,10 @@ export declare class SettingValue {
    * export const value: SettingValue = new SettingValue(new SettingKey(QualifiedName.parse("desktop.mode")), "Dark");
    * ```
    */
-  public constructor(key: SettingKey, value: JsonValue);
+  public constructor(key: SettingKey, value: JsonValue, base?: JsonValue);
 
   /**
-   * Reads a value from its wire form: the key's fields and `value`.
+   * Reads a value from its wire form: the key's fields, `value` and optional `base`.
    *
    * @param value The untrusted value.
    * @param path The path a failure reports; `$` by default.
@@ -9956,7 +9984,7 @@ export declare class SettingValue {
   /**
    * Returns the wire form.
    *
-   * @returns The key's fields and `value`.
+   * @returns The key's fields, `value` and optional `base`.
    *
    * @example
    * ```ts

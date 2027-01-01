@@ -1793,6 +1793,35 @@ export interface IWebViewHandle {
   answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
   /**
+   * Answers an `AppLinkRequested` event with what the person chose. The app
+   * opens this once, and only when the system still opens the link with the app
+   * the question named; otherwise a new `AppLinkRequested` event asks for the
+   * other one. Nothing is kept, so the next link asks again.
+   *
+   * Give `true` only for the person's own press on this question's button, from
+   * its start to its release: draw a new button for each `id`, and don't count
+   * the repeats of a held key.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
+   * @param question The event's `id`.
+   * @param isOpened Whether the person opens the app.
+   * @returns A promise of whether the question still waited; it no longer does
+   * once it is answered, after its `AppLinkSettled` event, or once the view is
+   * closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function openAppAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return await view.answerAppLinkAsync?.(question, true) ?? false;
+   * }
+   * ```
+   */
+  answerAppLinkAsync?(question: string, isOpened: boolean): Promise<boolean>;
+
+  /**
    * Opens a page the person chose to open though its site's certificate isn't
    * trusted, in an app without agents. The choice holds for this site, its port
    * and this certificate, in every view of the module's profile, until the app
