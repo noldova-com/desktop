@@ -165,11 +165,11 @@ export class WebViewMenuFixture {
   }
 
   public async pressWhileBusyAsync(selector: string, busyFor: number): Promise<void> {
-    await this.mainProcess.application.evaluate(({ webContents }, [row, time]) => {
-      const window = webContents.getAllWebContents().find(t => t.getType() === "window");
-      void window?.executeJavaScript(`document.querySelector(${JSON.stringify(row)}).click()`, true);
+    await this.mainProcess.application.evaluate(({ BrowserWindow }, [row, time]) => {
+      const pressed = BrowserWindow.getAllWindows()[0]?.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(row)}).click()`, true);
       const end = Date.now() + time;
       while (Date.now() < end);
+      return pressed;
     }, [selector, busyFor] as const);
   }
 
