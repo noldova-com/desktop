@@ -19,7 +19,7 @@ import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
 import type { IWindowCover } from "../interfaces/i-window-cover.js";
 import type { QuitQuestion } from "../models/quit-question.js";
-import type { SaveFailure } from "../models/save-failure.js";
+import { SaveFailure } from "../models/save-failure.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { CloseCoordinator } from "./close-coordinator.js";
@@ -229,9 +229,10 @@ export class OpenWindow implements IQuitPrompt {
 
   public async saveModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]> {
     const failures = !this.isPainted && !this.coordinator.hasUnsavedText ? [] : await this.updateSaves.requestModulesAsync(moduleIds);
-    if (failures.some(t => t.title.length === 0))
-      this.log.write(Resources.formatModuleSaveUnanswered(this.key));
-    return failures;
+    if (!failures.some(t => t.title.length === 0))
+      return failures;
+    this.log.write(Resources.formatModuleSaveUnanswered(this.key));
+    return failures.map(t => new SaveFailure(t.title, t.text, t.isKept, t.isSaving, [...t.drafts, ...this.coordinator.openDrafts]));
   }
 
   public coverAsync(signal: AbortSignal): Promise<boolean> {

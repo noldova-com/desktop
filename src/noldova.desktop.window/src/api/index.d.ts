@@ -1793,6 +1793,62 @@ export interface IWebViewHandle {
   answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean>;
 
   /**
+   * Answers an `AppLinkRequested` event with what the person chose. The app
+   * opens this once, and only when the system still opens the link with the app
+   * the question named; otherwise a new `AppLinkRequested` event asks for the
+   * other one. Nothing is kept, so the next link asks again.
+   *
+   * Give `true` only for the person's own press on this question's button, from
+   * its start to its release: draw a new button for each `id`, and don't count
+   * the repeats of a held key.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
+   * @param question The event's `id`.
+   * @param isOpened Whether the person opens the app.
+   * @returns A promise of whether the question still waited; it no longer does
+   * once it is answered, after its `AppLinkSettled` event, or once the view is
+   * closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function openAppAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return await view.answerAppLinkAsync?.(question, true) ?? false;
+   * }
+   * ```
+   */
+  answerAppLinkAsync?(question: string, isOpened: boolean): Promise<boolean>;
+
+  /**
+   * Opens a page the person chose to open though its site's certificate isn't
+   * trusted, in an app without agents. The choice holds for this site, its port
+   * and this certificate, in every view of the module's profile, until the app
+   * ends or the profile's permissions are cleared; another certificate raises
+   * a `LoadFailed` event anew. Tell the person first that the connection isn't
+   * private, so others may read and change what they send and see, and why, and
+   * name the site, with its port when it isn't the default one. Call it only
+   * for the person's own press on a button that says so.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
+   * @param question The `id` of the `LoadFailed` event.
+   * @returns A promise of whether the view still showed that failure and now
+   * loads the page again.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function openAnywayAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return await view.openUntrustedAsync?.(question) ?? false;
+   * }
+   * ```
+   */
+  openUntrustedAsync?(question: string): Promise<boolean>;
+
+  /**
    * Answers a `SecurityKeyRequested` event: with `null` when the person
    * cancels, which tells the page at once, or with the account the person
    * picked from the event's `accounts`.
@@ -5667,6 +5723,8 @@ export interface IWindowWebViews {
    * Forgets what the person chose for one site of a profile, or for all of
    * them, so they ask again. Pages that were let use the camera or the
    * microphone are loaded again, and the promise settles once it ended there.
+   * Also forgets the choice to open a site whose certificate isn't trusted; when
+   * there was one, the profile's connections close first, which ends its loads.
    *
    * @param profileKey The profile's key.
    * @param origin The site's exact origin; every site when omitted.

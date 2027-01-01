@@ -18,6 +18,7 @@ export class UpdateSaveCoordinator {
   private readonly send: (requestId: string, moduleIds: readonly string[] | null) => boolean;
   private readonly timeout: number;
   private readonly pending: Map<string, (problems: unknown, isGone: boolean) => boolean> = new Map();
+  private answers: number = 0;
 
   public constructor(send: (requestId: string, moduleIds: readonly string[] | null) => boolean, timeout: number) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeout, Resources.timeoutParameter);
@@ -27,14 +28,16 @@ export class UpdateSaveCoordinator {
   }
 
   public requestAsync(window: number): Promise<readonly string[]> {
-    return this.askAsync(null, t => UpdateSaveCoordinator.readTexts(t), [Resources.formatWindowSaveUnanswered(window)], [Resources.formatWindowSaveGone(window)]);
+    return this.askAsync(null, t => UpdateSaveCoordinator.readTexts(t), () => [Resources.formatWindowSaveUnanswered(window)], [Resources.formatWindowSaveGone(window)]);
   }
 
   public requestModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]> {
-    return this.askAsync(moduleIds, t => UpdateSaveCoordinator.readFailures(t, moduleIds.length), [new SaveFailure(String.empty, String.empty)], []);
+    return this.askAsync(moduleIds, t => UpdateSaveCoordinator.readFailures(t, moduleIds.length),
+      () => [new SaveFailure(String.empty, String.empty, false, false, [Resources.formatSilence(this.answers)])], []);
   }
 
   public answer(requestId: unknown, problems: unknown): boolean {
+    this.answers++;
     const finish = Object.isString(requestId) ? this.pending.get(requestId) : undefined;
     return finish?.(problems, false) ?? false;
   }
@@ -44,10 +47,10 @@ export class UpdateSaveCoordinator {
       finish(null, true);
   }
 
-  private askAsync<T>(moduleIds: readonly string[] | null, read: (problems: unknown) => readonly T[] | null, unanswered: readonly T[], gone: readonly T[]): Promise<readonly T[]> {
+  private askAsync<T>(moduleIds: readonly string[] | null, read: (problems: unknown) => readonly T[] | null, unanswered: () => readonly T[], gone: readonly T[]): Promise<readonly T[]> {
     const requestId = randomUUID();
     return new Promise<readonly T[]>(resolve => {
-      const timer = setTimeout(() => finish(unanswered), this.timeout);
+      const timer = setTimeout(() => finish(unanswered()), this.timeout);
       const finish = (problems: readonly T[]): void => {
         clearTimeout(timer);
         this.pending.delete(requestId);

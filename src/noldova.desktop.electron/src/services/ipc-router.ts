@@ -74,15 +74,15 @@ export class IpcRouter {
     ipc.on(Resources.appShortcutsChannel, (event, shortcuts) => this.receiveAppShortcuts(event, shortcuts));
     ipc.handle(Resources.closeAnswerChannel, (event, requestId, isSaved, failures) => this.findTrusted(event)?.coordinator.answer(requestId, isSaved, failures) ?? false);
     ipc.handle(Resources.closeHoldChannel, (event, requestId) => this.findTrusted(event)?.coordinator.hold(requestId) ?? false);
-    ipc.handle(Resources.setUnsavedTextChannel, (event, value) => this.findTrusted(event)?.coordinator.setUnsavedText(value) ?? false);
-    ipc.handle(Resources.keepTextsChannel, (event, texts, isComplete) => owners.keptTexts.keepAsync(this.findTrusted(event), texts, isComplete));
+    ipc.handle(Resources.setUnsavedTextChannel, (event, value, drafts) => this.findTrusted(event)?.coordinator.setUnsavedText(value, drafts) ?? false);
+    ipc.handle(Resources.keepTextsChannel, (event, texts, isComplete, drafts) => owners.keptTexts.keepAsync(this.findTrusted(event), texts, isComplete, drafts));
     ipc.handle(Resources.readKeptTextsChannel, (event, moduleId) => owners.keptTexts.readAsync(this.findTrusted(event), moduleId));
     ipc.handle(Resources.forgetKeptTextChannel, (event, moduleId, key) => owners.keptTexts.forgetAsync(this.findTrusted(event), moduleId, key));
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
     ipc.handle(Resources.saveModulesChannel, (event, moduleId, moduleIds) => this.saves.saveAsync(this.findTrusted(event), moduleId, moduleIds));
     ipc.handle(Resources.releaseModulesChannel, (event, moduleId) => this.saves.release(this.findTrusted(event), moduleId));
     ipc.handle(Resources.readHeldModulesChannel, event => this.saves.listHeld(this.findTrusted(event)));
-    ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
+    ipc.handle(Resources.quitAnswerChannel, (event, choice, number) => this.answerQuit(event, choice, number));
     ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
     ipc.on(Resources.windowErrorChannel, (event, moduleId, text) => owners.textLog.writeWindowError(this.findTrusted(event), moduleId, text));
@@ -178,6 +178,9 @@ export class IpcRouter {
       this.onWebView(event, false, t => views.answerSecurityKey(t, module, view, request, account)));
     ipc.handle(Resources.webViewPermissionsChannel, (event, module, profileKey) => this.onWebView(event, null, () => views.readPermissionsAsync(module, profileKey)));
     ipc.handle(Resources.webViewPermissionSetChannel, (event, module, profileKey, choice) => this.onWebView(event, false, () => views.setPermissionAsync(module, profileKey, choice)));
+    ipc.handle(Resources.webViewAppLinkAnswerChannel, (event, module, view, question, isOpened) =>
+      this.onWebView(event, false, t => views.answerAppLinkAsync(t, module, view, question, isOpened)));
+    ipc.handle(Resources.webViewUntrustedOpenChannel, (event, module, view, question) => this.onWebView(event, false, t => views.openUntrusted(t, module, view, question)));
     ipc.handle(Resources.webViewPermissionsClearChannel, (event, module, profileKey, origin) =>
       this.onWebView(event, false, () => views.clearPermissionsAsync(module, profileKey, origin)));
     ipc.on(Resources.webViewCloseChannel, (event, module, view, keepsSession) => this.onWebView(event, false, t => views.close(t, module, view, keepsSession)));
@@ -239,9 +242,9 @@ export class IpcRouter {
     return Object.isNull(open) ? null : this.owners.takeOpenPath(open, hasOpener);
   }
 
-  private answerQuit(event: IIpcEvent, choice: unknown): boolean {
+  private answerQuit(event: IIpcEvent, choice: unknown, number: unknown): boolean {
     const open = this.findTrusted(event);
-    return !Object.isNull(open) && this.owners.answerQuit(open, choice);
+    return !Object.isNull(open) && this.owners.answerQuit(open, choice, number);
   }
 
   private async answerFileOriginStorageAsync(event: IIpcEvent, storage: FileOriginStorage): Promise<void> {

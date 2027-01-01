@@ -20,6 +20,8 @@ export class FakeQuitHost implements IQuitHost {
   public readonly asks: (QuitRefusal | null)[] = [];
   public readonly saves: (QuitRefusal | null)[] = [];
   public readonly busy: boolean[] = [];
+  public readonly lastAsks: boolean[] = [];
+  public readonly lossesAfterAsks: (readonly string[])[] = [];
   public prompt: IQuitPrompt | null = null;
   public isLastWindow: boolean = true;
   public keepsRunning: boolean = false;
@@ -50,6 +52,14 @@ export class FakeQuitHost implements IQuitHost {
     this.calls.push("save");
     await this.saving;
     return this.saves.shift() ?? null;
+  }
+
+  public askLastTextsAsync(isNow: boolean): Promise<void> {
+    this.lastAsks.push(isNow);
+    const losses = this.lossesAfterAsks.shift();
+    if (!Object.isUndefined(losses))
+      this.watched.losses = losses;
+    return Promise.resolve();
   }
 
   public async stopAsync(policy: StopPolicy, withdrawn: AbortSignal, ended: AbortSignal): Promise<StopResult> {

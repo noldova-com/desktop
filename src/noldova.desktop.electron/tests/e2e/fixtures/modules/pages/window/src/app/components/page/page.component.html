@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <h1 class="nol-pages-page-title" [attr.data-fixture-content]="'pages-page-' + instance()">{{ title() }}</h1>
-<div #content class="nol-pages-page-content" data-fixture-content="pages-content" [attr.data-tools]="tools()" [attr.data-in-front]="isInFront()">
+<div #content class="nol-pages-page-content" data-fixture-content="pages-content" [attr.data-tools]="tools()" [attr.data-in-front]="isInFront()" [attr.data-app-answers]="appAnswers()">
   <p>The web views are mounted in this part of the page and follow its size.</p>
   <p>The first one shows, and the second one loads hidden behind it.</p>
   <p>Both close with the page.</p>
@@ -35,9 +35,16 @@ LICENSE file in the root directory of this source tree.
     }
   </p>
 }
+@for (question of appQuestions(); track question) {
+  <p data-fixture-content="pages-app-question" [attr.data-view]="question.view" [attr.data-origin]="question.origin" [attr.data-app]="question.app">
+    <button type="button" (click)="replyToLink(question, true)">Open</button>
+    <button type="button" (click)="replyToLink(question, false)">Cancel</button>
+  </p>
+}
 <input #choice aria-label="Permission" data-fixture-content="pages-permission" [attr.data-choices]="choices()" (change)="choose(choice.value)">
 <button type="button" data-fixture-button="pages-watch" [attr.data-dismissals]="dismissals()" (click)="watch()">Watch</button>
 <button type="button" data-fixture-button="pages-watch-links" [attr.data-links]="links()" [attr.data-place]="linkPlace()" (click)="watchLinks()">Watch links</button>
+<button type="button" data-fixture-button="pages-show-second" (click)="showSecond()">Show the second view</button>
 <button type="button" data-fixture-button="pages-open-handed" (click)="openHanded()">Open the handed link</button>
 <input #address type="url" aria-label="Address" data-fixture-content="pages-address" (change)="goTo(address.value)">
 <p class="nol-pages-page-failure" data-fixture-content="pages-failure" [attr.data-layer]="layer()">{{ failure() }}</p>

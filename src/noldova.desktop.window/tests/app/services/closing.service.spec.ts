@@ -32,6 +32,7 @@ describe("ClosingService", () => {
   let holds: string[];
   let saves: Map<string, (() => Promise<void>)[]>;
   let saveLayoutAsync: () => Promise<void>;
+  let saveLayoutForUpdateAsync: () => Promise<boolean>;
 
   const posts = (): unknown[] => bridge.requests.filter(t => t[0] === "desktop.postNotification").map(t => t[1]);
   const changes = (): unknown[] => bridge.requests.filter(t => t[0] === "desktop.setSetting").map(t => t[1]);
@@ -44,12 +45,13 @@ describe("ClosingService", () => {
     holds = [];
     saves = new Map();
     saveLayoutAsync = () => Promise.resolve();
+    saveLayoutForUpdateAsync = () => Promise.resolve(true);
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         { provide: WindowPartHostService, useValue: { listSaves: () => saves } },
         { provide: ModuleHoldService, useValue: { hold: (moduleId: string, moduleIds: ReadonlySet<string>) => holds.push(`hold ${moduleId}: ${[...moduleIds].join(",")}`), release: (moduleId: string) => holds.push(`release ${moduleId}`) } },
-        { provide: LayoutService, useValue: { saveToCloseAsync: () => saveLayoutAsync() } },
+        { provide: LayoutService, useValue: { saveToCloseAsync: () => saveLayoutAsync(), saveAsync: () => saveLayoutForUpdateAsync() } },
         { provide: ModuleStatusService, useValue: { modules: () => [], nameOf: (owner: string) => `${owner[0]?.toUpperCase()}${owner.slice(1)}` } }
       ]
     });
@@ -253,12 +255,12 @@ describe("ClosingService", () => {
     document.title = "Note 1";
 
     const alone = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false, isSaving: false }] }];
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false, isSaving: false, drafts: ["1 0", "2 1"] }] }];
     const both = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     closing.release("notes");
 
     expect([alone, both]).toEqual([[new TurnOffProblem("Notes couldn't save its text. The disk is full.", ["[\"\",\"Notes\"]"], true)],
-      [new TurnOffProblem("Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full.", ["[\"\",\"Notes\"]", "[\"b\",\"Notes\"]"], true)]]);
+      [new TurnOffProblem("Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full.", ["[\"\",\"Notes\"]", "[\"b\",\"1 0\"]", "[\"b\",\"2 1\"]"], true)]]);
     expect(holds).toEqual(["hold notes: notes", "hold notes: notes", "release notes"]);
   });
 
@@ -270,11 +272,11 @@ describe("ClosingService", () => {
     const alone = closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     await vi.advanceTimersByTimeAsync(4000);
     saves.clear();
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "", text: "", isKept: false, isSaving: false }] }];
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "", text: "", isKept: false, isSaving: false, drafts: ["silent after 0"] }] }];
 
     expect([await alone, await closing.saveToTurnOffAsync("notes", new Set(["notes"]))]).toEqual([
       [new TurnOffProblem("Notes is still saving its text.", ["[\"\",\"Notes\"]"], false)],
-      [new TurnOffProblem("The window \"Plan\" doesn't answer, so Notes may not have saved its text there.", ["[\"b\",\"\"]"], false)]
+      [new TurnOffProblem("The window \"Plan\" doesn't answer, so Notes may not have saved its text there.", ["[\"b\",\"silent after 0\"]"], false)]
     ]);
   });
 
@@ -289,7 +291,7 @@ describe("ClosingService", () => {
     saves.set("tasks", [() => new Promise<void>(() => undefined)]);
     saves.set("clock", [() => Promise.resolve()]);
     saves.set("other", [() => Promise.reject(new Error("It isn't asked."))]);
-    const failure = (title: string, text: string, isSaving: boolean = false): object => ({ title, text, isKept: false, isSaving });
+    const failure = (title: string, text: string, isSaving: boolean = false): object => ({ title, text, isKept: false, isSaving, drafts: [] });
     bridge.moduleSaveProblems = [
       { key: "b", title: `Plan — ${ProductName.current}`, failures: [failure("Notes", "Why?"), failure("Clock", ""), failure("Tasks", "", true)] },
       { key: "c", title: ProductName.current, failures: [failure("Notes", "Why?"), failure("Alarm", "Is it late?")] },
@@ -316,6 +318,26 @@ describe("ClosingService", () => {
     expect(errors.map(t => t instanceof WindowPartFailureException ? [t.moduleId, t.cause] : t)).toEqual([["notes", full]]);
     expect(bridge.errorsLogged).toEqual([["tasks", "Its window part did not finish saving within 4 seconds before a module was turned off; the person is asked."]]);
     expect(posts()).toEqual([]);
+  });
+
+  it("waits before an update for a layout that a move of tabs still holds", async () => {
+    const order: string[] = [];
+    let decide: () => void = () => undefined;
+    saveLayoutForUpdateAsync = async () => {
+      order.push("asked");
+      await new Promise<void>(resolve => {
+        decide = resolve;
+      });
+      order.push("saved");
+      return true;
+    };
+
+    const saving = TestBed.inject(ClosingService).saveForUpdateAsync().finally(() => order.push("answered"));
+    await vi.waitFor(() => expect(order).toEqual(["asked"]));
+    decide();
+
+    expect(await saving).toEqual([]);
+    expect(order).toEqual(["asked", "saved", "answered"]);
   });
 
   it("saves only the named modules' parts, without the layout, and says whether none of their saves failed", async () => {

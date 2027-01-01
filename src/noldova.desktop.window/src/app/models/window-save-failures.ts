@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
+import { PreloadBridgeException } from "../exceptions/preload-bridge.exception.js";
 import { Resources } from "../../resources.js";
 import { SaveFailure } from "./save-failure.js";
 
@@ -28,7 +30,14 @@ export class WindowSaveFailures {
     return new WindowSaveFailures(json.readString(Resources.keyField), json.readString(Resources.titleField), (Array.isArray(failures) ? failures : [null]).map(t => {
       const failure = JsonReader.fromValue(t);
       return new SaveFailure(failure.readString(Resources.titleField), failure.readString(Resources.textField), failure.readBoolean(Resources.isKeptField),
-        failure.readBoolean(Resources.isSavingField));
+        failure.readBoolean(Resources.isSavingField), WindowSaveFailures.readDrafts(failure.toJson()[Resources.draftsField]));
     }));
+  }
+
+  private static readDrafts(value: unknown): readonly string[] {
+    const drafts: readonly unknown[] = Array.isArray(value) ? value : [null];
+    if (!drafts.every(t => Object.isString(t)))
+      throw new PreloadBridgeException();
+    return drafts;
   }
 }

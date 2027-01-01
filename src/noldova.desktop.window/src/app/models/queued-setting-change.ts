@@ -13,7 +13,10 @@ export class QueuedSettingChange {
   private readonly send: () => Promise<void>;
   private sent: Promise<void> | undefined;
 
-  public constructor(maySendAsync: () => Promise<boolean>, send: () => Promise<void>) {
+  public readonly isEdit: boolean;
+
+  public constructor(maySendAsync: () => Promise<boolean>, send: () => Promise<void>, isEdit: boolean = false) {
+    this.isEdit = isEdit;
     this.maySendAsync = maySendAsync;
     this.send = send;
   }

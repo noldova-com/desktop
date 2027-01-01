@@ -348,6 +348,7 @@ export class OpenWindowTests {
       const window = new FakeMainProcessWindow({}, 1);
       const open = new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32");
       open.markPainted();
+      open.coordinator.setUnsavedText(true, ["1 0", "2 3"]);
 
       const silent = open.saveModulesAsync(["notes"]);
       mock.timers.tick(5_000);
@@ -356,7 +357,7 @@ export class OpenWindowTests {
       open.updateSaves.answer(window.webContents.sent.at(-1)?.[1], [{ title: "Notes", text: "", isKept: false, isSaving: true }]);
       await failing;
 
-      Assert.areEqual(1, unanswered.length);
+      Assert.areEqual(JSON.stringify([["silent after 0", "1 0", "2 3"]]), JSON.stringify(unanswered.map(t => t.drafts)));
       Assert.areEqual(JSON.stringify([`Window ${open.key} did not answer within 5 seconds before a module was turned off; the person is asked.`]), JSON.stringify(log.lines));
     }
     finally {

@@ -117,8 +117,8 @@ class Preload {
       onCloseRequest: (listener: (requestId: string, kind: string) => void): (() => void) => this.listen("closeRequest", listener),
       answerClose: (requestId: string, isSaved: boolean, failures: unknown): Promise<boolean> => this.askAsync("closeAnswer", requestId, isSaved, failures),
       holdClose: (requestId: string): Promise<boolean> => this.askAsync("closeHold", requestId),
-      setUnsavedText: (value: boolean): Promise<boolean> => this.askAsync("setUnsavedText", value),
-      keepTexts: (texts: unknown, isComplete: boolean): Promise<boolean> => this.askAsync("keepTexts", texts, isComplete),
+      setUnsavedText: (value: boolean, drafts: readonly string[]): Promise<boolean> => this.askAsync("setUnsavedText", value, drafts),
+      keepTexts: (texts: unknown, isComplete: boolean, drafts: readonly string[]): Promise<boolean> => this.askAsync("keepTexts", texts, isComplete, drafts),
       readKeptTexts: (moduleId: string): Promise<unknown> => this.invokeAsync("readKeptTexts", moduleId),
       forgetKeptText: (moduleId: string, key: string): Promise<boolean> => this.askAsync("forgetKeptText", moduleId, key),
       onUpdateSaveRequest: (listener: (requestId: string, moduleIds?: readonly string[]) => void): (() => void) => this.listen("updateSaveRequest", listener),
@@ -166,10 +166,11 @@ class Preload {
       onBrowserLinksWaiting: (listener: () => void): (() => void) => this.listen("browserLinksWaiting", listener),
       onCommandWaiting: (listener: () => void): (() => void) => this.listen("commandWaiting", listener),
       onFileDialogOpened: (listener: () => void): (() => void) => this.listen("fileDialogOpened", listener),
+      onHoldInput: (listener: (isHeld: boolean) => void): (() => void) => this.listen("holdInput", listener),
       onQuitQuestion: (listener: (question: unknown) => void): (() => void) => this.listen("quitQuestion", listener),
       onUpdateFailure: (listener: (reason: string) => void): (() => void) => this.listen("updateFailure", listener),
       notifyQuitShown: (): void => this.send("quitShown"),
-      answerQuit: (choice: string): Promise<boolean> => this.askAsync("quitAnswer", choice),
+      answerQuit: (choice: string, number: number): Promise<boolean> => this.askAsync("quitAnswer", choice, number),
       readTrayAvailable: (): Promise<unknown> => this.invokeAsync("readTrayAvailable"),
       onTrayAvailable: (listener: (isAvailable: boolean) => void): (() => void) => this.listen("trayAvailable", listener),
       readNotificationsBlocked: (): Promise<unknown> => this.invokeAsync("readNotificationsBlocked"),
@@ -212,6 +213,9 @@ class Preload {
       setWebViewPermission: (moduleId: string, profileKey: string, choice: unknown): Promise<boolean> => this.askAsync("webViewPermissionSet", moduleId, profileKey, choice),
       clearWebViewPermissions: (moduleId: string, profileKey: string, origin: string | null): Promise<boolean> =>
         this.askAsync("webViewPermissionsClear", moduleId, profileKey, origin),
+      answerWebViewAppLink: (moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean> =>
+        this.askAsync("webViewAppLinkAnswer", moduleId, view, question, isOpened),
+      openUntrustedWebView: (moduleId: string, view: string, question: string): Promise<boolean> => this.askAsync("webViewUntrustedOpen", moduleId, view, question),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
       navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean,
         opensLocal?: boolean, pageOrigin?: string | null, form?: string): Promise<unknown> =>

@@ -51,6 +51,10 @@ describe("ConfirmationDialogComponent", () => {
     await vi.waitFor(() => expect(document.querySelector("nol-confirmation-dialog")).toBeNull());
   }
 
+  async function replacedAsync(old: HTMLElement): Promise<void> {
+    await vi.waitFor(() => expect([old.isConnected, document.activeElement]).toEqual([false, button("Cancel")]));
+  }
+
   it("shows the question with the focus on Cancel, and answers yes only on the button that says what it does", async () => {
     const asked = confirmations.confirmAsync(question, closing.signal);
     await openedAsync();
@@ -198,6 +202,24 @@ describe("ConfirmationDialogComponent", () => {
     button("Confirm").click();
 
     expect([held, answered, await again]).toEqual([[false, ["Delete this note?"]], true, true]);
+  });
+
+  it("lets neither a press on the dialog of a question that is over nor a key still held from it answer the next one", async () => {
+    const first = confirmations.confirmAsync(question, closing.signal);
+    await openedAsync();
+    const old = button("Confirm");
+    old.click();
+    await first;
+    const second = confirmations.confirmAsync(new Confirmation("Delete all?", "All are deleted.", "Delete all"), closing.signal);
+    old.click();
+    const isStillAsked = !Object.isNull(confirmations.question());
+    await replacedAsync(old);
+    const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+    const pressed = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    const areTaken = [held, pressed].map(t => button("Cancel").dispatchEvent(t));
+    button("Confirm").click();
+
+    expect([isStillAsked, areTaken, await second]).toEqual([true, [false, true], true]);
   });
 
   it("asks nothing for a window part that has ended", async () => {

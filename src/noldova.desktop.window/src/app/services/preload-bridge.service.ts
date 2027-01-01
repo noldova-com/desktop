@@ -120,7 +120,7 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
     return this.bridge.onCloseRequest((t, u) => {
-      if (u !== CloseRequestKind.Save) {
+      if (u !== CloseRequestKind.Save && u !== CloseRequestKind.Keep) {
         this.fullScreen.runOutside(() => listener(t, u));
         return;
       }
@@ -130,19 +130,19 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public answerCloseAsync(requestId: string, isSaved: boolean, failures: readonly SaveFailure[]): Promise<boolean> {
-    return this.bridge.answerClose(requestId, isSaved, PreloadBridgeService.listFailures(failures));
+    return this.bridge.answerClose(requestId, isSaved, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept })));
   }
 
   public holdCloseAsync(requestId: string): Promise<boolean> {
     return this.bridge.holdClose(requestId);
   }
 
-  public setUnsavedTextAsync(hasUnsavedText: boolean): Promise<boolean> {
-    return this.bridge.setUnsavedText(hasUnsavedText);
+  public setUnsavedTextAsync(hasUnsavedText: boolean, drafts: readonly string[]): Promise<boolean> {
+    return this.bridge.setUnsavedText(hasUnsavedText, drafts);
   }
 
-  public keepTextsAsync(texts: readonly JsonObject[], isComplete: boolean): Promise<boolean> {
-    return this.bridge.keepTexts(texts, isComplete);
+  public keepTextsAsync(texts: readonly JsonObject[], isComplete: boolean, drafts: readonly string[]): Promise<boolean> {
+    return this.bridge.keepTexts(texts, isComplete, drafts);
   }
 
   public async readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]> {
@@ -166,7 +166,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public answerModuleSaveAsync(requestId: string, failures: readonly SaveFailure[]): Promise<boolean> {
-    return this.bridge.answerUpdateSave(requestId, PreloadBridgeService.listFailures(failures));
+    return this.bridge.answerUpdateSave(requestId, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept, isSaving: t.isSaving, drafts: t.drafts })));
   }
 
   public async saveModulesElsewhereAsync(moduleId: string, moduleIds: readonly string[]): Promise<readonly WindowSaveFailures[]> {
@@ -416,6 +416,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.onFileDialogOpened(listener);
   }
 
+  public onHoldInput(listener: (isHeld: boolean) => void): () => void {
+    return this.bridge.onHoldInput(listener);
+  }
+
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
     return this.bridge.onQuitQuestion(t => this.fullScreen.runOutside(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
   }
@@ -431,8 +435,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.notifyQuitShown();
   }
 
-  public answerQuitAsync(choice: QuitChoice): Promise<boolean> {
-    return this.bridge.answerQuit(choice);
+  public answerQuitAsync(choice: QuitChoice, number: number): Promise<boolean> {
+    return this.bridge.answerQuit(choice, number);
   }
 
   public async readTrayAvailableAsync(): Promise<boolean> {
@@ -612,6 +616,14 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public clearWebViewPermissionsAsync(moduleId: string, profileKey: string, origin: string | null): Promise<boolean> {
     return this.bridge.clearWebViewPermissions(moduleId, profileKey, origin);
+  }
+
+  public answerWebViewAppLinkAsync(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean> {
+    return this.bridge.answerWebViewAppLink(moduleId, view, question, isOpened);
+  }
+
+  public openUntrustedWebViewAsync(moduleId: string, view: string, question: string): Promise<boolean> {
+    return this.bridge.openUntrustedWebView(moduleId, view, question);
   }
 
   public async attachWebViewAsync(moduleId: string, view: string, contentsId: number): Promise<boolean> {
@@ -1072,6 +1084,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onHoldInput))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateFailure))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyQuitShown))) &&
@@ -1111,6 +1124,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readWebViewPermissions))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewPermission))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.clearWebViewPermissions))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewAppLink))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openUntrustedWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnWebView))) &&
@@ -1169,10 +1184,6 @@ export class PreloadBridgeService extends ClipboardWriter {
     if (!names.every(t => Object.isString(t)))
       throw new PreloadBridgeException();
     return names;
-  }
-
-  private static listFailures(failures: readonly SaveFailure[]): readonly { title: string; text: string; isKept: boolean; isSaving: boolean }[] {
-    return failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept, isSaving: t.isSaving }));
   }
 
   private static memberOf(value: object, name: string): unknown {

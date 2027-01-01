@@ -15,6 +15,7 @@ import { DialogService } from "@noldova/ui.components.angular";
 import { QuitDialogComponent } from "../components/quit-dialog/quit-dialog.component.js";
 import { QuitChoice } from "../enums/quit-choice.js";
 import type { QuitQuestion } from "../models/quit-question.js";
+import { InputHoldService } from "./input-hold.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { Resources } from "../../resources.js";
@@ -23,43 +24,49 @@ import { Resources } from "../../resources.js";
 export class QuitService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly hold: InputHoldService = inject(InputHoldService);
   private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly questionValue: WritableSignal<QuitQuestion | null> = signal(null);
   private dialog: DialogRef<unknown, QuitDialogComponent> | null = null;
   private focused: string = String.empty;
+  private numberValue: number = 0;
 
   public readonly question: Signal<QuitQuestion | null> = this.questionValue.asReadonly();
+
+  public get number(): number {
+    return this.numberValue;
+  }
 
   public listen(): () => void {
     return this.bridge.onQuitQuestion(t => this.show(t));
   }
 
-  public answer(choice: QuitChoice): void {
-    void this.answerAsync(choice);
+  public answer(choice: QuitChoice, number: number): void {
+    void this.answerAsync(choice, number);
   }
 
-  private async answerAsync(choice: QuitChoice): Promise<void> {
+  private async answerAsync(choice: QuitChoice, number: number): Promise<void> {
     if (choice === QuitChoice.QuitNow)
       await this.unsaved.settleAsync();
-    await this.bridge.answerQuitAsync(choice);
+    await this.bridge.answerQuitAsync(choice, number);
   }
 
   private show(question: QuitQuestion | null): void {
-    this.questionValue.set(question);
-    if (Object.isNull(question)) {
+    const isShown = !Object.isNull(this.dialog);
+    const focused = Object.isNull(question) ? String.empty : QuitService.focusOf(question);
+    if (this.question()?.number !== question?.number || this.focused !== focused) {
       this.dialog?.close();
       this.dialog = null;
     }
-    else {
-      const focused = this.focused;
-      this.focused = QuitService.focusOf(question);
-      if (Object.isNull(this.dialog)) {
-        this.dialog = this.dialogs.open(QuitDialogComponent, this.focused);
-        this.bridge.notifyQuitShown();
-      }
-      else if (this.focused !== focused)
-        this.dialog.overlayRef.overlayElement.querySelector<HTMLElement>(this.focused)?.focus();
-    }
+    this.focused = focused;
+    this.questionValue.set(question);
+    this.hold.setAsking(!Object.isNull(question));
+    if (Object.isNull(question) || !Object.isNull(this.dialog))
+      return;
+    this.numberValue = question.number;
+    this.dialog = this.dialogs.open(QuitDialogComponent, focused);
+    if (!isShown)
+      this.bridge.notifyQuitShown();
   }
 
   private static focusOf(question: QuitQuestion): string {

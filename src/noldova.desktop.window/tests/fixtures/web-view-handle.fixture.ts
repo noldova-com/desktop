@@ -89,6 +89,16 @@ export class WebViewHandleFixture implements IOwnedWebView {
     return Promise.resolve(true);
   }
 
+  public answerAppLinkAsync(question: string, isOpened: boolean): Promise<boolean> {
+    this.calls.push(`app link ${question} ${isOpened}`);
+    return Promise.resolve(true);
+  }
+
+  public openUntrustedAsync(question: string): Promise<boolean> {
+    this.calls.push(`untrusted ${question}`);
+    return Promise.resolve(true);
+  }
+
   public answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean> {
     this.calls.push(`security-key ${request} ${account}`);
     return Promise.resolve(true);

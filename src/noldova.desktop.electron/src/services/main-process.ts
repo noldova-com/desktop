@@ -311,7 +311,7 @@ export class MainProcess {
       microphone: this.microphone,
       readUpdate: () => this.updates.bridge.status,
       actOnUpdate: t => this.updates.bridge.act(t),
-      answerQuit: (open, choice) => this.answerQuit(open, choice),
+      answerQuit: (open, choice, number) => this.answerQuit(open, choice, number),
       openWindowFrom: t => this.openFrom(t),
       tabMoves: this.tabMoves,
       placeLayer: (open, name, place) => this.factory.placeLayer(open.window, name, place),
@@ -855,7 +855,7 @@ export class MainProcess {
     });
     window.webContents.on(Resources.contextMenuEvent, (_event, params) => this.controls.forwardFieldMenu(open, params));
     new WindowRecovery(open, electron.dialog, log, process, () => electron.app.quit(), () => this.services.shellOpener.openLogFolderAsync(), Resources.reloadCrashLimit, Resources.rendererEndLimit);
-    new QuitQuestionBox(open, electron.dialog, log, t => void this.answerQuit(open, t), Resources.quitShownTimeout,
+    new QuitQuestionBox(open, electron.dialog, log, (t, u) => void this.answerQuit(open, t, u), Resources.quitShownTimeout,
       Resources.quitNoticeShownTimeout);
     this.windows.add(contentsId, open);
     this.microphone?.follow(open);
@@ -1029,9 +1029,9 @@ export class MainProcess {
       void dock.show();
   }
 
-  private answerQuit(open: OpenWindow, choice: unknown): boolean {
+  private answerQuit(open: OpenWindow, choice: unknown, number: unknown): boolean {
     return this.updates.restart.answer(open, choice) || this.quits.coordinator.answer(open, choice)
-      || this.quits.flow.answer(open, choice);
+      || this.quits.flow.answer(open, choice, number);
   }
 
   private async findPromptAsync(): Promise<IQuitPrompt | null> {
@@ -1144,7 +1144,7 @@ export class MainProcess {
       await this.placement.holdAsync(t);
       return saved;
     }));
-    return problems.flat();
+    return [...problems.flat(), ...await this.layout.confirmAllAsync()];
   }
 
   private comeForward(wanted: OpenWindow | null = null): OpenWindow | null {

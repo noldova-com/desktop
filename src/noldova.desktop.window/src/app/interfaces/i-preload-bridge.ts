@@ -24,8 +24,8 @@ export interface IPreloadBridge {
   answerClose(requestId: string, isSaved: boolean, failures: unknown): Promise<boolean>;
   holdClose(requestId: string): Promise<boolean>;
 
-  setUnsavedText(hasUnsavedText: boolean): Promise<boolean>;
-  keepTexts(texts: unknown, isComplete: boolean): Promise<boolean>;
+  setUnsavedText(hasUnsavedText: boolean, drafts: readonly string[]): Promise<boolean>;
+  keepTexts(texts: unknown, isComplete: boolean, drafts: readonly string[]): Promise<boolean>;
   readKeptTexts(moduleId: string): Promise<unknown>;
   forgetKeptText(moduleId: string, key: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void;
@@ -76,10 +76,11 @@ export interface IPreloadBridge {
   takeBrowserLinks(moduleId: string): Promise<unknown>;
   onCommandWaiting(listener: () => void): () => void;
   onFileDialogOpened(listener: () => void): () => void;
+  onHoldInput(listener: (isHeld: boolean) => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   onUpdateFailure(listener: (reason: unknown) => void): () => void;
   notifyQuitShown(): void;
-  answerQuit(choice: string): Promise<boolean>;
+  answerQuit(choice: string, number: number): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
   onTrayAvailable(listener: (isAvailable: unknown) => void): () => void;
   readNotificationsBlocked(): Promise<unknown>;
@@ -118,6 +119,8 @@ export interface IPreloadBridge {
   readWebViewPermissions(moduleId: string, profileKey: string): Promise<unknown>;
   setWebViewPermission(moduleId: string, profileKey: string, choice: unknown): Promise<boolean>;
   clearWebViewPermissions(moduleId: string, profileKey: string, origin: string | null): Promise<boolean>;
+  answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean>;
+  openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
     pageOrigin?: string | null, form?: string): Promise<unknown>;

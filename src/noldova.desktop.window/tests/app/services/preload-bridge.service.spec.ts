@@ -103,6 +103,7 @@ describe("PreloadBridgeService", () => {
     takeBrowserLinks: (): Promise<unknown> => Promise.resolve([]),
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
+    onHoldInput: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
     onUpdateFailure: (): (() => void) => () => undefined,
     notifyQuitShown: (): void => undefined,
@@ -137,6 +138,8 @@ describe("PreloadBridgeService", () => {
     readWebViewPermissions: (): Promise<unknown> => Promise.resolve([]),
     setWebViewPermission: (): Promise<boolean> => Promise.resolve(false),
     clearWebViewPermissions: (): Promise<boolean> => Promise.resolve(false),
+    answerWebViewAppLink: (): Promise<boolean> => Promise.resolve(false),
+    openUntrustedWebView: (): Promise<boolean> => Promise.resolve(false),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
     navigateWebView: (): Promise<unknown> => Promise.resolve(null),
     actOnWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -248,6 +251,7 @@ describe("PreloadBridgeService", () => {
     ["no takeBrowserLinks", { ...complete, takeBrowserLinks: null }],
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
+    ["no onHoldInput", { ...complete, onHoldInput: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
     ["no onUpdateFailure", { ...complete, onUpdateFailure: null }],
     ["no notifyQuitShown", { ...complete, notifyQuitShown: null }],
@@ -282,6 +286,8 @@ describe("PreloadBridgeService", () => {
     ["no readWebViewPermissions", { ...complete, readWebViewPermissions: null }],
     ["no setWebViewPermission", { ...complete, setWebViewPermission: null }],
     ["no clearWebViewPermissions", { ...complete, clearWebViewPermissions: null }],
+    ["no answerWebViewAppLink", { ...complete, answerWebViewAppLink: null }],
+    ["no openUntrustedWebView", { ...complete, openUntrustedWebView: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
     ["no navigateWebView", { ...complete, navigateWebView: null }],
     ["no actOnWebView", { ...complete, actOnWebView: null }],
@@ -384,22 +390,24 @@ describe("PreloadBridgeService", () => {
     expect(requests).toEqual(["first:Close", "quit:Ask"]);
     expect(await service.answerCloseAsync("first", false, [new SaveFailure("Notes couldn't save", "The disk is full.", false)])).toBe(true);
     expect(await service.holdCloseAsync("quit")).toBe(true);
-    expect(await service.setUnsavedTextAsync(true)).toBe(true);
-    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false, isSaving: false }]]]);
+    expect(await service.setUnsavedTextAsync(true, ["1 0"])).toBe(true);
+    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]]]);
   });
 
   it("asks for modules' saves in the other windows and refuses an answer that is no list of windows", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true }] }, { key: "c", title: "Note", failures: [] }];
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true, drafts: ["1 0"] }] }, { key: "c", title: "Note", failures: [] }];
 
     expect(await service.saveModulesElsewhereAsync("notes", ["notes", "tasks"]))
-      .toEqual([new WindowSaveFailures("b", "Plan", [new SaveFailure("Notes", "The disk is full.", false, true)]), new WindowSaveFailures("c", "Note", [])]);
+      .toEqual([new WindowSaveFailures("b", "Plan", [new SaveFailure("Notes", "The disk is full.", false, true, ["1 0"])]), new WindowSaveFailures("c", "Note", [])]);
     bridge.moduleSaveProblems = null;
     await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toBeInstanceOf(PreloadBridgeException);
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: null }];
-    await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toThrow();
-    expect(bridge.modulesSaved).toEqual(["notes: notes,tasks", "notes: notes", "notes: notes"]);
+    for (const failures of [null, [{ title: "Notes", text: "", isKept: false, isSaving: false, drafts: null }]]) {
+      bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures }];
+      await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toThrow();
+    }
+    expect(bridge.modulesSaved).toEqual(["notes: notes,tasks", "notes: notes", "notes: notes", "notes: notes"]);
   });
 
   it("tells which modules another window holds, lets go of its own, and refuses held modules that are no list of names", async () => {
@@ -427,7 +435,7 @@ describe("PreloadBridgeService", () => {
     const kept = new KeptText("plan", "Your note “Plan”", "Ship it.", true);
     bridge.keptTexts = [kept.toJson()];
 
-    expect(await service.keepTextsAsync([{ module: "notes" }], false)).toBe(true);
+    expect(await service.keepTextsAsync([{ module: "notes" }], false, ["1 1"])).toBe(true);
     expect(await service.readKeptTextsAsync("notes")).toEqual([kept]);
     expect(await service.forgetKeptTextAsync("notes", "plan")).toBe(true);
     bridge.keptTexts = null;
@@ -988,7 +996,7 @@ describe("PreloadBridgeService", () => {
     bridge.askToQuit(null);
     stop();
     bridge.askToQuit(null);
-    const isTaken = await service.answerQuitAsync(QuitChoice.Wait);
+    const isTaken = await service.answerQuitAsync(QuitChoice.Wait, 3);
     service.logModule("clock", "Ticked");
     service.logError("clock", "Error: It broke.");
     service.writeStartupPhase("parts activated", 412.5);
@@ -1035,6 +1043,26 @@ describe("PreloadBridgeService", () => {
     expect([listed, none, done]).toEqual([[choice], [], [true, true, true]]);
     expect(bridge.webViewCalls).toEqual(["permissions notes one", "permissions notes one", "permission notes 1 2 AllowOnce",
       `set-permission notes one ${JSON.stringify(choice.toJson())}`, "clear-permissions notes one null"]);
+  });
+
+  it("answers a link's question", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+
+    const isTaken = await service.answerWebViewAppLinkAsync("notes", "1", "2", true);
+
+    expect(isTaken).toBe(true);
+    expect(bridge.webViewCalls).toEqual(["app-link notes 1 2 true"]);
+  });
+
+  it("opens a page whose certificate isn't trusted", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+
+    const isTaken = await service.openUntrustedWebViewAsync("notes", "1", "2");
+
+    expect(isTaken).toBe(true);
+    expect(bridge.webViewCalls).toEqual(["untrusted notes 1 2"]);
   });
 
   it("opens, attaches and drives web views through the main process, reading only its answers' and events' wire forms", async () => {
@@ -1193,7 +1221,7 @@ describe("PreloadBridgeService", () => {
     }
   });
 
-  it("saves for a quit that goes on by itself at once, and leaves full screen meanwhile", () => {
+  it.each(["Save", "Keep"])("hears %s of a quit that goes on by itself at once, and leaves full screen meanwhile", kind => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
     const heard: string[] = [];
@@ -1201,9 +1229,9 @@ describe("PreloadBridgeService", () => {
     try {
       service.onCloseRequest((t, u) => heard.push(`${u} ${t}`));
 
-      bridge.requestClose("1", "Save");
+      bridge.requestClose("1", kind);
 
-      expect(heard).toEqual(["Save 1"]);
+      expect(heard).toEqual([`${kind} 1`]);
       expect(fullScreen.exits).toHaveBeenCalledTimes(1);
     }
     finally {

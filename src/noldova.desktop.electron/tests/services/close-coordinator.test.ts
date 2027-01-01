@@ -298,12 +298,20 @@ export class CloseCoordinatorTests {
     const saving = coordinator.requestAsync(CloseRequestKind.Save);
     states.push(coordinator.isLeftToPerson);
     await saving;
+    const last = coordinator.askLastTextAsync();
+    states.push(coordinator.isLeftToPerson);
+    await last;
+    states.push(coordinator.isLeftToPerson);
     coordinator.setUnsavedText(true);
     const later = coordinator.requestAsync(CloseRequestKind.Save);
     states.push(coordinator.isLeftToPerson);
     await later;
+    const lastOfNew = coordinator.askLastTextAsync();
+    coordinator.setUnsavedText(true);
+    states.push(coordinator.isLeftToPerson);
+    await lastOfNew;
 
-    Assert.areEqual("false,false,true,true,false,true,false", states.join(","));
+    Assert.areEqual("false,false,true,true,false,true,true,false,false,false", states.join(","));
   }
 
   @TestMethod
@@ -347,5 +355,141 @@ export class CloseCoordinatorTests {
     coordinator.release();
 
     Assert.areEqual("false,true,false", reported.join(","));
+  }
+
+  @TestMethod
+  public async countsOnlyTheAnswerToTheLastQuestionWhateverThePageReportedOrKeptBefore(): Promise<void> {
+    const sent: string[] = [];
+    const coordinator = new CloseCoordinator((t, u) => sent.push(`${u} ${t}`) > 0, 50);
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    const states: string[] = [];
+    const note = (): number => states.push(`${coordinator.losesText} ${coordinator.unacceptedLosses.join("+")} ${coordinator.isLastTextDue} ${coordinator.kept.length}`);
+    const idOf = (index: number): string => sent[index]?.split(" ")[1] ?? String.empty;
+    let told = 0;
+    coordinator.setUnsavedText(true);
+    const settle = coordinator.startKeeping();
+    coordinator.startKeeping()([plan], true);
+    coordinator.onTextReported(() => told++);
+    note();
+    const first = coordinator.askLastTextAsync(60_000);
+    settle([plan], true);
+    note();
+    const second = coordinator.askLastTextAsync(60_000);
+    const isOldTaken = coordinator.answer(idOf(0), true);
+    note();
+    coordinator.startKeeping()([plan], true);
+    const isTaken = coordinator.answer(idOf(1), true);
+    await Promise.all([first, second]);
+    note();
+    coordinator.setUnsavedText(true);
+    note();
+    await coordinator.askLastTextAsync(1);
+    note();
+    const isLateTaken = coordinator.answer(idOf(2), true);
+    note();
+    coordinator.endAttempt();
+    coordinator.setUnsavedText(false);
+    note();
+
+    Assert.areEqual("false  true 1,true page 1 false 0,true page 1 false 0,false  false 1,true page 2 true 0,true page 2 false 0,true page 2 true 0,false  true 0", states.join(","));
+    Assert.areEqual("false true true 4", `${isOldTaken} ${isTaken} ${isLateTaken} ${told}`);
+    Assert.isTrue(sent.every(t => t.startsWith("Keep ")));
+  }
+
+  @TestMethod
+  @TestData(false, false, "false")
+  @TestData(false, true, "true")
+  @TestData(true, false, "false")
+  @TestData(true, true, "true")
+  public async losesTheTextOfAPageThatDoesNotAnswerOnlyWhenItReportedSome(isSent: boolean, hasText: boolean, losesText: string): Promise<void> {
+    const coordinator = new CloseCoordinator(() => isSent, 5);
+    coordinator.setUnsavedText(hasText);
+
+    await coordinator.askLastTextAsync();
+
+    Assert.areEqual(losesText, String(coordinator.losesText));
+  }
+
+  @TestMethod
+  public async agreesToTheNamedDraftsOnlyAndAsksAgainForOneMoreOrAnEdit(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    const asked: string[] = [];
+    const states: string[] = [];
+    coordinator.onUnsavedTextTimeout(() => {
+      asked.push(coordinator.unacceptedLosses.join("+"));
+      if (asked.length === 1)
+        coordinator.startKeeping(["1 1", "2 0"])([], false);
+      return Promise.resolve(true);
+    });
+    coordinator.setUnsavedText(true, ["1 0", "2 0"]);
+
+    states.push(String(await coordinator.requestAsync(CloseRequestKind.Ask)), String(await coordinator.requestAsync(CloseRequestKind.Save)));
+    coordinator.startKeeping(["1 2", "2 0"]);
+    states.push(coordinator.unacceptedLosses.join("+"), String(await coordinator.requestAsync(CloseRequestKind.Save)));
+    coordinator.endAttempt();
+    states.push(coordinator.unacceptedLosses.join("+"));
+
+    Assert.areEqual("1 0+2 0|1 1|1 2", asked.join("|"));
+    Assert.areEqual("true|true|1 2|true|1 2+2 0", states.join("|"));
+  }
+
+  @TestMethod
+  public async knowsEachKeptDraftAndNoCopyOfAnEndedAttempt(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => true, 60_000);
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    const states: string[] = [];
+    const note = (): number => states.push(`${coordinator.unacceptedLosses.join("+")} ${coordinator.kept.length}`);
+    coordinator.setUnsavedText(true, ["1 0", "2 0"]);
+    coordinator.startKeeping(["1 1", "2 0"])([plan], false);
+    note();
+    coordinator.startKeeping(["1 2", "2 0"]);
+    note();
+    coordinator.startKeeping(["1 2"])([plan, plan], true);
+    note();
+    const settle = coordinator.startKeeping(["1 2"]);
+    const asking = coordinator.askLastTextAsync();
+    coordinator.endAttempt();
+    await asking;
+    settle([plan], true);
+    note();
+    coordinator.setUnsavedText(true, []);
+    note();
+
+    Assert.areEqual("2 0 1,1 2+2 0 0, 1,1 2 0,page 2 0", states.join(","));
+    Assert.areEqual("false,false", [coordinator.setUnsavedText(true, "1 0"), coordinator.setUnsavedText(true, [1])].join(","));
+  }
+
+  @TestMethod
+  public async losesEveryDraftWhenThePageRefusesThoughItSaidAllAreKept(): Promise<void> {
+    const ids: string[] = [];
+    const coordinator = new CloseCoordinator(t => ids.push(t) > 0, 60_000);
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    coordinator.setUnsavedText(true, ["1 0"]);
+    const asking = coordinator.askLastTextAsync();
+    coordinator.startKeeping(["1 0"])([plan], true);
+    coordinator.answer(ids[0], false);
+    await asking;
+
+    Assert.areEqual("1 0", coordinator.unacceptedLosses.join(","));
+  }
+
+  @TestMethod
+  public async leavesTheQuestionOpenWhenOneOfItsDraftsGoesAndAnotherStays(): Promise<void> {
+    const coordinator = new CloseCoordinator(() => true, 1);
+    const asked = Promise.withResolvers<AbortSignal>();
+    const reply = Promise.withResolvers<boolean>();
+    coordinator.onUnsavedTextTimeout(signal => {
+      asked.resolve(signal);
+      return reply.promise;
+    });
+    coordinator.setUnsavedText(true, ["1 0", "2 0"]);
+
+    const closing = coordinator.requestAsync();
+    const signal = await asked.promise;
+    coordinator.setUnsavedText(true, ["2 0"]);
+    const isOpen = !signal.aborted;
+    reply.resolve(true);
+
+    Assert.areEqual("true true", `${isOpen} ${await closing}`);
   }
 }

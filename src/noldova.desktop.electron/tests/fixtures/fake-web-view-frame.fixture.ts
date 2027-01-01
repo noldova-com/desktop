@@ -12,13 +12,16 @@ export class FakeWebViewFrame implements IWebViewFrame {
   public readonly frameTreeNodeId: number;
   public readonly origin: string;
   public readonly parent: IWebViewFrame | null;
+  public readonly url?: string;
   public readonly scripts: string[] = [];
   public failure: Error | null = null;
 
-  public constructor(frameTreeNodeId: number, origin: string = String.empty, parent: IWebViewFrame | null = null) {
+  public constructor(frameTreeNodeId: number, origin: string = String.empty, parent: IWebViewFrame | null = null, url?: string) {
     this.frameTreeNodeId = frameTreeNodeId;
     this.origin = origin;
     this.parent = parent;
+    if (!Object.isUndefined(url))
+      this.url = url;
   }
 
   public get pages(): string[] {

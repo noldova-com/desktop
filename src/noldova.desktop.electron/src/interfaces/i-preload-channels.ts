@@ -47,6 +47,7 @@ export interface IPreloadChannels {
   readonly openLicenses: string;
   readonly page: string;
   readonly quitAnswer: string;
+  readonly holdInput: string;
   readonly quitQuestion: string;
   readonly quitShown: string;
   readonly readBuild: string;
@@ -112,6 +113,8 @@ export interface IPreloadChannels {
   readonly webViewPermissions: string;
   readonly webViewPermissionSet: string;
   readonly webViewPermissionsClear: string;
+  readonly webViewAppLinkAnswer: string;
+  readonly webViewUntrustedOpen: string;
   readonly webViewEvent: string;
   readonly webViewFind: string;
   readonly developerToolsClose: string;

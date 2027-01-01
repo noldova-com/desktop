@@ -56,6 +56,7 @@ import type { Confirmation } from "./confirmation.js";
 import type { DocumentContribution } from "./document-contribution.js";
 import { DocumentHeading } from "./document-heading.js";
 import { DocumentLook } from "./document-look.js";
+import { HeldFocus } from "./held-focus.js";
 import { IssuedFileGrants } from "./issued-file-grants.js";
 import { DocumentTab } from "./layout/document-tab.js";
 import type { Tab } from "./layout/tab.js";
@@ -117,7 +118,7 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly waitingTabs: Map<string, Set<object>> = new Map();
   private readonly notedTabs: Map<string, Map<object, string>> = new Map();
   private isHeld: boolean = false;
-  private readonly heldFocus: Map<HTMLElement, HTMLElement> = new Map();
+  private readonly heldFocus: Map<HTMLElement, HeldFocus> = new Map();
   private readonly overlays: Set<IWindowDialog<unknown> | IWindowPalette<unknown>> = new Set();
   private isWithdrawn: boolean = false;
   private isLeaving: boolean = false;
@@ -1183,16 +1184,16 @@ export class WindowPartContext implements IWindowPartContext {
     const element: unknown = overlay.componentRef?.location.nativeElement;
     if (!(element instanceof HTMLElement))
       return;
-    const focused = document.activeElement;
-    if (this.isHeld && focused instanceof HTMLElement && element.contains(focused)) {
-      this.heldFocus.set(element, focused);
-      focused.blur();
-    }
+    const focus = this.heldFocus.get(element) ?? new HeldFocus(element);
+    if (this.isHeld)
+      focus.take();
     element.inert = this.isHeld;
-    if (!this.isHeld && focused === document.body)
-      this.heldFocus.get(element)?.focus({ preventScroll: true });
-    if (!this.isHeld)
-      this.heldFocus.delete(element);
+    if (this.isHeld) {
+      this.heldFocus.set(element, focus);
+      return;
+    }
+    focus.giveBack(focus.isFree);
+    this.heldFocus.delete(element);
   }
 
   private keep(stop: () => void): () => void {

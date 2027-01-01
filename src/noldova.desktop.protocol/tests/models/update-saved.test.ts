@@ -26,6 +26,17 @@ export class UpdateSavedTests {
   }
 
   @TestMethod
+  public namesItsUpdateOnlyWhenItWasGivenOne(): void {
+    const text = "{\"processId\":7,\"problems\":[],\"update\":2}";
+
+    Assert.areEqual(text, JSON.stringify(new UpdateSaved(7, [], 2).toJson()));
+    Assert.areEqual(text, JSON.stringify(UpdateSaved.fromJson(JsonReader.parse(text).toJson()).toJson()));
+    Assert.isNull(UpdateSaved.fromJson({ processId: 7, problems: [] }).update);
+    Assert.throws(() => new UpdateSaved(7, [], 0), ArgumentOutOfRangeException);
+    Assert.areEqual("$.update", Assert.throws(() => UpdateSaved.fromJson({ processId: 7, problems: [], update: 0 }), JsonException).path);
+  }
+
+  @TestMethod
   public rejectsAnInvalidProcessIdABlankProblemOrAnUnknownField(): void {
     Assert.throws(() => new UpdateSaved(0, []), ArgumentOutOfRangeException);
     Assert.throws(() => new UpdateSaved(1.5, []), ArgumentOutOfRangeException);

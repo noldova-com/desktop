@@ -77,11 +77,15 @@ A keep that comes while a restored page still waits for its scroll-back keeps th
   Both calls wait for the main process's answer: taking the content out of the window ends the `<webview>`'s page at once, so its history and scroll are read before, the scrolls of all the moving views together for at most half a second from a page that doesn't answer, and the new `<webview>` asks to attach as soon as the content enters, so the expectation has to be there first.
   It loses everything else, such as its script's state, its selection and focus, and what the page changed without a form field; and the history holds what the page last committed, which a page sends about a second after a change, five while hidden, so text typed just before a move may be lost.
   The debugger domains the module turned on come back: the host sends each new page, before any call that waited, every `<Domain>.enable` the module sent with its parameters and didn't follow with `<Domain>.disable` or see fail, in the order last sent, and a page that refuses one closes the view, as a page whose debugger can't attach does.
+  The engine also detaches the debugger from a page it is destroying, before it tells the host that the page ends, and a call on that page can crash the app.
+  So the host goes on after a command that fails this way, and answers a view's detach it didn't ask for, one turn of the event loop later, when it knows whether the page is gone.
+  A call that comes in that turn waits for the next attach, as above.
   A dock that collapses keeps nothing, and the view loads the address it last showed; so does a view whose page navigated after the history was kept, whose page showed another address than it committed, or whose kept address it may no longer show, and a view whose restore fails before its page committed anything; a view the module navigated, or moved in its history, after it was claimed keeps that navigation, and neither restores nor loads its address.
   The main process refuses any `<webview>` whose profile isn't one of the views it opened for that window, and starts every other one at `about:blank`, or with no page when it restores a kept view, whatever address the element carries, such as its page's own once it moves; it removes any preload and the element's own Blink and experimental feature settings, so a view keeps the window's, turns Node off, sandboxes the page, keeps the same-origin policy on and blocks insecure content on a secure page, and a page can't open a `<webview>` of its own.
   The element allows its page's new windows, so each request reaches the host, which [judges it](#new-windows) and opens none itself.
 - Since the view is an element of the window's page, the module's own menus, and Noldova Desktop's own menus, dialogs, cards and notifications, lie over it like over any other element, and the page under them stays live.
 - A view behind another tab of its group keeps its place, its page and its size, takes no clicks or focus, and still takes `navigateAsync`, `actAsync` and finding; it is hidden by `visibility` and `opacity`, never removed, so a tab switch shows the next view with no blank frame, and its page keeps running.
+  The window takes its focus off a view's element before the view hides, and before another view's element takes the focus, so the next view's page gets the keys at once; while nothing else takes the focus, the window itself has it.
   A document opened behind another has no view before its tab shows, unless the part asks for its page with `prepareDocument`; its view is then such a view from the start and loads its page there.
   A view is opaque, so a page that sets no background stands on the engine's white, and one that asks for a dark color scheme, with `color-scheme`, on the engine's dark color, as in a web browser; the module's own color never shows through a page.
   The element stays unseen, by `opacity`, until its first page commits, and again after a move in the window until its page is back, so the module's own color shows meanwhile and the empty start never flashes white.
@@ -661,7 +665,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `WebViewDataKind` | What goes |
 |---|---|
 | `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
-| `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. |
+| `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. The choices to open a site whose [certificate isn't trusted](#a-certificate-that-isnt-trusted) go too. |
 | `SavedFiles` | The pictures, scripts and other files in the profile's [HTTP cache](#the-http-cache) and the engine's compiled copies of the scripts, which go with `SiteData` too. |
 
 - With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
@@ -686,9 +690,9 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PictureInPicture` | `isOpen`, as a video of the page moves into the [small window](#picture-in-picture) or leaves it, and `isAskedBack`, true when the person asked for the page back. |
 | `SecurityKeyRequested` | A page waits for the person's [security key](#security-keys-and-passkeys): the request's `id`, the page's `origin`, `frameOrigin`, the site that asks when it is another one, or null, and `accounts`, each with its `id` and `name`, empty until the key holds several for the site; only the window part gets it. |
 | `SecurityKeySettled` | The request with this `id` is over, so its notice goes; only the window part gets it. |
-| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent, and `load`, [the load the page belongs to](#which-load-a-page-belongs-to); sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
+| `State` | The address, the title, whether it is loading, and `canGoBack` and `canGoForward`, `isPdfHidden`, true, while the page is a [PDF](#pdf-files) kept empty for an agent, `load`, [the load the page belongs to](#which-load-a-page-belongs-to), and `isUntrusted`, true, for a page of a site [the person opened though its certificate isn't trusted](#a-certificate-that-isnt-trusted); sent when the view binds a page already at an address and whenever any of them changes. The empty page a view starts at isn't part of its history, so `canGoBack` is false on the first page it shows. |
 | `FullScreen` | `isFullScreen` and the page's `origin`, null for a page without one, as the view's page enters or leaves [full screen](#full-screen). |
-| `LoadFailed` | The address, the engine's code and its description. |
+| `LoadFailed` | The address, the engine's code and its description, and `certificate`, `isStrict` and `id` when [its site's certificate isn't trusted](#a-certificate-that-isnt-trusted) in an app without agents. |
 | `LinkPressed` | The clicked `address` of a permitted same-tab link, as [A link the person pressed](#a-link-the-person-pressed) describes. |
 | `PageUsed` | The page's `origin`, and `isPopUp` for a page in the view's [pop-up](#pop-ups), at the person's first click, tap or key press in it, as [Sites the person uses](#sites-the-person-uses) describes; only the runtime part of a module that declares it gets it. |
 | `NavigationRefused` | The address, its origin, whether a redirect led there, `fromPress` and, only when they apply, `isUnreachable`, `isProxied` and `isAppPort`, as [A refused page navigation](#a-refused-page-navigation) says; the main frame's only, and the page stays where it was. |
@@ -700,9 +704,11 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `Crashed` | That the view's page stopped; the view stays closed until it is navigated again, and sends no `State` until then, even when a load the crash cut short ends after it. |
 | `ProfileCleared` | The profile key. |
 | `Dropped` | How many of the view's events the host dropped while the runtime was away. |
-| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
+| `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, `appMissing` for a [link that no app opens](#links-that-open-an-app), [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
+| `AppLinkRequested` | A link the person pressed would open another app, as [Links that open an app](#links-that-open-an-app) says: the question's `id`, the page's `origin`, the link's `scheme` and the `app`'s name; only the window part gets it. |
+| `AppLinkSettled` | The `id` of such a question that ended without the person's answer; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
 | `DevicesEnded` | The camera or the microphone of the view's page ended, since the person [took one of them back](#taking-a-camera-or-a-microphone-back): the page's `origin` and the `permissions` it had; only the window part gets it. |
 | `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
@@ -843,7 +849,7 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
-- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused.
+- A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused; one exception is a page [the person opened though its certificate isn't trusted](#a-certificate-that-isnt-trusted), which a pop-up never gets.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
 - The app's shortcuts pressed in it run as in the app's window, but the key that closes a tab, `Mod+W` or the person's own, which closes the pop-up and leaves its view.
   On macOS the menu bar holds the menus of the pop-up's window while the person types in the pop-up, and its row for that command does the same.
@@ -1340,7 +1346,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with seventeen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; `savedPageProfile`, the profile for [saved web pages](#saved-web-pages), disabled by default; `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default; and `magnify`, `false` when two fingers don't [magnify its views' pages](#two-fingers-that-magnify-the-page), `true` by default.
+The file is an object with eighteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; `savedPageProfile`, the profile for [saved web pages](#saved-web-pages), disabled by default; `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default; `appLinks`, `true` when a link the person presses in its views may [open another app](#links-that-open-an-app), `false` by default; and `magnify`, `false` when two fingers don't [magnify its views' pages](#two-fingers-that-magnify-the-page), `true` by default.
 
 ```json
 {
@@ -1566,6 +1572,43 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
 - A request for lasting storage, `navigator.storage.persist()`, never raises the event, since the person can do nothing about it and the page goes on without it.
 - `systemPermission` always comes, since the person can change it in the system's settings.
 
+## Links that open an app
+
+A link such as `mailto:`, `tel:` or one of a meeting app's own isn't a page, so the host refuses it as [any other address](#a-refused-page-navigation).
+A module whose `webViews.json` says `"appLinks": true` lets the person's own press on such a link open the system's app for it.
+
+- `mailto:` and `tel:` open their app at once when the person pressed that very link in the page that is open, since the app only starts a message or a call that the person still sends or places.
+  After a press anywhere else in the page or in a frame, by a redirect, or where the host can't tell, they ask like any other link.
+- Any other scheme asks each time: the window part gets an `AppLinkRequested` event with the page's site and the app's name, shows the question itself, and answers it with the handle's `answerAppLinkAsync`, `true` to open the app and `false` not to.
+  No answer is kept, so the next link asks again.
+- The host looks again when the person answers: when another app would open the link by then, it opens nothing and asks for that app instead.
+- One link is followed in a view at a time; a newer one takes its place.
+  A link ends when its page goes, another load starts, the person stops the load, the view closes, or an agent takes control or sends input, and a link that ended opens and asks nothing; when its question was open, an `AppLinkSettled` event tells the window part to take it away.
+  The host checks this right before it opens the app.
+- When the system knows no app for the link, or doesn't open it, the view raises `RequestRefused` with `appMissing`, so the module can say so.
+- Nothing but the person's press on the module's own button opens another app, mail and phone links as above aside.
+  The module sees to it that this press belongs to one question from its start to its release: it draws a new button for each question's `id`, takes it away with `AppLinkSettled`, and doesn't count the repeats of a held key, so a press begun before the question, or on the one before it, opens nothing.
+- Only the person's own press in the page's document that is open then asks, within 5 seconds, and each press once, so after `false` the page asks again only once the person presses in it anew.
+  The host forgets the press at each new document, at an agent's input, and as an agent's control starts and ends.
+  A press in a frame can make the page around it ask, but never open an app by itself.
+  A link in a frame, a script without a press, a page without a site of its own and a pop-up open and ask nothing.
+  An agent's press never does either, nor does any press while an agent controls the view or within 5 seconds of its input.
+  Each refused navigation raises `NavigationRefused`, as without `appLinks`, and a refused redirect raises nothing.
+- A redirect of a navigation the page started counts as the page's own link, as long as that navigation loads and its press counts.
+- A new window counts only when the person pressed that very link in the page, since the engine doesn't say which frame asked for one.
+  A script's `window.open` for such an address opens nothing, a stated limit: within 5 seconds of the person's press the view raises `RequestRefused` with `newWindow`, and otherwise the request goes the way of every [new window](#new-windows), as `NewWindowRequested` or `RequestRefused`.
+- The log names a link's scheme when the system doesn't open it, never its address, which can hold a name or a secret.
+
+These schemes never open an app and never ask:
+
+| Scheme | Why |
+|---|---|
+| `http`, `https`, `ws`, `wss`, `ftp`, `about`, `blob`, `data`, `filesystem`, `javascript`, `view-source`, `devtools`, and every one that starts with `chrome` | They belong to the browser; the checks for pages judge them. |
+| The app's own, and any the system opens with this app | The link would come back to the app past the checks for pages. |
+| `file`, `afp`, `cifs`, `nfs`, `smb`, `disk`, `disks`, a single letter such as `C`, `shell`, `search`, `search-ms`, `res`, `mk`, `its`, `ms-its`, `jar`, `vnd.ms.radio`, `nntp`, and every one that starts with `local+` | They reach files, folders and drives, or programs that open them. |
+| `applescript`, `vbscript`, `x-man-page`, `help`, `hcp`, `ms-help`, `ms-msdt`, `ms-officecmd`, `ms-appinstaller`, `ie.http` | They run scripts, commands or an installer, or open a system tool that does. |
+| Every one that starts with `ms-settings`, `ms-cxh` or `x-apple.systempreferences` | They open the system's settings. |
+
 ## The host's defaults
 
 - Every view is sandboxed and context-isolated, without a preload, Node.js or the window's protocols, credentials or messages.
@@ -1589,7 +1632,7 @@ When the person sets the camera or the microphone of a site to `Ask` or `Block`,
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
 - The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
   So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
-  Electron itself refuses a connection whose certificate isn't trusted, for a page, a frame, a request, a socket and a pop-up alike; the host only reports it, as `RequestRefused` with `certificate`.
+  A connection whose certificate isn't trusted is refused too, for a page, a frame, a request, a socket and a pop-up alike, and reported as `RequestRefused` with `certificate`; only in an app without agents can the person [open such a page anyway](#a-certificate-that-isnt-trusted).
 - A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
   A drag that starts in the same frame of the page is the page's own and goes through, also when it carries a picture as a file, and so does a picture the person pastes.
@@ -1695,6 +1738,30 @@ It counts for every such app that shows web pages, also one that names no `brows
   A link from another app goes to the running app through the hand-over of its start, never through a file, and the module gets it whole, once, to open it: keep it nowhere.
 
 In an app with agents none of this holds, and the allowed origins decide on every address of this computer and its network, whoever asks.
+
+### A certificate that isn't trusted
+
+A router's or a printer's own `https:` page often has a certificate that nobody this computer trusts has signed.
+In [an app without agents](#an-app-without-agents) the person can open such a page anyway; an app with agents refuses it, for the person and for an agent.
+
+- The page isn't loaded, and `LoadFailed` says why: `certificate` is `Untrusted`, `Expired`, `WrongName` or `Other`.
+  When the person may go on, it has an `id` as well.
+- The module shows the person what is wrong and names the site, with the way back first.
+  It says that the connection isn't private, so that others may read and change what the person sends and sees, and why, from `certificate`; the site's name has its port when that isn't the default one.
+  Once they press its button to open the page anyway, the window part calls `view.openUntrustedAsync(id)`, and the page loads again.
+  Only the window part has this method, and it answers `false` once the view shows something else.
+- The choice holds for that site, its port and that certificate, in every view of the module's profile, until the app ends.
+  It is in memory only.
+  Another certificate of the same site fails with a new `LoadFailed`, and another profile has its own choices.
+- [Clearing the `Permissions`](#clearing-a-profile) forgets the choices, and so does `clearPermissionsAsync`, for one site or for all of them.
+  When the person opened such a site there, it closes the profile's connections too and answers once that is done, so a load or a download that is under way in the profile ends.
+- `isStrict` says that the site told browsers never to open it with such a certificate (HSTS); it has no `id`, so there is no way on.
+  The host asks the engine for that before each such page, without sending anything, and counts a site it can't tell this of as strict.
+  A certificate that was withdrawn, or one with an error the host doesn't know, has no `id` either.
+- `State` has `isUntrusted`, true, for every page of that site from then on until the app ends, also after a reload, Back or a clearing: show it as not secure the whole time.
+- Only a page of its own can bring the choice up.
+  A page's frames, pictures, scripts and requests to another such site fail, also when the person opened that site in a tab; those to the page's own site, port and certificate go through.
+- What stays refused, as stated limits: the page's own `wss:` sockets, since the engine can't take one with such a certificate; its icon; its service workers; and a [pop-up](#pop-ups) of the site.
 
 ### A local address a page leads to
 

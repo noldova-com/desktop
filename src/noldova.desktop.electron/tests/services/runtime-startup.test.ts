@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   BuildIdentity, Event, Failure, FailureCode, PreShellData, QualifiedName, Response, RunningWork, RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest,
-  UpdateProcess, UpdateSaved
+  UpdateAnnouncement, UpdateProcess, UpdateSaved
 } from "@noldova/desktop.protocol";
 import {
   ChildProcessStarter,
@@ -814,6 +814,52 @@ export class RuntimeStartupTests {
     Assert.areEqual(JSON.stringify(new UpdateSaved(4121, ["Notes couldn't save"]).toJson()), JSON.stringify(connection?.payloads[0]));
     Assert.areEqual(JSON.stringify(["Connecting", "Ready", "Updating", "Updating", "Ready"]), JSON.stringify(this.published));
     Assert.areEqual(JSON.stringify(["desktop.updating", "desktop.updateEnded", "desktop.updateEnded"]), JSON.stringify(this.events));
+  }
+
+  @TestMethod
+  @TestData("")
+  @TestData("The open tabs of a window couldn't be saved.")
+  public async answersARetriedUpdateOnlyWithItsOwnSaveWhateverTheEarlierOneSays(late: string): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    await startup.startAsync();
+    const [first, second] = [Promise.withResolvers<readonly string[]>(), Promise.withResolvers<readonly string[]>()];
+    this.updates.saves.push(first.promise, second.promise);
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, new UpdateAnnouncement(1).toJson()));
+    await setImmediate();
+    launcher.listener?.onEvent(new Event(ShellEvents.updateEnded, null));
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, new UpdateAnnouncement(2).toJson()));
+    await setImmediate();
+
+    first.resolve(String.isNullOrEmpty(late) ? [] : [late]);
+    await setImmediate();
+    const connection = launcher.connections[0];
+    const before = connection?.calls.length;
+    second.resolve(["Notes couldn't save"]);
+    await setImmediate();
+
+    Assert.areEqual(2, this.updates.saveCount);
+    Assert.areEqual(0, before);
+    Assert.areEqual(JSON.stringify([new UpdateSaved(4121, ["Notes couldn't save"], 2).toJson()]), JSON.stringify(connection?.payloads));
+    Assert.areEqual(JSON.stringify(["An update ended before the windows had saved for it, so their answer was left out."]), JSON.stringify(this.logged));
+  }
+
+  @TestMethod
+  public async readsTheBarrierForARetriedUpdateWithoutSavingForTheEarlierOne(): Promise<void> {
+    const launcher = new FakeRuntimeLauncher();
+    const startup = this.create(launcher);
+    await startup.startAsync();
+    const reading = Promise.withResolvers<null>();
+    this.updates.reading = reading.promise;
+
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
+    launcher.listener?.onEvent(new Event(ShellEvents.updateEnded, null));
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
+    reading.resolve(null);
+    await setImmediate();
+
+    Assert.areEqual(1, this.updates.saveCount);
+    Assert.areEqual(JSON.stringify(["desktop.updateSaved"]), JSON.stringify(launcher.connections[0]?.calls));
   }
 
   @TestMethod

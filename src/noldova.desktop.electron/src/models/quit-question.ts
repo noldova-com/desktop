@@ -17,16 +17,18 @@ export class QuitQuestion {
   public readonly isWaiting: boolean;
   public readonly isUpdate: boolean;
   public readonly notice: QuitNotice | null;
+  public readonly number: number;
 
-  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice: QuitNotice | null = null) {
+  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice: QuitNotice | null = null, number: number = 0) {
     this.descriptions = [...descriptions];
     this.isWaiting = isWaiting;
     this.isUpdate = isUpdate;
     this.notice = notice;
+    this.number = number;
   }
 
   public toJson(): JsonObject {
     const json: JsonObject = { [Resources.descriptionsField]: [...this.descriptions], [Resources.isWaitingField]: this.isWaiting, [Resources.isUpdateField]: this.isUpdate };
-    return Object.isNull(this.notice) ? json : { ...json, [Resources.noticeField]: this.notice.toJson() };
+    return Object.isNull(this.notice) ? json : { ...json, [Resources.noticeField]: this.notice.toJson(), [Resources.numberField]: this.number };
   }
 }

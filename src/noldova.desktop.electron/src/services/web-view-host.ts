@@ -86,8 +86,10 @@ import { MovingViews } from "./moving-views.js";
 import { OpenWebView } from "./open-web-view.js";
 import { SavedPageBatch } from "./saved-page-batch.js";
 import type { SiteGate } from "./site-gate.js";
+import { WebViewAppLinkShell } from "./web-view-app-link-shell.js";
 import { WebViewCacheGuard } from "./web-view-cache-guard.js";
 import { WebViewCacheSign } from "./web-view-cache-sign.js";
+import { WebViewCertificateBook } from "./web-view-certificate-book.js";
 import { WebViewClosedSessions } from "./web-view-closed-sessions.js";
 import { WebViewHistoryClears } from "./web-view-history-clears.js";
 import { WebViewDeveloperTools } from "./web-view-developer-tools.js";
@@ -125,7 +127,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.AppLinkRequested, WebViewEventKind.AppLinkSettled, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
     WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
@@ -167,7 +169,9 @@ export class WebViewHost {
   private readonly popUps: Map<number, WebViewPopUp> = new Map();
   private readonly storageReaders: Set<IWebViewStorageReader> = new Set();
   private readonly caches: Map<string, WebViewCacheGuard> = new Map();
+  private readonly certificateBooks: Map<string, WebViewCertificateBook> = new Map();
   private readonly permissionBooks: Map<string, WebViewPermissionBook> = new Map();
+  private readonly appShell: WebViewAppLinkShell | null;
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
   private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
@@ -229,6 +233,7 @@ export class WebViewHost {
     this.isConnected = isConnected;
     this.deliver = deliver;
     this.log = log;
+    this.appShell = Object.isUndefined(engine.apps) ? null : new WebViewAppLinkShell(engine.apps, platform, log);
     this.readAppearance = readAppearance;
     this.fillScreen = fillScreen;
     this.readWindowPlace = readWindowPlace;
@@ -299,7 +304,7 @@ export class WebViewHost {
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
-      this.smallWindow);
+      this.smallWindow, this.appShell, this.certificateBookOf(owner, key, session));
     const instance = info.pane.instance;
     if (owner === this.localModule && !Object.isNull(instance)) {
       const batch = [...this.offeredFiles].find(t => t.windowId === windowId && t.has(instance));
@@ -410,6 +415,10 @@ export class WebViewHost {
     return !Object.isNull(open) && (Object.isNull(account) || Object.isString(account)) && open.securityKey.answer(String(request), account);
   }
 
+  public openUntrusted(windowId: number, module: unknown, view: unknown, question: unknown): boolean {
+    return this.find(windowId, module, view)?.openUntrusted(String(question)) === true;
+  }
+
   public async readPermissionsAsync(module: unknown, profileKey: unknown): Promise<JsonObject[] | null> {
     const book = await this.findBookAsync(module, profileKey);
     return Object.isNull(book) ? null : book.all.map(t => t.toJson());
@@ -423,7 +432,15 @@ export class WebViewHost {
 
   public async clearPermissionsAsync(module: unknown, profileKey: unknown, origin: unknown): Promise<boolean> {
     const book = await this.findBookAsync(module, profileKey);
-    return !Object.isNull(book) && (Object.isNull(origin) || Object.isString(origin)) && book.clearAsync(origin);
+    if (Object.isNull(book) || !Object.isString(module) || !Object.isString(profileKey) || !(Object.isNull(origin) || Object.isString(origin)))
+      return false;
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, origin), book.clearAsync(origin)]);
+    return !clears.includes(false);
+  }
+
+  public answerAppLinkAsync(windowId: number, module: unknown, view: unknown, question: unknown, isOpened: unknown): Promise<boolean> {
+    const links = this.find(windowId, module, view)?.appLinks ?? null;
+    return Object.isNull(links) || !Object.isBoolean(isOpened) ? Promise.resolve(false) : links.answerAsync(String(question), isOpened);
   }
 
   public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown, explainAsync: () => Promise<void>): Promise<IBrowserLink | null> {
@@ -959,8 +976,17 @@ export class WebViewHost {
 
   private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
     const book = this.bookOf(module, profileKey);
-    await book.loadAsync();
-    return book.clearAsync();
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, null), book.loadAsync().then(() => book.clearAsync())]);
+    return !clears.includes(false);
+  }
+
+  private async forgetCertificatesAsync(module: string, profileKey: string, origin: string | null): Promise<boolean> {
+    const id = Resources.formatWebViewPartition(module, profileKey);
+    if (this.certificateBooks.get(id)?.clear(origin) !== true)
+      return true;
+    const sessions = [...this.caches].filter(([t]) => WebViewProfile.idOf(t) === id).map(([, t]) => t.session);
+    const closes = await Promise.all(sessions.map(t => WebViewHost.clearsAsync(async () => t.closeConnectionsAsync?.())));
+    return !closes.includes(false);
   }
 
   private async changePrivacyAsync(command: WebViewCommand): Promise<WebViewAnswered> {
@@ -1067,14 +1093,19 @@ export class WebViewHost {
     return { cancel: false, requestHeaders: lead.headersOf(request, answer.requestHeaders ?? request.requestHeaders ?? {}, cookies) };
   }
 
-  private async handOverAsync<T extends { readonly cancel: boolean }>(request: IWebViewRequest, answer: T, callback: (answer: T | { readonly cancel: true }) => void,
-    refuse?: () => void): Promise<void> {
+  private async handOverAsync<T extends { readonly cancel: boolean }>(partition: string, request: IWebViewRequest, answer: T,
+    callback: (answer: T | { readonly cancel: true }) => void, refuse?: () => void): Promise<void> {
     if (!answer.cancel && this.check.isOwnEndpoint(request.url))
       await this.check.isPastEndpointsAsync(request.url);
     const isRefused = this.check.isOwnEndpoint(request.url);
     if (isRefused && !answer.cancel)
       refuse?.();
-    callback(isRefused ? { cancel: true } : answer);
+    callback(isRefused || this.refusesUntrusted(partition, request) ? { cancel: true } : answer);
+  }
+
+  private refusesUntrusted(partition: string, request: IWebViewRequest): boolean {
+    return this.certificateBooks.get(WebViewProfile.idOf(partition))
+      ?.refuses(request, !Object.isNull(this.findByContents(request.webContentsId)), !Object.isNull(this.findPopUp(request.webContentsId))) === true;
   }
 
   private judgeHeaders(partition: string, session: IWebViewSession, request: IWebViewRequest): IWebViewHeadersAnswer {
@@ -1147,6 +1178,10 @@ export class WebViewHost {
         void open.takesCopyAsync(request).then(callback);
         return;
       }
+      if (permission === Resources.openExternalPermission && open?.followsExternalLink(request) === true) {
+        callback(false);
+        return;
+      }
       const permissions = WebViewPermissionNames.read(permission, request.mediaTypes ?? []);
       if (permissions.length > 0 && !Object.isNull(open)) {
         void open.permissions.requestAsync(permissions, request).then(callback);
@@ -1179,9 +1214,13 @@ export class WebViewHost {
         callback({ cancel: false });
         return;
       }
+      if (this.refusesUntrusted(partition, request)) {
+        callback({ cancel: true });
+        return;
+      }
       const popUp = this.findPopUp(request.webContentsId);
       if (!Object.isNull(popUp)) {
-        void popUp.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback));
+        void popUp.judgeRequestAsync(request).then(t => this.handOverAsync(partition, request, t, callback));
         return;
       }
       const open = this.findByContents(request.webContentsId);
@@ -1190,10 +1229,10 @@ export class WebViewHost {
       if (Object.isNull(open) && this.allowsIconRequest(partition, request))
         callback({ cancel: false });
       else if (Object.isNull(open))
-        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(t => this.handOverAsync(request, t, callback));
+        void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(t => this.handOverAsync(partition, request, t, callback));
       else {
         const refuse = open.prepareRefusal(request);
-        void open.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback, refuse));
+        void open.judgeRequestAsync(request).then(t => this.handOverAsync(partition, request, t, callback, refuse));
       }
     });
     session.onBeforeSendHeaders((request, callback) => {
@@ -1205,7 +1244,7 @@ export class WebViewHost {
       }
       const refuse = open?.prepareRefusal(request);
       void this.judgeHeadersAsync(partition, session, request)
-        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(request, t, callback, refuse));
+        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(partition, request, t, callback, refuse));
     });
     session.onHeadersReceived((request, answer) => {
       if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
@@ -1217,7 +1256,7 @@ export class WebViewHost {
       const open = this.findByContents(request.webContentsId);
       const refuse = open?.prepareRefusal(request);
       const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel)
-        .then(() => this.handOverAsync(request, this.serviceWorkerScripts.guard(request, response), answer, refuse));
+        .then(() => this.handOverAsync(partition, request, this.serviceWorkerScripts.guard(request, response), answer, refuse));
       if (!Object.isNull(popUp))
         void popUp.judgeResponseAsync(request).then(callback);
       else if (Object.isNull(open) && (this.allowsIconRequest(partition, request) || this.isStoragePage(request)))
@@ -1273,6 +1312,15 @@ export class WebViewHost {
     });
     this.caches.set(partition, cache);
     return cache;
+  }
+
+  private certificateBookOf(module: string, profileKey: string, session: IWebViewSession): WebViewCertificateBook | null {
+    if (!this.check.isUnlimited || Object.isUndefined(session.refusesUntrustedAsync))
+      return null;
+    const id = Resources.formatWebViewPartition(module, profileKey);
+    const book = this.certificateBooks.get(id) ?? new WebViewCertificateBook();
+    this.certificateBooks.set(id, book);
+    return book;
   }
 
   private bookOf(module: string, profileKey: string): WebViewPermissionBook {

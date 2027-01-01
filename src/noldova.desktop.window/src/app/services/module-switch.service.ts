@@ -33,8 +33,8 @@ export class ModuleSwitchService {
 
   public readonly pending: Signal<ReadonlyMap<string, JsonValue>> = this.pendingValues.asReadonly();
 
-  public setAsync(name: string, value: JsonValue): Promise<void> {
-    return this.queueAsync(name, value, new QueuedSettingChange(() => this.maySetAsync(name, value), () => this.settings.setAsync(name, value)));
+  public setAsync(name: string, value: JsonValue, base?: JsonValue): Promise<void> {
+    return this.queueAsync(name, value, new QueuedSettingChange(() => this.maySetAsync(name, value), () => this.settings.setAsync(name, value, null, base), !Object.isUndefined(base)));
   }
 
   public resetAsync(definition: SettingDefinition): Promise<void> {
@@ -48,6 +48,11 @@ export class ModuleSwitchService {
   public sendQueued(): void {
     for (const [name, changes] of this.changes) {
       this.questions.get(name)?.abort();
+      if (changes.at(-1)?.isEdit) {
+        for (const change of changes)
+          change.sendAsync().catch(() => undefined);
+        continue;
+      }
       for (const change of changes.slice(0, -1))
         change.drop();
       const last = changes.at(-1);

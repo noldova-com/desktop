@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
+import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewCertificateProblem, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -140,6 +140,8 @@ export class Resources {
   public static readonly webViewPermissionsChannel: string = "desktop:webViewPermissions";
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
+  public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
+  public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
@@ -428,6 +430,7 @@ export class Resources {
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
+  public static readonly holdInputChannel: string = "desktop:holdInput";
   public static readonly quitShownChannel: string = "desktop:quitShown";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
   public static readonly windowErrorChannel: string = "desktop:windowError";
@@ -481,6 +484,21 @@ export class Resources {
   public static readonly sourceDocument: string = "about:srcdoc";
   public static readonly sourceDocumentPath: string = "srcdoc";
   public static readonly aboutScheme: string = "about:";
+  public static readonly openedAppLinkSchemes: readonly string[] = ["mailto:", "tel:"];
+  public static readonly refusedAppLinkSchemes: readonly string[] = [
+    "http", "https", "ws", "wss", "ftp", "about", "blob", "data", "filesystem", "javascript", "view-source", "devtools",
+    Resources.sharedFileScheme, Resources.savedPageScheme, Resources.windowPageScheme,
+    "file", "afp", "cifs", "nfs", "smb", "disk", "disks", "shell", "search", "search-ms", "res", "mk", "its", "ms-its", "jar",
+    "applescript", "vbscript", "x-man-page", "help", "hcp", "ms-help", "ms-msdt", "ms-officecmd", "ms-appinstaller", "ie.http", "nntp", "vnd.ms.radio"
+  ];
+  public static readonly addressSchemeEnd: string = "://";
+  public static readonly desktopEntrySuffix: string = ".desktop";
+  public static readonly appLinkNameLimit: number = 256;
+  public static readonly openExternalPermission: string = "openExternal";
+  public static readonly appMissingRequest: string = "appMissing";
+  public static readonly schemeField: string = "scheme";
+  public static readonly appField: string = "app";
+  public static readonly refusedAppLinkPrefixes: readonly string[] = ["chrome", "local+", "ms-cxh", "ms-settings", "x-apple.systempreferences"];
   public static readonly webViewPartitionPrefix: string = "persist:";
   public static readonly webViewPartitionSeparator: string = ".";
   public static readonly webViewsPerPane: number = 32;
@@ -1113,6 +1131,18 @@ export class Resources {
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
   public static readonly isPdfHiddenField: string = "isPdfHidden";
+  public static readonly isUntrustedField: string = "isUntrusted";
+  public static readonly certificateField: string = "certificate";
+  public static readonly isStrictField: string = "isStrict";
+  public static readonly fingerprintField: string = "fingerprint";
+  public static readonly engineErrorPrefix: RegExp = /^net::/;
+  public static readonly certificateProblems: ReadonlyMap<string, WebViewCertificateProblem> = new Map([
+    ["ERR_CERT_AUTHORITY_INVALID", WebViewCertificateProblem.Untrusted],
+    ["ERR_CERT_DATE_INVALID", WebViewCertificateProblem.Expired],
+    ["ERR_CERT_COMMON_NAME_INVALID", WebViewCertificateProblem.WrongName]
+  ]);
+  public static readonly openableCertificateErrors: readonly string[] = [...Resources.certificateProblems.keys(),
+    "ERR_CERT_WEAK_SIGNATURE_ALGORITHM", "ERR_CERT_WEAK_KEY", "ERR_CERT_VALIDITY_TOO_LONG", "ERR_CERTIFICATE_TRANSPARENCY_REQUIRED"];
   public static readonly requestField: string = "request";
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
@@ -1392,7 +1422,7 @@ export class Resources {
   public static readonly bindingCalledEvent: string = "Runtime.bindingCalled";
   public static readonly executionContextNameField: string = "executionContextName";
   public static readonly linkRecordWorld: string = "noldova.linkRecord";
-  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href }; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { record = null; isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (event.isTrusted && !keep.includes(event.key)) record = null; }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = () => { record = null; }; globalThis.noldovaExpectKeys = () => { record = null; relayedUntil = performance.now() + span; }; const plain = address => { const url = URL.parse(address); if (url === null) return address; url.username = url.password = ""; return url.href; }; const matches = address => record !== null && !record.event.defaultPrevented && [record.address, plain(record.address)].includes(address); globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; })()`;
+  public static readonly linkRecordScript: string = `(() => { if (globalThis.noldovaTakeLink !== undefined) return; const keep = ${JSON.stringify(Resources.nonActivatingKeys)}; const span = ${Resources.recentInputMilliseconds}; let record = null; let relayedUntil = -Infinity; let isKeyRelayed = false; let press = null; let isWaiting = false; let early = []; const note = event => { const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null; record = link === null || (event.detail === 0 && isKeyRelayed) ? null : { event, link, address: link.href, press }; }; const expect = event => { const at = early.findIndex(t => event.timeStamp <= t.at); record = null; press = early[at]?.number ?? null; isWaiting = at < 0; early = isWaiting ? [] : early.slice(at + 1); }; const forget = () => { record = null; press = null; isWaiting = false; early = []; }; const mark = event => { if (event.isTrusted) isKeyRelayed = event.timeStamp <= relayedUntil; }; addEventListener("pointerdown", event => { if (event.isTrusted) { expect(event); isKeyRelayed = false; } }, true); addEventListener("keydown", event => { mark(event); if (!event.isTrusted || keep.includes(event.key)) return; if (event.repeat) record = null; else expect(event); }, true); addEventListener("keypress", mark, true); addEventListener("keyup", mark, true); addEventListener("click", event => { if (event.isTrusted) note(event); }, true); addEventListener("auxclick", event => { if (event.isTrusted && event.button === 1) note(event); }, true); globalThis.noldovaForgetLink = forget; globalThis.noldovaNotePress = number => { press = isWaiting ? number : null; if (isWaiting && record !== null) record.press = number; if (!isWaiting) early = [...early.filter(t => performance.now() - t.at <= span), { number, at: performance.now() }]; isWaiting = false; }; globalThis.noldovaExpectKeys = () => { forget(); relayedUntil = performance.now() + span; }; const plain = address => { const url = URL.parse(address); if (url === null) return address; url.username = url.password = ""; return url.href; }; const matches = address => record !== null && performance.now() - record.event.timeStamp <= span && !record.event.defaultPrevented && [record.address, plain(record.address)].includes(address); globalThis.navigation?.addEventListener("navigate", e => { if (!e.isTrusted) return; const pressed = e.userInitiated && matches(e.destination.url) && record.link === e.sourceElement; if (pressed || !e.destination.sameDocument) globalThis.${Resources.linkBinding}?.(pressed ? record.address : ""); }); globalThis.noldovaTakeLink = address => { const isLink = matches(address); if (isLink) record = null; return isLink; }; globalThis.noldovaTakePressedLink = (address, number) => { if (!matches(address)) return null; const isSame = record.press === number; record = null; return isSame; }; })()`;
   public static readonly expectKeysScript: string = "globalThis.noldovaExpectKeys?.()";
   public static readonly forgetLinkScript: string = "globalThis.noldovaForgetLink?.()";
   public static readonly downloadRequestLimit: number = 5;
@@ -1955,6 +1985,7 @@ export class Resources {
   public static readonly windowField: string = "window";
   public static readonly isKeptField: string = "isKept";
   public static readonly isSavingField: string = "isSaving";
+  public static readonly draftsField: string = "drafts";
   public static readonly keptTextCountLimit: number = 100;
   public static readonly keptTextShownLimit: number = 5;
   public static readonly tooManyKeptTexts: string = "A module's unsaved texts were not kept on the device, since too many are kept there already.";
@@ -2200,6 +2231,7 @@ export class Resources {
     openLicenses: Resources.openLicensesChannel,
     page: Resources.pageChannel,
     quitAnswer: Resources.quitAnswerChannel,
+    holdInput: Resources.holdInputChannel,
     quitQuestion: Resources.quitQuestionChannel,
     quitShown: Resources.quitShownChannel,
     readBuild: Resources.readBuildChannel,
@@ -2283,6 +2315,8 @@ export class Resources {
     webViewPermissions: Resources.webViewPermissionsChannel,
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
+    webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
+    webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -2710,6 +2744,7 @@ export class Resources {
   public static readonly isWaitingField: string = "isWaiting";
   public static readonly isUpdateField: string = "isUpdate";
   public static readonly noticeField: string = "notice";
+  public static readonly numberField: string = "number";
   public static readonly paragraphsField: string = "paragraphs";
   public static readonly quitTextField: string = "quitText";
   public static readonly losesTextField: string = "losesText";
@@ -2719,11 +2754,13 @@ export class Resources {
   public static readonly quitNoticeDelay: number = 2_000;
   public static readonly quitNoticeShownTimeout: number = 1_000;
   public static readonly quitNowLimit: number = 3_000;
+  public static readonly lastTextRounds: number = 3;
   public static readonly quitExitLimit: number = 2_000;
   public static readonly shutdownEvent: "shutdown" = "shutdown";
   public static readonly shutdownNoticeLimit: number = 5_000;
   public static readonly shutdownQuitLimit: number = 60_000;
   public static readonly quitNowButton: string = "Quit now";
+  public static readonly quitAnywayButton: string = "Quit anyway";
   public static readonly busyQuitting: string = "It's very busy and hasn't saved everything.";
   public static readonly quitNowChoice: string = "You can wait, or quit now. Work that is still running stops.";
   public static readonly closeNowChoice: string = "You can wait, or close it now.";
@@ -2744,6 +2781,9 @@ export class Resources {
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
   public static readonly layoutAskPause: number = 500;
+  public static readonly layoutConfirmAttempts: number = 2;
+  public static readonly updateEndedBeforeSaved: string = "An update ended before the windows had saved for it, so their answer was left out.";
+  public static readonly layoutNotSavedForUpdate: string = "The open tabs of a window couldn't be saved.";
   public static readonly unansweredCodes: readonly FailureCode[] = [FailureCode.Unavailable, FailureCode.Disconnected, FailureCode.DeadlineExceeded, FailureCode.Cancelled];
   public static readonly notificationsRetryDelay: number = 1000;
   public static readonly settingAnswerTimeout: number = 5000;
@@ -3074,6 +3114,14 @@ export class Resources {
     return `console.warn(${JSON.stringify(`"${name}" was refused: a page here can't use it, or only right after the person's own press in the frame that asks.`)})`;
   }
 
+  public static formatNotePressScript(press: number): string {
+    return `globalThis.noldovaNotePress?.(${press})`;
+  }
+
+  public static formatTakePressedLinkScript(address: string, press: number): string {
+    return `globalThis.noldovaTakePressedLink?.(${JSON.stringify(address)}, ${press})`;
+  }
+
   public static formatTakeLinkScript(address: string): string {
     return `globalThis.noldovaTakeLink?.(${JSON.stringify(address)}) === true`;
   }
@@ -3366,6 +3414,10 @@ export class Resources {
     return `The launch barrier could not be settled: ${message}`;
   }
 
+  public static formatSilence(answers: number): string {
+    return `silent after ${answers}`;
+  }
+
   public static formatModuleSaveUnanswered(window: string): string {
     return `Window ${window} did not answer within 5 seconds before a module was turned off; the person is asked.`;
   }
@@ -3538,6 +3590,10 @@ export class Resources {
 
   public static formatWebViewPermissionsUnread(module: string, error: string): string {
     return `The permissions of ${module}'s sites could not be read, so its pages ask again: ${error}`;
+  }
+
+  public static formatAppLinkNotOpened(protocol: string): string {
+    return `The system opened no app for a page's ${protocol} link.`;
   }
 
   public static formatWebViewPermissionsUnsaved(module: string, error: string): string {
@@ -4100,6 +4156,10 @@ export class Resources {
     return `The unsaved texts kept on the device could not be read: ${reason}`;
   }
 
+  public static formatPageDraft(report: number): string {
+    return `page ${report}`;
+  }
+
   public static formatTextKept(name: string, hasFiles: boolean): string {
     return hasFiles ? `${name} is kept for next time. Its attached files aren't kept.` : `${name} is kept for next time.`;
   }
@@ -4198,6 +4258,10 @@ export class Resources {
 
   public static formatLayoutsNotHandedOver(reason: string): string {
     return `The tabs stayed in their window, since the two windows' layouts could not be saved together: ${reason}`;
+  }
+
+  public static formatLayoutNotSavedForUpdate(reason: string): string {
+    return `The layout of a window could not be saved before an update: ${reason}`;
   }
 
   public static formatWindowStateNotForgotten(reason: string): string {
@@ -5495,6 +5559,21 @@ export class Resources {
     }
   }
 
+  public static formatQuitLosingText(): string {
+    return `Quit ${Resources.applicationName}?`;
+  }
+
+  public static formatTextNotSaved(windows: readonly string[]): string {
+    const others = windows.length - 1;
+    const more = others > 0 ? ` and ${others} more ${others === 1 ? "window" : "windows"}` : String.empty;
+    return `Text${windows.length === 0 ? String.empty : ` in the window "${windows[0]}"${more}`} isn't saved. If you quit now, it's lost.`;
+  }
+
+  public static formatWindowName(windowTitle: string): string {
+    const end = ` — ${Resources.applicationName}`;
+    return windowTitle.endsWith(end) ? windowTitle.slice(0, -end.length) : windowTitle;
+  }
+
   public static formatQuitNotYet(): string {
     return `${Resources.applicationName} can't quit yet`;
   }
@@ -5736,6 +5815,10 @@ export class Resources {
 
   public static formatHostPage(host: string): string {
     return `http://${host}/`;
+  }
+
+  public static formatStrictCheck(host: string, id: string): string {
+    return `http://${host}/${id}`;
   }
 
   public static formatSubdomainSuffix(hostname: string): string {

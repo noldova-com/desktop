@@ -1367,6 +1367,7 @@ export class Resources {
     "The runtime the launcher started exited without a reason, and no other one holds the data directory, so the launcher starts one once more.\n";
   public static readonly launcherGone: string = "The process that started the runtime ended before any client reached it, so the runtime stops.";
   public static readonly launcherGoneWhileConnecting: string = "The process that started the runtime ended while it was still connecting, so the runtime stops.";
+  public static readonly launcherGoneWhileUsed: string = "The process that started the runtime ended, so the runtime stops once nothing uses it.";
   public static readonly portParameterName: string = "port";
   public static readonly pathParameterName: string = "path";
   public static readonly textParameterName: string = "text";
@@ -1453,6 +1454,7 @@ export class Resources {
   public static readonly restoreFailed: string = "The backup couldn't be put in its place. The database is as it was, and the log says why.";
   public static readonly nothingToRestore: string = "That backup can't be restored any more.";
   public static readonly updateNotPreparing: string = "The runtime is not preparing for an update.";
+  public static readonly updateAnswerOfAnother: string = "The answer names another update than the one the runtime is preparing for.";
   public static readonly barrierUnwatchable: string = "The runtime could not watch its installation's folder for the end of the update.";
   public static readonly barrierUncheckable: string = "The runtime could not check whether the update has ended, so it ended the wait for it.";
   public static readonly installationNotAbsolute: string = "The installation's folder must be an absolute path.";
@@ -1856,7 +1858,7 @@ export class Resources {
   public static readonly executableLink: string = "exe";
   public static readonly deletedExecutablePattern: RegExp = / \(deleted\)$/u;
   public static readonly processGoneErrorCodes: readonly string[] = ["ENOENT", "ESRCH", "EACCES"];
-  public static readonly hungRuntimeStartMargin: number = 2_000;
+  public static readonly processStartMargin: number = 2_000;
   public static readonly runtimeNotConfirmed: string = "the system did not confirm the process this app was connected to.";
   public static readonly runtimeNotRecorded: string = "this app was not connected to it, and no record it can use names its process.";
   public static readonly runtimeProcessRole: string = "runtime";

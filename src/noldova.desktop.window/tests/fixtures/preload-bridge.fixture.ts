@@ -65,6 +65,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly holds: string[] = [];
   public readonly unsavedText: boolean[] = [];
   public readonly textCalls: string[] = [];
+  public readonly drafts: string[] = [];
   public readonly keepAnswers: Promise<boolean>[] = [];
   public keptTexts: unknown = [];
   public readonly updateSaveAnswers: string[] = [];
@@ -116,6 +117,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public licensesOpens: number = 0;
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
+  public readonly quitNumbers: number[] = [];
+  private readonly holdListeners: Set<(isHeld: boolean) => void> = new Set();
   public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
   public readonly logged: string[] = [];
@@ -254,12 +257,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
-  public setUnsavedText(value: boolean): Promise<boolean> {
+  public setUnsavedText(value: boolean, drafts: readonly string[]): Promise<boolean> {
     this.unsavedText.push(value);
+    this.drafts.push(drafts.join(","));
     return Promise.resolve(true);
   }
 
-  public keepTexts(texts: unknown, isComplete: boolean): Promise<boolean> {
+  public keepTexts(texts: unknown, isComplete: boolean, drafts: readonly string[]): Promise<boolean> {
+    this.drafts.push(`keep ${drafts.join(",")}`);
     this.textCalls.push(`keep ${JSON.stringify(texts)} ${isComplete}`);
     return this.keepAnswers.shift() ?? Promise.resolve(true);
   }
@@ -535,6 +540,16 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.fileDialogListeners.delete(listener);
   }
 
+  public onHoldInput(listener: (isHeld: boolean) => void): () => void {
+    this.holdListeners.add(listener);
+    return () => this.holdListeners.delete(listener);
+  }
+
+  public holdInput(isHeld: boolean): void {
+    for (const listener of this.holdListeners)
+      listener(isHeld);
+  }
+
   public onQuitQuestion(listener: (question: unknown) => void): () => void {
     this.quitListeners.add(listener);
     return () => this.quitListeners.delete(listener);
@@ -554,7 +569,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     this.quitsShown++;
   }
 
-  public answerQuit(choice: string): Promise<boolean> {
+  public answerQuit(choice: string, number: number): Promise<boolean> {
+    this.quitNumbers.push(number);
     this.quitAnswers.push(choice);
     return Promise.resolve(true);
   }
@@ -803,6 +819,16 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public clearWebViewPermissions(moduleId: string, profileKey: string, origin: string | null): Promise<boolean> {
     this.webViewCalls.push(`clear-permissions ${moduleId} ${profileKey} ${origin}`);
     return Promise.resolve(this.isPermissionTaken);
+  }
+
+  public answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean> {
+    this.webViewCalls.push(`app-link ${moduleId} ${view} ${question} ${isOpened}`);
+    return Promise.resolve(true);
+  }
+
+  public openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean> {
+    this.webViewCalls.push(`untrusted ${moduleId} ${view} ${question}`);
+    return Promise.resolve(true);
   }
 
   public attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown> {

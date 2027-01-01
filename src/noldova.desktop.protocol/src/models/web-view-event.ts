@@ -13,6 +13,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { WebViewAction } from "../enums/web-view-action.js";
 import { WebViewEventKind } from "../enums/web-view-event-kind.js";
 import { WebViewPermission } from "../enums/web-view-permission.js";
+import { WebViewCertificateProblem } from "../enums/web-view-certificate-problem.js";
 import { WebViewToolsDock } from "../enums/web-view-tools-dock.js";
 import { Resources } from "../resources.js";
 import { WireContract } from "../services/wire-contract.js";
@@ -40,6 +41,8 @@ export class WebViewEvent {
   private static readonly PERMISSION_LIST: (value: unknown) => boolean = t => Array.isArray(t) && t.length > 0 && new Set(t).size === t.length && t.every(u => WebViewEvent.PERMISSIONS.includes(String(u)));
   private static readonly ACCOUNTS: (value: unknown) => boolean = t => Array.isArray(t) && t.length <= Resources.webViewKeyAccountsLimit
     && t.every(u => WebViewEvent.isReadable(u, v => WebViewKeyAccount.fromJson(v)));
+  private static readonly PROBLEMS: readonly string[] = Object.values(WebViewCertificateProblem);
+  private static readonly PROBLEM_OR_ABSENT: (value: unknown) => boolean = t => Object.isUndefined(t) || WebViewEvent.PROBLEMS.includes(String(t));
   private static readonly DOCKS: readonly string[] = Object.values(WebViewToolsDock);
   private static readonly DOCK_OR_ABSENT: (value: unknown) => boolean = t => Object.isUndefined(t) || WebViewEvent.DOCKS.includes(String(t));
   private static readonly SHARE_OR_ABSENT: (value: unknown) => boolean = t => Object.isUndefined(t) || Object.isNumber(t) && t > 0 && t < 1;
@@ -50,9 +53,12 @@ export class WebViewEvent {
     [WebViewEventKind.State]: new Map([
       [Resources.addressField, WebViewEvent.TEXT], [Resources.titleField, WebViewEvent.TEXT], [Resources.isLoadingField, WebViewEvent.FLAG],
       [Resources.canGoBackField, WebViewEvent.FLAG], [Resources.canGoForwardField, WebViewEvent.FLAG], [Resources.isPdfHiddenField, WebViewEvent.FLAG_OR_ABSENT],
-      [Resources.loadField, WebViewEvent.LOAD]
+      [Resources.loadField, WebViewEvent.LOAD], [Resources.isUntrustedField, WebViewEvent.FLAG_OR_ABSENT]
     ]),
-    [WebViewEventKind.LoadFailed]: new Map([[Resources.addressField, WebViewEvent.TEXT], [Resources.codeField, WebViewEvent.WHOLE], [Resources.descriptionField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.LoadFailed]: new Map([
+      [Resources.addressField, WebViewEvent.TEXT], [Resources.codeField, WebViewEvent.WHOLE], [Resources.descriptionField, WebViewEvent.TEXT],
+      [Resources.certificateField, WebViewEvent.PROBLEM_OR_ABSENT], [Resources.isStrictField, WebViewEvent.FLAG_OR_ABSENT], [Resources.idField, WebViewEvent.TEXT_OR_ABSENT]
+    ]),
     [WebViewEventKind.LinkPressed]: new Map([[Resources.addressField, WebViewEvent.TEXT]]),
     [WebViewEventKind.PageUsed]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.isPopUpField, WebViewEvent.FLAG_OR_ABSENT]]),
     [WebViewEventKind.NavigationRefused]: new Map([
@@ -72,6 +78,10 @@ export class WebViewEvent {
       [Resources.canRememberField, WebViewEvent.FLAG]
     ]),
     [WebViewEventKind.PermissionSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.AppLinkRequested]: new Map([
+      [Resources.idField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.schemeField, WebViewEvent.TEXT], [Resources.appField, WebViewEvent.TEXT]
+    ]),
+    [WebViewEventKind.AppLinkSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
     [WebViewEventKind.PermissionUsed]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),
     [WebViewEventKind.DevicesEnded]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),
     [WebViewEventKind.FilesGiven]: new Map([[Resources.originField, WebViewEvent.TEXT]]),

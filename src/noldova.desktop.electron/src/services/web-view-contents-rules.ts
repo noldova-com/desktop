@@ -9,6 +9,7 @@ import "@noldova/context.core";
 
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
+import { WebViewCertificateRefusal } from "../models/web-view-certificate-refusal.js";
 import { Resources } from "../resources.js";
 import { WebViewAbsentRule } from "./web-view-absent-rule.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
@@ -16,14 +17,32 @@ import type { WebViewPrintGuard } from "./web-view-print-guard.js";
 import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 
 export class WebViewContentsRules {
-  public static listen(contents: IWebViewContents, refuse: (request: string) => void): void {
+  public static listen(contents: IWebViewContents, refuse: (request: string) => void,
+    judge: (refusal: WebViewCertificateRefusal, isMainFrame: boolean) => Promise<boolean> | boolean = () => false): void {
     const prevent = (event: IPreventableEvent, request: string): void => {
       event.preventDefault();
       refuse(request);
     };
     contents.setWebRTCIPHandlingPolicy(Resources.webViewRtcPolicy);
     contents.on(Resources.willAttachWebviewEvent, event => prevent(event, Resources.nestedViewRequest));
-    contents.on(Resources.certificateErrorEvent, () => refuse(Resources.certificateRequest));
+    contents.on(Resources.certificateErrorEvent, (event, url, error, certificate, callback, isMainFrame = false) => {
+      const refusal = WebViewCertificateRefusal.read(url, error, certificate);
+      const judgement = !Object.isNull(refusal) && judge(refusal, isMainFrame);
+      if (judgement === false) {
+        refuse(Resources.certificateRequest);
+        return;
+      }
+      event.preventDefault();
+      if (judgement === true) {
+        callback(true);
+        return;
+      }
+      void judgement.then(isTrusted => {
+        if (!isTrusted)
+          refuse(Resources.certificateRequest);
+        callback(isTrusted);
+      });
+    });
     contents.on(Resources.selectClientCertificateEvent, (event, _url, _list, callback) => {
       prevent(event, Resources.certificateRequest);
       callback();

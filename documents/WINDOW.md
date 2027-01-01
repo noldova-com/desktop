@@ -585,7 +585,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Beside each format's field, a note shows the time Settings opened at using the text in the field.
   A blank format goes back to its default.
   Settings keeps a typed number or text with its error across page changes and searches until that edit is saved or the person takes it back.
-  Escape returns to the latest setting.
+  Enter and leaving the field check an edit even when the person typed the same value again.
+  Enter retries a failed save.
+  Pressing Enter again or leaving the field while the save is pending keeps the draft without sending it twice.
+  Retyping the pending text keeps it with its error if the save fails.
+  With no save pending, returning to the stored value drops the draft so later changes from another window appear.
   An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
@@ -597,7 +601,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   In a row too narrow for both, the checkbox goes under its field or slider, at the row's start, the kit's `--nol-space-2` gap below it.
   Checking it saves `null`; the field, or the slider, is then disabled, and the field shows no number, so a stored `null` reads as Unlimited.
   Unchecking it saves the last number the row showed, whether the checkbox, a reset or a new value turned Unlimited on, or, when it showed none, the default, or the minimum when the default is `null` too.
+- For muted modules and spelling languages, the window sends the original and changed selections together.
+  The runtime applies only the differences to the latest selection, so two windows can change different checkboxes without losing either edit.
 - A list setting's row lists its items in order, each with Edit and Remove named by the item, then Add item.
+  Each edit sends the list it started from with the changed list.
+  The runtime appends new items to the latest list and follows an edited or removed item by its text at the nearest position.
+  If that item is gone, the edit fails.
   Add item and Edit open a field in the item's place, with OK and Cancel at its end, and put the focus in it; Enter or OK saves the trimmed item, and Escape, Cancel or a blank item closes the field without a change, Escape not passing on.
   Closing the field takes the focus back to the item's Edit, or to Add item; Remove takes it to the next item's Remove, or to Add item after the last.
   When the item with the focus goes for another reason, the focus goes to Add item, so the next key never changes another item.
@@ -609,7 +618,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   `desktop.openAbout`, About with the app's name, opens Settings on it, enabled while Settings is registered.
   On Windows and Linux it's Help's last row; on macOS it's the first row of the app's menu, which brings the window used last to the front, also one that's minimized or hidden, and opens a window when none is open.
   On Windows and Linux, `desktop.quit` is File's last row, Exit on Windows and Quit on Linux, where its key is Ctrl+Q; it quits the app as macOS's own Quit does, asking first about work that still runs and unsaved text, and isn't offered on macOS.
-- Keyboard shortcuts lists every command with its owner and key, also one that doesn't apply right now; each change writes `desktop.keyBindings` whole, in one write.
+- Keyboard shortcuts lists every command with its owner and key, also one that doesn't apply right now; each edit sends the original and edited shortcuts in one request.
+  The runtime applies only the changed commands to the latest `desktop.keyBindings`, keeping other windows' changes and unreadable entries for other commands.
   A command that says it runs only with arguments, with `needsArguments` on its `CommandContribution`, has no row, neither there nor in the window's search, since a key can't give it any.
   Of Noldova Desktop's own commands, these are the ones that act on what a menu or a control names, such as Hide the toolbar or Move the tab to another group.
   While the person has a key on such a command, it keeps its row, so the key can be removed.
@@ -706,10 +716,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - When the person turns a module off in the window, from its checkbox, Settings or a reset, every open window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
   From then until the module is off, the views and dialogs of these modules take no input in any window, also in one that opens meanwhile, so nothing newer than the save can be typed; the rest of each window works on.
   When one fails or doesn't finish within 4 seconds, or a window doesn't answer within 5, they take input again and the module stays on while the window asks: it names each module that couldn't save its text, with the reason the module gave, or that it is still saving, or the window that doesn't answer, and offers Cancel, first and focused, and Turn off anyway.
-  Turn off anyway runs the save steps once more, and what fails then is asked about again unless the question named that module in that window.
+  Turn off anyway runs the save steps once more, and asks again, in a new dialog, unless every text that would be lost then was open in just that form when the question came: a text edited or begun since makes a new question.
   With more than one window open it also names the first window where that module couldn't save, without the app's name, and how many more there are.
   Cancel, or closing the window where the module was turned off before this is decided, writes nothing, and the module stays on.
-  While an update saves, a switch that isn't decided yet waits on.
+  While an update saves, a switch whose modules still save waits on, and an open question is taken back, with the module left on.
   While another question is open in the window, it doesn't ask: the module stays on, and the failure is reported as `desktop.saveFailed`.
   The window's checkbox shows the person's choice while the change runs, then the setting.
 
@@ -1057,7 +1067,8 @@ A web view needs no layer: it is a part of the page.
   Changes of one setting made in quick succession go to the runtime in turn, each after the one before is saved.
   Each setting shows the latest change while earlier saves finish, so the next change builds on it.
   If the last save fails and the field has no draft, the setting shows the value the runtime has again.
-  Unless a part's save failed, the window doesn't wait for that as it closes: it sends the last change of each setting at once, leaves out those between, and then answers that it may close.
+  Unless a part's save failed, the window sends each setting's last change at once and answers that it may close without waiting for the saves.
+  When the last change edits a list or checkbox selection, it sends the preceding changes in order too, since each edit starts from the previous value.
   The main process waits at most 5 seconds for each window's answer, unless a document is asking.
   It asks nothing of a window that hasn't been shown yet and whose page has neither painted nor reported unsaved text: the person has had nothing to change there, so a quit right after the start doesn't wait for a page that is still loading.
   A window part calls `registerUnsavedText()` for each draft and calls the returned function when it saves or discards that draft.
@@ -1074,7 +1085,12 @@ A web view needs no layer: it is a part of the page.
   With no registration, a timeout still permits closing.
 - A window part can keep the text of a draft on the device for the time its module can't save it, by passing `registerUnsavedText()` a function that reads the draft as a `KeptText`: a key of the module's own, the name the person knows it by, the text, and whether it has files, which aren't kept.
   The window first reads it when the window closes, the app quits or an update saves before it restarts: once a second while the save runs, and once more when the save ends with the text still unsaved.
-  From then on it goes on once a second for as long as a text is left, also after the person cancelled, and once more right before "Quit now" in the window's own dialog, so what is kept is what the person last typed.
+  From then on it goes on once a second for as long as a text is left, also after the person cancelled and for a text begun later.
+  Once nothing else is left before the app ends, also by "Quit now", every window is asked one last question: its page takes no more keys or pointer, writes every unsaved text again and answers whether none would be lost.
+  Only that answer counts, so the order of what the page reported or kept before doesn't matter; a text that couldn't be written or was edited after its copy, or no answer within 5 seconds, or 3 after "Quit now", from a page that reported unsaved text and didn't take it back, means that the text would be lost.
+  A page that reported none and doesn't answer doesn't hold the quit; keys pressed into a page that was already blocked can't be known.
+  A page that reports something after its answer is asked again, and while text would be lost, a dialog asks whether to quit the app without it and names the window when several are open, with Cancel as the default and "Quit anyway".
+  Cancel gives each window its input and its focus back and ends the attempt: no window is asked again for it, a late answer is dropped, and a later close or quit starts from nothing.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
   A read of a file in the device folder that fails is tried again twice, 50 ms apart; only a missing file counts as empty, and kept texts that still can't be read are never written over.
@@ -1087,7 +1103,11 @@ A web view needs no layer: it is a part of the page.
 - Once the documents allowed it, a quit or a close that isn't done after 2 seconds tells the person why, in a dialog of the window: the app is very busy and hasn't saved everything, and they can wait, end it now or cancel.
   The dialog goes away by itself when the quit or the close goes on, which it does only while nothing would be lost.
   While it says that unsaved text is lost, the quit or the close waits for the person's answer, also once the runtime answers or is gone, and goes on by itself once the page reports its text saved or cleared; the words and the default button change with that report.
-  "Quit now" waits for nothing except the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
+  Each question holds exactly the texts that would be lost, each by its registration and the number of its edits; a text registered without a function that reads it has no edits that the window can see.
+  A change of these, also in another window of the quit, makes a new question with a number of its own, in a new dialog with the focus on Cancel, so a press or a key that began on the old one can't answer it; an older "Quit now" is refused while something would be lost.
+  "Quit now" agrees to these texts only: when the last question's answers, or for "Close now" the window's last copy, leave any other text lost, the person is asked again.
+  Text that the person already agreed to lose with "Close anyway" brings no warning again while the app still waits; the busy notice then speaks only of the wait.
+  "Quit now" waits for nothing except the windows' last texts and then the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
   Cancel, Escape and closing the window that shows it end the quit and leave everything running; for a window's close they keep the window open.
   When that window is the last one, and the app doesn't stay without windows, its close only cancels the quit, and the window stays open.
   The request to stop stays on its way while the dialog is open, so a runtime that answers late still lets the quit go on by itself.
@@ -1113,3 +1133,7 @@ A web view needs no layer: it is a part of the page.
   It lifts Chromium's limit on GPU crashes, `disable-gpu-process-crash-limit`, from the first of those failures, and puts it back after a second when the process starts again.
   The GPU process stays a process of its own, in its sandbox.
 - An update never outweighs an unsaved change: a save that fails or doesn't settle stops the update, as [BUILD.md](BUILD.md#stopping-for-an-update) says.
+  The same holds for each window's layout: once the windows have saved, the main process writes the newest layout of each once more, through `writeWindowLayouts`, which answers only once it is on the disk, and tries a second time when that fails; a layout that comes meanwhile, of any window, is confirmed the same way before the update goes on.
+  A window whose tabs are moving to another one answers once the move is decided.
+  A window that wrote no layout since the last one known to be on the disk, or whose device has no identity and so never keeps one, has nothing to save.
+  A plain quit asks for none of this: it closes also when the layout couldn't be saved, and logs why.

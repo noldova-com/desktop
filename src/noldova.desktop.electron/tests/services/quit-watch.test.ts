@@ -390,4 +390,64 @@ export class QuitWatchTests {
       return Promise.resolve();
     });
   }
+
+  @TestMethod
+  public async givesEveryChangeOfWhatIsLostANewNumberAndTakesQuitNowOnlyForTheNewest(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      const agreed: boolean[] = [];
+      watched.watch.tellNow();
+      watched.watch.tellNow();
+      watched.host.losses = ["b 1"];
+      watched.watch.refresh();
+      watched.host.losses = ["a 1"];
+      watched.watch.refresh();
+      agreed.push(watched.watch.losesOnlyWhatWasAgreed);
+      const taken = [1, 2, null, 3].map(t => watched.watch.answer(watched.prompt, QuitChoice.QuitNow, t));
+      for (const losses of [["a 1"], [], ["a 2"], ["a 1", "b 1"]]) {
+        watched.host.losses = losses;
+        agreed.push(watched.watch.losesOnlyWhatWasAgreed);
+      }
+      watched.watch.tellNow();
+      await setImmediate();
+
+      Assert.areEqual("false,false,false,true", taken.join(","));
+      Assert.areEqual("false,true,true,false,false", agreed.join(","));
+      Assert.areEqual("3 notice Busy,notice Busy,notice Busy,none", `${watched.host.numbers} ${watched.prompt.shown.join(",")}`);
+    });
+  }
+
+  @TestMethod
+  public async takesAnOlderQuitNowWhenNothingIsLostAndAlwaysCancel(): Promise<void> {
+    for (const [losses, choice] of [[[], QuitChoice.QuitNow], [["b 1"], QuitChoice.Cancel]] as const)
+      await Watched.runAsync(async watched => {
+        watched.host.losses = ["a 1"];
+        watched.watch.tellNow();
+        watched.host.losses = losses;
+        watched.watch.refresh();
+        const isTaken = watched.watch.answer(watched.prompt, choice, 1);
+        await setImmediate();
+
+        Assert.areEqual(`true ${choice}`, `${isTaken} ${watched.chosen.join(",")}`);
+      });
+  }
+
+  @TestMethod
+  public async describesWhatWasNotSavedAgainOnceMoreIsLostAndNeverQuitsByItselfThen(): Promise<void> {
+    await Watched.runAsync(async watched => {
+      const asking = watched.watch.askAsync(QuitWatchTests.FAILURES);
+      watched.watch.hurry();
+      watched.watch.refresh();
+      const before = watched.prompt.shown.length;
+      watched.host.losses = ["b 1"];
+      watched.watch.refresh();
+      mock.timers.tick(60_000);
+      const shown = watched.state;
+      const isOldTaken = watched.watch.answer(watched.prompt, QuitChoice.QuitNow, 1);
+      watched.watch.answer(watched.prompt, QuitChoice.Cancel);
+
+      Assert.areEqual("1 false false", `${before} ${watched.watch.losesText} ${isOldTaken}`);
+      Assert.areEqual("notice Notes couldn't save,notice Notes couldn't save |  | false false", shown);
+      Assert.areEqual(QuitChoice.Cancel, await asking);
+    });
+  }
 }

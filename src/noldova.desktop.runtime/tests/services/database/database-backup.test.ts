@@ -402,7 +402,7 @@ export class DatabaseBackupTests {
     const keptHere = await DatabaseBackup.removeLeftoversAsync(folder.path, output, DatabaseBackupTests.REFUSAL_WAIT);
     local.release();
     await using holder = await BackupHolderFixture.startAsync(folder.path);
-    Assert.isTrue(holder.isHeld);
+    Assert.areEqual(BackupHolderFixture.HELD, holder.outcome);
 
     const keptThere = await DatabaseBackup.removeLeftoversAsync(folder.path, output, DatabaseBackupTests.REFUSAL_WAIT);
     await holder.killAsync();

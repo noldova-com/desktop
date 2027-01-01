@@ -41,7 +41,7 @@ export class UpdateMethodTests {
       const coordinating = await RuntimeHostFixture.callAsync(mainProcess, "main:2", ShellMethods.modules, null);
       const again = await RuntimeHostFixture.callAsync(mainProcess, "main:3", ShellMethods.update, new UpdateRequest(installation.folder).toJson());
 
-      Assert.areEqual("null", JSON.stringify(updating.payload));
+      Assert.areEqual("{\"update\":1}", JSON.stringify(updating.payload));
       Assert.areEqual(`${FailureCode.Updating}|Noldova Desktop Sample is preparing to install an update.`, `${late.failure?.code}|${late.failure?.message}`);
       Assert.isFalse(beforeSaving.hasFailed);
       Assert.areEqual(`${FailureCode.Updating}|Noldova Desktop Sample is preparing to install an update.`, `${second.failure?.code}|${second.failure?.message}`);

@@ -52,7 +52,7 @@ export class FakeElectron implements IElectron {
   public readonly tray: FakeTrayHost = new FakeTrayHost();
   public readonly shortcuts: FakeShortcutHost = new FakeShortcutHost();
   public readonly nativeUpdater: FakeNativeUpdater = new FakeNativeUpdater();
-  public readonly webViews: FakeWebViewEngine = new FakeWebViewEngine();
+  public readonly webViews: FakeWebViewEngine;
   public readonly safeStorage: FakeSecretStorageHost = new FakeSecretStorageHost();
   public readonly powerSaveBlocker: FakePowerSaveHost = new FakePowerSaveHost();
   public readonly powerMonitor: FakePowerMonitorHost = new FakePowerMonitorHost();
@@ -61,8 +61,10 @@ export class FakeElectron implements IElectron {
   public readonly covers: FakeWindowCover[] = [];
   public windowIdOffset: number = 0;
   public answersCloseAsks: boolean = true;
+  public readonly silentKeeps: Set<FakeMainProcessWindow> = new Set();
 
-  public constructor(hasLock: boolean = true, isPackaged: boolean = false) {
+  public constructor(hasLock: boolean = true, isPackaged: boolean = false, webViews: FakeWebViewEngine = new FakeWebViewEngine()) {
+    this.webViews = webViews;
     this.app = new FakeApplicationHost(hasLock, isPackaged);
     this.dialog.isAppReady = () => this.app.isReady;
     this.nativeUpdater.onInstall = () => {
@@ -89,7 +91,7 @@ export class FakeElectron implements IElectron {
     const window = new FakeMainProcessWindow(options, this.windows.length + 1, this.windowSession, this.windows.length + 1 + this.windowIdOffset);
     this.windows.push(window);
     window.webContents.onSent = (channel, values) => {
-      if (this.answersCloseAsks && channel === "desktop:closeRequest" && values[1] === "Ask")
+      if (channel === "desktop:closeRequest" && (this.answersCloseAsks && values[1] === "Ask" || !this.silentKeeps.has(window) && values[1] === "Keep"))
         queueMicrotask(() => {
           this.ipcMain.invoke("desktop:closeAnswer", { sender: { id: window.webContents.id }, senderFrame: { url: window.webContents.url, parent: null } }, values[0], true);
         });

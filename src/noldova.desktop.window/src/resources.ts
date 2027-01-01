@@ -826,6 +826,7 @@ export class Resources {
   public static readonly failuresField: string = "failures";
   public static readonly isKeptField: string = "isKept";
   public static readonly isSavingField: string = "isSaving";
+  public static readonly draftsField: string = "drafts";
   public static readonly iconField: string = "icon";
   public static readonly showsField: string = "shows";
   public static readonly shownField: string = "shown";
@@ -1263,6 +1264,7 @@ export class Resources {
   public static readonly webViewGuestSelector: string = ".nol-web-view-guest";
   public static readonly webViewFrameSelector: string = ".nol-web-view";
   public static readonly behindWebViewSelector: string = ".nol-web-view-behind";
+  public static readonly unfocusableWebViewSelector: string = `[inert], ${Resources.behindWebViewSelector}`;
   public static readonly regionVisibility: CheckVisibilityOptions = { visibilityProperty: true, opacityProperty: true };
   public static readonly tabbableSelector: string = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
   public static readonly groupsGroup: string = "desktop.groups";
@@ -1576,6 +1578,7 @@ export class Resources {
   public static readonly isWaitingField: string = "isWaiting";
   public static readonly isUpdateField: string = "isUpdate";
   public static readonly noticeField: string = "notice";
+  public static readonly numberField: string = "number";
   public static readonly paragraphsField: string = "paragraphs";
   public static readonly quitTextField: string = "quitText";
   public static readonly losesTextField: string = "losesText";
