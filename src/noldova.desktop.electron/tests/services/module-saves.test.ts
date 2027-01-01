@@ -87,7 +87,7 @@ export class ModuleSavesTests {
     const order = second.webContents.sent.map(t => t[0]).filter(t => t === "desktop:heldModules" || t === "desktop:updateSaveRequest").slice(0, 2);
     const held = [first, second].map(t => JSON.stringify(ModuleSavesTests.invoke(electron, t, "desktop:readHeldModules")));
     if (end === "release")
-      Assert.isTrue(ModuleSavesTests.invoke(electron, first, "desktop:releaseModules", "notes"));
+      Assert.areEqual(true, ModuleSavesTests.invoke(electron, first, "desktop:releaseModules", "notes"));
     else if (end === "close")
       first.destroy();
     else
