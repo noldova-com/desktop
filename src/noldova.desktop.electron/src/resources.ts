@@ -59,6 +59,7 @@ export class Resources {
   public static readonly forgetKeptTextChannel: string = "desktop:forgetKeptText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
+  public static readonly saveModulesChannel: string = "desktop:saveModules";
   public static readonly startupStateChannel: string = "desktop:startupState";
   public static readonly readStartupChannel: string = "desktop:readStartup";
   public static readonly startupActionChannel: string = "desktop:startupAction";
@@ -2238,6 +2239,7 @@ export class Resources {
     updateFailure: Resources.updateFailureChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
     updateSaveRequest: Resources.updateSaveRequestChannel,
+    saveModules: Resources.saveModulesChannel,
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,

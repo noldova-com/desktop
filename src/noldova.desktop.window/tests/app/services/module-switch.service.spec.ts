@@ -8,17 +8,20 @@
 
 import { TestBed } from "@angular/core/testing";
 
+import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { ModuleState, ModuleStatus, QualifiedName, SettingDefinition, SettingLocality, SettingType } from "@noldova/desktop.protocol";
 
+import { Confirmation } from "../../../src/app/models/confirmation";
 import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens";
+import { ConfirmationService } from "../../../src/app/services/confirmation.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 
 describe("ModuleSwitchService", () => {
   let calls: string[];
-  let isSaved: boolean;
+  let problems: readonly string[];
   let saving: Promise<void>;
   let confirming: Promise<void>;
 
@@ -29,7 +32,7 @@ describe("ModuleSwitchService", () => {
 
   beforeEach(() => {
     calls = [];
-    isSaved = true;
+    problems = [];
     saving = Promise.resolve();
     confirming = Promise.resolve();
     TestBed.configureTestingModule({
@@ -48,10 +51,13 @@ describe("ModuleSwitchService", () => {
         },
         {
           provide: ModuleSwitchTokens.saver, useValue: {
-            saveModulesAsync: async (moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string): Promise<boolean> => {
-              calls.push(`save ${[...moduleIds].join(",")}: ${formatFailed("Clock")}`);
+            saveToTurnOffAsync: async (moduleIds: ReadonlySet<string>, moduleName: string): Promise<readonly string[]> => {
+              calls.push(`save ${[...moduleIds].join(",")} for ${moduleName}`);
               await saving;
-              return isSaved;
+              return problems;
+            },
+            reportSaveFailed: (moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void => {
+              calls.push(`report ${[...moduleIds].join(",")}: ${formatFailed("Clock")}: ${text}`);
             }
           }
         }
@@ -65,18 +71,64 @@ describe("ModuleSwitchService", () => {
     ]);
   });
 
-  it("saves a module and every module that needs it before it writes false to the module's switch, and writes nothing when a save fails", async () => {
+  it("saves a module and every module that needs it before it writes false to the module's switch", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
 
     await switches.setAsync("clock.enabled", false);
-    isSaved = false;
-    await switches.setAsync("clock.enabled", false);
 
-    expect(calls).toEqual([
-      "save clock,alarm,snooze: Clock couldn't save, so nothing was turned off",
-      "set clock.enabled false",
-      "save clock,alarm,snooze: Clock couldn't save, so nothing was turned off"
-    ]);
+    expect(calls).toEqual(["save clock,alarm,snooze for clock", "set clock.enabled false"]);
+  });
+
+  it("asks when a save fails, naming each problem, and turns the module off only when the person says so", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    problems = ["Clock couldn't save its text. The disk is full.", "Alarm couldn't save its text in the window \"Plan\"."];
+
+    for (const isConfirmed of [false, true]) {
+      const off = switches.setAsync("clock.enabled", false);
+      await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+      expect(confirmations.question()).toEqual(new Confirmation("Turn off clock?",
+        "Clock couldn't save its text. The disk is full. Alarm couldn't save its text in the window \"Plan\". If you turn it off anyway, that text can be lost.", "Turn off anyway", true));
+      expect(calls.filter(t => t.startsWith("set "))).toEqual([]);
+      confirmations.answer(isConfirmed);
+      await off;
+    }
+
+    expect(calls).toEqual(["save clock,alarm,snooze for clock", "save clock,alarm,snooze for clock", "set clock.enabled false"]);
+  });
+
+  it("leaves the module on and reports why while another question is open", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    const other = confirmations.confirmAsync(new Confirmation("Move Plan?", "Its form is lost.", "Move"), new AbortController().signal);
+    problems = ["Clock couldn't save its text. The disk is full."];
+
+    await switches.setAsync("clock.enabled", false);
+    confirmations.answer(true);
+
+    expect(await other).toBe(true);
+    expect(calls).toEqual(["save clock,alarm,snooze for clock", "report clock: Clock couldn't save, so nothing was turned off: Clock couldn't save its text. The disk is full."]);
+  });
+
+  it("takes a question without an answer back when the window closes, sending only a change made after it", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    problems = ["Clock couldn't save its text. The disk is full."];
+
+    const alone = switches.setAsync("clock.enabled", false);
+    await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+    switches.sendQueued();
+    const isOpen = !Object.isNull(confirmations.question());
+    await alone;
+    const sent = calls.filter(t => t.startsWith("set "));
+    const off = switches.setAsync("clock.enabled", false);
+    const on = switches.setAsync("clock.enabled", true);
+    await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+    switches.sendQueued();
+    await Promise.all([off, on]);
+
+    expect([isOpen, sent]).toEqual([false, []]);
+    expect(calls.filter(t => t.startsWith("set "))).toEqual(["set clock.enabled true"]);
   });
 
   it("ends with a module on when it is switched off and on again before its saves finish, writing each change in turn", async () => {
@@ -93,8 +145,8 @@ describe("ModuleSwitchService", () => {
     release();
     await Promise.all([off, on]);
 
-    expect(beforeSaved).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off"]);
-    expect(calls).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off", "set clock.enabled false", "set clock.enabled true"]);
+    expect(beforeSaved).toEqual(["save clock,alarm,snooze for clock"]);
+    expect(calls).toEqual(["save clock,alarm,snooze for clock", "set clock.enabled false", "set clock.enabled true"]);
   });
 
   it("sends each setting's last queued change at once when asked, without its save or its confirmation, leaves out those between, and sends nothing again later", async () => {
@@ -139,7 +191,7 @@ describe("ModuleSwitchService", () => {
 
     await expect(off).rejects.toThrow("The save broke.");
     await on;
-    expect(calls).toEqual(["save clock,alarm,snooze: Clock couldn't save, so nothing was turned off", "set clock.enabled true"]);
+    expect(calls).toEqual(["save clock,alarm,snooze for clock", "set clock.enabled true"]);
   });
 
   it("tells each setting's last value given while its changes are on their way, a reset's default included, and none once they have ended or failed", async () => {
@@ -166,7 +218,7 @@ describe("ModuleSwitchService", () => {
   });
 
   it("writes true, and any setting that is no module's switch, without saving", async () => {
-    isSaved = false;
+    problems = ["Clock couldn't save."];
     const switches = TestBed.inject(ModuleSwitchService);
 
     await switches.setAsync("clock.enabled", true);
@@ -180,14 +232,17 @@ describe("ModuleSwitchService", () => {
 
     await switches.resetAsync(define("snooze.enabled", false));
     await switches.resetAsync(define("clock.enabled", true));
-    isSaved = false;
-    await switches.resetAsync(define("snooze.enabled", false));
+    problems = ["Clock couldn't save."];
+    const refused = switches.resetAsync(define("snooze.enabled", false));
+    await vi.waitFor(() => expect(TestBed.inject(ConfirmationService).question()).not.toBeNull());
+    TestBed.inject(ConfirmationService).answer(false);
+    await refused;
 
     expect(calls).toEqual([
-      "save snooze: Clock couldn't save, so nothing was turned off",
+      "save snooze for snooze",
       "reset snooze.enabled",
       "reset clock.enabled",
-      "save snooze: Clock couldn't save, so nothing was turned off"
+      "save snooze for snooze"
     ]);
   });
 });

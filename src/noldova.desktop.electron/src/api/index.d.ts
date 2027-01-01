@@ -11680,7 +11680,8 @@ export declare class UpdateSaveCoordinator {
   /**
    * Creates the coordinator.
    *
-   * @param send Sends a save request with its id to the window; returns `false` when the window is gone.
+   * @param send Sends a save request with its id to the window, with the modules it is about, or `null` for all of them;
+   * returns `false` when the window is gone.
    * @param timeout How long to wait for an answer, in milliseconds; a positive integer.
    * @throws ArgumentOutOfRangeException synchronously when the timeout is not a positive integer.
    * @example
@@ -11690,7 +11691,7 @@ export declare class UpdateSaveCoordinator {
    * export const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(() => true, 5000);
    * ```
    */
-  public constructor(send: (requestId: string) => boolean, timeout: number);
+  public constructor(send: (requestId: string, moduleIds: readonly string[] | null) => boolean, timeout: number);
 
   /**
    * Asks the window to save.
@@ -11708,6 +11709,23 @@ export declare class UpdateSaveCoordinator {
    * ```
    */
   public requestAsync(window: number): Promise<readonly string[]>;
+
+  /**
+   * Asks the window to save some modules' unsaved work, as before one of them is turned off.
+   *
+   * @param moduleIds The ids of the modules to save.
+   * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text: the
+   * window's own list, or one failure without a name and a reason when it did not answer in time; empty when everything
+   * saved or the window is gone, since it then holds nothing any more.
+   * @example
+   * ```ts
+   * import { type SaveFailure, UpdateSaveCoordinator } from "@noldova/desktop.electron";
+   *
+   * const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(t => coordinator.answer(t, []), 5000);
+   * export const failures: readonly SaveFailure[] = await coordinator.requestModulesAsync(["notes"]);
+   * ```
+   */
+  public requestModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]>;
 
   /**
    * Takes the window's answer to a request.
@@ -12140,6 +12158,23 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public saveAsync(): Promise<boolean>;
+
+  /**
+   * Asks the window's page to save the window parts of modules that are about to be turned off.
+   *
+   * @param moduleIds The ids of the modules.
+   * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text; empty
+   * when everything saved, or when the window has shown nothing yet and holds no unsaved text.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export async function canTurnOffAsync(open: OpenWindow): Promise<boolean> {
+   *   return (await open.saveModulesAsync(["clock"])).length === 0;
+   * }
+   * ```
+   */
+  public saveModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]>;
 
   /**
    * Whether the person is already told why this window isn't closed yet, as {@link ICloseGuard.coverAsync} says.

@@ -703,8 +703,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It deactivates, dependents first, the window parts of the modules that are no longer active, and activates, in module order, those of the modules that became active; every other part stays as it is, without `reconnectAsync`, and a part that failed for its own reasons is not tried again.
   It also reads the runtime's commands again, and tells each part it kept, through `onDependencyChanged`, that an optional dependency turned off right after that dependency's part deactivates, or, for one without a window part, once the parts that stop have deactivated, and which turned on once every part is active.
 - Before it deactivates a part, the window runs the part's save steps, as on closing; a failed save is reported, and the part deactivates all the same, since the runtime has already turned its module off.
-- When the person turns a module off in the window, from its checkbox, Settings or a reset, the window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
-  When one fails, it writes nothing and the module stays on; the failure is reported as `desktop.saveFailed`.
+- When the person turns a module off in the window, from its checkbox, Settings or a reset, every open window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
+  When one fails or doesn't finish within 4 seconds, or a window doesn't answer within 5, the module stays on while the window asks: it names each module that couldn't save its text, with the reason the module gave, and offers Cancel, first and focused, and Turn off anyway.
+  With more than one window open it also names the first window where that module couldn't save, without the app's name, and how many more there are.
+  Cancel, or closing the window that asks, writes nothing, and the module stays on.
+  While another question is open in the window, it doesn't ask: the module stays on, and the failure is reported as `desktop.saveFailed`.
   The window's checkbox shows the person's choice while the change runs, then the setting.
 
 ## Several windows

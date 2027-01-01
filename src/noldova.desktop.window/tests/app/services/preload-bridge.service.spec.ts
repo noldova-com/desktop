@@ -28,6 +28,7 @@ import type { QuitQuestion } from "../../../src/app/models/quit-question";
 import { SaveFailure } from "../../../src/app/models/save-failure";
 import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { WindowPoint } from "../../../src/app/models/window-point";
+import { WindowSaveFailures } from "../../../src/app/models/window-save-failures";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
@@ -59,6 +60,7 @@ describe("PreloadBridgeService", () => {
     forgetKeptText: (): Promise<boolean> => Promise.resolve(true),
     onUpdateSaveRequest: (): (() => void) => () => undefined,
     answerUpdateSave: (): Promise<boolean> => Promise.resolve(true),
+    saveModules: (): Promise<unknown> => Promise.resolve([]),
     readStartup: (): Promise<unknown> => Promise.resolve(null),
     onStartup: (): (() => void) => () => undefined,
     actOnStartup: (): Promise<boolean> => Promise.resolve(true),
@@ -200,6 +202,7 @@ describe("PreloadBridgeService", () => {
     ["no forgetKeptText", { ...complete, forgetKeptText: null }],
     ["no onUpdateSaveRequest", { ...complete, onUpdateSaveRequest: null }],
     ["no answerUpdateSave", { ...complete, answerUpdateSave: null }],
+    ["no saveModules", { ...complete, saveModules: null }],
     ["no readStartup", { ...complete, readStartup: null }],
     ["no onStartup", { ...complete, onStartup: null }],
     ["no actOnStartup", { ...complete, actOnStartup: null }],
@@ -377,6 +380,20 @@ describe("PreloadBridgeService", () => {
     expect(await service.holdCloseAsync("quit")).toBe(true);
     expect(await service.setUnsavedTextAsync(true)).toBe(true);
     expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]]]);
+  });
+
+  it("asks for modules' saves in the other windows and refuses an answer that is no list of windows", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false }] }, { title: "Note", failures: [] }];
+
+    expect(await service.saveModulesElsewhereAsync(["notes", "tasks"]))
+      .toEqual([new WindowSaveFailures("Plan", [new SaveFailure("Notes", "The disk is full.", false)]), new WindowSaveFailures("Note", [])]);
+    bridge.moduleSaveProblems = null;
+    await expect(service.saveModulesElsewhereAsync(["notes"])).rejects.toBeInstanceOf(PreloadBridgeException);
+    bridge.moduleSaveProblems = [{ title: "Plan", failures: null }];
+    await expect(service.saveModulesElsewhereAsync(["notes"])).rejects.toThrow();
+    expect(bridge.modulesSaved).toEqual(["notes,tasks", "notes", "notes"]);
   });
 
   it("hands unsaved texts over, reads the kept ones and forgets one", async () => {

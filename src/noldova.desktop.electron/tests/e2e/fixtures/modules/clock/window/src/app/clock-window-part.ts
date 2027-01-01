@@ -14,12 +14,14 @@ import {
 
 export class ClockWindowPart implements IWindowPart {
   public static readonly failureKey: string = "noldova-desktop.fixture.clock.failWindowPart";
+  public static readonly saveFailureKey: string = "noldova-desktop.fixture.clock.failSave";
 
   public readonly moduleId: string = "clock";
 
   public async activateAsync(context: IWindowPartContext): Promise<void> {
     if (!Object.isNull(localStorage.getItem(ClockWindowPart.failureKey)))
       throw new Error("The clock's window part was asked to fail.");
+    context.registerSave(() => Object.isNull(sessionStorage.getItem(ClockWindowPart.saveFailureKey)) ? Promise.resolve() : Promise.reject(new Error("The disk is full.")));
     context.registerView(new ViewContribution("clock.face", "Clock", "schedule", DockSide.Right, true,
       () => import("./components/clock-face/clock-face.component").then(t => t.ClockFaceComponent)));
     context.registerCommand(new CommandContribution("clock.showFace", "Show the clock face", null, null, async () => {

@@ -12,6 +12,7 @@ import { TestBed } from "@angular/core/testing";
 import { KeptText, NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
 
 import { WindowPartFailureException } from "../../../src/app/exceptions/window-part-failure.exception";
+import { ProductName } from "../../../src/app/models/product-name";
 import { SaveFailure } from "../../../src/app/models/save-failure";
 import { ClosingService } from "../../../src/app/services/closing.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
@@ -23,6 +24,7 @@ import { FailureFixture } from "../../fixtures/failure.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
 describe("ClosingService", () => {
+  const title = document.title;
   let bridge: PreloadBridgeFixture;
   let errors: unknown[];
   let saves: Map<string, (() => Promise<void>)[]>;
@@ -50,6 +52,7 @@ describe("ClosingService", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    document.title = title;
     PreloadBridgeFixture.remove();
   });
 
@@ -237,6 +240,49 @@ describe("ClosingService", () => {
     saves.set("notes", [() => Promise.resolve()]);
 
     expect(await TestBed.inject(ClosingService).saveForUpdateAsync()).toEqual([]);
+  });
+
+  it("names no window before a module is turned off when only one is open, and one more window in the singular", async () => {
+    saves.set("notes", [() => Promise.reject(new Error("The disk is full."))]);
+    const closing = TestBed.inject(ClosingService);
+    document.title = "Note 1";
+
+    const alone = await closing.saveToTurnOffAsync(new Set(["notes"]), "Notes");
+    bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false }] }];
+    const both = await closing.saveToTurnOffAsync(new Set(["notes"]), "Notes");
+
+    expect([alone, both]).toEqual([["Notes couldn't save its text. The disk is full."],
+      ["Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full."]]);
+  });
+
+  it("names what could not save before a module is turned off, here and in the other windows, without posting anything", async () => {
+    vi.useFakeTimers();
+    const full = new Error("The disk is full");
+    saves.set("notes", [() => Promise.reject(full)]);
+    saves.set("tasks", [() => new Promise<void>(() => undefined)]);
+    saves.set("clock", [() => Promise.resolve()]);
+    saves.set("other", [() => Promise.reject(new Error("It isn't asked."))]);
+    const failure = (title: string, text: string): object => ({ title, text, isKept: false });
+    bridge.moduleSaveProblems = [
+      { title: `Plan — ${ProductName.current}`, failures: [failure("Notes", "Why?"), failure("", "")] },
+      { title: ProductName.current, failures: [failure("Notes", "Why?"), failure("Clock", "Is it late?")] },
+      { title: "Empty", failures: [] }
+    ];
+    document.title = `Note 1 — ${ProductName.current}`;
+
+    const saving = TestBed.inject(ClosingService).saveToTurnOffAsync(new Set(["notes", "tasks", "clock"]), "Alarm");
+    await vi.advanceTimersByTimeAsync(4000);
+
+    expect(await saving).toEqual([
+      "Notes couldn't save its text in the window \"Note 1\" and 2 more windows. The disk is full.",
+      "Tasks couldn't save its text in the window \"Note 1\".",
+      "Alarm couldn't save its text in the window \"Plan\".",
+      `Clock couldn't save its text in the window "${ProductName.current}". Is it late?`
+    ]);
+    expect(bridge.modulesSaved).toEqual(["notes,tasks,clock"]);
+    expect(errors.map(t => t instanceof WindowPartFailureException ? [t.moduleId, t.cause] : t)).toEqual([["notes", full]]);
+    expect(bridge.errorsLogged).toEqual([["tasks", "Its window part did not finish saving within 4 seconds before a module was turned off; the person is asked."]]);
+    expect(posts()).toEqual([]);
   });
 
   it("saves only the named modules' parts, without the layout, and says whether none of their saves failed", async () => {

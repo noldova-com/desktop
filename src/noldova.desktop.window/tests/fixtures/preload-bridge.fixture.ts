@@ -25,7 +25,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly updateFailureListeners: Set<(reason: unknown) => void> = new Set();
   private readonly updateListeners: Set<(state: unknown) => void> = new Set();
   private readonly fieldMenuListeners: Set<(request: unknown) => void> = new Set();
-  private readonly updateSaveListeners: Set<(requestId: string) => void> = new Set();
+  private readonly updateSaveListeners: Set<(requestId: string, moduleIds?: readonly string[]) => void> = new Set();
   private readonly trayListeners: Set<(isAvailable: unknown) => void> = new Set();
   private readonly blockListeners: Set<(isBlocked: unknown) => void> = new Set();
   private readonly fullScreenListeners: Set<(isFullScreen: unknown) => void> = new Set();
@@ -67,6 +67,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly keepAnswers: Promise<boolean>[] = [];
   public keptTexts: unknown = [];
   public readonly updateSaveAnswers: string[] = [];
+  public readonly modulesSaved: string[] = [];
+  public moduleSaveProblems: unknown = [];
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
   public trayAvailable: Promise<unknown> = Promise.resolve(true);
@@ -268,14 +270,19 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
-  public onUpdateSaveRequest(listener: (requestId: string) => void): () => void {
+  public onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void {
     this.updateSaveListeners.add(listener);
     return () => this.updateSaveListeners.delete(listener);
   }
 
-  public answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean> {
-    this.updateSaveAnswers.push(`${requestId}:${problems.join("|")}`);
+  public answerUpdateSave(requestId: string, problems: readonly unknown[]): Promise<boolean> {
+    this.updateSaveAnswers.push(`${requestId}:${problems.map(t => Object.isString(t) ? t : JSON.stringify(t)).join("|")}`);
     return Promise.resolve(true);
+  }
+
+  public saveModules(moduleIds: readonly string[]): Promise<unknown> {
+    this.modulesSaved.push(moduleIds.join(","));
+    return Promise.resolve(this.moduleSaveProblems);
   }
 
   public readStartup(): Promise<unknown> {
@@ -1004,9 +1011,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
       listener(state);
   }
 
-  public requestUpdateSave(requestId: string): void {
+  public requestUpdateSave(requestId: string, moduleIds?: readonly string[]): void {
     for (const listener of this.updateSaveListeners)
-      listener(requestId);
+      listener(requestId, moduleIds);
   }
 
   public requestClose(requestId: string, kind: string = "Close"): void {

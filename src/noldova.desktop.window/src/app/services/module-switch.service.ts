@@ -12,9 +12,11 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { SettingDefinition } from "@noldova/desktop.protocol";
 
+import { Confirmation } from "../models/confirmation.js";
 import { ModuleSwitchTokens } from "../models/module-switch-tokens.js";
 import { QueuedSettingChange } from "../models/queued-setting-change.js";
 import { Resources } from "../../resources.js";
+import { ConfirmationService } from "./confirmation.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { SettingsService } from "./settings.service.js";
 
@@ -22,7 +24,9 @@ import { SettingsService } from "./settings.service.js";
 export class ModuleSwitchService {
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly settings: SettingsService = inject(SettingsService);
+  private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
+  private readonly questions: Map<string, AbortController> = new Map<string, AbortController>();
   private readonly changes: Map<string, QueuedSettingChange[]> = new Map<string, QueuedSettingChange[]>();
   private readonly ends: Map<string, Promise<void>> = new Map<string, Promise<void>>();
   private readonly pendingValues: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
@@ -42,10 +46,12 @@ export class ModuleSwitchService {
   }
 
   public sendQueued(): void {
-    for (const changes of this.changes.values()) {
+    for (const [name, changes] of this.changes) {
+      this.questions.get(name)?.abort();
       for (const change of changes.slice(0, -1))
         change.drop();
-      changes.at(-1)?.sendAsync().catch(() => undefined);
+      if (changes.length > 1 || !this.questions.has(name))
+        changes.at(-1)?.sendAsync().catch(() => undefined);
     }
   }
 
@@ -73,6 +79,25 @@ export class ModuleSwitchService {
     for (const other of modules)
       if (other.dependencies.some(t => reached.has(t)))
         reached.add(other.id);
-    return await this.injector.get(ModuleSwitchTokens.saver).saveModulesAsync(reached, t => Resources.formatPartSaveFailedStayedOn(t));
+    const saver = this.injector.get(ModuleSwitchTokens.saver);
+    const problems = await saver.saveToTurnOffAsync(reached, module.displayName);
+    if (problems.length === 0)
+      return true;
+    if (Object.isNull(this.confirmations.question()))
+      return await this.confirmAsync(name, module.displayName, problems);
+    saver.reportSaveFailed(new Set([module.id]), t => Resources.formatPartSaveFailedStayedOn(t), problems.join(" "));
+    return false;
+  }
+
+  private async confirmAsync(name: string, moduleName: string, problems: readonly string[]): Promise<boolean> {
+    const ending = new AbortController();
+    this.questions.set(name, ending);
+    try {
+      return await this.confirmations.confirmAsync(
+        new Confirmation(Resources.formatTurnOffTitle(moduleName), Resources.formatTurnOffText(problems), Resources.turnOffAnyway, true), ending.signal);
+    }
+    finally {
+      this.questions.delete(name);
+    }
   }
 }

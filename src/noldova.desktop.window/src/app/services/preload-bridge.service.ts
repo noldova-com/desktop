@@ -59,6 +59,7 @@ import { UpdateState } from "../models/update-state.js";
 import { WebViewPageCheck } from "../models/web-view-page-check.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { WindowPoint } from "../models/window-point.js";
+import { WindowSaveFailures } from "../models/window-save-failures.js";
 import { Resources } from "../../resources.js";
 import { FullScreenExitService } from "./full-screen-exit.service.js";
 import { IssuedFileGrantsReader } from "./issued-file-grants.reader.js";
@@ -129,7 +130,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public answerCloseAsync(requestId: string, isSaved: boolean, failures: readonly SaveFailure[]): Promise<boolean> {
-    return this.bridge.answerClose(requestId, isSaved, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept })));
+    return this.bridge.answerClose(requestId, isSaved, PreloadBridgeService.listFailures(failures));
   }
 
   public holdCloseAsync(requestId: string): Promise<boolean> {
@@ -156,12 +157,23 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.forgetKeptText(moduleId, key);
   }
 
-  public onUpdateSaveRequest(listener: (requestId: string) => void): () => void {
+  public onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void {
     return this.bridge.onUpdateSaveRequest(listener);
   }
 
   public answerUpdateSaveAsync(requestId: string, problems: readonly string[]): Promise<boolean> {
     return this.bridge.answerUpdateSave(requestId, problems);
+  }
+
+  public answerModuleSaveAsync(requestId: string, failures: readonly SaveFailure[]): Promise<boolean> {
+    return this.bridge.answerUpdateSave(requestId, PreloadBridgeService.listFailures(failures));
+  }
+
+  public async saveModulesElsewhereAsync(moduleIds: readonly string[]): Promise<readonly WindowSaveFailures[]> {
+    const windows = await this.bridge.saveModules(moduleIds);
+    if (!Array.isArray(windows))
+      throw new PreloadBridgeException();
+    return windows.map(t => WindowSaveFailures.fromJson(t));
   }
 
   public async readStartupAsync(): Promise<StartupState> {
@@ -1005,6 +1017,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.forgetKeptText))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateSaveRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerUpdateSave))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.saveModules))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnStartup))) &&
@@ -1134,6 +1147,10 @@ export class PreloadBridgeService extends ClipboardWriter {
       [Resources.heightField]: place.height,
       [Resources.hasKeyboardField]: hasKeyboard
     };
+  }
+
+  private static listFailures(failures: readonly SaveFailure[]): readonly { title: string; text: string; isKept: boolean }[] {
+    return failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept }));
   }
 
   private static memberOf(value: object, name: string): unknown {

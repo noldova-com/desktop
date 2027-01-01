@@ -53,4 +53,34 @@ test.describe("module switch", () => {
     await expect(states).toHaveText(["Active", "Active", "Active", "Active", "Active", "Active"]);
     await expect(detail.locator(".nol-modules-fact-switch").getByRole("checkbox", { name: switchName })).toBeChecked();
   });
+
+  test("a module that can't save in another window stays on until the person turns it off anyway", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const opened = mainProcess.application.waitForEvent("window");
+    await window.keyboard.press("ControlOrMeta+Shift+N");
+    const second = await opened;
+    const faces = [window, second].map(t => t.locator("[data-fixture-content=clock-face]"));
+    for (const face of faces)
+      await expect(face).toHaveText(/^The runtime's time is /);
+    await second.evaluate(() => sessionStorage.setItem("noldova-desktop.fixture.clock.failSave", "true"));
+    await SettingsFixture.openPageAsync(window, "Clock");
+    const box = window.locator("nol-settings").getByRole("checkbox", { name: switchName });
+    const question = window.getByRole("dialog", { name: "Turn off Clock?" });
+
+    await box.click();
+    await expect(question).toContainText(/Clock couldn't save its text in the window "[^—]+"\. The disk is full\. If you turn it off anyway, that text can be lost\./);
+    await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await mainProcess.checkpointAsync("module-off-unsaved");
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(box).toBeChecked();
+    for (const face of faces)
+      await expect(face).toHaveText(/^The runtime's time is /);
+
+    await box.click();
+    await question.getByRole("button", { name: "Turn off anyway" }).click();
+    for (const face of faces)
+      await expect(face).toHaveCount(0);
+    await expect(box).not.toBeChecked();
+    expect(mainProcess.acceptFailures(/Window error in clock: |^renderer: ERROR WindowPartSaveFailedException: /).length).toBeGreaterThan(0);
+  });
 });

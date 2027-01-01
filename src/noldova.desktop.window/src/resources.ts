@@ -19,6 +19,7 @@ import { TabSetColor } from "./app/enums/tab-set-color.js";
 import { DockSide } from "./app/enums/dock-side.js";
 import { PageAddress } from "./app/enums/page-address.js";
 import { PanelEdge } from "./app/enums/panel-edge.js";
+import { PartSaveOccasion } from "./app/enums/part-save-occasion.js";
 import { SplitAxis } from "./app/enums/split-axis.js";
 import { ToolbarMove } from "./app/enums/toolbar-move.js";
 
@@ -822,6 +823,8 @@ export class Resources {
   public static readonly extensionsField: string = "extensions";
   public static readonly folderField: string = "folder";
   public static readonly titleField: string = "title";
+  public static readonly failuresField: string = "failures";
+  public static readonly isKeptField: string = "isKept";
   public static readonly iconField: string = "icon";
   public static readonly showsField: string = "shows";
   public static readonly shownField: string = "shown";
@@ -965,6 +968,9 @@ export class Resources {
   public static readonly moveQuestionManyTitle: string = "Move the tabs to another window?";
   public static readonly moveQuestionManyText: string = "These tabs load again there:";
   public static readonly moveQuestionConfirm: string = "Move";
+  public static readonly sentenceEndPattern: RegExp = /[.!?]$/u;
+  public static readonly turnOffAnyway: string = "Turn off anyway";
+  public static readonly turnOffLoss: string = "If you turn it off anyway, that text can be lost.";
   public static readonly moveDownloadQuestion: string = "This window closes once its last tab has moved, and a download that isn’t finished stops.";
   public static readonly moveLosses: ReadonlyMap<WebViewSleepAnswer, string> = new Map([
     [WebViewSleepAnswer.DevicesInUse, "A call or a recording in it ends."],
@@ -1876,16 +1882,15 @@ export class Resources {
     return `Its window part failed to save after ${productName} stopped waiting for it.`;
   }
 
-  public static formatWindowPartSaveUnfinished(productName: string): string {
-    return `Its window part did not finish saving within ${Resources.partSaveTimeout / 1000} seconds while ${productName} was closing; ${productName} closed without it.`;
+  public static formatWindowPartSaveUnfinished(occasion: PartSaveOccasion, productName: string): string {
+    const end = occasion === PartSaveOccasion.Close ? `while ${productName} was closing; ${productName} closed without it`
+      : occasion === PartSaveOccasion.Update ? `while ${productName} was preparing to install an update; the update stopped`
+      : "before a module was turned off; the person is asked";
+    return `Its window part did not finish saving within ${Resources.partSaveTimeout / 1000} seconds ${end}.`;
   }
 
   public static formatWindowPartSaveFailedForUpdate(productName: string): string {
     return `Its window part failed to save while ${productName} was preparing to install an update.`;
-  }
-
-  public static formatWindowPartSaveUnfinishedForUpdate(productName: string): string {
-    return `Its window part did not finish saving within ${Resources.partSaveTimeout / 1000} seconds while ${productName} was preparing to install an update; the update stopped.`;
   }
 
   public static formatLogFolderNotOpenedText(productName: string): string {
@@ -2194,6 +2199,21 @@ export class Resources {
     return `${moduleName} couldn't save, so nothing was turned off`;
   }
 
+  public static formatTurnOffProblem(moduleName: string, windows: readonly string[], reason: string): string {
+    const others = windows.length - 1;
+    const more = others > 0 ? ` and ${others} more ${others === 1 ? "window" : "windows"}` : String.empty;
+    const problem = `${moduleName} couldn't save its text${windows.length === 0 ? String.empty : ` in the window "${windows[0]}"${more}`}.`;
+    return String.isNullOrWhitespace(reason) ? problem : `${problem} ${reason}${Resources.sentenceEndPattern.test(reason) ? String.empty : "."}`;
+  }
+
+  public static formatTurnOffTitle(moduleName: string): string {
+    return `Turn off ${moduleName}?`;
+  }
+
+  public static formatTurnOffText(problems: readonly string[]): string {
+    return `${problems.join(" ")} ${Resources.turnOffLoss}`;
+  }
+
   public static formatPartSaveFailedBeforeStop(moduleName: string): string {
     return `${moduleName} couldn't save before it stopped`;
   }
@@ -2224,6 +2244,11 @@ export class Resources {
 
   public static formatWindowTitle(productName: string, title: string): string {
     return `${title} — ${productName}`;
+  }
+
+  public static formatWindowName(productName: string, windowTitle: string): string {
+    const end = Resources.formatWindowTitle(productName, String.empty);
+    return windowTitle.endsWith(end) ? windowTitle.slice(0, -end.length) : windowTitle;
   }
 
   public static formatMoreWork(count: number): string {

@@ -1,0 +1,31 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+
+import { Resources } from "../../resources.js";
+import { SaveFailure } from "./save-failure.js";
+
+export class WindowSaveFailures {
+  public readonly title: string;
+  public readonly failures: readonly SaveFailure[];
+
+  public constructor(title: string, failures: readonly SaveFailure[]) {
+    this.title = title;
+    this.failures = failures;
+  }
+
+  public static fromJson(value: unknown): WindowSaveFailures {
+    const json = JsonReader.fromValue(value);
+    const failures = json.toJson()[Resources.failuresField];
+    return new WindowSaveFailures(json.readString(Resources.titleField), (Array.isArray(failures) ? failures : [null]).map(t => {
+      const failure = JsonReader.fromValue(t);
+      return new SaveFailure(failure.readString(Resources.titleField), failure.readString(Resources.textField), failure.readBoolean(Resources.isKeptField));
+    }));
+  }
+}

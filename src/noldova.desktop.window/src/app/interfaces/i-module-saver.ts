@@ -7,5 +7,6 @@
  */
 
 export interface IModuleSaver {
-  saveModulesAsync(moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string): Promise<boolean>;
+  saveToTurnOffAsync(moduleIds: ReadonlySet<string>, moduleName: string): Promise<readonly string[]>;
+  reportSaveFailed(moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void;
 }

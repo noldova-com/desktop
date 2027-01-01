@@ -76,6 +76,7 @@ export class IpcRouter {
     ipc.handle(Resources.readKeptTextsChannel, (event, moduleId) => owners.keptTexts.readAsync(this.findTrusted(event), moduleId));
     ipc.handle(Resources.forgetKeptTextChannel, (event, moduleId, key) => owners.keptTexts.forgetAsync(this.findTrusted(event), moduleId, key));
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
+    ipc.handle(Resources.saveModulesChannel, (event, moduleIds) => this.saveModulesAsync(event, moduleIds));
     ipc.handle(Resources.quitAnswerChannel, (event, choice) => this.answerQuit(event, choice));
     ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
@@ -274,6 +275,15 @@ export class IpcRouter {
     if (!Object.isNull(ended))
       void this.owners.runtime.callAsync(ShellMethods.endFileGrants, new FileGrantsEnded(contentsId, ended.serial).toJson());
     return true;
+  }
+
+  private async saveModulesAsync(event: IIpcEvent, moduleIds: unknown): Promise<readonly object[] | null> {
+    const open = this.findTrusted(event);
+    const ids: readonly unknown[] = Array.isArray(moduleIds) ? moduleIds : [null];
+    if (Object.isNull(open) || !ids.every(t => Object.isString(t)))
+      return null;
+    return await Promise.all(this.windows.all.filter(t => t !== open && !t.window.isDestroyed())
+      .map(async t => ({ title: t.window.getTitle(), failures: await t.saveModulesAsync(ids) })));
   }
 
   private findTrusted(event: IIpcEvent): OpenWindow | null {
