@@ -124,6 +124,25 @@ class QuittingWindows {
     return JSON.stringify(texts);
   }
 
+  public openPage(window: FakeMainProcessWindow): void {
+    this.electron.ipcMain.send("desktop:page", MainProcessStartFixture.trustedEvent("linux", window.id), "page");
+  }
+
+  public async turnOffAsync(window: FakeMainProcessWindow, moduleId: string): Promise<void> {
+    Assert.areEqual(true, await this.invoke(window, "desktop:takeSwitchTurn"));
+    Assert.areEqual(true, this.invoke(window, "desktop:startTurnOff", [moduleId]));
+    Assert.areEqual(true, this.invoke(window, "desktop:commitTurnOff"));
+    this.invoke(window, "desktop:endSwitchTurn", true);
+  }
+
+  public notePartsGone(window: FakeMainProcessWindow): void {
+    this.electron.ipcMain.send("desktop:notePartsGone", MainProcessStartFixture.trustedEvent("linux", window.id));
+  }
+
+  public modulesOf(window: FakeMainProcessWindow): string {
+    return window.webContents.sent.filter(t => t[0] === "desktop:holdInput").map(t => t.slice(1).map(String).join(" ")).join("|");
+  }
+
   public static holdsOf(window: FakeMainProcessWindow): string {
     return window.webContents.sent.filter(t => t[0] === "desktop:holdInput").map(t => String(t[1])).join(",");
   }
@@ -451,6 +470,30 @@ export class QuitTextsTests {
       Assert.areEqual("Text in the window \"Plan\" isn't saved. If you quit now, it's lost.", windows.paragraphs);
       Assert.areEqual(isGone, windows.isGone);
       Assert.areEqual(isGone ? "true,true" : "true,false", QuittingWindows.holdsOf(windows.second));
+    });
+  }
+
+  @TestMethod
+  public async endsOnlyItsOwnHoldWhenItIsCancelledWhileTheModuleThatWasTurnedOffLeaves(): Promise<void> {
+    await QuittingWindows.runAsync(async windows => {
+      for (const window of [windows.first, windows.second])
+        windows.openPage(window);
+      await windows.turnOffAsync(windows.first, "notes");
+      windows.quit();
+      await windows.answerAsync(windows.first, "Save", 1);
+      windows.type(windows.first);
+      await windows.answerAsync(windows.second, "Save", 1);
+      await windows.answerAsync(windows.first, "Keep", 1, true);
+      await Condition.waitAsync(() => windows.notices.length > 0);
+
+      Assert.isTrue(windows.choose("Cancel"));
+      await Condition.waitAsync(() => windows.modulesOf(windows.second).split("|").length === 4);
+      const cancelled = windows.modulesOf(windows.second);
+      for (const window of [windows.first, windows.second])
+        windows.notePartsGone(window);
+
+      Assert.areEqual("true notes false|true notes true|true notes true|true notes true", cancelled);
+      Assert.areEqual(`${cancelled}|false  false`, windows.modulesOf(windows.second));
     });
   }
 

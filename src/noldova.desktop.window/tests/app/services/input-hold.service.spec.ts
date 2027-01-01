@@ -89,8 +89,10 @@ describe("InputHoldService", () => {
       seen.push([document.body.inert, service.isTurningOff("notes"), bridge.turnOffCalls.length]);
     };
 
-    statuses.set([status("notes", ModuleState.Active), status("clock", ModuleState.Active)]);
+    statuses.set([status("notes", ModuleState.Off), status("clock", ModuleState.Active)]);
     bridge.holdInput(true, ["notes"]);
+    see();
+    statuses.set([status("notes", ModuleState.Active), status("clock", ModuleState.Active)]);
     see();
     bridge.holdInput(true, ["notes"], true);
     see();
@@ -99,7 +101,7 @@ describe("InputHoldService", () => {
     bridge.holdInput(false);
     see();
 
-    expect(seen).toEqual([[true, true, 0], [true, true, 0], [true, true, 1], [false, false, 1]]);
+    expect(seen).toEqual([[true, true, 0], [true, true, 0], [true, true, 0], [true, true, 1], [false, false, 1]]);
     expect(bridge.turnOffCalls).toEqual(["parts gone"]);
   });
 

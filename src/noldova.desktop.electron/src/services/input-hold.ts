@@ -111,7 +111,7 @@ export class InputHold {
 
   private followPage(turn: SwitchTurn, window: OpenWindow, onGone: () => void): boolean {
     const signal = this.windows.findPage(window.window.webContents.id)?.signal;
-    if (Object.isUndefined(signal) || signal.aborted)
+    if (Object.isUndefined(signal))
       return false;
     signal.addEventListener(Resources.abortEvent, onGone, { once: true, signal: turn.signal });
     return true;

@@ -148,6 +148,25 @@ export class InputHoldTests {
   }
 
   @TestMethod
+  public async givesAWindowWithoutAPageNoTurnAndWaitsForNoneOnceEveryPageHasGone(): Promise<void> {
+    const { electron, first, second } = await InputHoldTests.startAsync();
+    InputHoldTests.invoke(electron, first, "desktop:windowAction", "NewWindow");
+    await Condition.waitAsync(() => electron.windows.length === 3);
+    const third = electron.windows[2];
+    Assert.isDefined(third);
+    await MainProcessStartFixture.showAsync(electron, "linux", third);
+
+    const hasTurn = await InputHoldTests.takeTurnAsync(electron, third);
+    await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
+    InputHoldTests.invoke(electron, first, "desktop:commitTurnOff");
+    second.destroy();
+    first.destroy();
+
+    Assert.areEqual(false, hasTurn);
+    Assert.areEqual("true:notes:false|false::false", InputHoldTests.heldOf(third));
+  }
+
+  @TestMethod
   public async takesInputAgainAfterFiveSecondsWhenAWindowNeverSaysThatItsPartsAreGone(): Promise<void> {
     const { electron, first, second } = await InputHoldTests.startAsync();
     await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
