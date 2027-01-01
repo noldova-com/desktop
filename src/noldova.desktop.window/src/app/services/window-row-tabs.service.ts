@@ -142,7 +142,8 @@ export class WindowRowTabsService {
   }
 
   public holds(groupId: number): boolean {
-    return this.segments().some(t => t.groupId === groupId);
+    return this.segments().some(t => t.groupId === groupId)
+      || this.isBrowserStyle && !Object.isNull(this.groupId()) && this.layout.geometry().concealed.some(t => t.group.id === groupId && t.bounds.y === 0);
   }
 
   public barOf(groupId: number): TemplateRef<unknown> | null {

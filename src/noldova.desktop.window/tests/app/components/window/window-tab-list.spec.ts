@@ -507,6 +507,24 @@ describe("The document tabs of a window with browser-style tabs", () => {
       expect([layout.layout().maximizedSide, layout.layout().documents.active, root.querySelectorAll("nol-window-row nol-tab").length]).toEqual([null, note("note 0"), 2]);
     });
 
+  for (const edge of [PanelEdge.Right, PanelEdge.Bottom])
+    it(`keeps both pages of a page split at ${edge} where they are, and no tab in the row, while a dock is maximized with the tabs on top`, async () => {
+      const opened = notes(3);
+      await renderAsync(opened.splitGroup(note("note 2"), opened.documents.id, edge).openView(files, registry), "win32", "Top");
+      const pages = [note("note 1"), note("note 2")].map(t => DomFixture.one(root, `[data-tab-content="${t.key}"]`));
+      const read = (): readonly DOMRect[] => pages.map(t => t.getBoundingClientRect());
+      const before = read();
+      layout.toggleMaximized(DockSide.Left);
+      await settleAsync();
+      const maximized = [root.querySelectorAll("nol-window-row nol-tab").length, pages.map(t => t.checkVisibility({ visibilityProperty: true })), read()];
+      layout.toggleMaximized(DockSide.Left);
+      await settleAsync();
+
+      expect(maximized).toEqual([0, [false, false], before]);
+      expect(pages.map(t => t.isConnected && t.checkVisibility({ visibilityProperty: true }))).toEqual([true, true]);
+      expect(read()).toEqual(before);
+    });
+
   it("shows the tabs of both sides of a split page in the row while another view covers them in a maximized panel", async () => {
     const opened = notes(3);
     const split = opened.splitGroup(note("note 2"), opened.documents.id, PanelEdge.Right);
@@ -722,14 +740,14 @@ describe("The document tabs of a window with browser-style tabs", () => {
     it(`keeps every tab in the panel while it is maximized at ${side}, as after a restart, and shows the page of the one that is pressed`, async () => {
       await renderAsync(inPanel(notes(3), side).toggleMaximized(side));
       const maximized = [listed(), layout.layout().maximizedSide, root.querySelectorAll("nol-window-row nol-tab").length];
-      const hidden = DomFixture.all(root, "nol-tab-group[hidden]").map(t => t.checkVisibility());
+      const hidden = DomFixture.all(root, ".nol-tab-group-concealed").map(t => t.checkVisibility({ visibilityProperty: true }));
       DomFixture.tabOf(root, note("note 0")).click();
       await settleAsync();
 
       expect(maximized).toEqual([["note 0", "note 1", "note 2"].map(t => note(t).key), side, 0]);
       expect(hidden).toEqual([false]);
       expect([layout.layout().maximizedSide, layout.layout().documents.active, listed().length]).toEqual([null, note("note 0"), 3]);
-      expect(root.querySelectorAll("nol-tab-group[hidden]")).toHaveLength(0);
+      expect(root.querySelectorAll(".nol-tab-group-concealed")).toHaveLength(0);
     });
 
   it("keeps the folded panel's tabs in its strip while another dock is maximized", async () => {

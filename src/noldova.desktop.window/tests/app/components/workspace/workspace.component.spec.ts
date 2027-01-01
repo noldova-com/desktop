@@ -882,23 +882,28 @@ describe("WorkspaceComponent", () => {
     expect([pageOf(todo) === made, made.checkVisibility({ visibilityProperty: true })]).toEqual([true, true]);
   });
 
-  it("makes the page of the active document only once it is asked for or shows, when the window starts with a maximized dock", async () => {
-    const { plan } = LayoutFixture;
-    parts.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestPlanPageComponent), null, ContentPadding.Default));
+  it("makes the page of a document that becomes the active one behind a maximized dock only once it is asked for, and shows that page once the dock is restored", async () => {
+    const { plan, todo } = LayoutFixture;
+    for (const tab of [plan, todo])
+      parts.contributions.set(tab.key, new ContributionMatch(() => Promise.resolve(TestPlanPageComponent), null, ContentPadding.Default));
     const registry = LayoutFixture.createRegistry();
-    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(plan).toggleMaximized(DockSide.Left));
-    const views = TestBed.inject(LiveViewService);
-    const pageOf = (): HTMLElement | null => DomFixture.host(fixture).querySelector(`[data-tab-content="${plan.key}"]`);
+    const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(todo).openDocument(plan));
+    const layout = TestBed.inject(LayoutService);
+    const pageOf = (): HTMLElement | null => DomFixture.host(fixture).querySelector(`[data-tab-content="${todo.key}"]`);
+    layout.toggleMaximized(DockSide.Left);
+    layout.close(plan);
+    await settleAsync(fixture);
 
-    const before = pageOf();
-    views.request(plan);
+    const before = [layout.layout().maximizedSide, layout.layout().documents.active, pageOf()];
+    TestBed.inject(LiveViewService).request(todo);
     await settleAsync(fixture);
     const made = DomFixture.present(pageOf());
     const isSeen = made.checkVisibility({ visibilityProperty: true });
-    TestBed.inject(LayoutService).toggleMaximized(DockSide.Left);
+    layout.toggleMaximized(DockSide.Left);
     await settleAsync(fixture);
 
-    expect([before, isSeen]).toEqual([null, false]);
+    expect(before).toEqual([DockSide.Left, todo, null]);
+    expect(isSeen).toBe(false);
     expect([pageOf() === made, made.checkVisibility({ visibilityProperty: true })]).toEqual([true, true]);
   });
 
