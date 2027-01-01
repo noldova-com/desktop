@@ -82,7 +82,7 @@ class SignalledBuild {
     }
     finally {
       SignalledBuild.stop(left);
-      await rm(folder, { recursive: true, force: true });
+      await rm(folder, { recursive: true, force: true, maxRetries: Resources.serialTestRemovalRetries });
     }
   }
 
@@ -136,7 +136,7 @@ class StepOutcome {
       return new StepOutcome(status, reports, StepOutcome.pidsOf(pids), timer.limits);
     }
     finally {
-      await rm(folder, { recursive: true, force: true });
+      await rm(folder, { recursive: true, force: true, maxRetries: Resources.serialTestRemovalRetries });
     }
   }
 
