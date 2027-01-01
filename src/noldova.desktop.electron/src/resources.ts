@@ -230,6 +230,7 @@ export class Resources {
   public static readonly componentsField: string = "components";
   public static readonly componentsReadyField: string = "whenReady";
   public static readonly componentErrorsField: string = "errors";
+  public static readonly componentErrorUnreadable: string = "a reason that can't be read";
   public static readonly videoMedia: string = "video";
   public static readonly audioMedia: string = "audio";
   public static readonly enterHtmlFullScreenEvent: "enter-html-full-screen" = "enter-html-full-screen";

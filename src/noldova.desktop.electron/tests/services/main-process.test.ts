@@ -103,6 +103,43 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData("before its log opens")
+  @TestData("after its log opened")
+  public async writesTheEnginesVersionAndWhyItsPartsAreMissingIntoItsLogOnce(when: string): Promise<void> {
+    const data = await FolderCreation.createTemporaryAsync("desktop-main-process-");
+    try {
+      const file = join(data, "logs", "main.log");
+      const connecting = Promise.withResolvers<FakeRuntimeConnection>();
+      const late = Promise.withResolvers<void>();
+      const process = new FakeMainProcessEnvironment("linux", [`--data-dir=${data}`]);
+      const electron = new FakeElectron();
+      const isEarly = when === "before its log opens";
+      electron.engineVersion = "44.9.1";
+      electron.components = { whenReady: () => isEarly ? Promise.reject(new Error("Update check error")) : late.promise };
+
+      await MainProcessStartFixture.startAsync(electron, process, new FakeRuntimeLauncher(connecting.promise));
+      await electron.app.becomeReadyAsync();
+      await Condition.waitAsync(() => electron.windows.length === 1);
+      if (isEarly)
+        await Condition.waitAsync(() => MainProcessStartFixture.readErrors(process, "The engine could not get").length === 1);
+      const wasOpen = existsSync(file);
+      connecting.resolve(new FakeRuntimeConnection());
+      await Condition.waitAsync(() => existsSync(file));
+      if (!isEarly)
+        late.reject(new Error("Update check error"));
+      await Condition.waitAsync(() => readFileSync(file, "utf8").includes("Update check error"));
+      await MainProcessTests.exitAsync(electron, process);
+
+      Assert.isFalse(wasOpen);
+      const text = readFileSync(file, "utf8");
+      Assert.areEqual("2,2", ["The engine could not get the parts it loads at the start", "The app runs on Electron 44.9.1."].map(t => text.split(t).length).join());
+    }
+    finally {
+      await rm(data, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
   public async makesEveryCallElectronAllowsOnlyBeforeReadyBeforeItsFirstAwait(): Promise<void> {
     const electron = new FakeElectron(true, true);
     const process = new FakeMainProcessEnvironment("linux");
