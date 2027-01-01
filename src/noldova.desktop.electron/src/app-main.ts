@@ -178,6 +178,7 @@ await MainProcess.startAsync(
     safeStorage,
     powerSaveBlocker,
     powerMonitor,
+    engineVersion: process.versions.electron,
     components: EngineComponents.find(engine),
     createWindow: t => new BrowserWindow(t),
     createLayer: t => new ElectronWindowLayer(t.id),

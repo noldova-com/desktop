@@ -25,6 +25,10 @@ export class PackedEngine {
     return new PackedEngine(engine.readString(Resources.packedEngineVersionField), new Map([...Resources.engineLicenses.values()].map(t => [t, licenses.readString(t)])));
   }
 
+  public get startedVersion(): string {
+    return this.version.replace(Resources.versionMetadataPattern, String.empty);
+  }
+
   public toJSON(): JsonObject {
     return { [Resources.packedEngineVersionField]: this.version, [Resources.packedEngineLicensesField]: Object.fromEntries(this.licenses) };
   }

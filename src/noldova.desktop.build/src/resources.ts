@@ -341,6 +341,8 @@ export class Resources {
   public static readonly electronDistributionFolder: string = "dist";
   public static readonly electronDefaultAppFile: string = "default_app.asar";
   public static readonly electronVersionFile: string = "version";
+  public static readonly versionMetadataPattern: RegExp = /\+.*$/u;
+  public static readonly smokeEngineStarted: string = "The app runs on Electron ";
   public static readonly engineLicensesVerified: string = "The package holds the license texts of Electron and Chromium.";
   public static readonly engineLicenses: ReadonlyMap<string, string> = new Map([["LICENSE", "LICENSE.electron.txt"], ["LICENSES.chromium.html", "LICENSES.chromium.html"]]);
   public static readonly windowsPowershellCommand: string = "powershell.exe";
@@ -2719,6 +2721,15 @@ export class Resources {
 
   public static formatEngineLicenseMissing(file: string): string {
     return `${file} is missing or empty, so the package would ship without a license text of Electron or Chromium.`;
+  }
+
+  public static formatSmokeEngine(version: string): string {
+    return `The installed app runs on Electron ${version}, which the package was made with.`;
+  }
+
+  public static formatSmokeEngineDiffers(version: string, line: string | null): string {
+    return Object.isNull(line) ? `The installed app's log names no Electron, where the package was made with Electron ${version}.`
+      : `The installed app runs on another Electron than ${version}, which the package was made with: ${line}`;
   }
 
   public static formatEngineLicenseDiffers(file: string): string {

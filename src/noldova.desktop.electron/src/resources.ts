@@ -3068,6 +3068,10 @@ export class Resources {
     return `About ${Resources.applicationName}`;
   }
 
+  public static formatEngineStarted(version: string): string {
+    return `The app runs on Electron ${version}.`;
+  }
+
   public static formatComponentsNotReady(errors: readonly string[]): string {
     return `The engine could not get the parts it loads at the start, so what needs them, such as protected content, may not work until a later start: ${errors.join("; ")}`;
   }

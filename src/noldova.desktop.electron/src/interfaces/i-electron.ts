@@ -38,6 +38,8 @@ export interface IElectron {
 
   readonly microphone?: IMicrophoneHost;
 
+  readonly engineVersion?: string | undefined;
+
   readonly components?: IEngineComponents | undefined;
 
   readonly app: IApplicationHost;

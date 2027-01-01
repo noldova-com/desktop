@@ -629,6 +629,8 @@ export class MainProcess {
   private ready(barrier: Promise<boolean>): void {
     const { electron, log } = this.options;
     this.options.timeline.mark(Resources.startupElectronReady);
+    if (!Object.isUndefined(electron.engineVersion))
+      log.write(Resources.formatEngineStarted(electron.engineVersion));
     void EngineComponents.watchAsync(electron.components, t => log.write(t));
     PageLanguages.name(electron.app, this.options.settings.platform, this.options.process.env);
     this.options.spelling.start();

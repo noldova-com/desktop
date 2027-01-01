@@ -14,6 +14,7 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
   `install-electron`, `build`, `start`, `desktop-tools` and `package` all take the one Electron the entry names, and install it when it isn't there.
   The download follows at most 5 redirects, each to an https address, and no environment variable changes where it goes; its checksum is compared before anything is unpacked.
   The unpacked Electron must then call itself by exactly the named version, hold native files of the target's system and processor only, and bring both license texts.
+  `package:smoke` then checks that the installed app's log names that version, without the part after a `+`, which a running Electron may leave out.
   It gets a folder of its own under `_build/electron`, for its version, target and checksum, which appears with its record in one step; a folder there that holds something else is refused, and nothing falls back to another Electron.
   The checksums show that the app ships the file its repository names, not that the file is good: whoever changes the entry decides what the app runs on.
 - An app's `src/` holds only package folders, and one of them is its window app, the folder whose name ends in `.window.app`, such as `src/noldova.desktop.window.app`, with the window's `angular.json`, `package.json`, `tsconfig.json`, `tsconfig.app.json` and its `src/` with `index.html` and `main.ts`; the build refuses a `src/` with two.

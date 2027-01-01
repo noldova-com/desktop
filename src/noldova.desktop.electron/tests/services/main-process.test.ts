@@ -85,6 +85,7 @@ export class MainProcessTests {
     const electron = new FakeElectron();
     const process = new FakeMainProcessEnvironment("linux");
     let asked = 0;
+    electron.engineVersion = "44.9.1";
     electron.components = {
       whenReady: () => {
         asked += 1;
@@ -97,6 +98,7 @@ export class MainProcessTests {
     await Condition.waitAsync(() => electron.windows.length === 1);
 
     Assert.areEqual(1, asked);
+    Assert.areEqual(1, MainProcessStartFixture.readErrors(process, "The app runs on Electron 44.9.1.").length);
     Assert.areEqual(failures, MainProcessStartFixture.readErrors(process, "The engine could not get the parts it loads at the start").length);
   }
 

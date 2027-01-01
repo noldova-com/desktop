@@ -231,6 +231,7 @@ export class PackageSmoke {
         readTailAsync: () => PackageSmoke.readTailAsync(logs),
         pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
       }, product.name, data !== requested)));
+      this.output.write(Resources.formatOutputLine(await PackageSmoke.requireEngineAsync(logs, engine.startedVersion)));
       if (target.platform === Resources.linuxTarget)
         this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, timers.setTimeout).verifyAsync(mainProcess.id, isSandboxed)));
       if (target.platform === Resources.linuxTarget)
@@ -686,6 +687,13 @@ export class PackageSmoke {
         tails.push(Resources.formatSmokeLogTail(log, text.slice(-Resources.smokeLogTailLength)));
     }
     return tails.join(Resources.lineSeparator);
+  }
+
+  private static async requireEngineAsync(logs: readonly string[], version: string): Promise<string> {
+    const line = await PackageSmoke.findLineAsync(logs, Resources.smokeEngineStarted);
+    if (line?.trimEnd().endsWith(`${Resources.smokeEngineStarted}${version}.`) !== true)
+      throw new BuildException(Resources.formatSmokeEngineDiffers(version, line ?? null));
+    return Resources.formatSmokeEngine(version);
   }
 
   private static async requireFingersHeardAsync(logs: readonly string[]): Promise<string> {

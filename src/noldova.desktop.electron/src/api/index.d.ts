@@ -10533,6 +10533,12 @@ export interface IElectron {
   readonly microphone?: IMicrophoneHost;
 
   /**
+   * The version the engine gives itself, which the main process writes to its log at the start; left out, the log names
+   * none. An engine may leave out its build metadata, the part after a `+`.
+   */
+  readonly engineVersion?: string | undefined;
+
+  /**
    * The parts an engine gets at its first start, such as the one that plays protected content; left out by an engine
    * that has none, as Electron's own.
    */
