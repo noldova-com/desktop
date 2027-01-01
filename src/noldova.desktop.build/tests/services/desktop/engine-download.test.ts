@@ -50,13 +50,13 @@ export class EngineDownloadTests {
   public async triesAgainAfterAFailureThatMayPassAsync(): Promise<void> {
     const output = new PassThrough();
 
-    const answers = [EngineDownloadTests.fail("ENOTFOUND"), new TypeError("fetch failed"), new Response("busy", { status: 503 }), new Response("archive")];
+    const answers = [EngineDownloadTests.fail("ENOTFOUND"), new TypeError("fetch failed"), new Response("busy", { status: 503 }), "cut off", new Response("archive")];
 
     const data = await EngineDownloadTests.createAsync(answers, [], output);
     output.end();
 
     Assert.areEqual("archive", data.toString());
-    Assert.areEqual(["TypeError: fetch failed (ENOTFOUND)", "TypeError: fetch failed", "HTTP 503"]
+    Assert.areEqual(["TypeError: fetch failed (ENOTFOUND)", "TypeError: fetch failed", "HTTP 503", "cut off"]
       .map((t, index) => `Electron from ${EngineDownloadTests.ADDRESS} could not be installed (attempt ${index + 1} of 7): ${t}. Trying again in 0 seconds.\n`).join(String.empty), await text(output));
   }
 
@@ -97,7 +97,7 @@ export class EngineDownloadTests {
     return new Response("moved", { status: 302, headers: { location } });
   }
 
-  private static createAsync(answers: readonly (Response | Error)[], seen: string[] = [], output: PassThrough = new PassThrough()): Promise<Buffer> {
+  private static createAsync(answers: readonly (Response | Error | string)[], seen: string[] = [], output: PassThrough = new PassThrough()): Promise<Buffer> {
     const left = [...answers];
     return new EngineDownload(EngineDownloadTests.ADDRESS, EngineDownloadTests.SUM, (address, options) => {
       seen.push(`${String(options?.redirect)} ${String(address)}`);
