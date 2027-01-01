@@ -9,5 +9,6 @@
 export enum CloseRequestKind {
   Close = "Close",
   Ask = "Ask",
-  Save = "Save"
+  Save = "Save",
+  Keep = "Keep"
 }

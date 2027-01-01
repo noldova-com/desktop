@@ -29,7 +29,7 @@ class Asked {
   public readonly answers: string[] = [];
 
   public constructor() {
-    new QuitQuestionBox(this.open, this.dialog, this.log, t => void this.answers.push(t), 5_000, 1_000);
+    new QuitQuestionBox(this.open, this.dialog, this.log, (t, u) => void this.answers.push(u === 0 ? t : `${t} ${u}`), 5_000, 1_000);
   }
 
   public get boxes(): string[] {
@@ -229,6 +229,25 @@ export class QuitQuestionBoxTests {
         '7 Waiting for the work to finish | Noldova Desktop Sample quits when this work finishes:\n• Three | ["Cancel","Stop the work and quit"] 0 0'
       ].join("\n"), asked.boxes.join("\n"));
       Assert.areEqual("Wait,Stop", asked.answers.join(","));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  public async asksAgainInANewBoxWhenWhatWouldBeLostChangesAndSaysWhichQuestionWasAnswered(): Promise<void> {
+    const asked = new Asked();
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      asked.open.show(new QuitQuestion([], false, false, new QuitNotice("Busy", ["Wait."], "Quit now", false), 1));
+      mock.timers.tick(1_000);
+      asked.open.show(new QuitQuestion([], false, false, new QuitNotice("Busy", ["Lost."], "Quit now", true), 2));
+      asked.dialog.pendingBoxes.at(0)?.({ response: 0, checkboxChecked: false });
+      await asked.chooseAsync(1);
+
+      Assert.areEqual("true,false", asked.isAborted);
+      Assert.areEqual("QuitNow 2", asked.answers.join(","));
     }
     finally {
       mock.timers.reset();

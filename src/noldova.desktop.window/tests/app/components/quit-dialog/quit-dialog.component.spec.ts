@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {} from "@vitest/browser-playwright";
 import "@noldova/context.core";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 
 import { ProductName } from "../../../../src/app/models/product-name";
 import { DomFixture } from "../../../fixtures/dom.fixture";
+import { PointerFixture } from "../../../fixtures/pointer.fixture";
 import { QuitFixture } from "../../../fixtures/quit.fixture";
 
 describe("QuitDialogComponent", () => {
@@ -124,6 +126,60 @@ describe("QuitDialogComponent", () => {
     expect(shown).toEqual(["It can't quit yet", ["It's very busy.", "You can wait."], ["Cancel", "Quit now"]]);
     expect([button(first), button(other)].map(t => t.classList.contains("nol-button-secondary"))).toEqual([false, true]);
     expect(quit.bridge.quitAnswers).toEqual([first, other, "Cancel", "Cancel"]);
+  });
+
+  describe("when the question changes under a held press", () => {
+    const keys: Readonly<Record<string, object>> = {
+      Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32 },
+      Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }
+    };
+    const tell = (number: number): void => quit.bridge.askToQuit({
+      descriptions: [], isWaiting: false, isUpdate: false, number, notice: { title: "Quit?", paragraphs: [`Text ${number} isn't saved.`], quitText: "Quit anyway", losesText: true }
+    });
+
+    async function changeAsync(): Promise<void> {
+      const old = QuitFixture.findDialog();
+      tell(2);
+      await vi.waitFor(() => expect([old?.isConnected, document.querySelector(".nol-quit-text")?.textContent, document.activeElement === button("Cancel")]).toEqual([false, "Text 2 isn't saved.", true]));
+    }
+
+    async function pressAfreshAsync(): Promise<readonly number[]> {
+      const held = [...quit.bridge.quitNumbers];
+      button("QuitNow").click();
+      await vi.waitFor(() => expect(quit.bridge.quitNumbers).toEqual([...held, 2]));
+      return held;
+    }
+
+    beforeEach(async () => {
+      tell(1);
+      await vi.waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
+      button("QuitNow").focus();
+    });
+
+    it.each([["Space", " ", []], ["Enter", "\r", [1]]])("keeps the new question open while %s stays down and comes up, until a fresh press", async (code, text, answered) => {
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyDown", text, ...keys[code] });
+      await changeAsync();
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyDown", text, autoRepeat: true, ...keys[code] });
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...keys[code] });
+
+      expect(await pressAfreshAsync()).toEqual(answered);
+      expect(quit.bridge.quitAnswers.at(-1)).toBe("QuitNow");
+      expect(quit.bridge.quitAnswers).not.toContain("Cancel");
+    });
+
+    it("keeps the new question open when a held pointer comes up on it, until a fresh press", async () => {
+      const spot = button("QuitNow").getBoundingClientRect();
+      const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
+      let presses = 0;
+      button("QuitNow").addEventListener("pointerdown", () => presses++);
+
+      await PointerFixture.sendAsync("mousePressed", x, y, "left", 1);
+      await vi.waitFor(() => expect(presses).toBe(1));
+      await changeAsync();
+      await PointerFixture.sendAsync("mouseReleased", x, y, "left", 0);
+
+      expect(await pressAfreshAsync()).toEqual([]);
+    });
   });
 
   it("asks the same question before an update, with choices that name the update", async () => {

@@ -426,6 +426,7 @@ export class Resources {
   public static readonly takeCommandChannel: string = "desktop:takeCommand";
   public static readonly takeOpenPathChannel: string = "desktop:takeOpenPath";
   public static readonly quitAnswerChannel: string = "desktop:quitAnswer";
+  public static readonly holdInputChannel: string = "desktop:holdInput";
   public static readonly quitShownChannel: string = "desktop:quitShown";
   public static readonly moduleLogChannel: string = "desktop:moduleLog";
   public static readonly windowErrorChannel: string = "desktop:windowError";
@@ -2224,6 +2225,7 @@ export class Resources {
     openLicenses: Resources.openLicensesChannel,
     page: Resources.pageChannel,
     quitAnswer: Resources.quitAnswerChannel,
+    holdInput: Resources.holdInputChannel,
     quitQuestion: Resources.quitQuestionChannel,
     quitShown: Resources.quitShownChannel,
     readBuild: Resources.readBuildChannel,
@@ -2732,6 +2734,7 @@ export class Resources {
   public static readonly isWaitingField: string = "isWaiting";
   public static readonly isUpdateField: string = "isUpdate";
   public static readonly noticeField: string = "notice";
+  public static readonly numberField: string = "number";
   public static readonly paragraphsField: string = "paragraphs";
   public static readonly quitTextField: string = "quitText";
   public static readonly losesTextField: string = "losesText";
@@ -2741,11 +2744,13 @@ export class Resources {
   public static readonly quitNoticeDelay: number = 2_000;
   public static readonly quitNoticeShownTimeout: number = 1_000;
   public static readonly quitNowLimit: number = 3_000;
+  public static readonly lastTextRounds: number = 3;
   public static readonly quitExitLimit: number = 2_000;
   public static readonly shutdownEvent: "shutdown" = "shutdown";
   public static readonly shutdownNoticeLimit: number = 5_000;
   public static readonly shutdownQuitLimit: number = 60_000;
   public static readonly quitNowButton: string = "Quit now";
+  public static readonly quitAnywayButton: string = "Quit anyway";
   public static readonly busyQuitting: string = "It's very busy and hasn't saved everything.";
   public static readonly quitNowChoice: string = "You can wait, or quit now. Work that is still running stops.";
   public static readonly closeNowChoice: string = "You can wait, or close it now.";
@@ -4131,6 +4136,10 @@ export class Resources {
 
   public static formatKeptTextsNotRead(reason: string): string {
     return `The unsaved texts kept on the device could not be read: ${reason}`;
+  }
+
+  public static formatPageDraft(report: number): string {
+    return `page ${report}`;
   }
 
   public static formatTextKept(name: string, hasFiles: boolean): string {
@@ -5530,6 +5539,21 @@ export class Resources {
       case QuitChoice.Cancel:
         return Resources.cancelButton;
     }
+  }
+
+  public static formatQuitLosingText(): string {
+    return `Quit ${Resources.applicationName}?`;
+  }
+
+  public static formatTextNotSaved(windows: readonly string[]): string {
+    const others = windows.length - 1;
+    const more = others > 0 ? ` and ${others} more ${others === 1 ? "window" : "windows"}` : String.empty;
+    return `Text${windows.length === 0 ? String.empty : ` in the window "${windows[0]}"${more}`} isn't saved. If you quit now, it's lost.`;
+  }
+
+  public static formatWindowName(windowTitle: string): string {
+    const end = ` — ${Resources.applicationName}`;
+    return windowTitle.endsWith(end) ? windowTitle.slice(0, -end.length) : windowTitle;
   }
 
   public static formatQuitNotYet(): string {
