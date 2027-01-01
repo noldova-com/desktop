@@ -143,6 +143,18 @@ export class ProgramGateTests {
   }
 
   @TestMethod
+  public async leavesARefusedRoleItsExitCodeAsync(): Promise<void> {
+    await using folder = await ProgramGateTests.createAsync();
+    const codes: number[] = [];
+    const refused = ProgramGateTests.createEnding(folder.path, -1, codes, "other");
+
+    await ProgramGate.runAsync(refused, path.join(folder.path, "inside"), ProgramGateTests.loadAsync);
+
+    Assert.areEqual(ProgramGate.REFUSED, refused.exitCode);
+    Assert.areEqual(0, codes.length);
+  }
+
+  @TestMethod
   public async writesTheStartOfAFailureAndEndsTheProgramAsync(): Promise<void> {
     await using folder = await ProgramGateTests.createAsync();
     const errors = path.join(folder.path, "errors.txt");
@@ -175,9 +187,9 @@ export class ProgramGateTests {
     return import(address);
   }
 
-  private static createEnding(folder: string, errors: number, codes: number[]): Parameters<typeof ProgramGate.runAsync>[0] {
+  private static createEnding(folder: string, errors: number, codes: number[], role: string = "command-line"): Parameters<typeof ProgramGate.runAsync>[0] {
     return {
-      ...ProgramGateTests.createProcess(folder, ["command-line"], []),
+      ...ProgramGateTests.createProcess(folder, [role], []),
       stderr: Object.assign(new PassThrough(), { fd: errors, isTTY: false }) as PassThrough & NodeJS.Process["stderr"],
       exit: code => {
         codes.push(code);
