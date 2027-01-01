@@ -103,11 +103,10 @@ export class RuntimeAttacherTests {
 
     const running = fixture.runAsync(fixture.withDataDirectory(["run", "probe.wait", "--json"]));
     await ProbeBuildFixture.waitUntilWaitingAsync(ProbeBuildFixture.markerPath(fixture.dataDirectory));
-    const calls = mock.method(RuntimeClient.prototype, "callAsync").mock;
-    const prepared = await mainProcess.callAsync(ShellMethods.update, new UpdateRequest(installation).toJson());
-    const answered = await running;
-    const saved = calls.calls.find(t => t.arguments[0].equals(ShellMethods.updateSaved));
-    calls.restore();
+    const spy = mock.method(RuntimeClient.prototype, "callAsync").mock;
+    const [prepared, answered] = await Promise.all([mainProcess.callAsync(ShellMethods.update, new UpdateRequest(installation).toJson()), running])
+      .finally(() => spy.restore());
+    const saved = spy.calls.find(t => t.arguments[0].equals(ShellMethods.updateSaved));
     const refused = await fixture.runAsync(fixture.withDataDirectory(["status", "--json"]), null, fixture.environment, String.empty, undefined, 300);
     mainProcess.close();
 
