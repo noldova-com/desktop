@@ -21,7 +21,7 @@ import { ModuleSwitchService } from "../../../src/app/services/module-switch.ser
 import { SettingsService } from "../../../src/app/services/settings.service";
 
 describe("ModuleSwitchService", () => {
-  const problem = (text: string, ...losses: readonly string[]): TurnOffProblem => new TurnOffProblem(text, losses.length === 0 ? [text] : losses);
+  const problem = (text: string, ...losses: readonly string[]): TurnOffProblem => new TurnOffProblem(text, losses.length === 0 ? [text] : losses, true);
   let calls: string[];
   let holds: string[];
   let atSend: string[];
@@ -160,6 +160,20 @@ describe("ModuleSwitchService", () => {
         release = resolve;
       });
     }
+  });
+
+  it("says that the text can be lost if the module is turned off now while nothing has failed yet", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    problems = [new TurnOffProblem("Clock is still saving its text.", ["clock"], false)];
+
+    const off = switches.setAsync("clock.enabled", false);
+    await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+    const question = confirmations.question();
+    confirmations.answer(false);
+    await off;
+
+    expect(question).toEqual(new Confirmation("Turn off clock?", "Clock is still saving its text. If you turn it off now, that text can be lost.", "Turn off anyway", true));
   });
 
   it("leaves the module on and reports why while another question is open", async () => {

@@ -1954,6 +1954,7 @@ export class Resources {
   public static readonly textsField: string = "texts";
   public static readonly windowField: string = "window";
   public static readonly isKeptField: string = "isKept";
+  public static readonly isSavingField: string = "isSaving";
   public static readonly keptTextCountLimit: number = 100;
   public static readonly keptTextShownLimit: number = 5;
   public static readonly tooManyKeptTexts: string = "A module's unsaved texts were not kept on the device, since too many are kept there already.";
@@ -3363,6 +3364,10 @@ export class Resources {
 
   public static formatBarrierUnsettled(message: string): string {
     return `The launch barrier could not be settled: ${message}`;
+  }
+
+  public static formatModuleSaveUnanswered(window: string): string {
+    return `Window ${window} did not answer within 5 seconds before a module was turned off; the person is asked.`;
   }
 
   public static formatWindowSaveUnanswered(window: number): string {

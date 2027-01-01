@@ -385,16 +385,16 @@ describe("PreloadBridgeService", () => {
     expect(await service.answerCloseAsync("first", false, [new SaveFailure("Notes couldn't save", "The disk is full.", false)])).toBe(true);
     expect(await service.holdCloseAsync("quit")).toBe(true);
     expect(await service.setUnsavedTextAsync(true)).toBe(true);
-    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]]]);
+    expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false, isSaving: false }]]]);
   });
 
   it("asks for modules' saves in the other windows and refuses an answer that is no list of windows", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false }] }, { key: "c", title: "Note", failures: [] }];
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true }] }, { key: "c", title: "Note", failures: [] }];
 
     expect(await service.saveModulesElsewhereAsync("notes", ["notes", "tasks"]))
-      .toEqual([new WindowSaveFailures("b", "Plan", [new SaveFailure("Notes", "The disk is full.", false)]), new WindowSaveFailures("c", "Note", [])]);
+      .toEqual([new WindowSaveFailures("b", "Plan", [new SaveFailure("Notes", "The disk is full.", false, true)]), new WindowSaveFailures("c", "Note", [])]);
     bridge.moduleSaveProblems = null;
     await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toBeInstanceOf(PreloadBridgeException);
     bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: null }];

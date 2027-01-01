@@ -228,7 +228,10 @@ export class OpenWindow implements IQuitPrompt {
   }
 
   public async saveModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]> {
-    return !this.isPainted && !this.coordinator.hasUnsavedText ? [] : await this.updateSaves.requestModulesAsync(moduleIds);
+    const failures = !this.isPainted && !this.coordinator.hasUnsavedText ? [] : await this.updateSaves.requestModulesAsync(moduleIds);
+    if (failures.some(t => t.title.length === 0))
+      this.log.write(Resources.formatModuleSaveUnanswered(this.key));
+    return failures;
   }
 
   public coverAsync(signal: AbortSignal): Promise<boolean> {

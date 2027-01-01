@@ -825,6 +825,7 @@ export class Resources {
   public static readonly titleField: string = "title";
   public static readonly failuresField: string = "failures";
   public static readonly isKeptField: string = "isKept";
+  public static readonly isSavingField: string = "isSaving";
   public static readonly iconField: string = "icon";
   public static readonly showsField: string = "shows";
   public static readonly shownField: string = "shown";
@@ -970,8 +971,8 @@ export class Resources {
   public static readonly moveQuestionConfirm: string = "Move";
   public static readonly sentenceEndPattern: RegExp = /[.!?]$/u;
   public static readonly turnOffAnyway: string = "Turn off anyway";
-  public static readonly turnOffSaveUnfinished: string = "Saving didn't finish within 4 seconds.";
   public static readonly turnOffLoss: string = "If you turn it off anyway, that text can be lost.";
+  public static readonly turnOffUnfinishedLoss: string = "If you turn it off now, that text can be lost.";
   public static readonly moveDownloadQuestion: string = "This window closes once its last tab has moved, and a download that isn’t finished stops.";
   public static readonly moveLosses: ReadonlyMap<WebViewSleepAnswer, string> = new Map([
     [WebViewSleepAnswer.DevicesInUse, "A call or a recording in it ends."],
@@ -2205,8 +2206,12 @@ export class Resources {
     return String.isNullOrWhitespace(reason) ? problem : `${problem} ${reason}${Resources.sentenceEndPattern.test(reason) ? String.empty : "."}`;
   }
 
+  public static formatTurnOffSaving(moduleName: string, windows: readonly string[]): string {
+    return `${moduleName} is still saving its text${windows.length === 0 ? String.empty : ` in the window ${Resources.formatWindowNames(windows)}`}.`;
+  }
+
   public static formatTurnOffUnanswered(moduleName: string, windows: readonly string[]): string {
-    return `The window ${Resources.formatWindowNames(windows)} didn't answer within 5 seconds, so ${moduleName} may not have saved its text there.`;
+    return `The window ${Resources.formatWindowNames(windows)} ${windows.length === 1 ? "doesn't" : "don't"} answer, so ${moduleName} may not have saved its text there.`;
   }
 
   public static formatWindowNames(windows: readonly string[]): string {
@@ -2218,8 +2223,8 @@ export class Resources {
     return `Turn off ${moduleName}?`;
   }
 
-  public static formatTurnOffText(problems: readonly string[]): string {
-    return `${problems.join(" ")} ${Resources.turnOffLoss}`;
+  public static formatTurnOffText(problems: readonly string[], hasFailed: boolean): string {
+    return `${problems.join(" ")} ${hasFailed ? Resources.turnOffLoss : Resources.turnOffUnfinishedLoss}`;
   }
 
   public static formatPartSaveFailedBeforeStop(moduleName: string): string {

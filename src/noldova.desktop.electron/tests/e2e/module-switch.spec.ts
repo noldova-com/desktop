@@ -69,7 +69,7 @@ test.describe("module switch", () => {
 
     await box.click();
     await expect(content).toHaveJSProperty("inert", true);
-    await expect(question).toContainText(/Clock couldn't save its text in the window "[^—]+"\. Saving didn't finish within 4 seconds\. If you turn it off anyway, that text can be lost\./);
+    await expect(question).toContainText(/Clock is still saving its text in the window "[^—]+"\. If you turn it off now, that text can be lost\./);
     await expect(content).toHaveJSProperty("inert", false);
     await mainProcess.checkpointAsync("module-off-unfinished");
     await question.getByRole("button", { name: "Cancel" }).click();

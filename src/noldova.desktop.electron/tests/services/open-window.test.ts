@@ -341,6 +341,30 @@ export class OpenWindowTests {
   }
 
   @TestMethod
+  public async recordsThatItsPageDidNotAnswerBeforeAModuleIsTurnedOff(): Promise<void> {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const log = new FakeMainProcessLog();
+      const window = new FakeMainProcessWindow({}, 1);
+      const open = new OpenWindow(window, new FakeDisplayHost(), log, new FakeCloseGuard(), "win32");
+      open.markPainted();
+
+      const silent = open.saveModulesAsync(["notes"]);
+      mock.timers.tick(5_000);
+      const unanswered = await silent;
+      const failing = open.saveModulesAsync(["notes"]);
+      open.updateSaves.answer(window.webContents.sent.at(-1)?.[1], [{ title: "Notes", text: "", isKept: false, isSaving: true }]);
+      await failing;
+
+      Assert.areEqual(1, unanswered.length);
+      Assert.areEqual(JSON.stringify([`Window ${open.key} did not answer within 5 seconds before a module was turned off; the person is asked.`]), JSON.stringify(log.lines));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public recordsOnceHowLongAfterOpeningAPageShownUnpaintedPaints(): void {
     mock.timers.enable({ apis: ["Date"] });
     try {

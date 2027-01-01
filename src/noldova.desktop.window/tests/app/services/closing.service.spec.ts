@@ -253,13 +253,29 @@ describe("ClosingService", () => {
     document.title = "Note 1";
 
     const alone = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false }] }];
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false, isSaving: false }] }];
     const both = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     closing.release("notes");
 
-    expect([alone, both]).toEqual([[new TurnOffProblem("Notes couldn't save its text. The disk is full.", ["[\"\",\"Notes\"]"])],
-      [new TurnOffProblem("Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full.", ["[\"\",\"Notes\"]", "[\"b\",\"Notes\"]"])]]);
+    expect([alone, both]).toEqual([[new TurnOffProblem("Notes couldn't save its text. The disk is full.", ["[\"\",\"Notes\"]"], true)],
+      [new TurnOffProblem("Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full.", ["[\"\",\"Notes\"]", "[\"b\",\"Notes\"]"], true)]]);
     expect(holds).toEqual(["hold notes: notes", "hold notes: notes", "release notes"]);
+  });
+
+  it("says that a module is still saving, without a window's name when only one is open, and names a single window that doesn't answer", async () => {
+    vi.useFakeTimers();
+    saves.set("notes", [() => new Promise<void>(() => undefined)]);
+    const closing = TestBed.inject(ClosingService);
+
+    const alone = closing.saveToTurnOffAsync("notes", new Set(["notes"]));
+    await vi.advanceTimersByTimeAsync(4000);
+    saves.clear();
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "", text: "", isKept: false, isSaving: false }] }];
+
+    expect([await alone, await closing.saveToTurnOffAsync("notes", new Set(["notes"]))]).toEqual([
+      [new TurnOffProblem("Notes is still saving its text.", ["[\"\",\"Notes\"]"], false)],
+      [new TurnOffProblem("The window \"Plan\" doesn't answer, so Notes may not have saved its text there.", ["[\"b\",\"\"]"], false)]
+    ]);
   });
 
   it("names what could not save before a module is turned off and why, here and in the other windows, and each window without an answer, without posting anything", async () => {
@@ -273,11 +289,12 @@ describe("ClosingService", () => {
     saves.set("tasks", [() => new Promise<void>(() => undefined)]);
     saves.set("clock", [() => Promise.resolve()]);
     saves.set("other", [() => Promise.reject(new Error("It isn't asked."))]);
-    const failure = (title: string, text: string): object => ({ title, text, isKept: false });
+    const failure = (title: string, text: string, isSaving: boolean = false): object => ({ title, text, isKept: false, isSaving });
     bridge.moduleSaveProblems = [
-      { key: "b", title: `Plan — ${ProductName.current}`, failures: [failure("Notes", "Why?"), failure("Clock", "")] },
+      { key: "b", title: `Plan — ${ProductName.current}`, failures: [failure("Notes", "Why?"), failure("Clock", ""), failure("Tasks", "", true)] },
       { key: "c", title: ProductName.current, failures: [failure("Notes", "Why?"), failure("Alarm", "Is it late?")] },
       { key: "d", title: "Silent", failures: [failure("", "")] },
+      { key: "f", title: "Mute", failures: [failure("", "")] },
       { key: "e", title: "Empty", failures: [] }
     ];
     document.title = `Note 1 — ${ProductName.current}`;
@@ -285,12 +302,14 @@ describe("ClosingService", () => {
     const saving = TestBed.inject(ClosingService).saveToTurnOffAsync("clock", new Set(["notes", "tasks", "clock"]));
     await vi.advanceTimersByTimeAsync(4000);
 
-    expect((await saving).map(t => t.text)).toEqual([
+    const problems = await saving;
+    expect(problems.map(t => t.hasFailed)).toEqual([true, false, true, true, false]);
+    expect(problems.map(t => t.text)).toEqual([
       "Notes couldn't save its text in the window \"Note 1\" and 2 more windows. The disk is full.",
-      "Tasks couldn't save its text in the window \"Note 1\". Saving didn't finish within 4 seconds.",
+      "Tasks is still saving its text in the window \"Note 1\" and 1 more window.",
       "Clock couldn't save its text in the window \"Plan\".",
       `Alarm couldn't save its text in the window "${ProductName.current}". Is it late?`,
-      "The window \"Silent\" didn't answer within 5 seconds, so Clock may not have saved its text there."
+      "The window \"Silent\" and 1 more window don't answer, so Clock may not have saved its text there."
     ]);
     expect(order).toEqual(["hold clock: notes,tasks,clock"]);
     expect(bridge.modulesSaved).toEqual(["clock: notes,tasks,clock"]);

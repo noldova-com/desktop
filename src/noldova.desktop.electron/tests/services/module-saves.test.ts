@@ -21,7 +21,7 @@ export class ModuleSavesTests {
   public async asksEveryOtherWindowToSaveTheModulesAndNamesTheWindowThatCouldNot(): Promise<void> {
     const { electron, first, second } = await ModuleSavesTests.startAsync();
     second.setPageTitle("Plan — Noldova Desktop Sample");
-    const failures = [{ title: "Notes", text: "The disk is full.", isKept: false }];
+    const failures = [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true }];
 
     const saving = ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes", "tasks"]);
     await Condition.waitAsync(() => ModuleSavesTests.requestsOf(second).length === 1);

@@ -1171,8 +1171,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     return names;
   }
 
-  private static listFailures(failures: readonly SaveFailure[]): readonly { title: string; text: string; isKept: boolean }[] {
-    return failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept }));
+  private static listFailures(failures: readonly SaveFailure[]): readonly { title: string; text: string; isKept: boolean; isSaving: boolean }[] {
+    return failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept, isSaving: t.isSaving }));
   }
 
   private static memberOf(value: object, name: string): unknown {

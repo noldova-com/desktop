@@ -87,7 +87,7 @@ export class ModuleSwitchService {
         saver.reportSaveFailed(new Set([module.id]), t => Resources.formatPartSaveFailedStayedOn(t), texts.join(" "));
         return false;
       }
-      if (!await this.confirmAsync(name, module.displayName, texts))
+      if (!await this.confirmAsync(name, module.displayName, Resources.formatTurnOffText(texts, problems.some(t => t.hasFailed))))
         return false;
       agreed = new Set(problems.flatMap(t => t.losses));
     }
@@ -98,12 +98,12 @@ export class ModuleSwitchService {
     return value === false ? this.statuses.modules().find(t => t.switchSetting === name) ?? null : null;
   }
 
-  private async confirmAsync(name: string, moduleName: string, problems: readonly string[]): Promise<boolean> {
+  private async confirmAsync(name: string, moduleName: string, text: string): Promise<boolean> {
     const ending = new AbortController();
     this.questions.set(name, ending);
     try {
       return await this.confirmations.confirmAsync(
-        new Confirmation(Resources.formatTurnOffTitle(moduleName), Resources.formatTurnOffText(problems), Resources.turnOffAnyway, true), ending.signal);
+        new Confirmation(Resources.formatTurnOffTitle(moduleName), text, Resources.turnOffAnyway, true), ending.signal);
     }
     finally {
       this.questions.delete(name);

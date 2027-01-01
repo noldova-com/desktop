@@ -27,7 +27,8 @@ export class WindowSaveFailures {
     const failures = json.toJson()[Resources.failuresField];
     return new WindowSaveFailures(json.readString(Resources.keyField), json.readString(Resources.titleField), (Array.isArray(failures) ? failures : [null]).map(t => {
       const failure = JsonReader.fromValue(t);
-      return new SaveFailure(failure.readString(Resources.titleField), failure.readString(Resources.textField), failure.readBoolean(Resources.isKeptField));
+      return new SaveFailure(failure.readString(Resources.titleField), failure.readString(Resources.textField), failure.readBoolean(Resources.isKeptField),
+        failure.readBoolean(Resources.isSavingField));
     }));
   }
 }

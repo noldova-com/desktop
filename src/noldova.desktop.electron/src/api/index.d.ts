@@ -833,11 +833,17 @@ export declare class SaveFailure {
   public readonly isKept: boolean;
 
   /**
+   * Whether it was still saving when the time to save was over, so nothing failed yet.
+   */
+  public readonly isSaving: boolean;
+
+  /**
    * Creates the failure.
    *
    * @param title What couldn't save.
    * @param text Why it couldn't.
    * @param isKept Whether all of the module's unsaved text is kept on the device; `false` by default.
+   * @param isSaving Whether it was still saving when the time to save was over; `false` by default.
    * @example
    * ```ts
    * import { SaveFailure } from "@noldova/desktop.electron";
@@ -845,7 +851,7 @@ export declare class SaveFailure {
    * export const failure: SaveFailure = new SaveFailure("Notes couldn't save", "The disk is full.");
    * ```
    */
-  public constructor(title: string, text: string, isKept?: boolean);
+  public constructor(title: string, text: string, isKept?: boolean, isSaving?: boolean);
 
   /**
    * Reads the failures a page sends with its answer: the first ones, each text cut at 1,000 characters.
