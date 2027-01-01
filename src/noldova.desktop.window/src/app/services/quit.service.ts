@@ -29,8 +29,13 @@ export class QuitService {
   private readonly questionValue: WritableSignal<QuitQuestion | null> = signal(null);
   private dialog: DialogRef<unknown, QuitDialogComponent> | null = null;
   private focused: string = String.empty;
+  private numberValue: number = 0;
 
   public readonly question: Signal<QuitQuestion | null> = this.questionValue.asReadonly();
+
+  public get number(): number {
+    return this.numberValue;
+  }
 
   public listen(): () => void {
     return this.bridge.onQuitQuestion(t => this.show(t));
@@ -58,6 +63,7 @@ export class QuitService {
     this.hold.setAsking(!Object.isNull(question));
     if (Object.isNull(question) || !Object.isNull(this.dialog))
       return;
+    this.numberValue = question.number;
     this.dialog = this.dialogs.open(QuitDialogComponent, focused);
     if (!isShown)
       this.bridge.notifyQuitShown();

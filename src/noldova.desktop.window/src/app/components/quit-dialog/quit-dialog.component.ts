@@ -35,7 +35,7 @@ export class QuitDialogComponent {
   protected readonly quit: QuitService = inject(QuitService);
 
   public constructor() {
-    this.number = this.quit.question()?.number ?? 0;
+    this.number = this.quit.number;
     afterRenderEffect(() => {
       const isWaiting = this.quit.question()?.isWaiting === true;
       if (isWaiting && !this.wasWaiting)
