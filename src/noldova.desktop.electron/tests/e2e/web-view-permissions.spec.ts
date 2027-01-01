@@ -227,7 +227,7 @@ function requestProtectedContentAsync(mainProcess: MainProcessFixture, isMainFra
     const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
     const handler: unknown = first === undefined ? undefined : Reflect.get(globalThis, "requestHandlers").get(first.session);
     if (first === undefined || typeof handler !== "function")
-      return "no handler";
+      throw new Error("The page's session has no handler for requests.");
     return new Promise<unknown>(resolve => {
       handler(first, "mediaKeySystem", resolve, { requestingUrl: first.getURL(), isMainFrame: isMain });
     });
@@ -393,12 +393,12 @@ test.describe("what a page may use", () => {
     await keepRequestHandlersAsync(mainProcess);
     await openAsync(mainProcess, server);
 
-    const first = requestProtectedContentAsync(mainProcess, true);
-    await answerAsync(mainProcess, "ProtectedContent", "Dismiss");
-    expect(await first).toBe(false);
-    const second = requestProtectedContentAsync(mainProcess, true);
-    await answerAsync(mainProcess, "ProtectedContent", "AllowOnce");
-    expect(await second).toBe(true);
+    const [first] = await Promise.all([requestProtectedContentAsync(mainProcess, true), answerAsync(mainProcess, "ProtectedContent", "Dismiss")]);
+    expect(first).toBe(false);
+    expect(await requestProtectedContentAsync(mainProcess, true)).toBe(false);
+    await pressAsync(mainProcess, blank);
+    const [second] = await Promise.all([requestProtectedContentAsync(mainProcess, true), answerAsync(mainProcess, "ProtectedContent", "AllowOnce")]);
+    expect(second).toBe(true);
     expect(await requestProtectedContentAsync(mainProcess, false)).toBe(false);
     expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true })).not.toBeNull();
     expect(await requestProtectedContentAsync(mainProcess, true)).toBe(false);
