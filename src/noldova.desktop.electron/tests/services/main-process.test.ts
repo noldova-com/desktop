@@ -1910,6 +1910,32 @@ export class MainProcessTests {
   }
 
   @TestMethod
+  @TestData(true, "")
+  @TestData(false, "The open tabs of a window couldn't be saved.")
+  public async saysBeforeAnUpdateWhetherTheWindowsLayoutIsOnTheDisk(isSaved: boolean, problems: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("darwin");
+    const full = Response.failure("r", new Failure(FailureCode.Internal, "The disk is full."));
+    connection.answers.set("desktop.writeWindowLayout", full);
+    if (!isSaved)
+      connection.answers.set("desktop.writeWindowLayouts", full);
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
+    await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:updateSaveRequest"));
+    const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
+
+    await electron.ipcMain.invoke("desktop:writeLayout", event, { version: 1 });
+    await electron.ipcMain.invoke("desktop:updateSaveAnswer", event, request?.[1], []);
+    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+
+    const saved = UpdateSaved.fromJson(connection.payloads[connection.calls.indexOf("desktop.updateSaved")]);
+    Assert.areEqual(problems, saved.problems.join());
+    Assert.areEqual(isSaved, connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:main`));
+  }
+
+  @TestMethod
   public async savesAWindowsBoundsAgainWhenTheUpdateEndsWhileTheWindowsHoldSavesThem(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);

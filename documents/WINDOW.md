@@ -1107,3 +1107,7 @@ A web view needs no layer: it is a part of the page.
   It lifts Chromium's limit on GPU crashes, `disable-gpu-process-crash-limit`, from the first of those failures, and puts it back after a second when the process starts again.
   The GPU process stays a process of its own, in its sandbox.
 - An update never outweighs an unsaved change: a save that fails or doesn't settle stops the update, as [BUILD.md](BUILD.md#stopping-for-an-update) says.
+  The same holds for each window's layout: once the windows have saved, the main process writes the newest layout of each once more, through `writeWindowLayouts`, which answers only once it is on the disk, and tries a second time when that fails.
+  A window whose tabs are moving to another one answers once the move is decided.
+  A window that wrote no layout since the last one known to be on the disk, or whose device has no identity and so never keeps one, has nothing to save.
+  A plain quit asks for none of this: it closes also when the layout couldn't be saved, and logs why.

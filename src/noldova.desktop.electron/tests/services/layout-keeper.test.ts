@@ -379,18 +379,139 @@ export class LayoutKeeperTests {
     Assert.areEqual("9", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
   }
 
+  @TestMethod
+  @TestData("fails once, then lands", "", 2)
+  @TestData("keeps failing", "The open tabs of a window couldn't be saved.", 2)
+  @TestData("throws", "The open tabs of a window couldn't be saved.", 2)
+  @TestData("lands", "", 1)
+  public async putsTheNewestLayoutOnTheDiskBeforeAnUpdate(way: string, problems: string, writes: number): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const log: string[] = [];
+    const keeper = LayoutKeeperTests.create(connection, true, log);
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    const failed = Response.failure("r", new Failure(FailureCode.Internal, "The disk is full."));
+    await keeper.writeAsync(event, LayoutKeeperTests.layoutOf("6"));
+    connection.deferred.set(ShellMethods.writeWindowLayout.text, () => Promise.resolve(failed));
+    await keeper.writeAsync(event, LayoutKeeperTests.layoutOf("7"));
+    if (way === "throws")
+      connection.deferred.set(ShellMethods.writeWindowLayouts.text, () => Promise.reject(new TypeError("A defect.")));
+    else if (way !== "lands")
+      connection.deferred.set(ShellMethods.writeWindowLayouts.text, () => {
+        if (way === "fails once, then lands")
+          connection.deferred.delete(ShellMethods.writeWindowLayouts.text);
+        return Promise.resolve(failed);
+      });
+
+    const told = await keeper.confirmAllAsync();
+
+    Assert.areEqual(problems, told.join());
+    Assert.areEqual(String.isNullOrEmpty(problems) ? "7" : "6", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
+    Assert.areEqual(writes, connection.calls.filter(t => t === ShellMethods.writeWindowLayouts.text).length);
+    const logged = log.filter(t => t.startsWith("The layout of a window could not be saved before an update: ")).length;
+    Assert.areEqual(String.isNullOrEmpty(problems) ? writes - 1 : writes, logged);
+  }
+
+  @TestMethod
+  @TestData("nothing was written", "4,5|")
+  @TestData("it is on the disk already", "7|")
+  @TestData("the tabs were handed over", "5|4")
+  @TestData("the window is forgotten", "|")
+  @TestData("the device isn't known", "4,5|")
+  public async writesNothingMoreBeforeAnUpdateWhen(way: string, expected: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    connection.states.set(LayoutKeeperTests.nameOf("main"), LayoutKeeperTests.layoutOf("4", "5"));
+    const keeper = LayoutKeeperTests.create(connection, way !== "the device isn't known");
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    if (way !== "nothing was written")
+      await keeper.writeAsync(event, LayoutKeeperTests.layoutOf("7"));
+    if (way === "it is on the disk already")
+      await keeper.confirmAllAsync();
+    else if (way === "the tabs were handed over")
+      await keeper.handOverAsync(LayoutKeeperTests.handover());
+    else if (way === "the window is forgotten")
+      await keeper.forgetAsync("main");
+    const before = connection.calls.length;
+
+    const told = await keeper.confirmAllAsync();
+
+    Assert.areEqual(0, told.length);
+    Assert.areEqual(before, connection.calls.length);
+    Assert.areEqual(expected, ["main", "window-2"].map(t => LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf(t)))).join("|"));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async confirmsTheLayoutAPageReadAfterAFailedWriteNotTheOneThatFailed(isKept: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    if (isKept)
+      connection.states.set(LayoutKeeperTests.nameOf("main"), LayoutKeeperTests.layoutOf("4"));
+    const keeper = LayoutKeeperTests.create(connection);
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    connection.answers.set(ShellMethods.writeWindowLayout.text, Response.failure("r", new Failure(FailureCode.Internal, "The disk is full.")));
+    await keeper.writeAsync(event, LayoutKeeperTests.layoutOf("7"));
+    await keeper.readAsync(event);
+
+    const told = await keeper.confirmAllAsync();
+
+    Assert.areEqual(0, told.length);
+    Assert.areEqual(isKept ? "4" : String.empty, LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
+  }
+
+  @TestMethod
+  public async confirmsWhatWasDecidedForALeavingPageBeforeAnUpdate(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const keeper = LayoutKeeperTests.create(connection);
+    const decided = Promise.withResolvers<boolean>();
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    const leaving = keeper.writeByDecisionAsync(event, decided.promise, LayoutKeeperTests.layoutOf("7"), LayoutKeeperTests.layoutOf("8"));
+
+    const confirming = keeper.confirmAllAsync();
+    decided.resolve(true);
+
+    Assert.areEqual(0, (await confirming).length);
+    await leaving;
+    Assert.areEqual(1, connection.calls.filter(t => t === ShellMethods.writeWindowLayouts.text).length);
+    Assert.areEqual("7", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
+  }
+
+  @TestMethod
+  public async writesALayoutThatComesWhileItConfirmsAfterTheOneItConfirms(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const keeper = LayoutKeeperTests.create(connection);
+    const event = MainProcessStartFixture.trustedEvent("linux", 1);
+    await keeper.writeAsync(event, LayoutKeeperTests.layoutOf("7"));
+    const answer = Promise.withResolvers<Response>();
+    const asked = Promise.withResolvers<undefined>();
+    connection.deferred.set(ShellMethods.writeWindowLayouts.text, () => {
+      connection.deferred.delete(ShellMethods.writeWindowLayouts.text);
+      asked.resolve(undefined);
+      return answer.promise;
+    });
+
+    const confirming = keeper.confirmAllAsync();
+    await asked.promise;
+    const writing = keeper.writeAsync(event, LayoutKeeperTests.layoutOf("9"));
+    answer.resolve(Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")));
+    const told = await confirming;
+    await writing;
+
+    Assert.areEqual(0, told.length);
+    Assert.areEqual("9", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
+  }
+
   private static handover(canStillMove: () => boolean = () => true): ILayoutHandover {
     return { giver: "main", rest: LayoutKeeperTests.layoutOf("5"), taker: "window-2", layout: LayoutKeeperTests.layoutOf("4"), isReadyAsync: () => Promise.resolve(true), canStillMove };
   }
 
-  private static create(connection: FakeRuntimeConnection, isKnown: boolean = true): LayoutKeeper {
+  private static create(connection: FakeRuntimeConnection, isKnown: boolean = true, log: string[] = []): LayoutKeeper {
     const registry = new WindowRegistry(new SenderPolicy(MainProcessStartFixture.settings("linux").windowUrl));
     for (const [index, key] of ["main", "window-2"].entries())
       registry.add(index + 1, new OpenWindow(new FakeMainProcessWindow({}, index + 1), new FakeDisplayHost(), new FakeMainProcessLog(), new FakeCloseGuard(), "linux", false, key));
     const device = new KnownDevice();
     if (isKnown)
       device.begin(Promise.resolve(FakeDeviceIdentity.ID), () => undefined);
-    return new LayoutKeeper(registry, new RuntimeCaller(() => connection), device, () => undefined);
+    return new LayoutKeeper(registry, new RuntimeCaller(() => connection), device, t => log.push(t));
   }
 
   private static async settleAsync(): Promise<void> {

@@ -1142,7 +1142,7 @@ export class MainProcess {
       await this.placement.holdAsync(t);
       return saved;
     }));
-    return problems.flat();
+    return [...problems.flat(), ...await this.layout.confirmAllAsync()];
   }
 
   private comeForward(wanted: OpenWindow | null = null): OpenWindow | null {

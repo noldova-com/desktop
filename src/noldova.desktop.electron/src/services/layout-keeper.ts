@@ -28,6 +28,7 @@ export class LayoutKeeper {
   private readonly withoutDocuments: Set<string> = new Set();
   private readonly forgotten: Set<string> = new Set();
   private readonly undecided: Map<string, Promise<void>> = new Map();
+  private readonly unconfirmed: Map<string, JsonObject> = new Map();
 
   public constructor(windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, log: (text: string) => void) {
     this.windows = windows;
@@ -59,8 +60,13 @@ export class LayoutKeeper {
     if (response.hasFailed)
       return response.toJson();
     const { value } = WindowStateValue.fromJson(response.payload);
-    if (this.written.get(window) === written)
+    if (this.written.get(window) === written) {
       this.noteDocuments(window, value);
+      if (Object.isNull(value))
+        this.unconfirmed.delete(window);
+      else if (this.unconfirmed.has(window))
+        this.unconfirmed.set(window, value);
+    }
     return { [Resources.payloadField]: value };
   }
 
@@ -106,6 +112,46 @@ export class LayoutKeeper {
     await forget;
   }
 
+  public async confirmAllAsync(): Promise<readonly string[]> {
+    await Promise.all(this.undecided.values());
+    const confirmed = await Promise.all([...this.written.keys()].map(t => this.confirmInTurn(t)));
+    return confirmed.every(t => t) ? [] : [Resources.layoutNotSavedForUpdate];
+  }
+
+  private confirmInTurn(window: string): Promise<boolean> {
+    const confirming = this.afterWrites(window).then(() => this.confirmAsync(window));
+    this.written.set(window, confirming.then(() => undefined, () => undefined));
+    return confirming;
+  }
+
+  private async confirmAsync(window: string): Promise<boolean> {
+    const value = this.unconfirmed.get(window);
+    const device = await this.device.readAsync();
+    if (Object.isUndefined(value) || Object.isNull(device))
+      return true;
+    const writes = new WindowStateWrites([new WindowStateWrite(new WindowStateKey(device, window), value)]).toJson();
+    for (let attempt = 0; attempt < Resources.layoutConfirmAttempts; attempt++) {
+      const failure = await this.writeToDiskAsync(writes);
+      if (Object.isNull(failure)) {
+        this.failures.delete(window);
+        this.unconfirmed.delete(window);
+        return true;
+      }
+      this.log(Resources.formatLayoutNotSavedForUpdate(failure));
+    }
+    return false;
+  }
+
+  private async writeToDiskAsync(writes: JsonObject): Promise<string | null> {
+    try {
+      const { failure } = await this.runtime.callAsync(ShellMethods.writeWindowLayouts, writes, undefined, undefined, undefined, Resources.layoutWriteTimeout);
+      return failure?.message ?? null;
+    }
+    catch (error) {
+      return String(error);
+    }
+  }
+
   private write(window: string, value: JsonObject): Promise<JsonObject> {
     this.noteDocuments(window, value);
     const undecided = this.undecided.get(window);
@@ -130,6 +176,7 @@ export class LayoutKeeper {
     if (isTaken)
       for (const [window, value] of layouts) {
         this.failures.delete(window);
+        this.unconfirmed.delete(window);
         this.noteDocuments(window, value);
       }
     return isTaken;
@@ -177,6 +224,7 @@ export class LayoutKeeper {
 
   private async forgetNowAsync(window: string): Promise<void> {
     this.failures.delete(window);
+    this.unconfirmed.delete(window);
     const device = await this.device.readAsync();
     const failure = Object.isNull(device) ? Resources.deviceNotIdentified
       : (await this.runtime.callAsync(ShellMethods.forgetWindowState, new WindowStateKey(device, window).toJson())).failure?.message;
@@ -185,6 +233,7 @@ export class LayoutKeeper {
   }
 
   private async keepAsync(window: string, value: JsonObject): Promise<JsonObject> {
+    this.unconfirmed.set(window, value);
     const device = await this.device.readAsync();
     const response = Object.isNull(device) ? Response.failure(null, new Failure(FailureCode.Unavailable, Resources.deviceNotIdentified))
       : await this.runtime.callAsync(ShellMethods.writeWindowLayout, new WindowStateWrite(new WindowStateKey(device, window), value).toJson(), undefined, undefined, undefined,
