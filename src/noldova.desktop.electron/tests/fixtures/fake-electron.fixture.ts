@@ -61,6 +61,7 @@ export class FakeElectron implements IElectron {
   public readonly covers: FakeWindowCover[] = [];
   public windowIdOffset: number = 0;
   public answersCloseAsks: boolean = true;
+  public readonly silentKeeps: Set<FakeMainProcessWindow> = new Set();
 
   public constructor(hasLock: boolean = true, isPackaged: boolean = false, webViews: FakeWebViewEngine = new FakeWebViewEngine()) {
     this.webViews = webViews;
@@ -90,7 +91,7 @@ export class FakeElectron implements IElectron {
     const window = new FakeMainProcessWindow(options, this.windows.length + 1, this.windowSession, this.windows.length + 1 + this.windowIdOffset);
     this.windows.push(window);
     window.webContents.onSent = (channel, values) => {
-      if (this.answersCloseAsks && channel === "desktop:closeRequest" && values[1] === "Ask")
+      if (channel === "desktop:closeRequest" && (this.answersCloseAsks && values[1] === "Ask" || !this.silentKeeps.has(window) && values[1] === "Keep"))
         queueMicrotask(() => {
           this.ipcMain.invoke("desktop:closeAnswer", { sender: { id: window.webContents.id }, senderFrame: { url: window.webContents.url, parent: null } }, values[0], true);
         });

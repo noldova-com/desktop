@@ -17,6 +17,7 @@ import { QuitNotice } from "../models/quit-notice.js";
 import { QuitRefusal } from "../models/quit-refusal.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
+import { QuitAttempt } from "./quit-attempt.js";
 import { QuitCoordinator } from "./quit-coordinator.js";
 import { QuitFlow } from "./quit-flow.js";
 import { QuitNoticeBox } from "./quit-notice-box.js";
@@ -27,10 +28,13 @@ export class QuitControl {
   public readonly flow: QuitFlow;
   private readonly parts: IQuitControlParts;
   private readonly log: (text: string) => void;
+  private questions: number = 0;
+  private attempt: QuitAttempt;
   private runtimeQuit: Promise<void> | undefined;
 
   public constructor(parts: IQuitControlParts, log: (text: string) => void) {
     this.parts = parts;
+    this.attempt = this.createAttempt();
     this.log = log;
     this.runtimeQuit = undefined;
     this.coordinator = new QuitCoordinator(() => this.readWorkAsync());
@@ -40,8 +44,9 @@ export class QuitControl {
       isLast: t => parts.windows.isLast(t),
       askAllAsync: () => this.askAllAsync(),
       saveAllAsync: () => this.saveAllAsync(),
+      askLastTextsAsync: t => this.askLastTextsAsync(t),
       stopAsync: (t, withdrawn, ended) => this.stopAsync(t, withdrawn, ended),
-      stay: () => parts.startup.resume(),
+      stay: () => this.stay(),
       findPromptAsync: () => parts.findPromptAsync(),
       quit: () => parts.quit(),
       exit: () => parts.exit(),
@@ -88,6 +93,7 @@ export class QuitControl {
   }
 
   private async askAllAsync(): Promise<QuitRefusal | null> {
+    this.attempt = this.createAttempt();
     for (const window of this.parts.windows.all) {
       if (!await window.askAsync())
         return new QuitRefusal(window.coordinator.isKeptByTimeout ? QuitAnswer.KeptUnsavedText : QuitAnswer.KeptOpen, [window]);
@@ -105,16 +111,39 @@ export class QuitControl {
       refusing.flatMap(t => t.coordinator.failures));
   }
 
+  private async askLastTextsAsync(isNow: boolean): Promise<void> {
+    this.parts.windows.sendToAll(Resources.holdInputChannel, true);
+    await this.attempt.askLastTextsAsync(isNow ? Resources.quitNowLimit : Resources.closeAnswerTimeout);
+  }
+
+  private createAttempt(): QuitAttempt {
+    return new QuitAttempt(() => this.parts.windows.all);
+  }
+
+  private stay(): void {
+    this.attempt.end();
+    this.parts.windows.sendToAll(Resources.holdInputChannel, false);
+    this.parts.startup.resume();
+  }
+
   private watch(prompt: IQuitPrompt | null): QuitWatch {
     const isQuit = Object.isNull(prompt);
     const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
     const listKept = (): readonly KeptModuleText[] => listWindows().flatMap(t => t.coordinator.kept);
-    const losesText = (): boolean => listWindows().some(t => t.coordinator.losesText);
+    const listLosing = (): readonly OpenWindow[] => listWindows().filter(t => t.coordinator.unacceptedLosses.length > 0);
+    const listLosses = (): readonly string[] => listWindows().flatMap(t => t.coordinator.unacceptedLosses.map(u => `${t.key} ${u}`)).sort();
     const box = new QuitNoticeBox(this.parts.dialog);
+    const describeWait = (): QuitNotice => {
+      const losing = listLosing();
+      if (losing.length === 0 || !losing.every(t => t.coordinator.isLastTextSettled))
+        return QuitNotice.ofWait(isQuit, losing.length > 0, listKept(), listLosses());
+      return QuitNotice.ofLoss(listWindows().length === 1 ? [] : losing.map(t => Resources.formatWindowName(t.window.getTitle())), listKept(), listLosses());
+    };
     return new QuitWatch({
       isLeftToPerson: () => this.parts.phase.isExiting || listWindows().some(t => t.coordinator.isLeftToPerson),
-      describeWait: () => QuitNotice.ofWait(isQuit, losesText(), listKept()),
-      describeFailures: t => QuitNotice.ofFailures(isQuit, losesText(), t, listKept()),
+      describeWait,
+      describeFailures: t => QuitNotice.ofFailures(isQuit, listLosing().length > 0, t, listKept(), listLosses()),
+      numberQuestion: () => ++this.questions,
       findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,
       askWithoutWindowAsync: (t, signal) => box.askAsync(null, t, signal)
     }, Resources.quitNoticeDelay);

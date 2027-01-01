@@ -119,7 +119,7 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public onCloseRequest(listener: (requestId: string, kind: string) => void): () => void {
     return this.bridge.onCloseRequest((t, u) => {
-      if (u !== CloseRequestKind.Save) {
+      if (u !== CloseRequestKind.Save && u !== CloseRequestKind.Keep) {
         this.fullScreen.runOutside(() => listener(t, u));
         return;
       }
@@ -136,12 +136,12 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.holdClose(requestId);
   }
 
-  public setUnsavedTextAsync(hasUnsavedText: boolean): Promise<boolean> {
-    return this.bridge.setUnsavedText(hasUnsavedText);
+  public setUnsavedTextAsync(hasUnsavedText: boolean, drafts: readonly string[]): Promise<boolean> {
+    return this.bridge.setUnsavedText(hasUnsavedText, drafts);
   }
 
-  public keepTextsAsync(texts: readonly JsonObject[], isComplete: boolean): Promise<boolean> {
-    return this.bridge.keepTexts(texts, isComplete);
+  public keepTextsAsync(texts: readonly JsonObject[], isComplete: boolean, drafts: readonly string[]): Promise<boolean> {
+    return this.bridge.keepTexts(texts, isComplete, drafts);
   }
 
   public async readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]> {
@@ -392,6 +392,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.onFileDialogOpened(listener);
   }
 
+  public onHoldInput(listener: (isHeld: boolean) => void): () => void {
+    return this.bridge.onHoldInput(listener);
+  }
+
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
     return this.bridge.onQuitQuestion(t => this.fullScreen.runOutside(() => listener(Object.isNull(t) ? null : QuitQuestion.fromJson(t))));
   }
@@ -407,8 +411,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     this.bridge.notifyQuitShown();
   }
 
-  public answerQuitAsync(choice: QuitChoice): Promise<boolean> {
-    return this.bridge.answerQuit(choice);
+  public answerQuitAsync(choice: QuitChoice, number: number): Promise<boolean> {
+    return this.bridge.answerQuit(choice, number);
   }
 
   public async readTrayAvailableAsync(): Promise<boolean> {
@@ -1060,6 +1064,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.takeBrowserLinks))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onCommandWaiting))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onFileDialogOpened))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onHoldInput))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onQuitQuestion))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateFailure))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.notifyQuitShown))) &&

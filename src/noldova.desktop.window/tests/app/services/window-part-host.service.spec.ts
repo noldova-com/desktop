@@ -553,9 +553,9 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(releases).toHaveLength(2));
     releases[0]?.();
     releases[0]?.();
-    expect(bridge.unsavedText).toEqual([true, true]);
+    expect(bridge.drafts).toEqual(["1 0", "1 0,2 0", "2 0"]);
     releases[1]?.();
-    expect(bridge.unsavedText).toEqual([true, true, false]);
+    expect(bridge.unsavedText).toEqual([true, true, true, false]);
   });
 
   it("reads and forgets the texts the device keeps for a part's module", async () => {

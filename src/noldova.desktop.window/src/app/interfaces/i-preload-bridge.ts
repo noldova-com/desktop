@@ -24,8 +24,8 @@ export interface IPreloadBridge {
   answerClose(requestId: string, isSaved: boolean, failures: unknown): Promise<boolean>;
   holdClose(requestId: string): Promise<boolean>;
 
-  setUnsavedText(hasUnsavedText: boolean): Promise<boolean>;
-  keepTexts(texts: unknown, isComplete: boolean): Promise<boolean>;
+  setUnsavedText(hasUnsavedText: boolean, drafts: readonly string[]): Promise<boolean>;
+  keepTexts(texts: unknown, isComplete: boolean, drafts: readonly string[]): Promise<boolean>;
   readKeptTexts(moduleId: string): Promise<unknown>;
   forgetKeptText(moduleId: string, key: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string) => void): () => void;
@@ -72,10 +72,11 @@ export interface IPreloadBridge {
   takeBrowserLinks(moduleId: string): Promise<unknown>;
   onCommandWaiting(listener: () => void): () => void;
   onFileDialogOpened(listener: () => void): () => void;
+  onHoldInput(listener: (isHeld: boolean) => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   onUpdateFailure(listener: (reason: unknown) => void): () => void;
   notifyQuitShown(): void;
-  answerQuit(choice: string): Promise<boolean>;
+  answerQuit(choice: string, number: number): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
   onTrayAvailable(listener: (isAvailable: unknown) => void): () => void;
   readNotificationsBlocked(): Promise<unknown>;

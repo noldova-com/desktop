@@ -44,7 +44,7 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     this.window.removeMenu();
     this.window.on(Resources.pageTitleUpdatedEvent, event => event.preventDefault());
     this.window.webContents.on(Resources.willPreventUnloadEvent, event => event.preventDefault());
-    this.contents = gate.guard(new ElectronWebViewContents(this.window.webContents, gate));
+    this.contents = gate.guard(new ElectronWebViewContents(this.window.webContents, gate, true));
     const origin = WebViewFrameValues.readOne(() => this.window.webContents.mainFrame.origin);
     this.openerOrigin = Object.isNull(origin) || origin === Resources.nullOrigin ? null : origin;
   }
