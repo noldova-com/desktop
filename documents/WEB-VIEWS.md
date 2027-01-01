@@ -1919,7 +1919,7 @@ The person scrolls, zooms, searches, selects and copies in it.
   A plain click comes with no `LinkPressed`.
 - The viewer's print button opens the system's print dialog.
 - Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
-  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site and while the PDF is out of sight, where the dialog opens over the page in front.
   The host's scripts are asked for before the viewer's frame starts, and when the engine takes longer than 2 seconds, they reach the open viewer later.
   A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
   A very low view shows the PDF without the viewer's toolbar.
