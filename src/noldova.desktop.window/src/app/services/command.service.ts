@@ -29,6 +29,7 @@ import { Resources } from "../../resources.js";
 import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
+import { RunningCommandsService } from "./running-commands.service.js";
 import { SettingsService } from "./settings.service.js";
 import { ShellCommandsService } from "./shell-commands.service.js";
 import { StartupService } from "./startup.service.js";
@@ -54,6 +55,7 @@ export class CommandService {
   private readonly settingValues: Signal<ReadonlyMap<string, JsonValue>> = inject(SettingsService).values;
   private readonly bindingsValue: Signal<JsonValue | undefined> = computed(() => this.settingValues().get(Resources.keyBindingsSetting));
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
+  private readonly running: RunningCommandsService = inject(RunningCommandsService);
 
   public readonly commands: Signal<readonly CommandContribution[]> = computed(() => [...this.shellCommands, ...this.moduleCommands()]);
   public readonly bindings: Signal<KeyBindings> = computed(() => KeyBindings.fromJson(this.bindingsValue()));
@@ -83,14 +85,14 @@ export class CommandService {
 
   public async runAsync(name: string, commandArguments: JsonValue = null): Promise<JsonValue> {
     const command = this.find(name);
-    return this.isHeldByReconnect(command.name) ? null : CommandService.runCommandAsync(command, commandArguments);
+    return this.isHeldByReconnect(command.name) || this.isHeldWithModule(command.name) ? null : this.runCommandAsync(command, commandArguments);
   }
 
   public async runEnabledAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
     const command = this.find(name);
-    if (!this.canRun(command, commandArguments))
+    if (!this.isReady(command, commandArguments))
       throw new CommandNotEnabledException(command.name);
-    return CommandService.runCommandAsync(command, commandArguments);
+    return this.runCommandAsync(command, commandArguments);
   }
 
   public run(name: string, commandArguments: JsonValue = null): void {
@@ -128,8 +130,7 @@ export class CommandService {
   }
 
   public ownerOf(name: string): string {
-    const owner = name.slice(0, name.indexOf(Resources.contributionSeparator));
-    return this.statuses.nameOf(owner);
+    return this.statuses.nameOf(CommandService.ownerIdOf(name));
   }
 
   public defaultKeysOf(name: string): readonly KeyChord[] {
@@ -162,7 +163,7 @@ export class CommandService {
     event.preventDefault();
     if (isPersons)
       this.presses.noteCommand(command.name);
-    this.report(CommandService.runCommandAsync(command, null));
+    this.report(this.runCommandAsync(command, null));
     return true;
   }
 
@@ -198,6 +199,14 @@ export class CommandService {
   }
 
   private canRun(command: CommandContribution, commandArguments: JsonValue): boolean {
+    return !this.isHeldWithModule(command.name) && this.isReady(command, commandArguments);
+  }
+
+  private isHeldWithModule(name: string): boolean {
+    return this.statuses.isHeld(CommandService.ownerIdOf(name));
+  }
+
+  private isReady(command: CommandContribution, commandArguments: JsonValue): boolean {
     return !this.isHeldByReconnect(command.name) && this.ask(() => command.isEnabled(commandArguments));
   }
 
@@ -215,7 +224,15 @@ export class CommandService {
     }
   }
 
-  private static async runCommandAsync(command: CommandContribution, commandArguments: JsonValue): Promise<JsonValue> {
+  private runCommandAsync(command: CommandContribution, commandArguments: JsonValue): Promise<JsonValue> {
+    return this.running.track(CommandService.ownerIdOf(command.name), CommandService.confirmAsync(command, commandArguments));
+  }
+
+  private static ownerIdOf(name: string): string {
+    return name.slice(0, name.indexOf(Resources.contributionSeparator));
+  }
+
+  private static async confirmAsync(command: CommandContribution, commandArguments: JsonValue): Promise<JsonValue> {
     try {
       return await command.runAsync(commandArguments);
     }

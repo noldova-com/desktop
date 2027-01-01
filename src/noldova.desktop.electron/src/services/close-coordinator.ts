@@ -48,10 +48,6 @@ export class CloseCoordinator {
     return this.drafts.length > 0;
   }
 
-  public get openDrafts(): readonly string[] {
-    return this.drafts;
-  }
-
   public get losesText(): boolean {
     return this.attempt.listLost(this.drafts).length > 0;
   }

@@ -6,15 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, Injector, type Signal, type WritableSignal, inject, signal } from "@angular/core";
+import { Injectable, Injector, type Signal, type WritableSignal, effect, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import type { ModuleStatus, SettingDefinition } from "@noldova/desktop.protocol";
+import { ModuleState, type ModuleStatus, type SettingDefinition } from "@noldova/desktop.protocol";
 
 import { Confirmation } from "../models/confirmation.js";
 import { ModuleSwitchTokens } from "../models/module-switch-tokens.js";
 import { QueuedSettingChange } from "../models/queued-setting-change.js";
+import type { TurnOffProblem } from "../models/turn-off-problem.js";
 import { Resources } from "../../resources.js";
 import { ConfirmationService } from "./confirmation.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
@@ -80,23 +81,46 @@ export class ModuleSwitchService {
   }
 
   private async maySetAsync(name: string, value: JsonValue): Promise<boolean> {
-    let agreed = new Set<string>();
-    for (let module = this.findTurningOff(name, value); !Object.isNull(module); module = this.findTurningOff(name, value)) {
-      const saver = this.injector.get(ModuleSwitchTokens.saver);
-      const problems = await saver.saveToTurnOffAsync(module.id, this.statuses.reach(module.id));
-      if (problems.every(t => t.losses.every(u => agreed.has(u))))
-        return true;
-      saver.release(module.id);
-      const texts = problems.map(t => t.text);
-      if (!Object.isNull(this.confirmations.question())) {
-        saver.reportSaveFailed(new Set([module.id]), t => Resources.formatPartSaveFailedStayedOn(t), texts.join(" "));
-        return false;
-      }
-      if (!await this.confirmAsync(name, module.displayName, Resources.formatTurnOffText(texts, problems.some(t => t.hasFailed))))
-        return false;
-      agreed = new Set(problems.flatMap(t => t.losses));
-    }
-    return true;
+    if (this.isLeaving(name))
+      await this.untilGoneAsync(name);
+    const module = this.findTurningOff(name, value);
+    if (Object.isNull(module))
+      return true;
+    const saver = this.injector.get(ModuleSwitchTokens.saver);
+    const problems = await saver.saveToTurnOffAsync(module.id, this.statuses.reach(module.id));
+    if (problems.length > 0 && !await this.acceptsAsync(name, module, problems))
+      return false;
+    const isUnchanged = await saver.isUnchangedAsync(module.id);
+    if (!isUnchanged)
+      this.reportStayedOn(module, Resources.formatTurnOffSaving(module.displayName, []));
+    return isUnchanged;
+  }
+
+  private async acceptsAsync(name: string, module: ModuleStatus, problems: readonly TurnOffProblem[]): Promise<boolean> {
+    const texts = problems.map(t => t.text);
+    if (Object.isNull(this.confirmations.question()))
+      return await this.confirmAsync(name, module.displayName, Resources.formatTurnOffText(texts, problems.some(t => t.hasFailed)));
+    this.reportStayedOn(module, texts.join(" "));
+    return false;
+  }
+
+  private reportStayedOn(module: ModuleStatus, text: string): void {
+    this.injector.get(ModuleSwitchTokens.saver).reportSaveFailed(new Set([module.id]), t => Resources.formatPartSaveFailedStayedOn(t), text);
+  }
+
+  private isLeaving(name: string): boolean {
+    return this.statuses.modules().some(t => t.switchSetting === name && t.state === ModuleState.Active) && this.settings.read(name) === false;
+  }
+
+  private untilGoneAsync(name: string): Promise<void> {
+    return new Promise(resolve => {
+      const watch = effect(() => {
+        if (this.isLeaving(name))
+          return;
+        watch.destroy();
+        resolve();
+      }, { injector: this.injector });
+    });
   }
 
   private findTurningOff(name: string, value: JsonValue | undefined): ModuleStatus | null {

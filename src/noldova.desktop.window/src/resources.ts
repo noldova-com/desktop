@@ -826,7 +826,6 @@ export class Resources {
   public static readonly failuresField: string = "failures";
   public static readonly isKeptField: string = "isKept";
   public static readonly isSavingField: string = "isSaving";
-  public static readonly draftsField: string = "drafts";
   public static readonly iconField: string = "icon";
   public static readonly showsField: string = "shows";
   public static readonly shownField: string = "shown";

@@ -95,6 +95,8 @@ export interface IPreloadChannels {
   readonly releaseModules: string;
   readonly readHeldModules: string;
   readonly heldModules: string;
+  readonly noteHeldText: string;
+  readonly isHoldUnchanged: string;
   readonly updateState: string;
   readonly webViewAct: string;
   readonly webViewAttach: string;

@@ -357,7 +357,7 @@ export class OpenWindowTests {
       open.updateSaves.answer(window.webContents.sent.at(-1)?.[1], [{ title: "Notes", text: "", isKept: false, isSaving: true }]);
       await failing;
 
-      Assert.areEqual(JSON.stringify([["silent after 0", "1 0", "2 3"]]), JSON.stringify(unanswered.map(t => t.drafts)));
+      Assert.areEqual(JSON.stringify([{ title: "", text: "", isKept: false, isSaving: false }]), JSON.stringify(unanswered));
       Assert.areEqual(JSON.stringify([`Window ${open.key} did not answer within 5 seconds before a module was turned off; the person is asked.`]), JSON.stringify(log.lines));
     }
     finally {

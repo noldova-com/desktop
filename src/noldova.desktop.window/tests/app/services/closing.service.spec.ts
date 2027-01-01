@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ErrorHandler } from "@angular/core";
+import { ErrorHandler, effect, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import { KeptText, NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
@@ -20,6 +20,7 @@ import { LayoutService } from "../../../src/app/services/layout.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { ModuleHoldService } from "../../../src/app/services/module-hold.service";
 import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
+import { RunningCommandsService } from "../../../src/app/services/running-commands.service";
 import { UnsavedTextsService } from "../../../src/app/services/unsaved-texts.service";
 import { WindowPartHostService } from "../../../src/app/services/window-part-host.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
@@ -50,7 +51,7 @@ describe("ClosingService", () => {
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         { provide: WindowPartHostService, useValue: { listSaves: () => saves } },
-        { provide: ModuleHoldService, useValue: { hold: (moduleId: string, moduleIds: ReadonlySet<string>) => holds.push(`hold ${moduleId}: ${[...moduleIds].join(",")}`), release: (moduleId: string) => holds.push(`release ${moduleId}`) } },
+        { provide: ModuleHoldService, useValue: { hold: (moduleId: string, moduleIds: ReadonlySet<string>) => holds.push(`hold ${moduleId}: ${[...moduleIds].join(",")}`), release: (moduleId: string) => holds.push(`release ${moduleId}`), name: () => undefined, unname: () => undefined } },
         { provide: LayoutService, useValue: { saveToCloseAsync: () => saveLayoutAsync(), saveAsync: () => saveLayoutForUpdateAsync() } },
         { provide: ModuleStatusService, useValue: { modules: () => [], nameOf: (owner: string) => `${owner[0]?.toUpperCase()}${owner.slice(1)}` } }
       ]
@@ -255,12 +256,12 @@ describe("ClosingService", () => {
     document.title = "Note 1";
 
     const alone = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false, isSaving: false, drafts: ["1 0", "2 1"] }] }];
+    bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false, isSaving: false }] }];
     const both = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     closing.release("notes");
 
-    expect([alone, both]).toEqual([[new TurnOffProblem("Notes couldn't save its text. The disk is full.", ["[\"\",\"Notes\"]"], true)],
-      [new TurnOffProblem("Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full.", ["[\"\",\"Notes\"]", "[\"b\",\"1 0\"]", "[\"b\",\"2 1\"]"], true)]]);
+    expect([alone, both]).toEqual([[new TurnOffProblem("Notes couldn't save its text. The disk is full.", true)],
+      [new TurnOffProblem("Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full.", true)]]);
     expect(holds).toEqual(["hold notes: notes", "hold notes: notes", "release notes"]);
   });
 
@@ -272,11 +273,11 @@ describe("ClosingService", () => {
     const alone = closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     await vi.advanceTimersByTimeAsync(4000);
     saves.clear();
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "", text: "", isKept: false, isSaving: false, drafts: ["silent after 0"] }] }];
+    bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "", text: "", isKept: false, isSaving: false }] }];
 
     expect([await alone, await closing.saveToTurnOffAsync("notes", new Set(["notes"]))]).toEqual([
-      [new TurnOffProblem("Notes is still saving its text.", ["[\"\",\"Notes\"]"], false)],
-      [new TurnOffProblem("The window \"Plan\" doesn't answer, so Notes may not have saved its text there.", ["[\"b\",\"silent after 0\"]"], false)]
+      [new TurnOffProblem("Notes is still saving its text.", false)],
+      [new TurnOffProblem("The window \"Plan\" doesn't answer, so Notes may not have saved its text there.", false)]
     ]);
   });
 
@@ -291,13 +292,13 @@ describe("ClosingService", () => {
     saves.set("tasks", [() => new Promise<void>(() => undefined)]);
     saves.set("clock", [() => Promise.resolve()]);
     saves.set("other", [() => Promise.reject(new Error("It isn't asked."))]);
-    const failure = (title: string, text: string, isSaving: boolean = false): object => ({ title, text, isKept: false, isSaving, drafts: [] });
+    const failure = (title: string, text: string, isSaving: boolean = false): object => ({ title, text, isKept: false, isSaving });
     bridge.moduleSaveProblems = [
-      { key: "b", title: `Plan — ${ProductName.current}`, failures: [failure("Notes", "Why?"), failure("Clock", ""), failure("Tasks", "", true)] },
-      { key: "c", title: ProductName.current, failures: [failure("Notes", "Why?"), failure("Alarm", "Is it late?")] },
-      { key: "d", title: "Silent", failures: [failure("", "")] },
-      { key: "f", title: "Mute", failures: [failure("", "")] },
-      { key: "e", title: "Empty", failures: [] }
+      { title: `Plan — ${ProductName.current}`, failures: [failure("Notes", "Why?"), failure("Clock", ""), failure("Tasks", "", true)] },
+      { title: ProductName.current, failures: [failure("Notes", "Why?"), failure("Alarm", "Is it late?")] },
+      { title: "Silent", failures: [failure("", "")] },
+      { title: "Mute", failures: [failure("", "")] },
+      { title: "Empty", failures: [] }
     ];
     document.title = `Note 1 — ${ProductName.current}`;
 
@@ -318,6 +319,71 @@ describe("ClosingService", () => {
     expect(errors.map(t => t instanceof WindowPartFailureException ? [t.moduleId, t.cause] : t)).toEqual([["notes", full]]);
     expect(bridge.errorsLogged).toEqual([["tasks", "Its window part did not finish saving within 4 seconds before a module was turned off; the person is asked."]]);
     expect(posts()).toEqual([]);
+  });
+
+  it("counts a text that is still registered after the save steps as not saved before a module is turned off, but not one that an effect lets go of once they are done", async () => {
+    const unsaved = TestBed.inject(UnsavedTextsService);
+    const isOpen = signal(true);
+    unsaved.register("tasks", null);
+    const release = unsaved.register("notes", null);
+    TestBed.runInInjectionContext(() => effect(() => {
+      if (!isOpen())
+        release(true);
+    }));
+    TestBed.tick();
+    saves.set("tasks", [() => Promise.resolve()]);
+    saves.set("notes", [async () => isOpen.set(false)]);
+
+    expect(await TestBed.inject(ClosingService).saveToTurnOffAsync("notes", new Set(["notes", "tasks"]))).toEqual([new TurnOffProblem("Tasks couldn't save its text.", true)]);
+  });
+
+  it("waits for a command that began before, saves the text it puts back, and answers only then before a module is turned off", async () => {
+    const order: string[] = [];
+    const unsaved = TestBed.inject(UnsavedTextsService);
+    let refuse: () => void = () => undefined;
+    void TestBed.inject(RunningCommandsService).track("notes", new Promise<void>(resolve => {
+      refuse = resolve;
+    }).then(() => {
+      const release = unsaved.register("notes", null);
+      order.push("put back");
+      saves.set("notes", [() => {
+        order.push("saved");
+        release(true);
+        return Promise.resolve();
+      }]);
+    }));
+
+    const saving = TestBed.inject(ClosingService).saveHereToTurnOffAsync(new Set(["notes"])).then(t => {
+      order.push("answered");
+      return t;
+    });
+    await Promise.resolve();
+    order.push("ends");
+    refuse();
+
+    expect([await saving, order]).toEqual([[], ["ends", "put back", "saved", "answered"]]);
+  });
+
+  it("names a module whose command doesn't end as still saving before it is turned off", async () => {
+    vi.useFakeTimers();
+    void TestBed.inject(RunningCommandsService).track("notes", new Promise<void>(() => undefined));
+
+    const saving = TestBed.inject(ClosingService).saveToTurnOffAsync("notes", new Set(["notes"]));
+    await vi.advanceTimersByTimeAsync(4000);
+
+    expect(await saving).toEqual([new TurnOffProblem("Notes is still saving its text.", false)]);
+  });
+
+  it("counts a registered text of a module without a save step as not saved before the module is turned off, until the text is gone", async () => {
+    const release = TestBed.inject(UnsavedTextsService).register("notes", null);
+    TestBed.inject(UnsavedTextsService).register("other", null);
+    const closing = TestBed.inject(ClosingService);
+
+    const open = await closing.saveToTurnOffAsync("notes", new Set(["notes", "tasks"]));
+    release(true);
+    const gone = await closing.saveToTurnOffAsync("notes", new Set(["notes", "tasks"]));
+
+    expect([open, gone]).toEqual([[new TurnOffProblem("Notes couldn't save its text.", true)], []]);
   });
 
   it("waits before an update for a layout that a move of tabs still holds", async () => {

@@ -82,6 +82,8 @@ export class IpcRouter {
     ipc.handle(Resources.saveModulesChannel, (event, moduleId, moduleIds) => this.saves.saveAsync(this.findTrusted(event), moduleId, moduleIds));
     ipc.handle(Resources.releaseModulesChannel, (event, moduleId) => this.saves.release(this.findTrusted(event), moduleId));
     ipc.handle(Resources.readHeldModulesChannel, event => this.saves.listHeld(this.findTrusted(event)));
+    ipc.on(Resources.noteHeldTextChannel, (event, moduleId) => this.saves.noteText(this.findTrusted(event), moduleId));
+    ipc.handle(Resources.isHoldUnchangedChannel, (event, moduleId) => this.saves.isUnchanged(this.findTrusted(event), moduleId));
     ipc.handle(Resources.quitAnswerChannel, (event, choice, number) => this.answerQuit(event, choice, number));
     ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));

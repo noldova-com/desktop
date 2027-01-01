@@ -875,18 +875,12 @@ export declare class SaveFailure {
   public readonly isSaving: boolean;
 
   /**
-   * The module's unsaved texts that were open then, each by its registration and edit number; none when the module registered none.
-   */
-  public readonly drafts: readonly string[];
-
-  /**
    * Creates the failure.
    *
    * @param title What couldn't save.
    * @param text Why it couldn't.
    * @param isKept Whether all of the module's unsaved text is kept on the device; `false` by default.
    * @param isSaving Whether it was still saving when the time to save was over; `false` by default.
-   * @param drafts The module's unsaved texts that were open then; none by default.
    * @example
    * ```ts
    * import { SaveFailure } from "@noldova/desktop.electron";
@@ -894,7 +888,7 @@ export declare class SaveFailure {
    * export const failure: SaveFailure = new SaveFailure("Notes couldn't save", "The disk is full.");
    * ```
    */
-  public constructor(title: string, text: string, isKept?: boolean, isSaving?: boolean, drafts?: readonly string[]);
+  public constructor(title: string, text: string, isKept?: boolean, isSaving?: boolean);
 
   /**
    * Reads the failures a page sends with its answer: the first ones, each text cut at 1,000 characters.
@@ -11619,11 +11613,6 @@ export declare class CloseCoordinator {
   public get hasUnsavedText(): boolean;
 
   /**
-   * The unsaved texts the page last reported, each by its registration and edit number.
-   */
-  public get openDrafts(): readonly string[];
-
-  /**
    * Whether the page reported unsaved text that isn't kept on the device, so ending it now loses that. Once the page was asked for its last
    * text, only the answer to that says whether it is kept.
    */
@@ -11984,8 +11973,8 @@ export declare class UpdateSaveCoordinator {
    *
    * @param moduleIds The ids of the modules to save.
    * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text: the
-   * window's own list, one for each module at most, or one failure without a name and a reason when it did not answer in time, whose drafts change once the window has answered anything since; empty when everything
-   * saved or the window is gone, since it then holds nothing any more.
+   * window's own list, one for each module at most, or one failure with an empty title and text when it did not answer in time; empty when
+   * everything saved or the window is gone, since it then holds nothing any more.
    * @example
    * ```ts
    * import { type SaveFailure, UpdateSaveCoordinator } from "@noldova/desktop.electron";
@@ -12436,8 +12425,9 @@ export declare class OpenWindow implements IQuitPrompt {
    * Asks the window's page to save the window parts of modules that are about to be turned off.
    *
    * @param moduleIds The ids of the modules.
-   * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text; empty
-   * when everything saved, or when the window has shown nothing yet and holds no unsaved text.
+   * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text, or one
+   * failure with an empty title and text when the page doesn't answer within five seconds; empty when everything saved, or
+   * when the window has shown nothing yet and holds no unsaved text.
    * @example
    * ```ts
    * import type { OpenWindow } from "@noldova/desktop.electron";

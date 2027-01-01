@@ -63,6 +63,8 @@ export class Resources {
   public static readonly releaseModulesChannel: string = "desktop:releaseModules";
   public static readonly readHeldModulesChannel: string = "desktop:readHeldModules";
   public static readonly heldModulesChannel: string = "desktop:heldModules";
+  public static readonly noteHeldTextChannel: string = "desktop:noteHeldText";
+  public static readonly isHoldUnchangedChannel: string = "desktop:isHoldUnchanged";
   public static readonly startupStateChannel: string = "desktop:startupState";
   public static readonly readStartupChannel: string = "desktop:readStartup";
   public static readonly startupActionChannel: string = "desktop:startupAction";
@@ -1985,7 +1987,6 @@ export class Resources {
   public static readonly windowField: string = "window";
   public static readonly isKeptField: string = "isKept";
   public static readonly isSavingField: string = "isSaving";
-  public static readonly draftsField: string = "drafts";
   public static readonly keptTextCountLimit: number = 100;
   public static readonly keptTextShownLimit: number = 5;
   public static readonly tooManyKeptTexts: string = "A module's unsaved texts were not kept on the device, since too many are kept there already.";
@@ -2279,6 +2280,8 @@ export class Resources {
     releaseModules: Resources.releaseModulesChannel,
     readHeldModules: Resources.readHeldModulesChannel,
     heldModules: Resources.heldModulesChannel,
+    noteHeldText: Resources.noteHeldTextChannel,
+    isHoldUnchanged: Resources.isHoldUnchangedChannel,
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,
@@ -3412,10 +3415,6 @@ export class Resources {
 
   public static formatBarrierUnsettled(message: string): string {
     return `The launch barrier could not be settled: ${message}`;
-  }
-
-  public static formatSilence(answers: number): string {
-    return `silent after ${answers}`;
   }
 
   public static formatModuleSaveUnanswered(window: string): string {

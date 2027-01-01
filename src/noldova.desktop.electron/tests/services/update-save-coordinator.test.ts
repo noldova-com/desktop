@@ -72,7 +72,7 @@ export class UpdateSaveCoordinatorTests {
   @TestMethod
   public async namesTheModulesItAsksAboutAndCountsOnlyAWindowThatIsStillThereAsNotSaved(): Promise<void> {
     const asked: string[] = [];
-    const failure = { title: "Notes", text: "The disk is full.", isKept: false, isSaving: false, drafts: [] };
+    const failure = { title: "Notes", text: "The disk is full.", isKept: false, isSaving: false };
     const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator((t, u) => {
       asked.push(JSON.stringify(u));
       const answers: readonly unknown[] = Object.isNull(u) ? [["Notes couldn't save"]] : [null, ["Notes couldn't save"], [failure]];
@@ -84,13 +84,13 @@ export class UpdateSaveCoordinatorTests {
     const problems = [await coordinator.requestModulesAsync(["notes", "tasks"]), await gone.requestModulesAsync(["notes"]), await silent.requestModulesAsync(["notes"])];
     await coordinator.requestAsync(1);
 
-    Assert.areEqual(JSON.stringify([[failure], [], [{ title: "", text: "", isKept: false, isSaving: false, drafts: ["silent after 0"] }]]), JSON.stringify(problems));
+    Assert.areEqual(JSON.stringify([[failure], [], [{ title: "", text: "", isKept: false, isSaving: false }]]), JSON.stringify(problems));
     Assert.areEqual("[\"notes\",\"tasks\"],null", asked.join(","));
   }
 
   @TestMethod
   public async takesAFailureOfEachModuleItAskedAboutAndNoAnswerWithMore(): Promise<void> {
-    const failures = Array.from({ length: 7 }, (_t, u) => ({ title: `Notes ${u}`, text: "The disk is full.", isKept: false, isSaving: false, drafts: [`${u} 0`] }));
+    const failures = Array.from({ length: 7 }, (_t, u) => ({ title: `Notes ${u}`, text: "The disk is full.", isKept: false, isSaving: false }));
     const taken: boolean[] = [];
     const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(t => {
       taken.push(coordinator.answer(t, failures), coordinator.answer(t, failures.slice(1)));
@@ -101,21 +101,5 @@ export class UpdateSaveCoordinatorTests {
 
     Assert.areEqual("false,true", taken.join(","));
     Assert.areEqual(JSON.stringify(failures.slice(1)), JSON.stringify(problems));
-  }
-
-  @TestMethod
-  public async tellsASilenceFromOneAfterTheWindowAnsweredSomethingLate(): Promise<void> {
-    const ids: string[] = [];
-    const coordinator = new UpdateSaveCoordinator(t => ids.push(t) > 0, 1);
-    const silences: string[] = [];
-
-    for (const isAnsweredLate of [false, true, false]) {
-      silences.push(JSON.stringify((await coordinator.requestModulesAsync(["notes"])).map(t => t.drafts)));
-      if (isAnsweredLate)
-        coordinator.answer(ids.at(-1), []);
-    }
-
-    Assert.areEqual(silences[0], silences[1]);
-    Assert.areNotEqual(silences[1], silences[2]);
   }
 }

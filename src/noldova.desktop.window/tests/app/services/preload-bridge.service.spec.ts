@@ -64,6 +64,8 @@ describe("PreloadBridgeService", () => {
     releaseModules: (): Promise<boolean> => Promise.resolve(true),
     readHeldModules: (): Promise<unknown> => Promise.resolve([]),
     onHeldModules: (): (() => void) => () => undefined,
+    noteHeldText: (): void => undefined,
+    isHoldUnchanged: (): Promise<boolean> => Promise.resolve(true),
     readStartup: (): Promise<unknown> => Promise.resolve(null),
     onStartup: (): (() => void) => () => undefined,
     actOnStartup: (): Promise<boolean> => Promise.resolve(true),
@@ -212,6 +214,8 @@ describe("PreloadBridgeService", () => {
     ["no releaseModules", { ...complete, releaseModules: null }],
     ["no readHeldModules", { ...complete, readHeldModules: null }],
     ["no onHeldModules", { ...complete, onHeldModules: null }],
+    ["no noteHeldText", { ...complete, noteHeldText: null }],
+    ["no isHoldUnchanged", { ...complete, isHoldUnchanged: null }],
     ["no readStartup", { ...complete, readStartup: null }],
     ["no onStartup", { ...complete, onStartup: null }],
     ["no actOnStartup", { ...complete, actOnStartup: null }],
@@ -397,14 +401,14 @@ describe("PreloadBridgeService", () => {
   it("asks for modules' saves in the other windows and refuses an answer that is no list of windows", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true, drafts: ["1 0"] }] }, { key: "c", title: "Note", failures: [] }];
+    bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true }] }, { title: "Note", failures: [] }];
 
     expect(await service.saveModulesElsewhereAsync("notes", ["notes", "tasks"]))
-      .toEqual([new WindowSaveFailures("b", "Plan", [new SaveFailure("Notes", "The disk is full.", false, true, ["1 0"])]), new WindowSaveFailures("c", "Note", [])]);
+      .toEqual([new WindowSaveFailures("Plan", [new SaveFailure("Notes", "The disk is full.", false, true)]), new WindowSaveFailures("Note", [])]);
     bridge.moduleSaveProblems = null;
     await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toBeInstanceOf(PreloadBridgeException);
-    for (const failures of [null, [{ title: "Notes", text: "", isKept: false, isSaving: false, drafts: null }]]) {
-      bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures }];
+    for (const failures of [null, [{ title: "Notes", text: "", isKept: false }]]) {
+      bridge.moduleSaveProblems = [{ title: "Plan", failures }];
       await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toThrow();
     }
     expect(bridge.modulesSaved).toEqual(["notes: notes,tasks", "notes: notes", "notes: notes", "notes: notes"]);
@@ -423,6 +427,9 @@ describe("PreloadBridgeService", () => {
 
     expect([await service.readHeldModulesAsync(), held]).toEqual([["notes"], [["clock"]]]);
     expect([await service.releaseModulesAsync("notes"), bridge.modulesReleased]).toEqual([true, ["notes"]]);
+    bridge.holdAnswers.push(false);
+    service.noteHeldText("notes");
+    expect([await service.isHoldUnchangedAsync("notes"), await service.isHoldUnchangedAsync("notes"), bridge.heldTexts]).toEqual([false, true, ["notes"]]);
     for (const wrong of [null, ["notes", 1]]) {
       bridge.heldModules = Promise.resolve(wrong);
       await expect(service.readHeldModulesAsync()).rejects.toBeInstanceOf(PreloadBridgeException);

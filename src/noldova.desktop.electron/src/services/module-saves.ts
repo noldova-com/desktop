@@ -15,6 +15,7 @@ import type { OpenWindow } from "./open-window.js";
 export class ModuleSaves {
   private readonly windows: WindowRegistry;
   private readonly holds: Map<OpenWindow, Map<string, readonly string[]>> = new Map();
+  private readonly changed: WeakSet<readonly string[]> = new WeakSet();
 
   public constructor(windows: WindowRegistry) {
     this.windows = windows;
@@ -27,7 +28,7 @@ export class ModuleSaves {
     this.holdsOf(asker).set(moduleId, ids);
     this.tell();
     return await Promise.all(this.windows.all.filter(t => t !== asker && !t.window.isDestroyed())
-      .map(async t => ({ key: t.key, title: t.window.getTitle(), failures: await t.saveModulesAsync(ids) })));
+      .map(async t => ({ title: t.window.getTitle(), failures: await t.saveModulesAsync(ids) })));
   }
 
   public release(asker: OpenWindow | null, moduleId: unknown): boolean {
@@ -35,6 +36,19 @@ export class ModuleSaves {
       return false;
     this.tell();
     return true;
+  }
+
+  public noteText(window: OpenWindow | null, moduleId: unknown): void {
+    if (Object.isNull(window) || !Object.isString(moduleId))
+      return;
+    for (const ids of [...this.holds.values()].flatMap(t => [...t.values()]))
+      if (ids.includes(moduleId))
+        this.changed.add(ids);
+  }
+
+  public isUnchanged(asker: OpenWindow | null, moduleId: unknown): boolean {
+    const ids = Object.isNull(asker) || !Object.isString(moduleId) ? undefined : this.holds.get(asker)?.get(moduleId);
+    return !Object.isUndefined(ids) && !this.changed.has(ids);
   }
 
   public listHeld(window: OpenWindow | null): readonly string[] {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DOCUMENT, ErrorHandler, Injectable, inject } from "@angular/core";
+import { ApplicationRef, DOCUMENT, ErrorHandler, Injectable, inject } from "@angular/core";
 
 import "@noldova/context.core";
 import { NotificationPost, NotificationSeverity, type QualifiedName, ShellMethods, ShellNotifications } from "@noldova/desktop.protocol";
@@ -27,6 +27,7 @@ import { LayoutService } from "./layout.service.js";
 import { ModuleHoldService } from "./module-hold.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { ModuleSwitchService } from "./module-switch.service.js";
+import { RunningCommandsService } from "./running-commands.service.js";
 import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { WindowPartHostService } from "./window-part-host.service.js";
 
@@ -39,6 +40,8 @@ export class ClosingService implements IModuleSaver {
   private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
+  private readonly running: RunningCommandsService = inject(RunningCommandsService);
+  private readonly application: ApplicationRef = inject(ApplicationRef);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly document: Document = inject(DOCUMENT);
 
@@ -58,22 +61,19 @@ export class ClosingService implements IModuleSaver {
   public async saveToTurnOffAsync(moduleId: string, moduleIds: ReadonlySet<string>): Promise<readonly TurnOffProblem[]> {
     this.holds.hold(moduleId, moduleIds);
     const [here, others] = await Promise.all([this.saveHereToTurnOffAsync(moduleIds), this.bridge.saveModulesElsewhereAsync(moduleId, [...moduleIds])]);
-    const firsts: Map<string, SaveFailure> = new Map();
-    const places: Map<string, (readonly [WindowSaveFailures, SaveFailure])[]> = new Map();
-    for (const window of [new WindowSaveFailures(String.empty, this.document.title, here), ...others])
+    const problems: Map<string, readonly [SaveFailure, readonly WindowSaveFailures[]]> = new Map();
+    for (const window of [new WindowSaveFailures(this.document.title, here), ...others])
       for (const failure of window.failures) {
         const kind = JSON.stringify([failure.title, failure.isSaving]);
-        if (!firsts.has(kind))
-          firsts.set(kind, failure);
-        places.set(kind, [...places.get(kind) ?? [], [window, failure]]);
+        const [first, windows] = problems.get(kind) ?? [failure, []];
+        problems.set(kind, [first, [...windows, window]]);
       }
-    return [...firsts].map(([kind, first]) => {
-      const windows = places.get(kind) ?? [];
-      const titles = others.length === 0 ? [] : windows.map(([t]) => Resources.formatWindowName(ProductName.current, t.title));
+    return [...problems.values()].map(([first, windows]) => {
+      const titles = others.length === 0 ? [] : windows.map(t => Resources.formatWindowName(ProductName.current, t.title));
       const isUnanswered = first.title.length === 0;
       const text = isUnanswered ? Resources.formatTurnOffUnanswered(this.statuses.nameOf(moduleId), titles)
         : first.isSaving ? Resources.formatTurnOffSaving(first.title, titles) : Resources.formatTurnOffProblem(first.title, titles, first.text);
-      return new TurnOffProblem(text, windows.flatMap(([t, u]) => (u.drafts.length === 0 ? [u.title] : u.drafts).map(v => JSON.stringify([t.key, v]))), !isUnanswered && !first.isSaving);
+      return new TurnOffProblem(text, !isUnanswered && !first.isSaving);
     });
   }
 
@@ -83,11 +83,25 @@ export class ClosingService implements IModuleSaver {
 
   public async saveHereToTurnOffAsync(moduleIds: ReadonlySet<string>): Promise<readonly SaveFailure[]> {
     const reasons: Map<string, string> = new Map();
-    const saves = [...this.parts.listSaves()].filter(([moduleId]) => moduleIds.has(moduleId));
-    const outcomes = await Promise.all(saves.map(async ([moduleId, t]): Promise<readonly [string, PartSaveOutcome]> =>
-      [moduleId, await this.savePartAsync(moduleId, t, PartSaveOccasion.TurnOff, (id, text) => reasons.set(id, text))]));
+    const saves = this.parts.listSaves();
+    const outcomes = await Promise.all([...moduleIds].filter(t => saves.has(t) || this.unsaved.holds(t) || this.running.has(t)).map(async (moduleId): Promise<readonly [string, PartSaveOutcome]> => {
+      this.holds.name(moduleId);
+      try {
+        const steps = this.running.has(moduleId) ? [() => this.saveAfterCommandsAsync(moduleId)] : saves.get(moduleId);
+        const outcome = Object.isUndefined(steps) ? PartSaveOutcome.Saved
+          : await this.savePartAsync(moduleId, steps, PartSaveOccasion.TurnOff, (id, text) => reasons.set(id, text));
+        return [moduleId, await this.holdsTextAsync(moduleId) && outcome === PartSaveOutcome.Saved ? PartSaveOutcome.Failed : outcome];
+      }
+      finally {
+        this.holds.unname(moduleId);
+      }
+    }));
     return outcomes.filter(([, outcome]) => outcome !== PartSaveOutcome.Saved)
-      .map(([moduleId, outcome]) => new SaveFailure(this.statuses.nameOf(moduleId), reasons.get(moduleId) ?? String.empty, false, outcome === PartSaveOutcome.Unfinished, this.unsaved.listDrafts(moduleId)));
+      .map(([moduleId, outcome]) => new SaveFailure(this.statuses.nameOf(moduleId), reasons.get(moduleId) ?? String.empty, false, outcome === PartSaveOutcome.Unfinished));
+  }
+
+  public isUnchangedAsync(moduleId: string): Promise<boolean> {
+    return this.bridge.isHoldUnchangedAsync(moduleId);
   }
 
   public reportSaveFailed(moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void {
@@ -102,6 +116,19 @@ export class ClosingService implements IModuleSaver {
       return outcome === PartSaveOutcome.Saved ? []
         : [outcome === PartSaveOutcome.Failed ? Resources.formatPartSaveFailed(name) : Resources.formatPartSaveUnfinished(name)];
     });
+  }
+
+  private async saveAfterCommandsAsync(moduleId: string): Promise<void> {
+    await this.running.settleAsync(moduleId);
+    await Promise.all((this.parts.listSaves().get(moduleId) ?? []).map(t => ClosingService.runAsync(t)));
+  }
+
+  private async holdsTextAsync(moduleId: string): Promise<boolean> {
+    await Promise.resolve();
+    if (!this.unsaved.holds(moduleId))
+      return false;
+    this.application.tick();
+    return this.unsaved.holds(moduleId);
   }
 
   private async saveAllAsync(occasion: PartSaveOccasion, onFailed: (moduleId: string, text: string) => void): Promise<readonly (readonly [string, PartSaveOutcome])[]> {

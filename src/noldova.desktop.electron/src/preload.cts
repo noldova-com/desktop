@@ -127,6 +127,8 @@ class Preload {
       releaseModules: (moduleId: string): Promise<boolean> => this.askAsync("releaseModules", moduleId),
       readHeldModules: (): Promise<unknown> => this.invokeAsync("readHeldModules"),
       onHeldModules: (listener: (moduleIds: unknown) => void): (() => void) => this.listen("heldModules", listener),
+      noteHeldText: (moduleId: string): void => this.send("noteHeldText", moduleId),
+      isHoldUnchanged: (moduleId: string): Promise<boolean> => this.askAsync("isHoldUnchanged", moduleId),
       readStartup: (): Promise<unknown> => this.invokeAsync("readStartup"),
       onStartup: (listener: (state: unknown) => void): (() => void) => this.listen("startupState", listener),
       actOnStartup: (action: string): Promise<boolean> => this.askAsync("startupAction", action),

@@ -40,7 +40,7 @@ export class PreloadTests {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "saveModules", "releaseModules", "readHeldModules", "onHeldModules", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "saveModules", "releaseModules", "readHeldModules", "onHeldModules", "noteHeldText", "isHoldUnchanged", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onHoldInput", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "openUntrustedWebView", "attachWebView",
@@ -198,6 +198,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["notifyReady"], "ready");
     PreloadTests.invoke(api["notifyAppearance"], "appearance");
     PreloadTests.invoke(api["notifyQuitShown"]);
+    PreloadTests.invoke(api["noteHeldText"], "notes");
     PreloadTests.invoke(api["keepAppearance"], "preferences");
     PreloadTests.invoke(api["keepSpelling"], true, ["en-US"]);
     PreloadTests.invoke(api["setMenuBar"], "menus");
@@ -225,6 +226,7 @@ export class PreloadTests {
       ["desktop:ready", "ready"],
       ["desktop:appearance", "appearance"],
       ["desktop:quitShown"],
+      ["desktop:noteHeldText", "notes"],
       ["desktop:keepAppearance", "preferences"],
       ["desktop:spelling", true, ["en-US"]],
       ["desktop:menuBar", "menus"],
@@ -302,6 +304,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["saveModules"], "notes", ["notes"]),
       PreloadTests.invoke(api["releaseModules"], "notes"),
       PreloadTests.invoke(api["readHeldModules"]),
+      PreloadTests.invoke(api["isHoldUnchanged"], "notes"),
       PreloadTests.invoke(api["readStartup"]),
       PreloadTests.invoke(api["actOnStartup"], "retry"),
       PreloadTests.invoke(api["readLayout"]),
@@ -390,6 +393,7 @@ export class PreloadTests {
       ["desktop:saveModules", "notes", ["notes"]],
       ["desktop:releaseModules", "notes"],
       ["desktop:readHeldModules"],
+      ["desktop:isHoldUnchanged", "notes"],
       ["desktop:readStartup"],
       ["desktop:startupAction", "retry"],
       ["desktop:readLayout"],

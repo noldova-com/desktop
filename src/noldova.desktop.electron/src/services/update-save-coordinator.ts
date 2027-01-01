@@ -18,7 +18,6 @@ export class UpdateSaveCoordinator {
   private readonly send: (requestId: string, moduleIds: readonly string[] | null) => boolean;
   private readonly timeout: number;
   private readonly pending: Map<string, (problems: unknown, isGone: boolean) => boolean> = new Map();
-  private answers: number = 0;
 
   public constructor(send: (requestId: string, moduleIds: readonly string[] | null) => boolean, timeout: number) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeout, Resources.timeoutParameter);
@@ -32,12 +31,10 @@ export class UpdateSaveCoordinator {
   }
 
   public requestModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]> {
-    return this.askAsync(moduleIds, t => UpdateSaveCoordinator.readFailures(t, moduleIds.length),
-      () => [new SaveFailure(String.empty, String.empty, false, false, [Resources.formatSilence(this.answers)])], []);
+    return this.askAsync(moduleIds, t => UpdateSaveCoordinator.readFailures(t, moduleIds.length), () => [new SaveFailure(String.empty, String.empty)], []);
   }
 
   public answer(requestId: unknown, problems: unknown): boolean {
-    this.answers++;
     const finish = Object.isString(requestId) ? this.pending.get(requestId) : undefined;
     return finish?.(problems, false) ?? false;
   }

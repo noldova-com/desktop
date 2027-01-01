@@ -11,13 +11,11 @@ export class SaveFailure {
   public readonly text: string;
   public readonly isKept: boolean;
   public readonly isSaving: boolean;
-  public readonly drafts: readonly string[];
 
-  public constructor(title: string, text: string, isKept: boolean, isSaving: boolean = false, drafts: readonly string[] = []) {
+  public constructor(title: string, text: string, isKept: boolean, isSaving: boolean = false) {
     this.title = title;
     this.text = text;
     this.isKept = isKept;
     this.isSaving = isSaving;
-    this.drafts = drafts;
   }
 }

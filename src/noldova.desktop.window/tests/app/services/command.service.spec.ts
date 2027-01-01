@@ -24,9 +24,11 @@ import { CommandKey } from "../../../src/app/models/command-key";
 import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
+import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
+import { RunningCommandsService } from "../../../src/app/services/running-commands.service";
 import { StartupService } from "../../../src/app/services/startup.service";
 import { UndoService } from "../../../src/app/services/undo.service";
 import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
@@ -219,6 +221,43 @@ describe("CommandService", () => {
     expect(whileStarting).toEqual([false, true]);
     expect([service.isAvailable("notes.newNote"), service.isAvailable("clock.tick")]).toEqual([true, false]);
     expect(runs).toEqual([]);
+  });
+
+  it("starts no command of a module that takes no input, from a key, a menu or a notification, but runs it for the module's own code", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+Alt+Y"), command("clock.tick", "Mod+Alt+U")]);
+    const pressBoth = (): boolean[] => [["y", "KeyY"], ["u", "KeyU"]].map(([key, code]) => press({ key: key ?? String.empty, code: code ?? String.empty, ctrlKey: true, altKey: true }).defaultPrevented);
+
+    TestBed.inject(ModuleStatusService).hold(new Set(["notes"]));
+    const keys = pressBoth();
+    const heldRun = await service.runAsync("notes.newNote");
+    const isEnabled = ["notes.newNote", "clock.tick"].map(t => service.isEnabled(t));
+    const own = await service.runEnabledAsync("notes.newNote", 1);
+    TestBed.inject(ModuleStatusService).hold(new Set());
+
+    expect([keys, heldRun, isEnabled, own, pressBoth()]).toEqual([[false, true], null, [false, true], "notes.newNote", [true, true]]);
+    expect(runs).toEqual(["clock.tick null", "notes.newNote 1", "notes.newNote null", "clock.tick null"]);
+  });
+
+  it.each([
+    ["a key", (): unknown => press({ key: "y", code: "KeyY", ctrlKey: true, altKey: true })],
+    ["a menu", (service: CommandService): unknown => service.run("notes.wait")],
+    ["the module's own code", (service: CommandService): unknown => service.runEnabledAsync("notes.wait", null)]
+  ])("counts a command from %s as running for its module until it ends", async (_, begin) => {
+    const service = start("win32");
+    const running = TestBed.inject(RunningCommandsService);
+    let end: () => void = () => undefined;
+    service.setCommands([new CommandContribution("notes.wait", "Wait", null, "Mod+Alt+Y", () => new Promise(resolve => {
+      end = () => resolve(null);
+    }))]);
+    await vi.waitFor(() => expect(TestBed.inject(StartupService).hasStarted()).toBe(true));
+
+    begin(service);
+    const during = ["notes", "clock"].map(t => running.has(t));
+    end();
+    await running.settleAsync("notes");
+
+    expect([during, running.has("notes")]).toEqual([[true, false], false]);
   });
 
   it("runs a command only while it is enabled for its arguments, refuses it otherwise, when asking fails or while the runtime starts again", async () => {

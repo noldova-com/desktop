@@ -74,6 +74,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public releasingModules: Promise<boolean> = Promise.resolve(true);
   public heldModules: Promise<unknown> = Promise.resolve([]);
   public moduleSaveProblems: unknown = [];
+  public readonly heldTexts: string[] = [];
+  public readonly holdAnswers: boolean[] = [];
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
   public trayAvailable: Promise<unknown> = Promise.resolve(true);
@@ -301,6 +303,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public readHeldModules(): Promise<unknown> {
     return this.heldModules;
+  }
+
+  public noteHeldText(moduleId: string): void {
+    this.heldTexts.push(moduleId);
+  }
+
+  public isHoldUnchanged(): Promise<boolean> {
+    return Promise.resolve(this.holdAnswers.shift() ?? true);
   }
 
   public onHeldModules(listener: (moduleIds: unknown) => void): () => void {

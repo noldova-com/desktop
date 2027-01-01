@@ -21,14 +21,14 @@ export class ModuleSavesTests {
   public async asksEveryOtherWindowToSaveTheModulesAndNamesTheWindowThatCouldNot(): Promise<void> {
     const { electron, first, second } = await ModuleSavesTests.startAsync();
     second.setPageTitle("Plan — Noldova Desktop Sample");
-    const failures = [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true, drafts: ["1 0"] }];
+    const failures = [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true }];
 
     const saving = ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes", "tasks"]);
     await Condition.waitAsync(() => ModuleSavesTests.requestsOf(second).length === 1);
     const request = ModuleSavesTests.requestsOf(second)[0];
     ModuleSavesTests.invoke(electron, second, "desktop:updateSaveAnswer", request?.[1], failures);
 
-    Assert.areEqual(JSON.stringify([{ title: "Plan — Noldova Desktop Sample", failures }]), JSON.stringify(ModuleSavesTests.withoutKeys(await saving)));
+    Assert.areEqual(JSON.stringify([{ title: "Plan — Noldova Desktop Sample", failures }]), JSON.stringify(await saving));
     Assert.areEqual(JSON.stringify(["notes", "tasks"]), JSON.stringify(request?.[2]));
     Assert.areEqual(0, ModuleSavesTests.requestsOf(first).length);
   }
@@ -98,6 +98,32 @@ export class ModuleSavesTests {
     Assert.areEqual(end === "release" ? "notes,tasks|notes,tasks,clock|clock" : "notes,tasks|notes,tasks,clock|", ModuleSavesTests.heldOf(second));
   }
 
+  @TestMethod
+  @TestData("notes")
+  @TestData("tasks")
+  public async tellsTheWindowThatAskedOfATextThatAHeldModuleBeganAfterItsSaveUntilTheNextSave(moduleId: string): Promise<void> {
+    const { electron, first, second } = await ModuleSavesTests.startAsync();
+    const isUnchanged = (): unknown => ModuleSavesTests.invoke(electron, first, "desktop:isHoldUnchanged", "notes");
+    const note = (value: unknown, frame: object = {}): void => electron.ipcMain.send("desktop:noteHeldText", { ...MainProcessStartFixture.trustedEvent("linux", second.id), ...frame }, value);
+    const answers = [isUnchanged()];
+
+    for (const begun of [moduleId, null]) {
+      const saving = ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes", "tasks"]);
+      ModuleSavesTests.invoke(electron, second, "desktop:updateSaveAnswer", ModuleSavesTests.requestsOf(second).at(-1)?.[1], []);
+      await saving;
+      note("clock");
+      note(1);
+      note(moduleId, { senderFrame: null });
+      answers.push(isUnchanged());
+      if (!Object.isNull(begun))
+        note(begun);
+      answers.push(isUnchanged());
+    }
+    answers.push(ModuleSavesTests.invoke(electron, second, "desktop:isHoldUnchanged", "notes"), ModuleSavesTests.invoke(electron, first, "desktop:isHoldUnchanged", 1));
+
+    Assert.areEqual("false,true,false,true,true,false,false", answers.join(","));
+  }
+
   private static async startAsync(): Promise<{ readonly electron: FakeElectron; readonly first: FakeMainProcessWindow; readonly second: FakeMainProcessWindow }> {
     const electron = new FakeElectron();
     await MainProcessStartFixture.startReadyAsync("linux", undefined, electron, undefined, undefined, undefined, undefined, null, true);
@@ -114,15 +140,6 @@ export class ModuleSavesTests {
   private static failuresOf(windows: unknown): readonly unknown[] {
     Assert.isTrue(Array.isArray(windows));
     return windows.map(t => JsonReader.parse(JSON.stringify(t)).toJson()["failures"]);
-  }
-
-  private static withoutKeys(windows: unknown): readonly unknown[] {
-    Assert.isTrue(Array.isArray(windows));
-    return windows.map(t => {
-      const { key, ...rest } = JsonReader.parse(JSON.stringify(t)).toJson();
-      Assert.isTrue(Object.isString(key) && key.length > 0);
-      return rest;
-    });
   }
 
   private static heldOf(window: FakeMainProcessWindow): string {

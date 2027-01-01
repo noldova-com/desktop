@@ -34,6 +34,8 @@ export interface IPreloadBridge {
   releaseModules(moduleId: string): Promise<boolean>;
   readHeldModules(): Promise<unknown>;
   onHeldModules(listener: (moduleIds: unknown) => void): () => void;
+  noteHeldText(moduleId: string): void;
+  isHoldUnchanged(moduleId: string): Promise<boolean>;
   readStartup(): Promise<unknown>;
   onStartup(listener: (state: unknown) => void): () => void;
   actOnStartup(action: string): Promise<boolean>;

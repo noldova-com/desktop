@@ -192,6 +192,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly runtimeStates: WritableSignal<CommandList | null> = signal(null);
   private readonly failuresValue: WritableSignal<readonly ModuleFailure[]> = signal([]);
   private readonly generationValue: WritableSignal<number> = signal(0);
+  private readonly leavingValue: WritableSignal<readonly (readonly string[])[]> = signal([]);
   private readonly isUnreadValue: WritableSignal<boolean> = signal(false);
   private readonly placeholderValue: WritableSignal<ContributionMatch | null> = signal(null);
   private readonly placeholderMatches: WeakMap<PlaceholderContribution | DocumentContribution, ContributionMatch> = new WeakMap();
@@ -210,6 +211,7 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
   public readonly generation: Signal<number> = this.generationValue.asReadonly();
+  public readonly leaving: Signal<readonly string[]> = computed(() => this.leavingValue().flat());
   public readonly isContentMissing: Signal<boolean> = computed(() => this.isUnreadValue() || this.failures().length > 0);
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
   public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
@@ -831,7 +833,16 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private followModules(payload: JsonValue): void {
     const connection = this.connection;
-    this.reloading = this.reloading.then(() => this.reloadAsync(connection, ModuleStatusList.fromJson(payload))).catch((error: unknown) => this.errors.handleError(error));
+    try {
+      const report = ModuleStatusList.fromJson(payload);
+      const leaving = report.modules.filter(t => t.state !== ModuleState.Active).map(t => t.id);
+      this.leavingValue.update(t => [...t, leaving]);
+      this.reloading = this.reloading.then(() => this.reloadAsync(connection, report)).catch((error: unknown) => this.errors.handleError(error))
+        .finally(() => this.leavingValue.update(t => t.filter(u => u !== leaving)));
+    }
+    catch (error) {
+      this.errors.handleError(error);
+    }
   }
 
   private isConnected(connection: number): boolean {
@@ -894,7 +905,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private async activateReportedAsync(connection: number): Promise<boolean> {
-    await this.settings.loadAsync();
+    await Promise.all([this.settings.loadAsync(), this.bridge.readHeldModulesAsync().catch(() => undefined)]);
     this.markStartup(Resources.startupSettingsLoaded);
     const report = ModuleStatusList.fromJson(await this.bridge.requestAsync(ShellMethods.modules.text, null));
     this.markStartup(Resources.startupModulesRead);

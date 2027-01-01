@@ -166,7 +166,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public answerModuleSaveAsync(requestId: string, failures: readonly SaveFailure[]): Promise<boolean> {
-    return this.bridge.answerUpdateSave(requestId, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept, isSaving: t.isSaving, drafts: t.drafts })));
+    return this.bridge.answerUpdateSave(requestId, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept, isSaving: t.isSaving })));
   }
 
   public async saveModulesElsewhereAsync(moduleId: string, moduleIds: readonly string[]): Promise<readonly WindowSaveFailures[]> {
@@ -182,6 +182,14 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public async readHeldModulesAsync(): Promise<readonly string[]> {
     return PreloadBridgeService.readNames(await this.bridge.readHeldModules());
+  }
+
+  public noteHeldText(moduleId: string): void {
+    this.bridge.noteHeldText(moduleId);
+  }
+
+  public isHoldUnchangedAsync(moduleId: string): Promise<boolean> {
+    return this.bridge.isHoldUnchanged(moduleId);
   }
 
   public onHeldModules(listener: (moduleIds: readonly string[]) => void): () => void {
@@ -1045,6 +1053,8 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseModules))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readHeldModules))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onHeldModules))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.noteHeldText))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isHoldUnchanged))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnStartup))) &&

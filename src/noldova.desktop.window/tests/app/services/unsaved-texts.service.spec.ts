@@ -57,21 +57,6 @@ describe("UnsavedTextsService", () => {
     expect([bridge.unsavedText, errors]).toEqual([[true, false], []]);
   });
 
-  it("names each of a module's open texts by its registration and edit number, read anew each time, and no other module's", () => {
-    service.register("notes", readPlan);
-    service.register("tasks", readPlan);
-    const release = service.register("notes", null);
-    const first = service.listDrafts("notes");
-    const same = service.listDrafts("notes");
-    plan = "Ship it now.";
-    const edited = service.listDrafts("notes");
-    release(true);
-
-    expect([first.length, same, service.listDrafts("clock")]).toEqual([2, first, []]);
-    expect([edited[0] === first[0], edited[1] === first[1]]).toEqual([false, true]);
-    expect(service.listDrafts("notes")).toEqual(edited.slice(0, 1));
-  });
-
   it("goes on after the save for as long as a text is left, and stops with the last one", async () => {
     const release = service.register("notes", readPlan);
     const stop = service.startKeeping();
