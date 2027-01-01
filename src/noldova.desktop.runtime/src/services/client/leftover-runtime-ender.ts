@@ -141,7 +141,7 @@ export class LeftoverRuntimeEnder {
     if (Object.isNull(written) || Object.isNull(discovery))
       return null;
     const identity = await ProcessIdentity.readAsync(discovery.processId);
-    return Object.isUndefined(identity) || identity.startTime > written + Resources.hungRuntimeStartMargin ? null : discovery.processId;
+    return Object.isUndefined(identity) || identity.startTime > written + Resources.processStartMargin ? null : discovery.processId;
   }
 
   private async describeAsync(processId: number): Promise<LeftoverRuntime | null> {

@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -56,6 +56,30 @@ export class TerminalHostPlacesTests {
       Assert.areEqual("Unknown false", await readAsync(options, "{\"formatVersion\":", 0, true));
       Assert.areEqual("Free false", await readAsync(options, "{\"formatVersion\":", 0, false));
     }
+  }
+
+  @TestMethod
+  public async takesAnotherProgramWithAnEndedHostsNumberForNoHost(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-hp-");
+    const places = await TerminalHostPlacesTests.createAsync(folder.path);
+    const file = places.first.discoveryFile;
+    const older = new BuildIdentity("0.9.0", 1, "z");
+    const other = path.join(folder.path, "other");
+    const readAsync = async (program: string, written: Date): Promise<string> => {
+      await writeFile(file, TerminalHostPlacesTests.format(older, process.pid, program));
+      await utimes(file, written, written);
+      return (await places.readAsync(places.first)).state;
+    };
+    const now = new Date();
+    const before = new Date(0);
+
+    Assert.areEqual("Free", await readAsync(other, before));
+    Assert.areEqual(0, (await places.listHeldAsync()).length);
+    Assert.areEqual("Other", await readAsync(process.execPath, before));
+    Assert.areEqual("Other", await readAsync(other, now));
+    await readAsync(other, before);
+    using _lock = OwnershipLock.acquire(places.first.lockDirectory);
+    Assert.areEqual("Other", (await places.readAsync(places.first)).state);
   }
 
   @TestMethod

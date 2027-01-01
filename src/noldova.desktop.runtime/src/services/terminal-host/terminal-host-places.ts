@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
+import { ProcessIdentity } from "@noldova/context.processes";
 import { BuildIdentity } from "@noldova/desktop.protocol";
 
 import { TerminalHostPlaceState } from "../../enums/terminal-host-place-state.js";
@@ -25,6 +26,7 @@ import { FolderWatch } from "../files/folder-watch.js";
 import { Installation } from "../installation/installation.js";
 import { NameDigest } from "../installation/name-digest.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
+import { ProcessExecutableReader } from "../process/process-executable.reader.js";
 import { ProcessSignals } from "../process/process-signals.js";
 
 export class TerminalHostPlaces {
@@ -71,12 +73,15 @@ export class TerminalHostPlaces {
     const isLocked = OwnershipLock.isOwned(options.lockDirectory);
     if (!isLocked && options !== this.first)
       return new TerminalHostPlace(options, TerminalHostPlaceState.Free, null);
+    const written = await stat(options.discoveryFile).then(t => t.mtimeMs, () => null);
     const record = await this.readRecordAsync(options);
     if (Object.isNull(record) || !ProcessSignals.isRunning(record.processId))
       return new TerminalHostPlace(options, isLocked ? TerminalHostPlaceState.Unknown : TerminalHostPlaceState.Free, null);
     if (this.isOwnBuild(record))
       return isLocked ? new TerminalHostPlace(options, TerminalHostPlaceState.Own, record) : new TerminalHostPlace(options, TerminalHostPlaceState.Free, null);
-    return new TerminalHostPlace(options, TerminalHostPlaceState.Other, record);
+    return !isLocked && await this.isNumberReusedAsync(record, written)
+      ? new TerminalHostPlace(options, TerminalHostPlaceState.Free, null)
+      : new TerminalHostPlace(options, TerminalHostPlaceState.Other, record);
   }
 
   public async settleAsync(options: TerminalHostOptions, timeout: number = Resources.placeSettleTime): Promise<TerminalHostPlace> {
@@ -109,6 +114,15 @@ export class TerminalHostPlaces {
 
   private createOptions(instance: string | null): TerminalHostOptions {
     return new TerminalHostOptions(this.dataDirectory, this.idleGrace, undefined, instance);
+  }
+
+  private async isNumberReusedAsync(record: RuntimeDiscovery, written: number | null): Promise<boolean> {
+    const identity = await ProcessIdentity.readAsync(record.processId).catch(() => undefined);
+    if (Object.isNull(written) || Object.isUndefined(identity) || identity.startTime <= written + Resources.processStartMargin)
+      return false;
+    const executables = ProcessExecutableReader.create(this.platform);
+    const program = await executables.readAsync(record.processId);
+    return Object.isNull(program) || !executables.isSame(program, record.executablePath);
   }
 
   private readRecordAsync(options: TerminalHostOptions): Promise<RuntimeDiscovery | null> {
