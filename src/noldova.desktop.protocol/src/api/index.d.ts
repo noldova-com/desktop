@@ -8084,8 +8084,8 @@ export declare class AppShortcut {
   public readonly command: string | null;
 
   /**
-   * Whether the key works while another app is in front, as the stop key does while agents act; the others work only
-   * while the app's window is focused.
+   * Whether the shortcut is meant for use while another app is in front too, as the stop key is; the others are for the
+   * app's own focused window. It doesn't say that the system has given the app the key.
    */
   public readonly isGlobal: boolean;
 
@@ -8094,7 +8094,7 @@ export declare class AppShortcut {
    *
    * @param key The key chord.
    * @param command The command's name, or null; not blank.
-   * @param isGlobal Whether the key works while another app is in front.
+   * @param isGlobal Whether the shortcut is meant for use while another app is in front too.
    * @throws ArgumentException synchronously when the command is blank.
    *
    * @example
@@ -8208,9 +8208,7 @@ export declare class AgentControlState {
   public readonly isStopped: boolean;
 
   /**
-   * Whether any agent session is open, from `openSession` until its `end`;
-   * the main process takes the stop key system-wide while it is, in an app
-   * whose tray menu has the `agents` item.
+   * Whether any agent session is open, from `openSession` until its `end`.
    */
   public readonly isActing: boolean;
 

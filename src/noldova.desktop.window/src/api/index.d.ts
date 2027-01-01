@@ -4687,7 +4687,7 @@ export interface IWindowPartContext {
    * says so or, with no place, where that browser places it by the options'
    * gesture; otherwise, and when the in-app browser fails, the system is asked
    * to open it in its own application, such as the person's browser, as it is
-   * for a mailto link, which opens a new message in their mail app.
+   * for a mailto link.
    * Noldova Desktop Sample checks each link first and never asks the person: it
    * opens only well-formed http, https and mailto links without credentials, of
    * at most 32768 characters, in their normalized form, and refuses any

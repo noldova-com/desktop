@@ -189,7 +189,8 @@ Use `onSessionEnded` to release anything already held.
   Only the app's main process, for its window and its tray, runs `desktop.resumeAgentControl`: from any other client, such as the command line, it fails with `Unauthorized`, and `desktop.commands` leaves it out of that client's list, while anyone may stop.
   The check rests on the client kind each connection names in its handshake, so like the token it keeps out other clients, not other programs running as the same person, as [RUNTIME.md](RUNTIME.md#endpoint-and-authentication) says.
 - Agents act while any agent session is open, from `openSession` until its `end`.
-- While agents act, an app whose tray menu has the `agents` item also takes the stop key system-wide, so it works in every application, and it takes the same key from other applications then, such as a word processor's key that enlarges text.
+- While agents act, an app whose tray menu has the `agents` item also asks the system for the stop key system-wide.
+  While the app has it, the key works in every application and reaches no other one, such as a word processor that enlarges text with it.
   Without that item the key works only inside the app, as [WINDOW.md](WINDOW.md#tray) says.
 - The system-wide key is the person's own binding of `desktop.stopAgentControl`: a change takes effect at once, and with no binding Noldova Desktop takes no system-wide key.
 - When the key is pressed while none of the app's windows is in front, a notification says that agents are stopped, names the key and says how to resume; a click on it brings the app forward.
