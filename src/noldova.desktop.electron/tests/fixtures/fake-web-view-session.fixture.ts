@@ -52,6 +52,7 @@ export class FakeWebViewSession implements IWebViewSession {
   public readonly iconSignals: AbortSignal[] = [];
   public ignoresIconAborts: boolean = false;
   public clears: number = 0;
+  public connectionCloses: number = 0;
   public readonly clearedSites: string[] = [];
   public readonly clearedAnswers: string[] = [];
   public readonly storage: FakeWebViewStorageReader = new FakeWebViewStorageReader();
@@ -180,6 +181,11 @@ export class FakeWebViewSession implements IWebViewSession {
     this.strictChecks.push(host);
     await this.strictHold;
     return this.strictHosts.has(host);
+  }
+
+  public closeConnectionsAsync(): Promise<void> {
+    this.connectionCloses += 1;
+    return this.finishClearAsync();
   }
 
   public resolveProxyAsync(url: string): Promise<string> {

@@ -175,6 +175,15 @@ export class ElectronWebViewSession implements IWebViewSession {
     });
   }
 
+  public async closeConnectionsAsync(): Promise<void> {
+    try {
+      await this.profile.closeAllConnections();
+    }
+    catch (error) {
+      throw new ProfileNotClearedException(new ExceptionOptions(error));
+    }
+  }
+
   public resolveProxyAsync(url: string): Promise<string> {
     return this.profile.resolveProxy(url);
   }

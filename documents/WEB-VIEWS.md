@@ -660,7 +660,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `WebViewDataKind` | What goes |
 |---|---|
 | `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
-| `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. |
+| `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. The choices to open a site whose [certificate isn't trusted](#a-certificate-that-isnt-trusted) go too. |
 | `SavedFiles` | The pictures, scripts and other files in the profile's [HTTP cache](#the-http-cache) and the engine's compiled copies of the scripts, which go with `SiteData` too. |
 
 - With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
@@ -1701,11 +1701,14 @@ In [an app without agents](#an-app-without-agents) the person can open such a pa
 - The page isn't loaded, and `LoadFailed` says why: `certificate` is `Untrusted`, `Expired`, `WrongName` or `Other`.
   When the person may go on, it has an `id` as well.
 - The module shows the person what is wrong and names the site, with the way back first.
+  It says that the connection isn't private, so that others may read and change what the person sends and sees, and why, from `certificate`; the site's name has its port when that isn't the default one.
   Once they press its button to open the page anyway, the window part calls `view.openUntrustedAsync(id)`, and the page loads again.
   Only the window part has this method, and it answers `false` once the view shows something else.
 - The choice holds for that site, its port and that certificate, in every view of the module's profile, until the app ends.
   It is in memory only.
-  Another certificate of the same site fails with a new `LoadFailed`, another profile has its own choices, and [clearing the `Permissions`](#clearing-a-profile) forgets them.
+  Another certificate of the same site fails with a new `LoadFailed`, and another profile has its own choices.
+- [Clearing the `Permissions`](#clearing-a-profile) forgets the choices, and so does `clearPermissionsAsync`, for one site or for all of them.
+  When the person opened such a site there, it closes the profile's connections too and answers once that is done, so a load or a download that is under way in the profile ends.
 - `isStrict` says that the site told browsers never to open it with such a certificate (HSTS); it has no `id`, so there is no way on.
   The host asks the engine for that before each such page, without sending anything, and counts a site it can't tell this of as strict.
   A certificate that was withdrawn, or one with an error the host doesn't know, has no `id` either.

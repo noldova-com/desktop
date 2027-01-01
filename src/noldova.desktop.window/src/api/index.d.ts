@@ -1793,7 +1793,10 @@ export interface IWebViewHandle {
    * Opens a page the person chose to open though its site's certificate isn't
    * trusted, in an app without agents. The choice holds for this site, its port
    * and this certificate, in every view of the module's profile, until the app
-   * ends; another certificate raises a `LoadFailed` event anew. Call it only
+   * ends or the profile's permissions are cleared; another certificate raises
+   * a `LoadFailed` event anew. Tell the person first that the connection isn't
+   * private, so others may read and change what they send and see, and why, and
+   * name the site, with its port when it isn't the default one. Call it only
    * for the person's own press on a button that says so.
    *
    * The app always gives it; it is optional only so that a type written before
@@ -5653,6 +5656,8 @@ export interface IWindowWebViews {
    * Forgets what the person chose for one site of a profile, or for all of
    * them, so they ask again. Pages that were let use the camera or the
    * microphone are loaded again, and the promise settles once it ended there.
+   * Also forgets the choice to open a site whose certificate isn't trusted; when
+   * there was one, the profile's connections close first, which ends its loads.
    *
    * @param profileKey The profile's key.
    * @param origin The site's exact origin; every site when omitted.

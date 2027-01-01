@@ -12,14 +12,16 @@ import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
 import { WebViewUntrustedFixture } from "./fixtures/web-view-untrusted.fixture.ts";
 
-const test = base.extend<{ local: WebViewLocalFixture; untrusted: WebViewUntrustedFixture; permissionsModule: string | null }>({
+const test = base.extend<{ local: WebViewLocalFixture; untrusted: WebViewUntrustedFixture; permissionsModule: string | null; keepsConnectionsApart: boolean }>({
   permissionsModule: [null, { option: true }],
+  keepsConnectionsApart: [true, { option: true }],
   untrusted: async ({}, use) => {
     await using untrusted = await WebViewUntrustedFixture.openAsync();
     await use(untrusted);
   },
-  mainProcessArguments: async ({ permissionsModule, untrusted }, use) => {
-    await BuildVariantFixture.changeProductAsync(t => JSON.stringify({ ...JSON.parse(t), browserModule: "pages", ...permissionsModule === null ? {} : { permissionsModule } }));
+  mainProcessArguments: async ({ permissionsModule, keepsConnectionsApart, untrusted }, use) => {
+    await BuildVariantFixture.changeProductAndDeclarationsAsync(t => JSON.stringify({ ...JSON.parse(t), browserModule: "pages", ...permissionsModule === null ? {} : { permissionsModule } }),
+      t => t.replace(/("partitionConnections":\s*)true/g, `$1${keepsConnectionsApart}`));
     await use(untrusted.arguments);
   },
   local: async ({ mainProcess, untrusted }, use) => {
@@ -53,8 +55,10 @@ test("the person opens a printer's page though its certificate isn't trusted, an
   expect(await local.runAsync(`new Promise(resolve => { const socket = new WebSocket("${untrusted.addressOf(PRINTER, "/socket").replace("https:", "wss:")}"); socket.onclose = () => resolve("closed"); })`)).toBe("closed");
   expect(untrusted.takeAsked()).toEqual([`${PRINTER}/own.svg`]);
 
+  const count = await untrusted.countEventsAsync();
   await local.actForPersonAsync("Reload");
-  await expect.poll(() => untrusted.takeAsked()).toEqual([`${PRINTER}/panel`]);
+  await expect.poll(() => untrusted.readLoadAsync(view, count)).toMatchObject({ address, isUntrusted: true });
+  expect(untrusted.takeAsked()).toEqual([`${PRINTER}/panel`]);
   await local.openForPersonAsync(`${local.siteOrigin}/`);
   await expect(local.view).toHaveText("Site");
   expect(await untrusted.readLastAsync("State", view)).not.toHaveProperty("isUntrusted");
@@ -84,6 +88,59 @@ test("a site that forbids such a certificate has no way on, and asking the engin
   expect(untrusted.takeAsked()).toEqual([]);
   expect(untrusted.plainConnectionCount).toBe(0);
   await mainProcess.checkpointAsync("web-view-untrusted-strict");
+});
+
+test.describe("when no module keeps the sites' connections apart", () => {
+  test.use({ keepsConnectionsApart: false });
+
+  test.beforeEach(async ({ local, untrusted, mainProcess }) => {
+    const view = String(await local.view.getAttribute("data-view"));
+    await local.openForPersonAsync(untrusted.addressOf(PRINTER, "/panel"));
+    await expect.poll(() => untrusted.readLastAsync("LoadFailed", view)).toMatchObject({ id: "1" });
+    expect(await untrusted.openAnywayAsync(mainProcess, view, "1")).toBe(true);
+    await expect.poll(() => untrusted.readLastAsync("State", view)).toMatchObject({ title: PRINTER, isLoading: false, isUntrusted: true });
+    expect(await local.readPictureAsync(untrusted.addressOf(PRINTER, "/own.svg"))).toBe("shown");
+    expect(untrusted.takeAsked()).toEqual([`${PRINTER}/panel`, `${PRINTER}/own.svg`]);
+  });
+
+  test("another site's picture, frame and request don't reach the site the person opened", async ({ local, untrusted, mainProcess }) => {
+    await local.openForPersonAsync(`${local.siteOrigin}/`);
+    await expect(local.view).toHaveText("Site");
+    expect(await untrusted.countConnectionsAsync()).toBeGreaterThan(0);
+
+    expect(await local.readPictureAsync(untrusted.addressOf(PRINTER, "/from-site.svg"))).toBe("blocked");
+    await untrusted.addFrameAsync(mainProcess, untrusted.addressOf(PRINTER, "/framed"));
+    expect(await local.runAsync(`fetch(${JSON.stringify(untrusted.addressOf(PRINTER, "/sent"))}, { method: "POST", mode: "no-cors" }).then(() => "sent", () => "blocked")`)).toBe("blocked");
+    expect(untrusted.takeAsked()).toEqual([]);
+    await mainProcess.checkpointAsync("web-view-untrusted-other-site");
+  });
+
+  test("a pop-up doesn't open the site the person opened", async ({ local, untrusted, mainProcess }) => {
+    const address = untrusted.addressOf(PRINTER, "/pop-up");
+    await untrusted.watchNewPagesAsync(mainProcess);
+    expect(await untrusted.countConnectionsAsync()).toBeGreaterThan(0);
+
+    await local.openPopUpAsync(address);
+
+    await expect.poll(() => untrusted.readFailedPagesAsync(mainProcess)).toContain(address);
+    expect(untrusted.takeAsked()).toEqual([]);
+    expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$|Failed to load URL: \S+\/pop-up with error: ERR_BLOCKED_BY_CLIENT$/)).not.toEqual([]);
+    await mainProcess.checkpointAsync("web-view-untrusted-pop-up");
+  });
+
+  for (const way of ["every site", "that site"])
+    test(`the site asks again on a reload right after the choices of ${way} were cleared`, async ({ local, untrusted, mainProcess }) => {
+      const view = String(await local.view.getAttribute("data-view"));
+      const address = untrusted.addressOf(PRINTER, "/panel");
+      expect(await untrusted.countConnectionsAsync()).toBeGreaterThan(0);
+
+      expect(await untrusted.forgetAsync(mainProcess, way === "every site" ? null : new URL(address).origin)).toBe(true);
+      await local.actForPersonAsync("Reload");
+
+      await expect.poll(() => untrusted.readLastAsync("LoadFailed", view)).toMatchObject({ address, certificate: "Untrusted", id: "2" });
+      expect(untrusted.takeAsked()).toEqual([]);
+      await mainProcess.checkpointAsync("web-view-untrusted-cleared");
+    });
 });
 
 test.describe("in an app with agents", () => {

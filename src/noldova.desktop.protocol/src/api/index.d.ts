@@ -975,8 +975,9 @@ export declare enum WebViewEventKind {
    * A load failed; its details are the `address`, the engine's `code` and its `description`.
    *
    * In an app without agents, a page that failed since its site's certificate isn't trusted also has `certificate`, a `WebViewCertificateProblem`,
-   * and `isStrict`, `true` when the site itself tells browsers to refuse such a certificate. `id` is there only when the person may open the page
-   * anyway: hand it to the view handle's `openUntrustedAsync` once they chose to.
+   * and `isStrict`, `true` when the site itself tells browsers to refuse such a certificate, or when the engine couldn't tell whether it does. `id` is
+   * there only when the person may open the page anyway, so offer that by `id`, never by `isStrict`: hand it to the view handle's `openUntrustedAsync`
+   * once they chose to.
    */
   LoadFailed = "LoadFailed",
 

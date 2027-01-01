@@ -429,7 +429,10 @@ export class WebViewHost {
 
   public async clearPermissionsAsync(module: unknown, profileKey: unknown, origin: unknown): Promise<boolean> {
     const book = await this.findBookAsync(module, profileKey);
-    return !Object.isNull(book) && (Object.isNull(origin) || Object.isString(origin)) && book.clearAsync(origin);
+    if (Object.isNull(book) || !Object.isString(module) || !Object.isString(profileKey) || !(Object.isNull(origin) || Object.isString(origin)))
+      return false;
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, origin), book.clearAsync(origin)]);
+    return !clears.includes(false);
   }
 
   public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown, explainAsync: () => Promise<void>): Promise<IBrowserLink | null> {
@@ -964,10 +967,18 @@ export class WebViewHost {
   }
 
   private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
-    this.certificateBooks.get(Resources.formatWebViewPartition(module, profileKey))?.clear();
     const book = this.bookOf(module, profileKey);
-    await book.loadAsync();
-    return book.clearAsync();
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, null), book.loadAsync().then(() => book.clearAsync())]);
+    return !clears.includes(false);
+  }
+
+  private async forgetCertificatesAsync(module: string, profileKey: string, origin: string | null): Promise<boolean> {
+    const id = Resources.formatWebViewPartition(module, profileKey);
+    if (this.certificateBooks.get(id)?.clear(origin) !== true)
+      return true;
+    const sessions = [...this.caches].filter(([t]) => WebViewProfile.idOf(t) === id).map(([, t]) => t.session);
+    const closes = await Promise.all(sessions.map(t => WebViewHost.clearsAsync(async () => t.closeConnectionsAsync?.())));
+    return !closes.includes(false);
   }
 
   private async changePrivacyAsync(command: WebViewCommand): Promise<WebViewAnswered> {
@@ -1187,6 +1198,10 @@ export class WebViewHost {
         return;
       }
       const popUp = this.findPopUp(request.webContentsId);
+      if (this.certificateBooks.get(WebViewProfile.idOf(partition))?.refuses(request, !Object.isNull(owner), !Object.isNull(popUp)) === true) {
+        callback({ cancel: true });
+        return;
+      }
       if (!Object.isNull(popUp)) {
         void popUp.judgeRequestAsync(request).then(t => this.handOverAsync(request, t, callback));
         return;

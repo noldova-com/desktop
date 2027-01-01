@@ -7247,6 +7247,17 @@ export interface IWebViewSession extends ISpellCheckHost {
   refusesUntrustedAsync?(host: string): Promise<boolean>;
 
   /**
+   * Closes every connection of the session, and ends the requests that use one.
+   *
+   * The host calls it when the person's choices to open sites whose certificate isn't trusted are cleared; a session that has
+   * `refusesUntrustedAsync` has it too.
+   *
+   * @returns A promise that settles once they are closed.
+   * @throws ProfileNotClearedException asynchronously when the engine can't close them; the clear then says that it isn't done.
+   */
+  closeConnectionsAsync?(): Promise<void>;
+
+  /**
    * Finds how the session reaches an address: `DIRECT`, or the proxies it goes through, as Electron's `resolveProxy` writes them.
    *
    * @param url The address.

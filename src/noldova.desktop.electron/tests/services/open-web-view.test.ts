@@ -14110,7 +14110,7 @@ export class OpenWebViewTests {
     Assert.areEqual("printer.example,printer.example", harness.session.strictChecks.join(","));
     Assert.isTrue(harness.events.at(-1)?.details["isUntrusted"] === true, harness.describe());
     Assert.isFalse(harness.describe().includes("LoadFailed"), harness.describe());
-    book.clear();
+    book.clear(null);
     contents.showInPage("https://printer.example/a#b");
     Assert.isTrue(harness.events.at(-1)?.details["isUntrusted"] === true, harness.describe());
     contents.show("https://example.com/");
@@ -14132,7 +14132,7 @@ export class OpenWebViewTests {
     if (way === "a site that turned strict")
       harness.session.strictHosts.add("printer.example");
     if (way === "an answer that was cleared")
-      book.clear();
+      book.clear(null);
     harness.events.length = 0;
 
     const address = way === "another port" ? "https://printer.example:8443/" : way === "another site" ? "https://nas.example/" : "https://printer.example/";

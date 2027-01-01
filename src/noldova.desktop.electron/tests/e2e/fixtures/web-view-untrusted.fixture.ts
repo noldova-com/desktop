@@ -24,6 +24,8 @@ export class WebViewUntrustedFixture implements AsyncDisposable {
   public static readonly ROUTER: string = "router.example";
   public static readonly STRICT: string = "router.dev";
 
+  private static readonly KEPT_MILLISECONDS: number = 300_000;
+
   private readonly secure: SecureServer;
   private readonly plain: Server;
   private readonly asked: string[] = [];
@@ -32,6 +34,7 @@ export class WebViewUntrustedFixture implements AsyncDisposable {
 
   private constructor(certificate: UntrustedCertificateFixture) {
     this.secure = createSecureServer({ key: certificate.key, cert: certificate.certificate }, (request, response) => this.serve(request, response));
+    this.secure.keepAliveTimeout = WebViewUntrustedFixture.KEPT_MILLISECONDS;
     this.secure.on("upgrade", (_request, socket) => socket.destroy());
     this.plain = createServer((_request, response) => response.end());
     this.plain.on("connection", () => this.plainConnections += 1);
@@ -85,6 +88,59 @@ export class WebViewUntrustedFixture implements AsyncDisposable {
   public async readLastAsync(kind: "LoadFailed" | "State", view: string): Promise<JsonObject | null> {
     const events = (await this.events?.jsonValue() ?? []).map(t => JsonReader.fromValue(t));
     return events.findLast(t => t.readString("kind") === kind && t.readString("view") === view)?.readObject("details").toJson() ?? null;
+  }
+
+  public async countEventsAsync(): Promise<number> {
+    return (await this.events?.jsonValue() ?? []).length;
+  }
+
+  public async readLoadAsync(view: string, since: number): Promise<JsonObject | null> {
+    const states = (await this.events?.jsonValue() ?? []).slice(since).map(t => JsonReader.fromValue(t))
+      .filter(t => t.readString("kind") === "State" && t.readString("view") === view).map(t => t.readObject("details"));
+    const start = states.findIndex(t => t.readBoolean("isLoading"));
+    return start < 0 ? null : states.slice(start).find(t => !t.readBoolean("isLoading"))?.toJson() ?? null;
+  }
+
+  public async countConnectionsAsync(): Promise<number> {
+    const count = Promise.withResolvers<number>();
+    this.secure.getConnections((error, open) => {
+      if (Object.isNull(error))
+        count.resolve(open);
+      else
+        count.reject(error);
+    });
+    return count.promise;
+  }
+
+  public forgetAsync(mainProcess: MainProcessFixture, origin: string | null): Promise<boolean> {
+    return PageBridgeFixture.evaluateAsync(mainProcess.window, (bridge, site) => bridge.clearWebViewPermissions("pages", "main", site), origin);
+  }
+
+  public async watchNewPagesAsync(mainProcess: MainProcessFixture): Promise<void> {
+    await mainProcess.application.evaluate(({ app }) => {
+      const failed: string[] = [];
+      Reflect.set(globalThis, "failed pages", failed);
+      app.on("web-contents-created", (_event, contents) => {
+        contents.on("did-fail-load", (_failure, _code, description, address) => {
+          failed.push(`${address} ${description}`);
+        });
+      });
+    });
+  }
+
+  public async addFrameAsync(mainProcess: MainProcessFixture, address: string): Promise<void> {
+    await mainProcess.application.evaluate(async ({ webContents }, url) => {
+      const [view] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      if (view === undefined)
+        throw new Error("No page is open.");
+      const stopped = new Promise<void>(resolve => view.once("did-stop-loading", () => resolve()));
+      await view.executeJavaScript(`void document.body.append(Object.assign(document.createElement("iframe"), { src: ${JSON.stringify(url)} }))`);
+      await stopped;
+    }, address);
+  }
+
+  public readFailedPagesAsync(mainProcess: MainProcessFixture): Promise<string> {
+    return mainProcess.application.evaluate(() => String(Reflect.get(globalThis, "failed pages")));
   }
 
   public async countFailuresAsync(): Promise<number> {
