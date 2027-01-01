@@ -22,7 +22,7 @@ export class QuitQuestionBox {
   private readonly open: OpenWindow;
   private readonly dialog: Pick<IDialogHost, "showMessageBox">;
   private readonly log: IMainProcessLog;
-  private readonly answer: (choice: QuitChoice) => void;
+  private readonly answer: (choice: QuitChoice, number: number) => void;
   private readonly limit: number;
   private readonly noticeLimit: number;
   private question: QuitQuestion | null = null;
@@ -30,8 +30,8 @@ export class QuitQuestionBox {
   private timer: NodeJS.Timeout | undefined;
   private box: AbortController | undefined;
 
-  public constructor(open: OpenWindow, dialog: Pick<IDialogHost, "showMessageBox">, log: IMainProcessLog, answer: (choice: QuitChoice) => void, limit: number,
-    noticeLimit: number) {
+  public constructor(open: OpenWindow, dialog: Pick<IDialogHost, "showMessageBox">, log: IMainProcessLog, answer: (choice: QuitChoice, number: number) => void,
+    limit: number, noticeLimit: number) {
     this.open = open;
     this.dialog = dialog;
     this.log = log;
@@ -56,7 +56,7 @@ export class QuitQuestionBox {
     }
     else if (isFirst)
       this.waitForPage();
-    else if (!this.isShownByPage && Object.isUndefined(this.timer) && Object.isUndefined(this.box))
+    else if (!this.isShownByPage && Object.isUndefined(this.timer) && (this.isNotice || Object.isUndefined(this.box)))
       void this.askAsync(question);
   }
 
@@ -87,10 +87,11 @@ export class QuitQuestionBox {
 
   private async askAsync(question: QuitQuestion): Promise<void> {
     const box = new AbortController();
+    this.box?.abort();
     this.box = box;
     if (!Object.isNull(question.notice)) {
       const choice = await new QuitNoticeBox(this.dialog).askAsync(this.open.window.id, question.notice, box.signal);
-      this.take(box, choice);
+      this.take(box, choice, question.number);
       return;
     }
     const choices: readonly Exclude<QuitChoice, QuitChoice.QuitNow>[] = question.isWaiting ? [QuitChoice.Cancel, QuitChoice.Stop] : [QuitChoice.Wait, QuitChoice.Stop, QuitChoice.Cancel];
@@ -106,14 +107,14 @@ export class QuitQuestionBox {
       signal: box.signal
     };
     const { response } = await this.dialog.showMessageBox(this.open.window.id, options);
-    this.take(box, choices[response] ?? QuitChoice.Cancel);
+    this.take(box, choices[response] ?? QuitChoice.Cancel, question.number);
   }
 
-  private take(box: AbortController, choice: QuitChoice): void {
+  private take(box: AbortController, choice: QuitChoice, number: number): void {
     if (box.signal.aborted)
       return;
     this.box = undefined;
-    this.answer(choice);
+    this.answer(choice, number);
   }
 
   private close(): void {

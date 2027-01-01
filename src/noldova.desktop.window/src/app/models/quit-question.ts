@@ -16,18 +16,20 @@ export class QuitQuestion {
   public readonly isWaiting: boolean;
   public readonly isUpdate: boolean;
   public readonly notice: QuitNotice | null;
+  public readonly number: number;
 
-  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice: QuitNotice | null = null) {
+  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice: QuitNotice | null = null, number: number = 0) {
     this.descriptions = [...descriptions];
     this.isWaiting = isWaiting;
     this.isUpdate = isUpdate;
     this.notice = notice;
+    this.number = number;
   }
 
   public static fromJson(value: unknown): QuitQuestion {
     const json = JsonReader.fromValue(value);
     return new QuitQuestion(json.readStringArray(Resources.descriptionsField), json.readBoolean(Resources.isWaitingField), json.readBoolean(Resources.isUpdateField),
-      json.hasField(Resources.noticeField) ? QuitNotice.read(json.readObject(Resources.noticeField)) : null);
+      json.hasField(Resources.noticeField) ? QuitNotice.read(json.readObject(Resources.noticeField)) : null, json.hasField(Resources.numberField) ? json.readInteger(Resources.numberField) : 0);
   }
 
   public get shown(): readonly string[] {

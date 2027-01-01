@@ -18,27 +18,34 @@ export class QuitNotice {
   public readonly paragraphs: readonly string[];
   public readonly quitText: string;
   public readonly losesText: boolean;
+  public readonly losses: readonly string[];
 
-  public constructor(title: string, paragraphs: readonly string[], quitText: string, losesText: boolean) {
+  public constructor(title: string, paragraphs: readonly string[], quitText: string, losesText: boolean, losses: readonly string[] = []) {
     this.title = title;
     this.paragraphs = [...paragraphs];
     this.quitText = quitText;
     this.losesText = losesText;
+    this.losses = [...losses];
   }
 
-  public static ofWait(isQuit: boolean, losesText: boolean, kept: readonly KeptModuleText[]): QuitNotice {
+  public static ofWait(isQuit: boolean, losesText: boolean, kept: readonly KeptModuleText[], losses: readonly string[] = []): QuitNotice {
     const paragraphs = isQuit ? [Resources.busyQuitting, Resources.quitNowChoice] : [Resources.formatBusyClosing(), Resources.closeNowChoice];
     return new QuitNotice(isQuit ? Resources.formatQuitNotYet() : Resources.windowNotClosedYet,
-      [...paragraphs, ...QuitNotice.describeKept(kept), ...losesText ? [Resources.unsavedTextLost] : []], QuitNotice.quitTextOf(isQuit), losesText);
+      [...paragraphs, ...QuitNotice.describeKept(kept), ...losesText ? [Resources.unsavedTextLost] : []], QuitNotice.quitTextOf(isQuit), losesText, losses);
   }
 
-  public static ofFailures(isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[]): QuitNotice {
+  public static ofLoss(windows: readonly string[], kept: readonly KeptModuleText[], losses: readonly string[] = []): QuitNotice {
+    return new QuitNotice(Resources.formatQuitLosingText(), [Resources.formatTextNotSaved(windows), ...QuitNotice.describeKept(kept)], Resources.quitAnywayButton, true, losses);
+  }
+
+  public static ofFailures(
+    isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[], losses: readonly string[] = []): QuitNotice {
     const losesText = losesUnsavedText || failures.some(t => !t.isKept);
     const last = [...QuitNotice.describeKept(kept), ...losesText ? [isQuit ? Resources.lostByQuitting : Resources.lostByClosing] : []];
     const [first] = failures;
     if (failures.length === 1 && !Object.isUndefined(first))
-      return new QuitNotice(first.title, [first.text, ...last], QuitNotice.quitTextOf(isQuit), losesText);
-    return new QuitNotice(Resources.formatNotSaved(), [...failures.map(t => Resources.formatSaveFailure(t.title, t.text)), ...last], QuitNotice.quitTextOf(isQuit), losesText);
+      return new QuitNotice(first.title, [first.text, ...last], QuitNotice.quitTextOf(isQuit), losesText, losses);
+    return new QuitNotice(Resources.formatNotSaved(), [...failures.map(t => Resources.formatSaveFailure(t.title, t.text)), ...last], QuitNotice.quitTextOf(isQuit), losesText, losses);
   }
 
   public toJson(): JsonObject {
