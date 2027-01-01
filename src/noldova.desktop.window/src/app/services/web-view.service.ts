@@ -607,6 +607,10 @@ export class WebViewService {
       this.refocus(handle);
       return;
     }
+    if (input.kind === WebViewInputKind.Renew) {
+      this.renew(handle);
+      return;
+    }
     if (input.kind === WebViewInputKind.TopEdge) {
       this.fullScreenPageValue.update(t => t?.view === handle.id ? new FullScreenPage(t.view, t.site) : t);
       return;
@@ -815,6 +819,22 @@ export class WebViewService {
       return;
     handle.guest.blur();
     this.returnFocus(handle);
+  }
+
+  private renew(handle: WebViewHandle): void {
+    const { guest, frame } = handle;
+    const hadFocus = this.document.activeElement === guest;
+    const next = guest.nextSibling;
+    guest.remove();
+    frame.insertBefore(guest, next);
+    handle.pageWait.start();
+    if (!hadFocus)
+      return;
+    this.returnFocus(handle);
+    guest.addEventListener(Resources.webViewGuestAttachedEvent, () => {
+      if (this.document.activeElement === this.document.body)
+        this.returnFocus(handle);
+    }, { once: true });
   }
 
   private returnFocus(handle: WebViewHandle): void {

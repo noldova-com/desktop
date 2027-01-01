@@ -5521,9 +5521,10 @@ export interface IWebViewOpenOptions {
   /**
    * The address the view's first page loads from, when the module knows it. On
    * a site whose sound may start by itself, a video with sound then starts as
-   * the page opens; without it, and in a view whose tab doesn't show yet, it
-   * waits for the person's press. It loads nothing: that is
-   * {@link IWebViewHandle.navigateAsync}'s.
+   * the page opens; without it, a view that shows gets a new engine page for
+   * its first address there, which takes a moment longer. In a view whose tab
+   * doesn't show yet, the video waits for the person's press. It loads nothing:
+   * that is {@link IWebViewHandle.navigateAsync}'s.
    */
   readonly startAddress?: string;
 

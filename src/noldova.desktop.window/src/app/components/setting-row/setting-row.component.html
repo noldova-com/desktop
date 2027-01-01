@@ -7,15 +7,18 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <div class="nol-setting-row-heading">
-  @if (isSet()) {
-    <span class="nol-setting-row-marker material-symbols-rounded" role="img" [attr.aria-label]="resources.modifiedLabel" [nolTooltip]="resources.modifiedLabel">{{ resources.modifiedGlyph }}</span>
-  }
-  <span class="nol-setting-row-title"><nol-highlighted-text [text]="definition().title" [query]="query()" /></span>
-  @if (isSet()) {
-    <button type="button" class="nol-setting-row-reset" nol-button [variant]="secondary" [attr.aria-label]="resources.formatResetLabel(definition().title)" (click)="reset.emit()">
-      {{ resources.resetLabel }}
-    </button>
-  }
+  <div class="nol-setting-row-label">
+    @if (isSet()) {
+      <span class="nol-setting-row-gutter">
+        <span class="nol-setting-row-marker material-symbols-rounded" role="img" [attr.aria-label]="resources.modifiedLabel" [nolTooltip]="resources.modifiedLabel">{{ resources.modifiedGlyph }}</span>
+      </span>
+    }
+    <span class="nol-setting-row-title"><nol-highlighted-text [text]="definition().title" [query]="query()" /></span>
+  </div>
+  <button type="button" [class.nol-setting-row-reset]="isSet()" nol-button [variant]="secondary" [class.nol-setting-row-reserved]="!isSet()" [disabled]="!isSet()"
+    [attr.aria-label]="resources.formatResetLabel(definition().title)" (click)="reset.emit()">
+    {{ resources.resetLabel }}
+  </button>
 </div>
 <div class="nol-setting-row-name"><nol-highlighted-text [text]="definition().name.text" [query]="query()" [breaksWords]="true" /></div>
 @if (definition().type.kind !== kinds.Boolean) {

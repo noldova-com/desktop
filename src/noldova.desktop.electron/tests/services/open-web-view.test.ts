@@ -426,7 +426,7 @@ export class OpenWebViewTests {
   public async reportsARefusedPrintWithTheFrameThatAskedAndNoOtherLineOfTheConsole(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const { contents, open } = harness;
-    const message = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
+    const message = "The print dialog stays closed: an agent controls this page, the page is out of sight, or this frame is from another site and nobody has pressed anything in it.";
     contents.url = "https://example.com/page";
 
     contents.emit("console-message", { message: "printed", frame: { origin: "https://example.com" } });
@@ -469,7 +469,7 @@ export class OpenWebViewTests {
     contents.url = "https://example.com/page";
 
     contents.emit("console-message", {
-      message: "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.",
+      message: "The print dialog stays closed: an agent controls this page, the page is out of sight, or this frame is from another site and nobody has pressed anything in it.",
       frame: new CrashedWebViewFrame()
     });
 

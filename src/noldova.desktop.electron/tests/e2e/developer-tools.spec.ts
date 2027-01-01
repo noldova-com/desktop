@@ -503,5 +503,75 @@ test.describe("developer tools", () => {
     expect(names.length).toBeGreaterThan(50);
     expect(missing).toEqual([]);
     expect(await tools.readAsync("[...document.fonts].filter(t => t.status === \"loaded\").map(t => t.family).sort()[0] ?? null")).not.toBeNull();
+
+    const colors = names.filter(t => t?.startsWith("--sys-color-") === true).map(String);
+    for (const mode of WindowModeFixture.modes) {
+      await WindowModeFixture.setAsync(window, mode);
+      const shown = await window.evaluate(panel);
+      await expect.poll(() => tools.readAsync("matchMedia(\"(prefers-color-scheme: dark)\").matches")).toBe(mode === "Dark");
+      await expect.poll(() => tools.readAsync(panel)).toBe(shown);
+      const worn = await tools.readColorsAsync(colors);
+      let own = worn;
+      await expect.poll(async () => {
+        await tools.dropStylesAsync();
+        own = await tools.readColorsAsync(colors);
+        return own;
+      }, `the app's styles come off the tools, ${mode}`).not.toEqual(worn);
+      const translucent = DeveloperToolsFixture.findTranslucent(worn);
+      expect(translucent, `what the tools draw over their content, and nothing else, is translucent, ${mode}`)
+        .toEqual(DeveloperToolsFixture.findTranslucent(own));
+      expect(translucent).toHaveLength(3);
+    }
   });
+
+  for (const dock of ["Bottom", "Window"])
+    test(`the icon of a button in the tools stays visible under the pointer, pressed, selected and with the keyboard's focus, docked as ${dock}`, async (
+      { mainProcess }, testInfo) => {
+      await mainProcess.fitViewportAsync();
+      const tools = new DeveloperToolsFixture(mainProcess);
+      const window = mainProcess.window;
+      await using menus = await WebViewMenuFixture.openAsync(mainProcess, command);
+      expect(await menus.readAsync("document.title")).toBe("Menus");
+      const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+      await window.locator("[data-fixture-content=pages-content]").evaluate(t => t.setAttribute("style", "min-height: 40rem"));
+      expect(await tools.dockAsync(id, dock)).toBe(true);
+      await tools.waitUntilOpenAsync();
+      await expect.poll(() => tools.readAsync("innerHeight")).toBeGreaterThan(200);
+      await tools.followModeAsync();
+      await tools.openPanelAsync("network");
+      const visible = 60;
+
+      for (const mode of WindowModeFixture.modes) {
+        await WindowModeFixture.setAsync(window, mode);
+        await expect.poll(() => tools.readAsync("matchMedia(\"(prefers-color-scheme: dark)\").matches")).toBe(mode === "Dark");
+        for (const label of ["Import HAR file", "Filter"]) {
+          await tools.moveToAsync(null);
+          await expect.poll(() => tools.matchesAsync(label, ":hover")).toBe(false);
+          const rest = await tools.readButtonAsync(label);
+          const expectVisibleAsync = async (state: string): Promise<void> => {
+            await expect.poll(async () => (await tools.readButtonAsync(label)).contrast, `${label}, ${state}, ${mode}`).toBeGreaterThan(visible);
+          };
+          expect(rest.contrast).toBeGreaterThan(visible);
+
+          await tools.moveToAsync(label);
+          await expect.poll(async () => (await tools.readButtonAsync(label)).fill, `${label} is filled under the pointer, ${mode}`).not.toBe(rest.fill);
+          await expectVisibleAsync("under the pointer");
+          await testInfo.attach(`tools-${dock}-${mode}-${label}`, { body: await tools.captureAsync(), contentType: "image/png" });
+          if (label === "Filter")
+            for (let press = 0; press < 2; press++) {
+              const isSelected = await tools.matchesAsync(label, ".toggled");
+              await tools.moveToAsync(label, "mouseDown");
+              await expect.poll(() => tools.matchesAsync(label, ":active")).toBe(true);
+              await expectVisibleAsync("pressed");
+              await tools.moveToAsync(label, "mouseUp");
+              await expect.poll(() => tools.matchesAsync(label, ".toggled")).toBe(isSelected !== true);
+              await expectVisibleAsync("selected or not");
+            }
+          await tools.moveToAsync(null);
+          await tools.focusAsync(label);
+          await expect.poll(() => tools.matchesAsync(label, ":focus-visible")).toBe(true);
+          await expectVisibleAsync("with the keyboard's focus");
+        }
+      }
+    });
 });
