@@ -528,15 +528,19 @@ export class WebViewPrintGuardTests {
   }
 
   @TestMethod
-  @TestData("https://www.example.com", false, false, false)
-  @TestData("https://other.example.com", false, false, false)
-  @TestData("https://notexample.com", false, false, true)
-  @TestData("https://example.com.ads.test", false, false, true)
-  @TestData("null", false, false, true)
-  @TestData("https://ads.test", true, false, false)
-  @TestData("https://www.example.com", true, true, true)
-  public refusesAFrameOfAnotherSiteWithoutAPressInItAndEveryFrameOfAControlledPage(origin: string, isPressed: boolean, isControlled: boolean, isRefused: boolean): void {
+  @TestData("https://www.example.com", false, false, false, false)
+  @TestData("https://other.example.com", false, false, false, false)
+  @TestData("https://notexample.com", false, false, false, true)
+  @TestData("https://example.com.ads.test", false, false, false, true)
+  @TestData("null", false, false, false, true)
+  @TestData("https://ads.test", true, false, false, false)
+  @TestData("https://www.example.com", true, true, false, true)
+  @TestData("https://www.example.com", false, false, true, true)
+  @TestData("https://www.example.com", true, false, true, true)
+  @TestData("https://ads.test", true, false, true, true)
+  public refusesAFrameOfAnotherSiteWithoutAPressInItAndEveryFrameOfAControlledPageOrOfOneOutOfSight(origin: string, isPressed: boolean, isControlled: boolean, isHidden: boolean, isRefused: boolean): void {
     const document = new FakePrintDocument();
+    document.hidden = isHidden;
     const visualViewport = new EventTarget();
     const port = document.createElement();
     const texts: unknown[] = [];

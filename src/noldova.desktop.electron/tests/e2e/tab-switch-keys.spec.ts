@@ -176,6 +176,16 @@ const tellShown = `
   })().catch(error => process.stdout.write("SHOWN " + error.message + "\\n"));
 `;
 
+const printBehind = `
+  const guest = webContents.getAllWebContents().find(t => t.getURL() === address + "/behind");
+  const lines = [];
+  guest.on("console-message", event => lines.push(event.message));
+  await guest.mainFrame.executeJavaScript("addEventListener('beforeprint', () => console.log('prints')); print(); document.execCommand('print')");
+  await untilAsync("both prints refused", () => lines.filter(t => t.startsWith("The print dialog stays closed")).length === 2);
+  if (lines.includes("prints"))
+    throw new Error("The page behind prints.");
+`;
+
 async function runAsync(script: string, checkAsync: (keys: TabSwitchKeys) => Promise<void>): Promise<void> {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "tab-switch-keys-")));
   try {
@@ -239,5 +249,13 @@ test("a page beside another gets the system's keys, and the page in front gets t
     await keys.typeAsync("g", "Behind");
 
     expect(keys.readGot("Side")).toEqual(["Side e"]);
+  });
+});
+
+test("a page behind another opens no print dialog, and the page in front keeps the keyboard", async () => {
+  test.setTimeout(240_000);
+  await runAsync(`${openBehind}${toFront}${printBehind}`, async keys => {
+    await keys.expectKeyboardAsync("Front");
+    await keys.typeAsync("a", "Front");
   });
 });

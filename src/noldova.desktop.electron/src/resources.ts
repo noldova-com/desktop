@@ -1757,7 +1757,7 @@ export class Resources {
 })()`;
   public static readonly printWorld: string = "noldova.prints";
   public static readonly videoBindingParams: object = { [Resources.nameField]: Resources.videoBinding, [Resources.executionContextNameField]: Resources.printWorld };
-  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
+  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, the page is out of sight, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
   public static readonly nullCharacter: string = "\u0000";
@@ -4942,7 +4942,7 @@ export class Resources {
   };
   const judge = event => {
     const rule = globalThis.noldovaPrintRule;
-    if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
+    if (!rule.isControlled && !document.hidden && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
       event.preventDefault();
     else
       console.warn(${JSON.stringify(Resources.printRefusedText)});

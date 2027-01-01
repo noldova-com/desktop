@@ -1987,9 +1987,11 @@ The print dialog blocks its page until the person answers it, so the host decide
 | The page, or a frame of its site | Always, as in a browser. |
 | A frame of another site, where ads sit | Only after the person has pressed something in that frame; a press in the page or in another frame doesn't count. |
 | Any page or frame of a view an agent controls | Never, whether a script or the agent's click asks. |
+| Any page or frame the person doesn't see, such as one in another tab | Never, since the dialog would open over the page in front. |
 
 - A refused `print()` returns at once, and `document.execCommand("print")` answers `false`, so the page goes on.
   The host reports it as `RequestRefused` with `print` and the origin of the frame that asked, and the page's console says why.
+- The host keeps no refused `print()` for later, so a page that asked out of sight, such as a receipt that prints as it loads, has to be printed again once it is in front.
 - A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
 - The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
   When that call fails, the agent doesn't have the view and makes no call in it; a later try may succeed, such as once a busy page answers again.
