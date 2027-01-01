@@ -69,8 +69,10 @@ export class RootManifestTests {
     await mkdir(path.join(folder.path, "package.json"));
 
     const error = await Assert.throwsAsync(() => RootManifest.readModulePackagePrefixAsync(folder.path), Error);
+    const engineError = await Assert.throwsAsync(() => RootManifest.readNamedEngineAsync(folder.path), Error);
 
     Assert.isFalse(error instanceof BuildException);
+    Assert.isFalse(engineError instanceof BuildException);
   }
 
   @TestMethod
