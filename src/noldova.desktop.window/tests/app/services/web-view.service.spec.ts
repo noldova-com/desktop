@@ -2823,6 +2823,44 @@ describe("WebViewService", () => {
       expect(focusing.mock.calls).toEqual([[{ preventScroll: true }]]);
     });
 
+    it("takes the focus out of its page as its view hides, and leaves it anywhere else", async () => {
+      const handle = await focusableAsync();
+      handle.guest.focus();
+      const before = document.activeElement;
+
+      handle.hide();
+      const hidden = document.activeElement;
+      handle.show();
+      person.focus();
+      handle.hide();
+
+      expect([before, hidden, document.activeElement]).toEqual([handle.guest, document.body, person]);
+    });
+
+    it("takes the focus out of another view's page before its own page takes it, and only then", async () => {
+      const order: unknown[] = [];
+      const { blur, focus } = HTMLElement.prototype;
+      vi.spyOn(HTMLElement.prototype, "blur").mockImplementation(function (this: HTMLElement): void {
+        order.push("leaves", this);
+        blur.call(this);
+      });
+      vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options?: FocusOptions): void {
+        order.push("enters", this);
+        focus.call(this, options);
+      });
+      const first = await focusableAsync();
+      const second = await focusableAsync();
+      first.frame.style.setProperty("visibility", "visible");
+      person.focus();
+      order.length = 0;
+
+      first.guest.focus();
+      second.guest.focus();
+
+      expect(order).toEqual(["enters", first.guest, "leaves", first.guest, "enters", second.guest]);
+      expect(document.activeElement).toBe(second.guest);
+    });
+
     it("leaves the focus alone for another module's or an unknown view's input and an end without a start", async () => {
       const handle = await focusableAsync();
       person.focus();
