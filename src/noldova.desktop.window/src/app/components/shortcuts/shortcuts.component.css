@@ -23,7 +23,6 @@
   display: flex;
   padding-inline-start: calc(var(--nol-setting-marker) + var(--nol-space-2));
   align-items: center;
-  gap: var(--nol-space-2);
   min-height: var(--nol-button-height);
 }
 
@@ -53,6 +52,10 @@
 
 .nol-shortcut-owner {
   color: var(--nol-text-muted);
+}
+
+.nol-shortcut-key {
+  min-width: 10rem;
 }
 
 .nol-shortcut-key-recording {

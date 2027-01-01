@@ -15,6 +15,12 @@ import { CommandInfo, KeyChord, QualifiedName } from "@noldova/desktop.protocol"
 @TestClass
 export class CommandInfoTests {
   @TestMethod
+  public keepsBothPressesOfAModuleDefault(): void {
+    const command = CommandInfo.fromJson({ name: "clock.tick", title: "Tick", defaultKey: "Mod+E D" });
+    Assert.areEqual("Mod+E D", CommandInfo.fromJson(command.toJson()).defaultKey?.text);
+  }
+
+  @TestMethod
   public pinsItsWireFormWithOptionalFieldsOnlyWhenPresent(): void {
     const full = "{\"name\":\"clock.tick\",\"title\":\"Tick\",\"icon\":\"timer\",\"defaultKey\":\"Mod+Alt+T\"}";
     const bare = "{\"name\":\"clock.tick\",\"title\":\"Tick\"}";

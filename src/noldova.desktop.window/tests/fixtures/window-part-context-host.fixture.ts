@@ -510,6 +510,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return event.key === "k" ? "notes.find" : null;
   }
 
+  public findWindowCommands(event: KeyboardEvent): readonly string[] {
+    this.calls.push(`findWindowCommands ${event.key}`);
+    return event.key === "k" ? ["notes.find"] : [];
+  }
+
   public keyOf(name: string): Signal<ICommandKey | null> {
     this.calls.push(`keyOf ${name}`);
     return this.keys;

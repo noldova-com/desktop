@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, keepsClosedHistory, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `keepsClosedHistory`, `false` when left out, keeps the view's [history once it closed](#a-closed-views-history), for a later view. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, keepsClosedHistory, startAddress, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `keepsClosedHistory`, `false` when left out, keeps the view's [history once it closed](#a-closed-views-history), for a later view. `startAddress`, optional, is the address the module loads in the view first, which decides whether its site may [start its sound by itself](#sound-that-starts-by-itself); it loads nothing. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -517,7 +517,12 @@ A view with nothing to go back or forward to stays where it is.
 While a view has focus, the person's presses go to its page, except the keys the module declares for its pane, such as a browser's reload and new tab, and the app's shortcuts.
 The mouse's side buttons and the system's keys for back and forward are the pane's when the module says so, as [Back and forward in a pane](#back-and-forward-in-a-pane) says.
 
-- The host sees each press in a view before the page, and judges it in this order:
+- After the window accepts the first press of a two-press shortcut, the next press goes to the window before the pane, its watched keys or the page.
+  The host holds the next press while the window answers, even for a dead key or an input method.
+  The page gets neither the second press nor its repeats or release.
+  A relay never supplies that second press.
+  A mouse press, loss of focus, a new document or the end of the view cancels the wait.
+- Outside that wait the host sees each press in a view before the page, and judges it in this order:
   1. One of the keys the module declares in [`keys`](#webviewsjson), or in `loadingKeys` while the view's page loads: the page doesn't get it, and the window part gets a `Key` event of that view with the key's name, even when one of the app's shortcuts is on the same key.
   2. One of the app's shortcuts, as the window holds them at that moment, the person's bindings included, but a default key a focused page keeps, `Mod+Slash`: the page doesn't get it, and the window runs its command as if the press were in the window.
      When the window doesn't run the command, because it is disabled at that moment, a dialog holds it or the runtime is starting again, or the window's handling of the press throws, the window says so and the host gives the press back to the page: the page gets a replayed, trusted copy a few milliseconds late, with the person's key, modifiers and repeat state.
@@ -848,6 +853,9 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
+  While waiting for the second press of a shortcut, it adds the first press after the origin, as in “https://example.com — Ctrl+E, …”.
+  A move within the same page keeps the hint.
+  When the wait ends the title shows only the origin again.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
 - A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused; one exception is a page [the person opened though its certificate isn't trusted](#a-certificate-that-isnt-trusted), which a pop-up never gets.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.
@@ -1234,7 +1242,7 @@ Without it the module is told nothing and the question is refused.
   While input the runtime part sent is still on its way, the host can't tell the person's apart and counts neither, so a later press tells it.
 - A page without an `http:` or `https:` origin, an error page and a stopped page tell nothing.
   An origin whose host ends in a dot, such as `https://example.com.`, is its own site, and `findStoredSitesAsync` takes it as it comes.
-- The host remembers the hosts of these sites only while the view is open, for [its sound](#the-hosts-defaults), and writes them nowhere; what the module keeps of them is its own choice.
+- The host remembers the hosts of these sites only while the view is open, for [its sound](#the-hosts-defaults), and writes them nowhere, but for the sites it [learns](#sound-that-starts-by-itself) in a module with `Autoplay`; what the module keeps of them is its own choice.
 - `findStoredSitesAsync(profileKey, origins)` answers which of the sites it names still store something in the profile, in the order given, and no cookie's name or value.
   The origins are written as `clearSiteDataAsync` takes them, 1 to 100 a call.
   An app that gives its views its own engine answers it as `Unavailable` while its session has no `openStorageReader`.
@@ -1346,7 +1354,7 @@ The runtime part sends its views calls of the window's web engine's debugging pr
 
 ### webViews.json
 
-The file is an object with eighteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; `savedPageProfile`, the profile for [saved web pages](#saved-web-pages), disabled by default; `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default; `appLinks`, `true` when a link the person presses in its views may [open another app](#links-that-open-an-app), `false` by default; and `magnify`, `false` when two fingers don't [magnify its views' pages](#two-fingers-that-magnify-the-page), `true` by default.
+The file is an object with eighteen optional fields: `methods`, each `{ "name": "<Domain>.<method>", "parameters": { ... } }`; `events`, each `"<Domain>.<event>"`, every name once; `keys`, each `{ "name": "<name>", "keys": [...], "macKeys": [...] }`, the keys the pane takes from its views; `loadingKeys`, in the same form, the keys the pane takes from its views only while their page loads; `watchedKeys`, each `{ "name": "<name>", "keys": [...] }`, the keys the pane [watches](#keys-from-a-view) in its views without taking them; `filter`, what the module's [filter](#the-filter) does, `{ "requests": true }`, `{ "inject": true }`, `{ "pages": true }` or more than one of them; `privacy`, whether the module sets its profiles' [privacy](#privacy), `{ "settings": true }`, also gives them [a script](#a-script-in-every-frame), `"script": true` beside `settings`, has the app partition its connections, `{ "partitionConnections": true }`, follows [which sites the person uses](#sites-the-person-uses), `{ "siteUse": true }`, or any of these together; `newWindows`, `true` when the module takes its views' [new-window requests](#new-windows), `false` by default; `popUps`, `true` when its views' pages may open [pop-ups](#pop-ups), `false` by default; `browser`, `{ "name": "<name>", "version": "<version>" }`, the [browser its views present](#the-browser-a-site-sees); `permissions`, the names of what the person may [allow its views' pages](#asking-the-person-for-a-page), `Camera`, `Microphone` and `ClipboardRead`, each once, and `Autoplay` for [sound that starts by itself](#sound-that-starts-by-itself), none by default; `fileUploads`, `true` when the person may give its views' pages [files](#files-for-a-page), `false` by default; `history`, `true` when the pane [moves through its views' own history](#back-and-forward-in-a-pane), `false` by default; `videoButton`, `true` when a playing video of its views' pages gets the [button for the small window](#the-button-on-a-video), `false` by default; `savedPageProfile`, the profile for [saved web pages](#saved-web-pages), disabled by default; `securityKeys`, `true` when the module shows the person a page's wait for a [security key](#security-keys-and-passkeys), `false` by default; `appLinks`, `true` when a link the person presses in its views may [open another app](#links-that-open-an-app), `false` by default; and `magnify`, `false` when two fingers don't [magnify its views' pages](#two-fingers-that-magnify-the-page), `true` by default.
 
 ```json
 {
@@ -1505,6 +1513,38 @@ A page's own copy button works without a question and without a declaration.
 - Two frames with the same address, such as two `about:srcdoc` frames, count as one: a press in one also counts for the other, a stated limit.
 - A touch in a frame of another site never counts, since the host gets no event for it, so a copy button there works with a mouse or a key only, a stated limit.
 
+## Sound that starts by itself
+
+A module whose `webViews.json` names `Autoplay` among its `permissions` lets a page start its sound without a press, on the sites where the person wants that.
+Without it, [the host's default](#the-hosts-defaults) holds for every site.
+
+- The person's choice for a site is kept with its other permissions, and `setPermissionAsync` sets it; no page can ask for it and no question is shown.
+
+  | Setting | What it does |
+  |---|---|
+  | `Ask` | The sound starts by itself on a site the host has learned; this is the setting of a site without one. |
+  | `Allow` | The sound starts by itself. |
+  | `Block` | The sound waits for the person's press, also on a learned site. |
+
+  While the kept permissions can't be read, every site waits for the press, except one the person chooses a setting for meanwhile.
+
+- The host learns a site, its subdomains with it, once a page of it was audible for 7 seconds after the person's press in that page, while the site's setting is `Ask`.
+  Pauses, and sound the host silences, don't count and don't start the time again.
+  The time starts again when the site's setting changes or its data is cleared, and ends with another page, the view's close and input from an agent, until the person presses in a new page.
+- The host keeps the learned sites in the profile's folder, at most 1,000, the last used ones.
+  It sends them nowhere and has no call that reads them, so neither a page, the module nor an agent can ask for them.
+  `SiteData` clears them with the profile, and `clearSiteDataAsync` clears the one it names.
+- The setting goes by the page the view shows: a player inside it, whatever its site, starts as the page does.
+- The engine fixes at a view's start whether its pages may start their sound, so the host decides it by `startAddress`, or for a view that comes back by the page it showed.
+  A view that started at a site whose sound may start by itself keeps that, and the host silences it everywhere else:
+  - Once it starts to load a site whose sound waits, it is silent, also for a redirect to one, and the page it still shows with it.
+    Nothing gives the sound back while a load waits, neither a press in the old page, a changed setting nor another load that takes its place; the page that shows then decides, or the old one once the load ended without a page.
+  - On such a site a video with sound plays, but silently, until the person's press, and the page may believe it is heard.
+- These start with the press, a stated limit, although the site's sound may start by itself elsewhere:
+  - a page in a view that started at another site, such as a video site reached from a search page, or without `startAddress`, such as an empty tab;
+  - a page of a tab that opened behind another one;
+  - a pop-up.
+
 ## Asking the person for a page
 
 A module whose `webViews.json` names `permissions`, such as `["Camera", "Microphone", "ClipboardRead"]`, can ask the person whether a page may use them.
@@ -1640,7 +1680,7 @@ These schemes never open an app and never ask:
 - A page is told the look the app shows, light or dark, as `prefers-color-scheme`: the one the person chose in Settings, or the computer's while the app follows it.
   A change reaches the open pages at once, without a reload, and an app that starts tells its first page the look it last showed.
   The engine has one such look for the whole app, so its own menus, and on macOS the system's dialogs and the window's frame, take it too.
-- A page plays no sound before the person has pressed or typed something on its site in the view, as in an ordinary browser; a video without sound still starts by itself.
+- A page plays no sound before the person has pressed or typed something on its site in the view, as in an ordinary browser, unless the site may [start its sound by itself](#sound-that-starts-by-itself); a video without sound still starts by itself.
   The engine refuses such a sound, as `NotAllowedError`, until the page has had a press or a key.
   An agent's click counts as one for the engine, so the host also keeps the page silent until the person's own: then a page may believe it plays, but nothing is heard.
   Which input is the person's own is judged as [Sites the person uses](#sites-the-person-uses) says, whether or not the module asks to be told.

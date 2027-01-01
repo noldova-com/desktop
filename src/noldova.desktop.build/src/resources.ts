@@ -1358,7 +1358,7 @@ export class Resources {
   public static readonly savedPageProfileInvalid: string = `must give a valid profile key for ${Resources.savedPageProfileField}`;
   public static readonly webViewSecurityKeysNotBoolean: string = `must say ${Resources.securityKeysField} as true or false`;
   public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
-  public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead"];
+  public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead", "Autoplay"];
   public static readonly webViewPermissionsInvalid: string = `must list its ${Resources.permissionsField} once each, from ${Resources.webViewPermissions.join(", ")}`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField}, ${Resources.siteUseField} or ${Resources.scriptField}, each as true or false, at least one of them true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;
@@ -1477,6 +1477,12 @@ export class Resources {
   public static readonly electronMacIconFile: string = "electron.icns";
   public static readonly electronMacHelperPrefix: string = "Electron Helper";
   public static readonly electronSubject: string = "Electron's binary";
+  public static readonly electronRetryPauses: readonly number[] = [5_000, 15_000, 40_000, 90_000, 180_000, 270_000];
+  public static readonly electronDownloadErrors: string = "./electron-download-errors";
+  public static readonly electronImportOption: string = "--import";
+  public static readonly downloadErrorField: "error" = "error";
+  public static readonly downloadErrorChannel: string = "undici:request:error";
+  public static readonly downloadPermanentPattern: RegExp = /\b(?:ENOSPC|EACCES|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_GET_ISSUER_CERT|CERT_NOT_YET_VALID)\b/i;
   public static readonly electronInstalling: string = "Installing Electron's binary...\n";
   public static readonly electronStillMissing: string = "it reported success, but the binary is still missing";
   public static readonly windowsIconGroup: number = 1;
@@ -3362,6 +3368,10 @@ export class Resources {
 
   public static formatWindowsOldInstallKept(folder: string): string {
     return `The update left the old install in ${folder}, which it should have moved into the app's install folder.`;
+  }
+
+  public static formatShortcutOccupied(shortcut: string, target: string): string {
+    return `The Start menu entry "${shortcut}" starts "${target}", so the package check stopped before installing the app.`;
   }
 
   public static formatShortcutElsewhere(shortcut: string, target: string, program: string): string {
@@ -6405,8 +6415,14 @@ export class Resources {
     return `${subject} could not be installed; it failed with ${failure}, which isn't a network failure that trying again could fix.`;
   }
 
-  public static formatDownloadGaveUp(subject: string, failure: string): string {
-    return `${subject} could not be installed in ${Resources.downloadAttempts} attempts; the last failed with ${failure}.`;
+  public static formatElectronRetry(attempt: number, delay: number, failure: string): string {
+    const reason = failure.split(Resources.lineBreakPattern, 1).join(String.empty);
+    return `${Resources.electronSubject} could not be installed (attempt ${attempt} of ${Resources.electronRetryPauses.length + 1}): ${reason}. `
+      + `Trying again in ${delay / Resources.millisecondsPerSecond} seconds.\n`;
+  }
+
+  public static formatDownloadGaveUp(subject: string, failure: string, attempts: number = Resources.downloadAttempts): string {
+    return `${subject} could not be installed in ${attempts} attempts; the last failed with ${failure}.`;
   }
 
   private static indentNoticeLine(line: string): string {

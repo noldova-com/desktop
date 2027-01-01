@@ -200,6 +200,49 @@ async function readRowAsync(window: Page, key: string): Promise<ISplitRowGeometr
 test.describe("the browser-style document tabs in the window row", () => {
   test.use({ mainProcessVariant: BuildVariantFixture.browserTabs, mainProcessDataFiles: { "modules/notes/tab-row": String.empty } });
 
+  test("shows the second key wait over a page without a status bar and keeps the second key out of the field", async ({ mainProcess }, testInfo) => {
+    const window = mainProcess.window;
+    const hint = window.locator(".nol-shortcut-hint");
+    await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    await window.locator("[data-fixture-content=notes-list]").click();
+    await window.keyboard.press("ControlOrMeta+KeyB");
+    await window.keyboard.press("ControlOrMeta+Alt+KeyB");
+    await expect(window.locator("[data-fixture-content=notes-list]")).toBeHidden();
+    await window.locator("[data-fixture-content=pages-content]").evaluate(t => t.setAttribute("style", "position: absolute; inset: 0"));
+    await expect(window.locator("nol-status-bar")).toHaveCount(0);
+    await PageBridgeFixture.evaluateAsync(window, t => t.request("desktop.setSetting", { name: "desktop.keyBindings", value: { "notes.newNote": "Mod+E D" } }));
+    await menus.clickAsync(220, 12, "left");
+    await expect.poll(() => menus.readAsync("document.activeElement?.id")).toBe("field");
+    await menus.readAsync("document.addEventListener('keydown', event => document.body.dataset.lastCode = event.code)");
+    const pressAsync = (key: string): Promise<void> => mainProcess.application.evaluate(({ webContents }, [url, keyCode]) => {
+      const page = webContents.getAllWebContents().find(t => t.getURL() === url);
+      if (page === undefined)
+        throw new Error("The page is missing.");
+      for (const type of ["keyDown", "keyUp"] as const)
+        page.sendInputEvent({ type, keyCode, modifiers: keyCode === "E" ? [process.platform === "darwin" ? "meta" : "control"] : [] });
+    }, [menus.origin + "/menus", key] as const);
+    const page = window.locator("webview").first();
+    const before = await page.boundingBox();
+    await pressAsync("E");
+    await expect(hint).toHaveText(process.platform === "darwin" ? "⌘E, …" : "Ctrl+E, …");
+    await expect(hint).toBeVisible();
+    expect(await page.boundingBox()).toEqual(before);
+    const box = await hint.boundingBox();
+    if (before === null || box === null)
+      throw new Error("The page and the shortcut hint must both be visible.");
+    const overlap = (start: number, size: number, other: number, length: number): number =>
+      Math.min(start + size, other + length) - Math.max(start, other);
+    expect(overlap(before.x, before.width, box.x, box.width)).toBeGreaterThan(0);
+    expect(overlap(before.y, before.height, box.y, box.height)).toBeGreaterThan(0);
+    await testInfo.attach("waiting-over-page", { body: await window.screenshot(), contentType: "image/png" });
+    await pressAsync("X");
+    await expect(hint).toBeHidden();
+    expect(await menus.readAsync("document.getElementById('field').value")).toBe("size");
+    expect(await menus.readAsync("document.body.dataset.lastCode ?? null")).toBeNull();
+    await pressAsync("X");
+    await expect.poll(() => menus.readAsync("document.body.dataset.lastCode")).toBe("KeyX");
+  });
+
   test("draws equal tabs with the new-tab button after the last, no search field and no Panel actions, and keeps a 6rem drag region before the window's controls @smoke",
     async ({ mainProcess }) => {
       check(await readAsync(mainProcess.window));

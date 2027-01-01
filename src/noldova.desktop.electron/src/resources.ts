@@ -114,6 +114,10 @@ export class Resources {
     "The window's page asked again for the localStorage keys it had already taken from file://, so its localStorage didn't keep what it had stored, or couldn't be read.";
   public static readonly fileOriginStorageNotList: string = "The window session's file:// localStorage didn't read as a list.";
   public static readonly webViewExpectChannel: string = "desktop:webViewExpect";
+  public static readonly shortcutClosePopUp: string = "closePopUp";
+  public static readonly shortcutWaiting: string = "waiting";
+  public static readonly popUpHintSeparator: string = " — ";
+  public static readonly shortcutHintSuffix: string = ", …";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";
   public static readonly appShortcutsChannel: string = "desktop:appShortcuts";
   public static readonly webViewEventChannel: string = "desktop:webViewEvent";
@@ -189,6 +193,7 @@ export class Resources {
   public static readonly coveredAreasChannel: string = "desktop:coveredAreas";
   public static readonly webViewZoomMode: string = "isolated";
   public static readonly webViewAutoplayPolicy: "document-user-activation-required" = "document-user-activation-required";
+  public static readonly webViewFreeAutoplayPolicy: "no-user-gesture-required" = "no-user-gesture-required";
   public static readonly webViewZoomMinimum: number = 0.25;
   public static readonly webViewZoomMaximum: number = 5;
   public static readonly webViewFindTimeout: number = 10_000;
@@ -848,6 +853,10 @@ export class Resources {
   public static readonly webViewSessionKeyPattern: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
   public static readonly webViewSessionsFolder: string = "noldova-web-view-sessions";
   public static readonly webViewPermissionsFile: string = "noldova-web-view-permissions.json";
+  public static readonly webViewSoundSitesFile: string = "noldova-web-view-sound-sites.json";
+  public static readonly webViewSoundSiteLimit: number = 1_000;
+  public static readonly webViewSoundLearningTime: number = 7_000;
+  public static readonly sitesField: string = "sites";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
   public static readonly webViewSessionSeparator: string = "-";
@@ -901,6 +910,7 @@ export class Resources {
   ];
   public static readonly autoRepeatModifier: NonNullable<KeyboardInputEvent["modifiers"]>[number] = "isautorepeat";
   public static readonly pressField: string = "press";
+  public static readonly isPairPressField: string = "isPairPress";
   public static readonly isInPopUpField: string = "isInPopUp";
   public static readonly webViewKeyTexts: ReadonlyMap<string, string> = new Map([["Enter", "\r"]]);
   public static readonly webViewKeyNames: ReadonlyMap<string, string> = new Map([["ArrowUp", "Up"], ["ArrowDown", "Down"], ["ArrowLeft", "Left"], ["ArrowRight", "Right"], [" ", "Space"], ["+", "Plus"]]);
@@ -2625,6 +2635,8 @@ export class Resources {
   public static readonly inputEvent: "input-event" = "input-event";
   public static readonly didStartLoadingEvent: "did-start-loading" = "did-start-loading";
   public static readonly didStartNavigationEvent: "did-start-navigation" = "did-start-navigation";
+  public static readonly didRedirectNavigationEvent: "did-redirect-navigation" = "did-redirect-navigation";
+  public static readonly audioStateChangedEvent: "audio-state-changed" = "audio-state-changed";
   public static readonly contextMenuEvent: "context-menu" = "context-menu";
   public static readonly unresponsiveEvent: "unresponsive" = "unresponsive";
   public static readonly responsiveEvent: "responsive" = "responsive";
@@ -3572,6 +3584,14 @@ export class Resources {
 
   public static formatWebViewPermissionsUnread(module: string, error: string): string {
     return `The permissions of ${module}'s sites could not be read, so its pages ask again: ${error}`;
+  }
+
+  public static formatWebViewSoundSitesUnread(module: string, error: string): string {
+    return `The sites of ${module} that may start their sound could not be read, so their sound waits for a press: ${error}`;
+  }
+
+  public static formatWebViewSoundSitesUnsaved(module: string, error: string): string {
+    return `The sites of ${module} that may start their sound could not be saved, so the next start reads the earlier ones: ${error}`;
   }
 
   public static formatAppLinkNotOpened(protocol: string): string {

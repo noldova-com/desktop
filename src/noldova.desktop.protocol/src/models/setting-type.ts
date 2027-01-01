@@ -224,7 +224,7 @@ export class SettingType {
 
   private static isBinding(name: string, key: JsonValue): boolean {
     const command = QualifiedName.find(name);
-    return !Object.isNull(command) && (Object.isNull(key) || (Object.isString(key) && KeyChord.find(key)?.canBind(command) === true));
+    return !Object.isNull(command) && (Object.isNull(key) || (Object.isString(key) && KeyChord.findBinding(key)?.canBind(command) === true));
   }
 
   private isInRange(value: number): boolean {

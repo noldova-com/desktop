@@ -97,6 +97,18 @@ describe("WindowRowComponent", () => {
         AppearanceFixture.expectLook(style.height, theme, "window-row-height", "height");
       });
 
+  it("shows both presses for Search without announcing them as alternative shortcuts", async () => {
+    PreloadBridgeFixture.install("win32");
+    const values = signal(new Map([["desktop.keyBindings", { "desktop.search": "Mod+E D" }]]));
+    TestBed.configureTestingModule({ providers: [{ provide: SettingsService, useValue: { definitions: signal([]), values } }] });
+    const fixture = TestBed.createComponent(WindowRowComponent);
+    fixture.detectChanges();
+    await settle(fixture);
+    const field = DomFixture.one(DomFixture.host(fixture), ".nol-window-row-search");
+    expect(field.textContent).toContain("Ctrl+E, D");
+    expect(field.hasAttribute("aria-keyshortcuts")).toBe(false);
+  });
+
   for (const mode of AppearanceFixture.modes)
     for (const theme of AppearanceFixture.themes)
       it(`puts a search field 27.5rem wide in the row's middle, as tall as its buttons and level with them, drawn as an input edged in the menu border color with the placeholder and an unedged Ctrl+K, in the ${theme.id} theme in ${mode} mode`, async () => {

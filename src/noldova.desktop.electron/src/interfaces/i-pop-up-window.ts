@@ -14,7 +14,7 @@ export interface IPopUpWindow {
   readonly contents: IWebViewContents;
   readonly openerOrigin: string | null;
 
-  showOrigin(): void;
+  showOrigin(hint?: string): void;
   askAsync(options: MessageBoxOptions): Promise<MessageBoxReturnValue>;
   close(): void;
   isDestroyed(): boolean;

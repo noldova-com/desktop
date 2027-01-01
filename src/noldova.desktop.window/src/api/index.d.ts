@@ -3629,6 +3629,25 @@ export interface IWindowPartContext {
   findWindowCommand(event: KeyboardEvent): string | null;
 
   /**
+   * Lists the enabled commands whose two-press shortcut starts with this
+   * event. The first press alone runs none of them. Older windows omit
+   * this method.
+   *
+   * @param event The first key press.
+   * @returns The candidate names in dispatch order.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function candidates(context: IWindowPartContext, event: KeyboardEvent): readonly string[] {
+   *   return context.findWindowCommands?.(event) ?? [];
+   * }
+   * ```
+   */
+  findWindowCommands?(event: KeyboardEvent): readonly string[];
+
+  /**
    * Reads the key that runs a command, after the person's bindings, so a part
    * can show it beside the command's control. The signal follows the person's
    * bindings and the commands as they change.
@@ -5467,6 +5486,15 @@ export interface IWebViewOpenOptions {
    * left out.
    */
   readonly keepsClosedHistory?: boolean;
+
+  /**
+   * The address the view's first page loads from, when the module knows it. On
+   * a site whose sound may start by itself, a video with sound then starts as
+   * the page opens; without it, and in a view whose tab doesn't show yet, it
+   * waits for the person's press. It loads nothing: that is
+   * {@link IWebViewHandle.navigateAsync}'s.
+   */
+  readonly startAddress?: string;
 
   /**
    * Whether the person may open developer tools on the view's page: the page's

@@ -2063,7 +2063,8 @@ describe("WindowPartContext", () => {
     const answers = ["k", "x"].map(t => context.findWindowCommand(new KeyboardEvent("keydown", { key: t, ctrlKey: true })));
 
     expect(answers).toEqual(["notes.find", null]);
-    expect(host.calls).toEqual(["findWindowCommand k", "findWindowCommand x"]);
+    expect(context.findWindowCommands?.(new KeyboardEvent("keydown", { key: "k" }))).toEqual(["notes.find"]);
+    expect(host.calls).toEqual(["findWindowCommand k", "findWindowCommand x", "findWindowCommands k"]);
   });
 
   it("reads a command's key from the host", () => {

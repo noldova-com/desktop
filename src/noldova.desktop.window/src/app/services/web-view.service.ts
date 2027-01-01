@@ -106,8 +106,15 @@ export class WebViewService {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.bridge.onWebViewEvent(t => this.receive(t)));
     const menuBar = inject(MenuBarService);
-    destroyRef.onDestroy(this.bridge.onWebViewShortcut((t, isInPopUp) =>
-      isInPopUp && commands.findWindowCommand(t) === Resources.closeTabCommand || commands.dispatch(t, true) || menuBar.openByKey(t)));
+    destroyRef.onDestroy(this.bridge.onWebViewShortcut((t, isInPopUp) => {
+      if (!Object.isNull(commands.shortcutHint()))
+        return commands.completeShortcut(t, isInPopUp);
+      if (isInPopUp && commands.findWindowCommand(t) === Resources.closeTabCommand)
+        return true;
+      if (!commands.dispatch(t, true))
+        return menuBar.openByKey(t);
+      return Object.isNull(commands.shortcutHint()) ? true : "waiting";
+    }, () => commands.cancelShortcut()));
     destroyRef.onDestroy(this.layout.onChange((from, to) => this.keep(t => WebViewService.moves(t.tab, from, to) && !this.liveViews.isMoving(t.tab))));
     destroyRef.onDestroy(this.liveViews.onLeave(tab => this.keep(t => t.tab.key === tab.key)));
     destroyRef.onDestroy(this.liveViews.onEnter((tab, element) => this.expect(tab, element)));
@@ -201,7 +208,8 @@ export class WebViewService {
       throw new WebViewNotOpenedException();
     if (allowsDeveloperTools)
       this.toolsLook.start();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, history, allowsDeveloperTools);
+    const rules = this.liveViews.shownTabs().has(tab.key) ? history : history.withoutStartAddress();
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, rules, allowsDeveloperTools);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id),

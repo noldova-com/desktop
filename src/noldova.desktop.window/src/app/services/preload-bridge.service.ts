@@ -738,7 +738,7 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public setAppShortcuts(shortcuts: readonly (readonly [KeyChord, string])[]): void {
-    this.bridge.setAppShortcuts(new AppShortcutList(shortcuts.map(([key, command]) => new AppShortcut(key, command, false))).toJson());
+    this.bridge.setAppShortcuts(new AppShortcutList(shortcuts.map(([key, command]) => new AppShortcut(key.first, Object.isNull(key.second) ? command : null, false))).toJson());
   }
 
   public onWebViewEvent(listener: (event: WebViewEvent) => void): () => void {
@@ -749,17 +749,25 @@ export class PreloadBridgeService extends ClipboardWriter {
     });
   }
 
-  public onWebViewShortcut(dispatch: (event: KeyboardEvent, isInPopUp: boolean) => boolean): () => void {
-    return this.bridge.onWebViewShortcut(t => this.fullScreen.runOutside(() => {
+  public onWebViewShortcut(dispatch: (event: KeyboardEvent, isInPopUp: boolean) => boolean | "waiting" | "closePopUp", cancel: () => void = () => undefined): () => void {
+    return this.bridge.onWebViewShortcut(t => {
+      if (Object.isNull(t))
+        return cancel();
       const event = PreloadBridgeService.readKeyStroke(t);
-      let hasRun = false;
-      try {
-        hasRun = !Object.isNull(event) && dispatch(event, PreloadBridgeService.isInPopUp(t));
-      }
-      finally {
-        this.bridge.answerWebViewShortcut(PreloadBridgeService.readPress(t), hasRun);
-      }
-    }));
+      const answer = (): void => {
+        let hasRun: boolean | "waiting" | "closePopUp" = false;
+        try {
+          hasRun = !Object.isNull(event) && dispatch(event, PreloadBridgeService.isInPopUp(t));
+        }
+        finally {
+          this.bridge.answerWebViewShortcut(PreloadBridgeService.readPress(t), hasRun);
+        }
+      };
+      if (!Object.isNull(event) && JsonReader.fromValue(t).hasField(Resources.isPairPressField))
+        answer();
+      else
+        this.fullScreen.runOutside(answer);
+    });
   }
 
   public onWebViewInput(listener: (input: IWebViewInput) => void): () => void {

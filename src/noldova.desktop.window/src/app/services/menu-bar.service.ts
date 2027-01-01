@@ -86,6 +86,11 @@ export class MenuBarService {
     }
   }
 
+  private acceleratorOf(command: string): string | null {
+    const key = this.commands.shortcuts().keyOf(command);
+    return Object.isNull(key) || !Object.isNull(key.second) ? null : key.text;
+  }
+
   private rowsOf(path: readonly string[]): JsonValue[] {
     return this.menus.resolve(String(path.at(-1))).flatMap((section, index) => [
       ...index === 0 ? [] : [{ [Resources.typeField]: Resources.separatorRowType }],
@@ -100,7 +105,7 @@ export class MenuBarService {
             [Resources.idField]: rowPath.join(Resources.menuRowPathSeparator),
             [Resources.commandField]: row.command,
             [Resources.labelField]: row.title,
-            [Resources.keyField]: this.commands.shortcuts().keyOf(row.command)?.text ?? null,
+            [Resources.keyField]: this.acceleratorOf(row.command),
             [Resources.enabledField]: row.isEnabled,
             [Resources.checkField]: row.check,
             [Resources.checkedField]: row.isChecked

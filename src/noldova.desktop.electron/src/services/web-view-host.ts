@@ -36,7 +36,7 @@ import {
   type IKeyStroke,
   type WebViewCommand,
   type WebViewDeclaration,
-  type WebViewPermission,
+  WebViewPermission,
   type WebViewToolsDock
 } from "@noldova/desktop.protocol";
 import type { KeyringNoticeKind } from "../enums/keyring-notice-kind.js";
@@ -111,8 +111,12 @@ import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSessionRecord } from "./web-view-session-record.js";
 import type { WebViewSessionStore } from "./web-view-session-store.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
+import { WebViewSite } from "./web-view-site.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
 import { WebViewSmallWindow } from "./web-view-small-window.js";
+import { WebViewSoundBook } from "./web-view-sound-book.js";
+import { WebViewSoundRule } from "./web-view-sound-rule.js";
+import { WebViewSound } from "./web-view-sound.js";
 import { WebViewStoredSites } from "./web-view-stored-sites.js";
 import { WebViewUserAgent } from "./web-view-user-agent.js";
 import { WebViewWorkerRequests } from "./web-view-worker-requests.js";
@@ -135,7 +139,8 @@ export class WebViewHost {
   private readonly readDeclarationsAsync: () => Promise<ReadonlyMap<string, WebViewDeclaration>>;
   private readonly platform: string;
   private readonly sendToWindow: (windowId: number, event: WebViewEvent) => void;
-  private readonly pressShortcut: (windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean) => void;
+  private readonly cancelShortcut: (windowId: number) => void;
+  private readonly pressShortcut: (windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean, isPairPress: boolean) => void;
   private readonly sendInput: (windowId: number, input: JsonObject) => void;
   private readonly isConnected: () => boolean;
   private readonly deliver: (events: WebViewEvents) => void;
@@ -171,6 +176,7 @@ export class WebViewHost {
   private readonly caches: Map<string, WebViewCacheGuard> = new Map();
   private readonly certificateBooks: Map<string, WebViewCertificateBook> = new Map();
   private readonly permissionBooks: Map<string, WebViewPermissionBook> = new Map();
+  private readonly soundBooks: Map<string, WebViewSoundBook> = new Map();
   private readonly appShell: WebViewAppLinkShell | null;
   private readonly privacies: Map<string, WebViewPrivacy> = new Map();
   private readonly shortcuts: Map<number, readonly KeyChord[]> = new Map();
@@ -201,7 +207,7 @@ export class WebViewHost {
     readDeclarationsAsync: () => Promise<ReadonlyMap<string, WebViewDeclaration>>,
     platform: string,
     sendToWindow: (windowId: number, event: WebViewEvent) => void,
-    pressShortcut: (windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean) => void,
+    pressShortcut: (windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean, isPairPress: boolean) => void,
     sendInput: (windowId: number, input: JsonObject) => void,
     isConnected: () => boolean,
     deliver: (events: WebViewEvents) => void,
@@ -222,7 +228,9 @@ export class WebViewHost {
     displays: IDisplayHost,
     localModule: string | null,
     findCommand: (windowId: number, stroke: IKeyStroke) => string | null,
-    noteFocus: (windowId: number) => void) {
+    noteFocus: (windowId: number) => void,
+    cancelShortcut: (windowId: number) => void) {
+    this.cancelShortcut = cancelShortcut;
     this.engine = engine;
     this.check = check;
     this.readDeclarationsAsync = readDeclarationsAsync;
@@ -252,7 +260,8 @@ export class WebViewHost {
     this.findCommand = findCommand;
     this.noteFocus = noteFocus;
     engine.watchAttach((windowId, partition) => this.isAttachable(windowId, partition), log,
-      (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents));
+      (windowId, partition, view) => this.claim(windowId, partition, view), (windowId, contents) => this.restore(windowId, contents),
+      (windowId, partition, view) => this.startsSound(windowId, partition, view));
   }
 
   public async openAsync(windowId: number, module: unknown, pane: unknown, profileKey: unknown, name?: unknown,
@@ -287,8 +296,9 @@ export class WebViewHost {
     const permissions = this.bookOf(owner, key);
     const opening = new WebViewOpening(profile.id);
     this.openings.add(opening);
+    const sounds = this.soundBookOf(owner, key);
     if (declaration.permissions.length > 0)
-      await permissions.loadAsync();
+      await Promise.all([permissions.loadAsync(), sounds.loadAsync()]);
     const allowsFiles = owner === this.localModule && declaration.savedPageProfile === key;
     const createKeeper = await this.prepareKeeperAsync(windowId, info, session, profile.folder, kept, allowsFiles, waitAsync);
     this.openings.delete(opening);
@@ -296,7 +306,7 @@ export class WebViewHost {
       return null;
     const keeper = createKeeper();
     const open: OpenWebView = new OpenWebView(info, windowId, partition, session, this.check, declaration, t => this.report(open, t), t => this.isShortcut(windowId, t),
-      (t, answer) => this.forwardShortcut(open, t, false, answer), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
+      (t, answer, isSecond) => this.forwardShortcut(open, t, false, answer, isSecond), this.platform, waitAsync, () => this.engine.now(), () => this.lose(open),
       (t, details = {}) => this.sendInput(windowId, { [Resources.moduleField]: info.module, [Resources.viewField]: info.id, [Resources.kindField]: t, ...details }),
       new WebViewRefusedPage(name, () => this.readAppearance(windowId)), this.log, () => this.readWindowPlace(windowId),
       new WebViewFiltering(info.id, declaration.filter, this.filterCaller, this.log),
@@ -304,7 +314,8 @@ export class WebViewHost {
       new WebViewPrivacyGuard(info.id, () => this.privacies.get(profile.id) ?? null, waitAsync, this.log),
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
-      this.smallWindow, this.appShell, this.certificateBookOf(owner, key, session));
+      this.smallWindow, this.appShell, this.certificateBookOf(owner, key, session), () => this.cancelShortcut(windowId),
+      declaration.permissions.includes(WebViewPermission.Autoplay) ? new WebViewSoundRule(permissions, sounds) : null, kept.startAddress);
     const instance = info.pane.instance;
     if (owner === this.localModule && !Object.isNull(instance)) {
       const batch = [...this.offeredFiles].find(t => t.windowId === windowId && t.has(instance));
@@ -427,14 +438,19 @@ export class WebViewHost {
   public async setPermissionAsync(module: unknown, profileKey: unknown, choice: unknown): Promise<boolean> {
     const book = await this.findBookAsync(module, profileKey);
     const chosen = WebViewHost.read(() => WebViewSitePermission.fromJson(choice));
-    return !Object.isNull(book) && !Object.isNull(chosen) && WebViewOriginCheck.isSiteOrigin(chosen.origin) && book.setAsync([chosen]);
+    if (Object.isNull(book) || Object.isNull(chosen) || !WebViewOriginCheck.isSiteOrigin(chosen.origin))
+      return false;
+    const saved = book.setAsync([chosen]);
+    if (chosen.permission === WebViewPermission.Autoplay)
+      this.followSoundRule(String(module), String(profileKey), chosen.origin);
+    return saved;
   }
 
   public async clearPermissionsAsync(module: unknown, profileKey: unknown, origin: unknown): Promise<boolean> {
     const book = await this.findBookAsync(module, profileKey);
     if (Object.isNull(book) || !Object.isString(module) || !Object.isString(profileKey) || !(Object.isNull(origin) || Object.isString(origin)))
       return false;
-    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, origin), book.clearAsync(origin)]);
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, origin), this.clearChoicesAsync(module, profileKey, origin)]);
     return !clears.includes(false);
   }
 
@@ -740,7 +756,7 @@ export class WebViewHost {
 
   public setShortcuts(windowId: number, keys: unknown): boolean {
     const names = WebViewHost.readStrings(keys);
-    const chords = Object.isNull(names) ? [] : names.map(t => KeyChord.find(t)).filter((t): t is KeyChord => !Object.isNull(t));
+    const chords = Object.isNull(names) ? [] : names.map(t => KeyChord.findBinding(t)).filter((t): t is KeyChord => !Object.isNull(t));
     if (Object.isNull(names) || chords.length !== names.length)
       return false;
     this.shortcuts.set(windowId, chords);
@@ -756,10 +772,17 @@ export class WebViewHost {
   public answerShortcut(windowId: number, press: unknown, hasRun: unknown): boolean {
     const key = Resources.formatShortcutPress(windowId, Number(press));
     const forwarded = Number.isSafeInteger(press) ? this.shortcutPresses.get(key) : undefined;
-    if (Object.isUndefined(forwarded) || !Object.isBoolean(hasRun))
+    if (Object.isUndefined(forwarded))
+      return false;
+    if (hasRun === Resources.shortcutClosePopUp && !Object.isUndefined(forwarded.closePopUp)) {
+      this.shortcutPresses.delete(key);
+      forwarded.closePopUp();
+      return true;
+    }
+    if (!Object.isBoolean(hasRun) && hasRun !== Resources.shortcutWaiting)
       return false;
     this.shortcutPresses.delete(key);
-    forwarded.answer(hasRun);
+    forwarded.answer(hasRun !== false, hasRun === Resources.shortcutWaiting);
     return true;
   }
 
@@ -960,7 +983,7 @@ export class WebViewHost {
     const profile = await this.profiles.readAsync(module, profileKey);
     const caches = this.cachesOf(profile);
     const isDropped = await this.store.dropProfileAsync(profile.folder, module);
-    const clears = await Promise.all(caches.map(t => WebViewHost.clearsAsync(() => t.clearDataAsync())));
+    const clears = await Promise.all([this.clearSoundsAsync(module, profileKey), ...caches.map(t => WebViewHost.clearsAsync(() => t.clearDataAsync()))]);
     return isDropped && !clears.includes(false);
   }
 
@@ -976,7 +999,7 @@ export class WebViewHost {
 
   private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
     const book = this.bookOf(module, profileKey);
-    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, null), book.loadAsync().then(() => book.clearAsync())]);
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, null), book.loadAsync().then(() => this.clearChoicesAsync(module, profileKey, null))]);
     return !clears.includes(false);
   }
 
@@ -1010,7 +1033,10 @@ export class WebViewHost {
     if (!WebViewOriginCheck.isSiteOrigin(origin))
       return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
     const profile = await this.profiles.readAsync(command.module, profileKey);
-    return !profile.isTemporary && await WebViewHost.clearsAsync(() => this.readCache(profile.partition).clearSiteAsync(origin))
+    if (profile.isTemporary)
+      return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+    const areSoundsCleared = await this.clearSoundsAsync(command.module, profileKey, WebViewSite.hostOf(origin));
+    return await WebViewHost.clearsAsync(() => this.readCache(profile.partition).clearSiteAsync(origin)) && areSoundsCleared
       ? new WebViewAnswered(command.call)
       : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
   }
@@ -1331,6 +1357,41 @@ export class WebViewHost {
     return book;
   }
 
+  private soundBookOf(module: string, profileKey: string): WebViewSoundBook {
+    const id = Resources.formatWebViewPartition(module, profileKey);
+    const book = this.soundBooks.get(id) ?? new WebViewSoundBook(this.profiles.locate(module, profileKey), module, this.log);
+    this.soundBooks.set(id, book);
+    return book;
+  }
+
+  private async clearSoundsAsync(module: string, profileKey: string, host: string | null = null): Promise<boolean> {
+    const book = this.soundBookOf(module, profileKey);
+    await book.loadAsync();
+    const cleared = book.clearAsync(host);
+    this.followSounds(module, profileKey, t => Object.isNull(host) || WebViewSite.isSameHost(WebViewSite.hostOf(t), host));
+    return await cleared;
+  }
+
+  private clearChoicesAsync(module: string, profileKey: string, origin: string | null): Promise<boolean> {
+    const cleared = this.bookOf(module, profileKey).clearAsync(origin);
+    this.followSoundRule(module, profileKey, origin);
+    return cleared;
+  }
+
+  private followSoundRule(module: string, profileKey: string, origin: string | null): void {
+    this.followSounds(module, profileKey, t => Object.isNull(origin) || URL.parse(t)?.origin === origin);
+  }
+
+  private followSounds(module: string, profileKey: string, isAffected: (address: string) => boolean): void {
+    for (const open of this.viewsOf(module, profileKey))
+      open.followSoundRule(isAffected);
+  }
+
+  private startsSound(windowId: number, partition: string, view: string): boolean {
+    const open = [this.attaching, this.claimed].find(t => t?.info.id === view && t.windowId === windowId && t.partition === partition);
+    return open?.decideSound() === true;
+  }
+
   private async endDevicesAsync(module: string, profileKey: string, origin: string | null, permissions: readonly WebViewPermission[]): Promise<void> {
     await Promise.all(this.viewsOf(module, profileKey).map(open => open.endDevicesAsync(origin, permissions,
       () => [...this.views.values()].filter(t => t !== open && t.contents?.isDestroyed() === false && open.contents?.sharesProcess(t.contents.id) === true))));
@@ -1404,11 +1465,11 @@ export class WebViewHost {
       (t, answer) => this.pressInPopUp(popUp, open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(WebViewProfile.idOf(open.partition)) ?? null, waitAsync, this.log),
       guard,
       new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
-      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), open.sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => {
+      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), new WebViewSound(open.usedHosts)), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => {
         this.popUps.delete(contents.id);
         open.closePopUpGuard(guard);
       }, this.log,
-      new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log), open.securityKey, open.offersLocal);
+      new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log), open.securityKey, open.offersLocal, () => this.cancelShortcut(open.windowId), t => this.forwardShortcut(open, t, true, () => undefined, true, () => popUp.closeAfterEvent()));
     window.on(Resources.focusEvent, () => this.noteFocus(open.windowId));
     this.popUps.set(contents.id, popUp);
     this.log(Resources.formatWebViewPopUpOpened(open.info.id));
@@ -1526,21 +1587,24 @@ export class WebViewHost {
     return Object.isNull(sessionKey) || Object.isUndefined(window) ? null : new WebViewSessionKey(window, info.pane, sessionKey);
   }
 
-  private forwardShortcut(open: OpenWebView, stroke: IKeyStroke, isInPopUp: boolean, answer: (hasRun: boolean) => void): void {
+  private forwardShortcut(open: OpenWebView, stroke: IKeyStroke, isInPopUp: boolean, answer: (hasRun: boolean, isWaiting?: boolean) => void, isSecond: boolean = false, closePopUp?: () => void): void {
     this.lastPress += 1;
-    this.shortcutPresses.set(Resources.formatShortcutPress(open.windowId, this.lastPress), new ShortcutPress(open, answer));
-    this.pressShortcut(open.windowId, stroke, this.lastPress, isInPopUp);
+    this.shortcutPresses.set(Resources.formatShortcutPress(open.windowId, this.lastPress), new ShortcutPress(open, answer, closePopUp));
+    this.pressShortcut(open.windowId, stroke, this.lastPress, isInPopUp, isSecond || Object.isString(this.isShortcut(open.windowId, stroke)));
   }
 
-  private pressInPopUp(popUp: WebViewPopUp, open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean) => void): void {
+  private pressInPopUp(popUp: WebViewPopUp, open: OpenWebView, stroke: IKeyStroke, answer: (hasRun: boolean, isWaiting?: boolean) => void): void {
     if (this.findCommand(open.windowId, stroke) === Resources.closeTabCommand)
       popUp.closeAfterEvent();
     else
       this.forwardShortcut(open, stroke, true, answer);
   }
 
-  private isShortcut(windowId: number, stroke: IKeyStroke): boolean {
-    return (this.shortcuts.get(windowId) ?? []).some(t => t.matches(stroke, this.platform));
+  private isShortcut(windowId: number, stroke: IKeyStroke): boolean | string {
+    const key = this.shortcuts.get(windowId)?.find(t => t.first.matches(stroke, this.platform));
+    if (Object.isUndefined(key))
+      return false;
+    return Object.isNull(key.second) ? true : key.first.label(this.platform) + Resources.shortcutHintSuffix;
   }
 
   private closesOf(windowId: number): number {

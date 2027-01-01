@@ -1111,6 +1111,7 @@ describe("WindowPartHostService", () => {
     expect(bridge.requests.at(-1)).toEqual(["desktop.runCommand", { name: "clock.tick", arguments: { by: 2 } }]);
     expect(runs).toEqual(["notes.newNote {\"folder\":\"inbox\"}"]);
     expect([host.isCommandRegistered("clock.tick"), host.isCommandRegistered("notes.newNote"), host.isCommandRegistered("notes.open")]).toEqual([true, true, false]);
+    expect(host.findWindowCommands(new KeyboardEvent("keydown", { key: "n", ctrlKey: true, altKey: true }))).toEqual([]);
     expect(["N", "M"].map(t => host.findWindowCommand(new KeyboardEvent("keydown", { key: t.toLowerCase(), code: `Key${t}`, ctrlKey: true, altKey: true })))).toEqual(["notes.newNote", null]);
   });
 

@@ -13,6 +13,12 @@ import { KeyText } from "@noldova/desktop.protocol";
 @TestClass
 export class KeyTextTests {
   @TestMethod
+  public namesBothPressesOfACommandInWords(): void {
+    Assert.areEqual("Cmd+E, Option+D", KeyText.format("{key:Mod+E Alt+D}", "darwin"));
+    Assert.areEqual("Ctrl+E, D", KeyText.format("{key:Mod+E D}", "linux"));
+  }
+
+  @TestMethod
   public showsATokenInMacOsFormInWords(): void {
     Assert.areEqual("Send with Cmd+Enter", KeyText.format("Send with {key:Mod+Enter}", "darwin"));
     Assert.areEqual("Option+Enter adds a line; Cmd+Enter sends.", KeyText.format("{key:Alt+Enter} adds a line; {key:Mod+Enter} sends.", "darwin"));

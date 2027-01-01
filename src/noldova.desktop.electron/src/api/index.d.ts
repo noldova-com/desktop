@@ -5490,6 +5490,7 @@ export interface IWebViewEngine {
    * @param log Writes a line to the main process's log for each refused `<webview>`.
    * @param claim Says whether the view of the window with that partition that the allowed `<webview>` names, by `noldovaView=view:<view>` as its whole `webpreferences` attribute, takes it to restore its page in; it isn't asked for a `<webview>` that names no view, and none does when omitted.
    * @param attached Gets the page of each allowed `<webview>` of a window as it attaches, right after `claim` judged it.
+   * @param startsSound Says, right after `claim`, whether the page of the view that the allowed `<webview>` names may start its sound by itself; it isn't asked for a `<webview>` that names no view, and none may when omitted.
    * @example
    * ```ts
    * import type { IWebViewEngine } from "@noldova/desktop.electron";
@@ -5500,7 +5501,8 @@ export interface IWebViewEngine {
    * ```
    */
   watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
+    claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void,
+    startsSound?: (windowId: number, partition: string, view: string) => boolean): void;
 
   /**
    * Asks the system for the camera or the microphone on the person's behalf, as macOS does once for each app.
@@ -5799,7 +5801,7 @@ export interface IPopUpWindow {
   /**
    * Shows the origin of the pop-up's document in its title bar, outside the page's reach.
    */
-  showOrigin(): void;
+  showOrigin(hint?: string): void;
 
   /**
    * Shows the system's message box on the pop-up.
@@ -6721,7 +6723,27 @@ export interface IWebViewContents {
    * }
    * ```
    */
-  on(event: "did-start-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
+  on(event: "did-start-navigation" | "did-redirect-navigation", listener: (navigation: IWindowNavigation) => void): unknown;
+
+  /**
+   * Hears when the page's sound starts or ends, its frames' included.
+   *
+   * @param event The event.
+   * @param listener Hears each start and end; `isCurrentlyAudible` then says which.
+   * @returns The web contents.
+   *
+   * @example
+   * ```ts
+   * import type { IWebViewContents } from "@noldova/desktop.electron";
+   *
+   * export function follow(contents: IWebViewContents, sound: { isOn: boolean }): void {
+   *   contents.on("audio-state-changed", () => {
+   *     sound.isOn = contents.isCurrentlyAudible();
+   *   });
+   * }
+   * ```
+   */
+  on(event: "audio-state-changed", listener: () => void): unknown;
 
   /**
    * Listens for a webview being attached to the page, which the listener may cancel.

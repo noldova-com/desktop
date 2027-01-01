@@ -14,6 +14,33 @@ import { type IKeyStroke, KeyChord, QualifiedName } from "@noldova/desktop.proto
 @TestClass
 export class KeyChordTests {
   @TestMethod
+  public readsTwoPressesWithoutRunningTheCommandOnTheFirst(): void {
+    const pair = KeyChord.parseDefault("Shift+Mod+E D");
+    Assert.isNull(KeyChord.find(pair.text));
+    Assert.isFalse(pair.canBind(QualifiedName.parse("desktop.stopAgentControl")));
+    Assert.isTrue(pair.canBind(QualifiedName.parse("notes.create")));
+    Assert.areEqual(String.empty, pair.ariaKeyShortcuts("linux"));
+    Assert.throws(() => KeyChord.parse(pair.text), ArgumentException);
+    Assert.areEqual("Mod+Shift+E D", pair.text);
+    Assert.areEqual("Ctrl+Shift+E, D", pair.label("win32"));
+    Assert.areEqual("⇧⌘E, D", pair.label("darwin"));
+    Assert.isFalse(pair.matches(KeyChordTests.stroke("у", "KeyE", { ctrlKey: true, shiftKey: true }), "linux"));
+    Assert.isTrue(pair.isSameOn(KeyChord.parseDefault("Ctrl+Shift+E D"), "linux"));
+    Assert.isFalse(pair.isSameOn(KeyChord.parseDefault("Ctrl+Shift+E D"), "darwin"));
+    Assert.isFalse(pair.isSameOn(KeyChord.parseDefault("Mod+Shift+E F"), "linux"));
+    Assert.isFalse(KeyChord.parse("Mod+Shift+E").isSameOn(pair, "linux"));
+    Assert.areEqual("Alt+E Ctrl+Shift+D", KeyChord.parseDefault("Alt+E Shift+Ctrl+D").text);
+  }
+
+  @TestMethod
+  public refusesUnreachableOrUnsafePairs(): void {
+    for (const text of ["E D", "Shift+E D", "F2 D", "Mod+E Escape", "Mod+E D F", "Mod+E  D", "Mod+E Mod+Ctrl+D", "Mod+E ", " Mod+E"])
+      Assert.throws(() => KeyChord.parseDefault(text), ArgumentException, text);
+    for (const text of ["Mod+Q D", "Mod+C D", "Mod+E Alt+F4"])
+      Assert.throws(() => KeyChord.parseDefault(text), ArgumentException, text);
+  }
+
+  @TestMethod
   public readsModifiersInAnyOrderAndWritesThemInOne(): void {
     const chord = KeyChord.parse("Shift+Alt+Mod+K", "shortcut");
 

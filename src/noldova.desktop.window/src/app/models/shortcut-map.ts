@@ -82,7 +82,13 @@ export class ShortcutMap {
   }
 
   public holderOf(key: KeyChord): string | undefined {
-    return this.entries.find(t => t.key.isSameOn(key, this.platform))?.command;
+    return this.entries.find(t => this.conflicts(t.key, key))?.command;
+  }
+
+  private conflicts(left: KeyChord, right: KeyChord): boolean {
+    return Object.isNull(left.second) || Object.isNull(right.second)
+      ? left.first.isSameOn(right.first, this.platform)
+      : left.isSameOn(right, this.platform);
   }
 
   private assign(key: KeyChord, command: string, isPageFirst: boolean = false): boolean {
@@ -107,7 +113,7 @@ export class ShortcutMap {
       return;
     }
     const owner = ShortcutMap.ownerOf(command);
-    const holder = this.partEntries.find(t => t.key.isSameOn(key, this.platform) && ShortcutMap.ownerOf(t.command) === owner);
+    const holder = this.partEntries.find(t => this.conflicts(t.key, key) && ShortcutMap.ownerOf(t.command) === owner);
     if (Object.isUndefined(holder))
       this.partEntries.push(new ShortcutEntry(key, command));
     else

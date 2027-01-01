@@ -69,6 +69,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly isAllowed: IWindowPartContext["isAllowed"] = (...args) => this.ask("isAllowed", args, this.answers.isAllowed);
   public readonly runCommandAsync: IWindowPartContext["runCommandAsync"] = (...args) => this.respondAsync("runCommandAsync", args, this.answers.runCommandAsync);
   public readonly findWindowCommand: IWindowPartContext["findWindowCommand"] = (...args) => this.ask("findWindowCommand", args, this.answers.findWindowCommand);
+  public readonly findWindowCommands: NonNullable<IWindowPartContext["findWindowCommands"]> = (...args) => this.ask("findWindowCommands", args, this.answers.findWindowCommands);
   public readonly keyOf: IWindowPartContext["keyOf"] = (...args) => this.ask("keyOf", args, this.answers.keyOf);
   public readonly postNotificationAsync: IWindowPartContext["postNotificationAsync"] = (...args) => this.respondAsync("postNotificationAsync", args, this.answers.postNotificationAsync);
   public readonly showMomentaryNotification: IWindowPartContext["showMomentaryNotification"] = (...args) => this.track("showMomentaryNotification", args);

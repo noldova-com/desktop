@@ -39,7 +39,7 @@ LICENSE file in the root directory of this source tree.
             <button type="button" class="nol-shortcut-key" nol-button [variant]="secondary" [class.nol-shortcut-key-recording]="isRecording"
               [attr.aria-label]="formatKeyLabel(row, isRecording)" [attr.aria-describedby]="describeKey(row, rowNotice !== null)" (click)="record(row)" (keydown)="press(row, $event)" (keyup)="release(row, $event)" (blur)="stopRecording(row)">
               @if (isRecording) {
-                {{ hint() }}
+                <nol-highlighted-text [text]="hint()" />
               } @else {
                 <nol-highlighted-text [text]="row.key" [query]="query()" />
               }

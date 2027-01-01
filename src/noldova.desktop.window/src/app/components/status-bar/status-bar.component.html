@@ -6,7 +6,10 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<div class="nol-status-bar-side nol-status-bar-left">
+@if (hint(); as text) {
+  <span class="nol-shortcut-hint" aria-hidden="true">{{ text }}</span>
+}
+<div class="nol-status-bar-side nol-status-bar-left" [class.nol-status-bar-waiting]="hint() !== null">
   @for (item of bars.leftItems(); track item.name) {
     <nol-status-bar-item [item]="item" />
   }

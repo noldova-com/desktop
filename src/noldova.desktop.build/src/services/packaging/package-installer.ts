@@ -175,6 +175,8 @@ export class PackageInstaller {
     for (const entry of installFolders.map(t => path.join(t, Resources.commandFolder)))
       if (await userPath.removeAsync(entry))
         removed.push(Resources.formatUserPathEntry(entry));
+    const program = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
+    await this.createStartMenuEntry(product, product.installFolder, folder).requireNoOtherProgramAsync(program);
     return removed.length === 0 ? null : Resources.formatLeftoverRemoved(removed);
   }
 
@@ -221,7 +223,7 @@ export class PackageInstaller {
     return Object.isUndefined(variable) ? undefined : this.environment[variable];
   }
 
-  private createInstallerEnvironment(): NodeJS.ProcessEnv {
+  public createInstallerEnvironment(): NodeJS.ProcessEnv {
     const modules = [path.win32.join(this.locateSystemRoot(), ...Resources.windowsPowershellModulesSegments), this.findVariable(Resources.powershellModulePathVariable) ?? String.empty]
       .filter(t => t.length > 0)
       .join(path.win32.delimiter);
