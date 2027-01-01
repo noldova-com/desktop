@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { constants, existsSync } from "node:fs";
-import { copyFile, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -51,8 +51,7 @@ export class StartMenuEntry {
     if (Object.isUndefined(appData) || !path.isAbsolute(appData))
       throw new BuildException(Resources.appDataMissing);
     const entry = new StartMenuEntry(runner, environment, appData, path.basename(program, Resources.windowsProgramExtension), null, folder, program);
-    if (existsSync(entry.shortcut) && StartMenuEntry.sameTarget(await entry.readTargetAsync(entry.shortcut), program))
-      await rm(entry.shortcut);
+    await entry.removeStartingAsync(entry.shortcut, program);
   }
 
   public async requireNoOtherProgramAsync(program: string): Promise<void> {
@@ -69,10 +68,8 @@ export class StartMenuEntry {
     const program = path.win32.join(Resources.smokeOfflineFolder, path.basename(this.oldProgram));
     const removed: string[] = [];
     for (const shortcut of this.shortcuts)
-      if (existsSync(shortcut) && StartMenuEntry.sameTarget(await this.readTargetAsync(shortcut), program)) {
-        await rm(shortcut);
+      if (await this.removeStartingAsync(shortcut, program))
         removed.push(shortcut);
-      }
     if (removed.length > 0)
       await this.removeEmptyFolderAsync();
     return removed;
@@ -197,6 +194,21 @@ export class StartMenuEntry {
     if (!existsSync(earlier))
       throw new BuildException(Resources.formatHeldUpdateTookEntry(earlier, this.shortcut));
     await this.requireTargetAsync(earlier, program);
+  }
+
+  private async removeStartingAsync(shortcut: string, program: string): Promise<boolean> {
+    if (!existsSync(shortcut))
+      return false;
+    const checked = await readFile(shortcut);
+    if (!StartMenuEntry.sameTarget(await this.readTargetAsync(shortcut), program))
+      return false;
+    const aside = `${shortcut}.${randomUUID()}`;
+    await rename(shortcut, aside);
+    const isChecked = checked.equals(await readFile(aside));
+    if (!isChecked)
+      await copyFile(aside, shortcut, constants.COPYFILE_EXCL);
+    await rm(aside);
+    return isChecked;
   }
 
   private async removeEmptyFolderAsync(): Promise<void> {

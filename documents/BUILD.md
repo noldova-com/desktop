@@ -353,8 +353,8 @@ Each target is packaged through electron-builder for its platform and processor,
 - When Windows runs the app as administrator, the smoke check follows its runtime discovery file in `data-elevated` for status, shutdown and cleanup.
   It expects the window title to start with `Administrator: ` before the product or page name.
   The app still receives `data` at launch and adds the suffix itself.
-- A Windows package's smoke first removes what an earlier run left, its install folder, its command on the user's Path and the two Start menu entries it makes up, which start the app's program on `\\offline.invalid\apps`, and `package-app.yml` removes it again after a smoke that failed or was cancelled, with `package-smoke --remove-leftover`, so a later run on that runner starts clean.
-  After that cleanup and before installation, the smoke checks for the app's shortcut directly in the user's Start menu and in the app's former menu folder.
+- A Windows package's smoke first removes what an earlier run left, its install folder, its command on the user's Path and the Start menu entries it makes up, which start the app's program on `\\offline.invalid\apps`, and `package-app.yml` removes it again after a smoke that failed or was cancelled, with `package-smoke --remove-leftover`, so a later run on that runner starts clean.
+  After that cleanup and before installation, the smoke checks for the app's shortcut directly in the user's Start menu and, when the app has one, in its former menu folder.
   The installer can reclaim a shortcut to the current executable or the one in the old default folder after an interrupted update.
   If either entry starts another program, the check leaves it alone, names the file and the program it starts, and stops.
 - On macOS, the smoke test uses the login keychain when the package report says the app was signed for the target under test.
