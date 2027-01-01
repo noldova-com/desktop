@@ -2463,6 +2463,26 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("another site's page", "https://other.example/", "false,false")
+  @TestData("the site's own page", "https://printer.example/panel", "true,true")
+  public async asksTheCertificateRuleAgainBeforeARequestThatWaitedIsSent(_name: string, page: string, expected: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const read = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.readWebViewBlockedPorts", () => read.promise);
+    const [electron] = await this.startWithoutAgentsAsync(false, connection);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const request = { id: 1, url: "https://printer.example/a.svg", webContentsId: contents.id, resourceType: "image", frame: new FakeWebViewFrame(1, String.empty, null, page) };
+
+    const asking = session.requestAsync(request);
+    await WebViewHostTests.meetCertificateAsync(contents);
+    await electron.ipcMain.invoke("desktop:webViewUntrustedOpen", MainProcessStartFixture.trustedEvent("linux"), "browser", "1", "1");
+    read.resolve(Response.success("r", { serial: 1, ports: [4600] }));
+
+    Assert.areEqual(expected, [await asking, await session.sendHeadersAsync(request)].join(","));
+  }
+
+  @TestMethod
   public async holdsNamesAndThisComputersAddressesInAnAppWithoutAgentsUntilTheRuntimeSaysItsPorts(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const read = Promise.withResolvers<Response>();
