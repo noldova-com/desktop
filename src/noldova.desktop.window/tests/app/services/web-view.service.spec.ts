@@ -2837,7 +2837,7 @@ describe("WebViewService", () => {
       expect([before, hidden, document.activeElement]).toEqual([handle.guest, document.body, person]);
     });
 
-    it("leaves the focus in the page that has it when a view that is hidden or takes no input asks for it late", async () => {
+    it("leaves the focus in the page that has it when a view that is hidden, takes no input or is behind it asks for it late, until that view shows", async () => {
       const first = await focusableAsync();
       const second = await focusableAsync();
       first.show();
@@ -2850,9 +2850,14 @@ describe("WebViewService", () => {
       await second.answerPermissionAsync("2", WebViewPermissionAnswer.Allow);
       const whileInert = document.activeElement;
       second.frame.inert = false;
+      second.frame.style.removeProperty("visibility");
+      control(second, true);
       await second.answerPermissionAsync("3", WebViewPermissionAnswer.Allow);
+      const whileBehind = [getComputedStyle(second.guest).visibility, document.activeElement];
+      second.show();
+      await second.answerPermissionAsync("4", WebViewPermissionAnswer.Allow);
 
-      expect([whileHidden, whileInert, document.activeElement]).toEqual([first.guest, first.guest, second.guest]);
+      expect([whileHidden, whileInert, ...whileBehind, document.activeElement]).toEqual([first.guest, first.guest, "visible", first.guest, second.guest]);
     });
 
     it("takes the focus out of another view's page before its own page takes it, and only then", async () => {
