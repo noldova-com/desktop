@@ -69,16 +69,22 @@ export class DeveloperToolsFixture {
     }, DeveloperToolsFixture.SCHEME);
   }
 
-  public readTranslucentAsync(names: readonly string[]): Promise<unknown> {
-    return this.readAsync(`(() => {
+  public async readColorsAsync(names: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const read = JsonReader.fromValue(await this.readAsync(`(() => {
       const probe = document.body.appendChild(document.createElement("p"));
-      const found = ${JSON.stringify(names)}.filter(t => {
-        probe.style.color = \`var(\${t})\`;
-        return /rgba|\\//u.test(getComputedStyle(probe).color);
-      });
+      const colors = {};
+      for (const name of ${JSON.stringify(names)}) {
+        probe.style.color = \`var(\${name})\`;
+        colors[name] = getComputedStyle(probe).color;
+      }
       probe.remove();
-      return found;
-    })()`);
+      return colors;
+    })()`));
+    return new Map(names.map(t => [t, read.readString(t)]));
+  }
+
+  public static findTranslucent(colors: ReadonlyMap<string, string>): readonly string[] {
+    return [...colors].filter(([, color]) => /rgba|\//u.test(color)).map(([name]) => name);
   }
 
   public async openPanelAsync(panel: string): Promise<void> {

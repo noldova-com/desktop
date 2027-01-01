@@ -505,11 +505,23 @@ test.describe("developer tools", () => {
     expect(await tools.readAsync("[...document.fonts].filter(t => t.status === \"loaded\").map(t => t.family).sort()[0] ?? null")).not.toBeNull();
 
     const colors = names.filter(t => t?.startsWith("--sys-color-") === true).map(String);
-    const translucent = await tools.readTranslucentAsync(colors);
-    await tools.dropStylesAsync();
-    await expect.poll(() => tools.readAsync(panel)).not.toBe(await window.evaluate(panel));
-    expect(translucent, "what the tools draw over their content, and nothing else, is translucent").toEqual(await tools.readTranslucentAsync(colors));
-    expect(translucent).toHaveLength(3);
+    for (const mode of WindowModeFixture.modes) {
+      await WindowModeFixture.setAsync(window, mode);
+      const shown = await window.evaluate(panel);
+      await expect.poll(() => tools.readAsync("matchMedia(\"(prefers-color-scheme: dark)\").matches")).toBe(mode === "Dark");
+      await expect.poll(() => tools.readAsync(panel)).toBe(shown);
+      const worn = await tools.readColorsAsync(colors);
+      let own = worn;
+      await expect.poll(async () => {
+        await tools.dropStylesAsync();
+        own = await tools.readColorsAsync(colors);
+        return own;
+      }, `the app's styles come off the tools, ${mode}`).not.toEqual(worn);
+      const translucent = DeveloperToolsFixture.findTranslucent(worn);
+      expect(translucent, `what the tools draw over their content, and nothing else, is translucent, ${mode}`)
+        .toEqual(DeveloperToolsFixture.findTranslucent(own));
+      expect(translucent).toHaveLength(3);
+    }
   });
 
   for (const dock of ["Bottom", "Window"])
