@@ -205,6 +205,37 @@ export class SettingsServiceMarksTests {
   }
 
   @TestMethod
+  public async comparesTheNextSaveWithWhatACommitWhoseAnswerWasLostLeft(): Promise<void> {
+    const key = new SettingKey(SettingsServiceMarksTests.KEYS);
+    for (const [first, reversed, other] of [
+      [{ "notes.open": "Mod+K", "notes.close": "Mod+Shift+Period" }, { "notes.close": "Mod+Shift+Period", "notes.open": "Mod+K" }, { "notes.close": "Mod+Shift+Period", "notes.open": "Mod+Shift+K" }],
+      [{ "notes.open": "Mod+E N", "notes.close": "Mod+E D" }, { "notes.close": "Mod+E D", "notes.open": "Mod+E N" }, { "notes.close": "Mod+E D", "notes.open": "Mod+E M" }]
+    ]) {
+      using held = new HeldWriterFixture();
+      await using settings = await SettingsServiceMarksTests.createAsync();
+      held.endAfterCommit();
+      const failure = await settings.service.write(new SettingValue(key, first!));
+      const marks = [settings.service.readSaved(key.name).mark];
+      for (const value of [reversed!, other!]) {
+        await settings.service.write(new SettingValue(key, value));
+        marks.push(settings.service.readSaved(key.name).mark);
+      }
+
+      Assert.isNotNull(failure);
+      Assert.isNotNull(marks[0]);
+      Assert.areEqual("0,0,1", SettingsServiceMarksTests.number(marks), JSON.stringify(first));
+    }
+  }
+
+  @TestMethod
+  public async givesTheFailureOfASaveWhenTheSavedValueCantBeReadEither(): Promise<void> {
+    await using settings = await SettingsServiceMarksTests.createAsync();
+    settings.database.run("DROP TABLE setting_values");
+
+    Assert.isNotNull(await SettingsServiceMarksTests.write(settings, false));
+  }
+
+  @TestMethod
   public async keepsAMarkOfItsOwnForEachDeviceAndNoneWithoutOneOrForAFixedSetting(): Promise<void> {
     await using settings = await SettingsServiceMarksTests.createAsync();
     for (const device of ["d1", "d2"])

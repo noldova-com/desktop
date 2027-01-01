@@ -81,7 +81,7 @@ export class SettingsTable {
   }
 
   private async saveValuesAsync(values: SavedRows<SettingRow>, rows: readonly SettingRow[], isSame: (texts: readonly (string | null)[]) => boolean, onReverted: () => void): Promise<string | null> {
-    const marks = SettingsTable.markChanges(values, rows, isSame);
+    const marks = this.markChanges(values, rows, isSame);
     const pending = rows.map(row => {
       const key = SettingsTable.keyOf(row.columns);
       return [key, values.set(key, row)] as const;
@@ -122,13 +122,23 @@ export class SettingsTable {
     return failure;
   }
 
-  private static markChanges(values: SavedRows<SettingRow>, rows: readonly SettingRow[], isSame: (texts: readonly (string | null)[]) => boolean): readonly ShellChange[] {
+  private markChanges(values: SavedRows<SettingRow>, rows: readonly SettingRow[], isSame: (texts: readonly (string | null)[]) => boolean): readonly ShellChange[] {
     const columns = rows[0]!.columns;
     if (columns.scopeName !== Resources.applicationScope)
       return [];
     const candidates = rows.map(t => values.candidates(SettingsTable.keyOf(t.columns)).map(row => row?.text ?? null));
-    const same = [rows.map(t => t.text), ...candidates[0]!.map((_, index) => candidates.map(t => t[index]!)).filter(isSame)];
+    const known = [...candidates[0]!.map((_, index) => candidates.map(t => t[index]!)), ...this.readCommitted(rows.map(t => t.columns))];
+    const same = [rows.map(t => t.text), ...known.filter(isSame)];
     return [new ShellChange(Resources.markSettingStatement, columns.name, columns.device, randomUUID(), JSON.stringify(same), columns.name, columns.device, rows[1]?.columns.name ?? null, columns.device)];
+  }
+
+  private readCommitted(columns: readonly SettingColumns[]): readonly (readonly (string | null)[])[] {
+    try {
+      return [this.readSaved(columns).texts];
+    }
+    catch {
+      return [];
+    }
   }
 
   private static keyOf(columns: SettingColumns): string {
