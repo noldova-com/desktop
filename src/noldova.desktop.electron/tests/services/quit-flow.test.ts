@@ -57,6 +57,67 @@ export class QuitFlowTests {
   }
 
   @TestMethod
+  @TestData("changes", "null", "exit", "false,false")
+  @TestData("QuitNow", "null", "exit now", "false,true")
+  @TestData("Cancel", "Stayed", "", "false")
+  public async asksAtOnceWhatWouldBeLostBeforeItExits(then: string, answer: string, end: string, asks: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.lossesAfterAsks.push(["a 1"]);
+    const flow = QuitFlowTests.create(host, null);
+
+    const quit = flow.quitAsync();
+    await Condition.waitAsync(() => prompt.shown.length === 1);
+    if (then === "changes") {
+      host.lossesAfterAsks.push([]);
+      flow.refresh(prompt);
+    }
+    else
+      flow.answer(prompt, then, 1);
+
+    Assert.areEqual(answer, String(await quit));
+    Assert.areEqual(["ask,save,stop IfIdle", end].filter(t => t.length > 0).join(","), host.calls.join(","));
+    Assert.areEqual(`${asks} ${then === "Cancel" ? 1 : 0}`, `${host.lastAsks.join(",")} ${host.stays}`);
+  }
+
+  @TestMethod
+  @TestData("Cancel", "Stayed", "", "true")
+  @TestData("QuitNow", "null", "exit now", "true,true")
+  @TestData("changes", "null", "exit now", "true,true")
+  public async asksOnceMoreWhenQuitNowWouldLoseWhatItsQuestionDidNotName(then: string, answer: string, end: string, asks: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.stopping = new Promise<void>(() => undefined);
+    host.lossesAfterAsks.push(["a 1"]);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const flow = QuitFlowTests.create(host, null);
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.includes("stop IfIdle"));
+      mock.timers.tick(2_000);
+      flow.answer(prompt, QuitChoice.QuitNow, 1);
+      await Condition.waitAsync(() => prompt.shown.length === 3);
+      const isOpen = !host.calls.includes("exit now");
+      if (then === "changes") {
+        host.lossesAfterAsks.push([]);
+        flow.refresh(prompt);
+      }
+      else
+        flow.answer(prompt, then, 2);
+
+      Assert.areEqual(answer, String(await quit));
+      Assert.isTrue(isOpen);
+      Assert.areEqual(["ask,save,stop IfIdle", end].filter(t => t.length > 0).join(","), host.calls.join(","));
+      Assert.areEqual(`${asks} ${then === "Cancel" ? 1 : 0}`, `${host.lastAsks.join(",")} ${host.stays}`);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   @TestData("save again")
   @TestData("stop again")
   public async letsThePersonEndAQuitThatWaitsAfterTheQuestionAboutWork(step: string): Promise<void> {
@@ -269,6 +330,39 @@ export class QuitFlowTests {
       Assert.areEqual(expected, String(await closing));
       Assert.areEqual(shown, prompt.shown.join(","));
       Assert.isFalse(flow.answer(prompt, "Cancel"));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
+  @TestData("QuitNow", "true")
+  @TestData("Cancel", "false")
+  @TestData("changes", "true")
+  public async asksAgainBeforeItClosesAWindowThatLosesMoreThanThePersonAgreedTo(then: string, expected: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.watched.losses = ["a 1"];
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const closing = flow.saveToCloseAsync(prompt, () => new Promise(() => undefined), () => []);
+      mock.timers.tick(2_000);
+      host.watched.losses = ["a 2"];
+      flow.answer(prompt, "QuitNow", 1);
+      await Condition.waitAsync(() => prompt.shown.length === 3);
+      const isOldTaken = flow.answer(prompt, "QuitNow", 1);
+      if (then === "changes") {
+        host.watched.losses = [];
+        flow.refresh(prompt);
+      }
+      else
+        flow.answer(prompt, then, 2);
+
+      Assert.areEqual(`false ${expected}`, `${isOldTaken} ${await closing}`);
+      Assert.areEqual("none", prompt.shown.at(-1));
     }
     finally {
       mock.timers.reset();

@@ -422,11 +422,25 @@ export class WebViewService {
     const { guest } = handle;
     const focus = guest.focus.bind(guest);
     guest.focus = (options): void => {
+      if (!guest.checkVisibility({ visibilityProperty: true }) || !Object.isNull(guest.closest(Resources.unfocusableWebViewSelector)))
+        return;
       if (!this.automaticFocus.isRunning)
         handle.keptFocus = null;
-      this.settleFocus(handle, () => focus(options));
+      this.settleFocus(handle, () => {
+        for (const other of this.handles.values())
+          if (other !== handle)
+            this.leave(other);
+        focus(options);
+      });
       this.tellFocus();
     };
+  }
+
+  private leave(handle: WebViewHandle): void {
+    if (this.document.activeElement !== handle.guest)
+      return;
+    handle.guest.blur();
+    this.lastEntered = null;
   }
 
   private tellFocus(): void {
@@ -1036,6 +1050,7 @@ export class WebViewService {
     if (!isShown) {
       this.leaveFullScreen(handle);
       this.hidePageBox(handle);
+      this.leave(handle);
       handle.swipeArrow?.close();
     }
     this.applyVisibility(handle);

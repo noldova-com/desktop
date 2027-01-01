@@ -24,7 +24,11 @@ export class QuitWatch {
   private readonly stop: AbortController = new AbortController();
   private isForcedValue: boolean = false;
   private isHurried: boolean = false;
-  private wait: QuitNotice | null = null;
+  private notice: QuitNotice | null = null;
+  private number: number = 0;
+  private failures: readonly SaveFailure[] | null = null;
+  private losses: readonly string[] = [];
+  private agreed: readonly string[] = [];
   private cleared: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private sending: AbortController | undefined;
   private timer: NodeJS.Timeout | undefined;
@@ -49,7 +53,11 @@ export class QuitWatch {
   }
 
   public get losesText(): boolean {
-    return this.wait?.losesText === true;
+    return Object.isNull(this.failures) && this.notice?.losesText === true;
+  }
+
+  public get losesOnlyWhatWasAgreed(): boolean {
+    return this.host.describeWait().losses.every(t => this.agreed.includes(t));
   }
 
   public get signal(): AbortSignal {
@@ -69,13 +77,14 @@ export class QuitWatch {
   }
 
   public refresh(): void {
-    if (Object.isNull(this.wait))
+    if (Object.isNull(this.notice))
       return;
-    const notice = this.host.describeWait();
-    if (JSON.stringify(notice.toJson()) === JSON.stringify(this.wait.toJson()))
+    const notice = Object.isNull(this.failures) ? this.host.describeWait() : this.host.describeFailures(this.failures);
+    if (QuitWatch.contentOf(notice) === QuitWatch.contentOf(this.notice))
       return;
-    this.wait = notice;
     this.place(notice);
+    if (!Object.isNull(this.failures))
+      return;
     if (notice.losesText) {
       this.stopTimer();
       this.sending?.abort();
@@ -96,6 +105,17 @@ export class QuitWatch {
       this.start();
     this.sending = new AbortController();
     return this.sending.signal;
+  }
+
+  public tellNow(): void {
+    if (this.isChosen)
+      return;
+    if (Object.isNull(this.settle)) {
+      this.stopTimer();
+      this.tellWait();
+    }
+    else
+      this.refresh();
   }
 
   public hold(): boolean {
@@ -119,14 +139,17 @@ export class QuitWatch {
   public async askAsync(failures: readonly SaveFailure[]): Promise<QuitChoice> {
     this.stopTimer();
     this.withdraw();
+    this.failures = failures;
     const choice = await new Promise<QuitChoice>(resolve => this.show(this.host.describeFailures(failures), resolve));
     this.isForcedValue = choice === QuitChoice.QuitNow;
     this.start();
     return choice;
   }
 
-  public answer(prompt: IQuitPrompt, choice: unknown): boolean {
+  public answer(prompt: IQuitPrompt, choice: unknown, number?: unknown): boolean {
     if (this.prompt !== prompt || choice !== QuitChoice.QuitNow && choice !== QuitChoice.Cancel)
+      return false;
+    if (choice === QuitChoice.QuitNow && this.notice?.losesText === true && !Object.isUndefined(number) && number !== this.number)
       return false;
     this.finish(choice);
     return true;
@@ -158,17 +181,20 @@ export class QuitWatch {
       this.choose(QuitChoice.QuitNow);
     else if (this.host.isLeftToPerson())
       this.start();
-    else {
-      this.wait = this.host.describeWait();
-      if (this.wait.losesText)
-        this.sending?.abort();
-      this.show(this.wait, t => this.choose(t));
-      this.quitSoon();
-    }
+    else
+      this.tellWait();
+  }
+
+  private tellWait(): void {
+    const notice = this.host.describeWait();
+    if (notice.losesText)
+      this.sending?.abort();
+    this.show(notice, t => this.choose(t));
+    this.quitSoon();
   }
 
   private quitSoon(): void {
-    if (this.isHurried && this.wait?.losesText === false && Object.isUndefined(this.timer))
+    if (this.isHurried && Object.isNull(this.failures) && this.notice?.losesText === false && Object.isUndefined(this.timer))
       this.timer = setTimeout(() => this.quitUnlessLosing(), Resources.shutdownNoticeLimit);
   }
 
@@ -185,10 +211,14 @@ export class QuitWatch {
   }
 
   private place(notice: QuitNotice): void {
+    if (Object.isNull(this.notice) || JSON.stringify(notice.losses) !== JSON.stringify(this.losses))
+      this.number = this.host.numberQuestion();
+    this.losses = notice.losses;
+    this.notice = notice;
     this.box?.abort();
     this.box = undefined;
     const prompt = this.prompt ?? this.host.findPrompt();
-    if (!Object.isNull(prompt) && prompt.show(new QuitQuestion([], false, false, notice))) {
+    if (!Object.isNull(prompt) && prompt.show(new QuitQuestion([], false, false, notice, this.number))) {
       this.prompt = prompt;
       return;
     }
@@ -203,6 +233,8 @@ export class QuitWatch {
 
   private finish(choice: QuitChoice): void {
     const settle = this.settle;
+    if (choice === QuitChoice.QuitNow)
+      this.agreed = this.losses;
     this.withdraw();
     settle?.(choice);
   }
@@ -218,7 +250,8 @@ export class QuitWatch {
     const prompt = this.prompt;
     this.settle = null;
     this.prompt = null;
-    this.wait = null;
+    this.notice = null;
+    this.failures = null;
     this.box?.abort();
     this.box = undefined;
     this.clear();
@@ -233,5 +266,9 @@ export class QuitWatch {
   private stopTimer(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
+  }
+
+  private static contentOf(notice: QuitNotice): string {
+    return JSON.stringify([notice.toJson(), notice.losses]);
   }
 }

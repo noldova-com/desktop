@@ -7,21 +7,21 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (quit.question()?.notice; as notice) {
-  <nol-dialog [title]="notice.title" (dismissed)="quit.answer(choices.Cancel)">
+  <nol-dialog [title]="notice.title" (dismissed)="answer(choices.Cancel)">
     <div class="nol-quit-notice" aria-live="polite">
       @for (paragraph of notice.paragraphs; track $index) {
         <p class="nol-quit-text">{{ paragraph }}</p>
       }
     </div>
-    <button nol-button nolDialogAction="cancel" type="button" [variant]="notice.losesText ? primary : secondary" [attr.data-nol-quit]="choices.Cancel" (click)="quit.answer(choices.Cancel)">
+    <button nol-button nolDialogAction="cancel" type="button" [variant]="notice.losesText ? primary : secondary" [attr.data-nol-quit]="choices.Cancel" (click)="answer(choices.Cancel)">
       {{ resources.cancel }}
     </button>
-    <button nol-button nolDialogAction="main" type="button" [variant]="notice.losesText ? secondary : primary" [attr.data-nol-quit]="choices.QuitNow" (click)="quit.answer(choices.QuitNow)">
+    <button nol-button nolDialogAction="main" type="button" [variant]="notice.losesText ? secondary : primary" [attr.data-nol-quit]="choices.QuitNow" (click)="answer(choices.QuitNow)">
       {{ notice.quitText }}
     </button>
   </nol-dialog>
 } @else if (quit.question(); as question) {
-  <nol-dialog [title]="question.isWaiting ? resources.quitWaitingTitle : resources.quitTitle" (dismissed)="quit.answer(choices.Cancel)">
+  <nol-dialog [title]="question.isWaiting ? resources.quitWaitingTitle : resources.quitTitle" (dismissed)="answer(choices.Cancel)">
     <div class="nol-quit-work" aria-live="polite">
       <p class="nol-quit-text">{{ question.isWaiting ? (question.isUpdate ? resources.formatUpdateWaitingText(productName) : resources.formatQuitWaitingText(productName)) : resources.formatQuitText(productName) }}</p>
       <ul class="nol-quit-list">
@@ -36,14 +36,14 @@ LICENSE file in the root directory of this source tree.
     @if (!question.isWaiting) {
       <p class="nol-quit-text">{{ resources.quitHint }}</p>
     }
-    <button #cancel nol-button nolDialogAction="cancel" type="button" [variant]="secondary" [attr.data-nol-quit]="choices.Cancel" (click)="quit.answer(choices.Cancel)">
+    <button #cancel nol-button nolDialogAction="cancel" type="button" [variant]="secondary" [attr.data-nol-quit]="choices.Cancel" (click)="answer(choices.Cancel)">
       {{ resources.cancel }}
     </button>
-    <button nol-button nolDialogAction type="button" [variant]="secondary" [attr.data-nol-quit]="choices.Stop" (click)="quit.answer(choices.Stop)">
+    <button nol-button nolDialogAction type="button" [variant]="secondary" [attr.data-nol-quit]="choices.Stop" (click)="answer(choices.Stop)">
       {{ question.isUpdate ? resources.stopWorkAndUpdate : resources.stopWorkAndQuit }}
     </button>
     @if (!question.isWaiting) {
-      <button nol-button nolDialogAction="main" type="button" [attr.data-nol-quit]="choices.Wait" (click)="quit.answer(choices.Wait)">{{ question.isUpdate ? resources.waitThenUpdate : resources.waitThenQuit }}</button>
+      <button nol-button nolDialogAction="main" type="button" [attr.data-nol-quit]="choices.Wait" (click)="answer(choices.Wait)">{{ question.isUpdate ? resources.waitThenUpdate : resources.waitThenQuit }}</button>
     }
   </nol-dialog>
 }

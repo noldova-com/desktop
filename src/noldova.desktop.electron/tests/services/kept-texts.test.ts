@@ -137,6 +137,18 @@ export class KeptTextsTests {
   }
 
   @TestMethod
+  public async callsANamedDraftLostOnceItsTextCannotBeReadAnyMore(): Promise<void> {
+    const fixture = new KeptTextsFixture();
+    const plan = KeptTextsFixture.of("notes", "plan", "One").toJson();
+    await fixture.texts.keepAsync(fixture.open, [plan], true, ["1 1"]);
+    const before = fixture.open.coordinator.losesText;
+
+    const isKept = await fixture.texts.keepAsync(fixture.open, [{ module: "notes" }], true, ["1 2"]);
+
+    Assert.areEqual("false false 1 2", `${before} ${isKept} ${fixture.open.coordinator.unacceptedLosses.join(",")}`);
+  }
+
+  @TestMethod
   public async keepsTheTextsOfTwoWindowsUnderOneKeyApartAndGivesThoseOfAClosedOneToTheOther(): Promise<void> {
     const fixture = new KeptTextsFixture();
     const other = KeptTextsFixture.openWindow("w2");

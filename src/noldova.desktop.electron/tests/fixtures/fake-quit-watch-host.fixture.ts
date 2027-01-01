@@ -14,6 +14,8 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   public readonly answers: ((choice: QuitChoice) => void)[] = [];
   public isLeft: boolean = false;
   public losesText: boolean = false;
+  public losses: readonly string[] = [];
+  public numbers: number = 0;
   public prompt: IQuitPrompt | null = null;
 
   public isLeftToPerson(): boolean {
@@ -21,11 +23,15 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   }
 
   public describeWait(): QuitNotice {
-    return new QuitNotice("Busy", ["Wait"], "Quit now", this.losesText);
+    return new QuitNotice("Busy", ["Wait"], "Quit now", this.losesText || this.losses.length > 0, this.losses);
   }
 
   public describeFailures(failures: readonly SaveFailure[]): QuitNotice {
-    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", true);
+    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", true, this.losses);
+  }
+
+  public numberQuestion(): number {
+    return ++this.numbers;
   }
 
   public findPrompt(): IQuitPrompt | null {
