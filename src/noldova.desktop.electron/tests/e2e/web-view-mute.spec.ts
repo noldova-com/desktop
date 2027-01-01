@@ -28,8 +28,8 @@ test("a muted view stays muted through a press, a reload and another site, tells
   await expect.poll(() => tab.isMutedAsync()).toBe(true);
   await tab.pressAsync();
   expect(await tab.isMutedAsync()).toBe(true);
-  await tab.runAsync("void setTimeout(() => location.reload())");
-  await expect.poll(() => tab.runAsync("globalThis.presses")).toBe(0);
+  await tab.reloadAsync();
+  expect(await tab.runAsync("presses")).toBe(0);
   expect(await tab.isMutedAsync()).toBe(true);
   await tab.followAsync(`${sites.other}/second`);
   await tab.waitAsync(`${sites.other}/second`);
