@@ -174,7 +174,7 @@ export class ProgramGateTests {
   }
 
   private static async createAsync(list: readonly string[] = [ProgramGateTests.PART]): Promise<TemporaryFolderFixture> {
-    const folder = await TemporaryFolderFixture.createAsync("program-gate-");
+    const folder = await TemporaryFolderFixture.createResolvedAsync("program-gate-");
     for (const [file, content] of [[`inside/${ProgramGateTests.PART}`, "part"], [`app.asar.unpacked/${ProgramGateTests.PART}`, "part"], [`inside/${ProgramGate.LIST}`, JSON.stringify(list)],
       [`inside/${ProgramGateTests.ROLE}`, "globalThis.programGateTest = \"started\";\n"], ["inside/package.json", "{ \"type\": \"module\" }"]] as const) {
       await mkdir(path.dirname(path.join(folder.path, file)), { recursive: true });

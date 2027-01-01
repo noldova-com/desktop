@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 
-import type { ProcessResult } from "../../src/models/processes/process-result.js";
+import { ProcessResult } from "../../src/models/processes/process-result.js";
+import { Resources } from "../../src/resources.js";
 import { ProcessRunner } from "../../src/services/processes/process-runner.js";
 import { FolderFixture } from "./folder.fixture.js";
 
@@ -32,7 +34,12 @@ export class StandInBuilderRunnerFixture extends ProcessRunner {
     this.built = built;
   }
 
-  public override captureAsync(command: string, commandArguments: readonly string[], directory: string, timeout: number, environment?: NodeJS.ProcessEnv): Promise<ProcessResult> {
+  public override async captureAsync(command: string, commandArguments: readonly string[], directory: string, timeout: number, environment?: NodeJS.ProcessEnv): Promise<ProcessResult> {
+    const [option, configuration] = commandArguments;
+    if (option === Resources.buildProgramOption && !Object.isUndefined(configuration)) {
+      await writeFile(JsonReader.parse(await readFile(configuration, "utf8")).readString("output"), "program");
+      return new ProcessResult(0, String.empty, String.empty);
+    }
     return this.runner.captureAsync(command, commandArguments, directory, timeout, environment);
   }
 

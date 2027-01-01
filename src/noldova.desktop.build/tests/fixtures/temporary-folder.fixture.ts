@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 
 import { FolderCreation } from "../../src/services/files/folder-creation.js";
 
@@ -19,6 +19,10 @@ export class TemporaryFolderFixture implements AsyncDisposable {
 
   public static async createAsync(prefix: string): Promise<TemporaryFolderFixture> {
     return new TemporaryFolderFixture(await FolderCreation.createTemporaryAsync(prefix));
+  }
+
+  public static async createResolvedAsync(prefix: string): Promise<TemporaryFolderFixture> {
+    return new TemporaryFolderFixture(await realpath(await FolderCreation.createTemporaryAsync(prefix)));
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
