@@ -91,7 +91,7 @@ describe("UnsavedTextsService", () => {
 
   it("waits for the last copy however long it takes, reads the texts again after it, and says whether all are kept", async () => {
     let text = "Ship";
-    service.register("notes", () => new KeptText("plan", "Your note “Plan”", text));
+    service.register("notes", () => new KeptText("plan", "Your plan", text));
     const answers: ((isKept: boolean) => void)[] = [];
     for (let count = 0; count < 3; count++)
       bridge.keepAnswers.push(new Promise(resolve => answers.push(resolve)));

@@ -27,6 +27,7 @@ export class QuitWatch {
   private notice: QuitNotice | null = null;
   private number: number = 0;
   private failures: readonly SaveFailure[] | null = null;
+  private losses: readonly string[] = [];
   private agreed: readonly string[] = [];
   private cleared: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private sending: AbortController | undefined;
@@ -210,8 +211,9 @@ export class QuitWatch {
   }
 
   private place(notice: QuitNotice): void {
-    if (Object.isNull(this.notice) || JSON.stringify(notice.losses) !== JSON.stringify(this.notice.losses))
+    if (Object.isNull(this.notice) || JSON.stringify(notice.losses) !== JSON.stringify(this.losses))
       this.number = this.host.numberQuestion();
+    this.losses = notice.losses;
     this.notice = notice;
     this.box?.abort();
     this.box = undefined;
@@ -232,7 +234,7 @@ export class QuitWatch {
   private finish(choice: QuitChoice): void {
     const settle = this.settle;
     if (choice === QuitChoice.QuitNow)
-      this.agreed = this.notice?.losses ?? [];
+      this.agreed = this.losses;
     this.withdraw();
     settle?.(choice);
   }
