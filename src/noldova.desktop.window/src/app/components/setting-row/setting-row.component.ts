@@ -39,6 +39,9 @@ export class SettingRowComponent {
   private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("field", { read: ElementRef<HTMLInputElement> });
   private readonly index: number = SettingRowComponent.count++;
 
+  private edited: boolean = false;
+  private entered: string | undefined;
+
   protected readonly resources: typeof Resources = Resources;
   protected readonly errorId: string = `${Resources.settingErrorIdPrefix}${this.index}`;
   protected readonly descriptionId: string = `${Resources.settingDescriptionIdPrefix}${this.index}`;
@@ -124,7 +127,7 @@ export class SettingRowComponent {
         return;
       const stored = field.type === "number" ? String(this.shownNumber() ?? String.empty) : this.asString(this.current());
       const text = this.draft()?.text ?? stored;
-      if (field.value !== text)
+      if (field.value !== text || (this.isUnlimited() && field.validity.badInput))
         field.value = text;
     });
   }
@@ -142,20 +145,33 @@ export class SettingRowComponent {
     this.choose(this.kept() ?? this.asNumber(this.definition().defaultValue));
   }
 
-  protected commitNumber(event: Event): void {
-    if (!(event.target instanceof HTMLInputElement))
+  protected commit(event: Event): void {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement))
       return;
-    const value = event.target.valueAsNumber;
-    const type = this.definition().type;
-    const accepted = !Number.isNaN(value) && type.accepts(value);
-    this.drafted.emit(new TextEntry(event.target.value, accepted ? null : Resources.formatNumberRange(type.minimum, type.maximum, type.step)));
-    if (accepted)
-      this.choose(value);
+    if (event instanceof KeyboardEvent) {
+      if (event.isComposing || (!this.edited && !Object.isString(this.draft()?.message)))
+        return;
+      this.entered = field.value;
+    } else if (event.type === Resources.changeEvent ? this.entered === field.value : !this.edited)
+      return;
+    this.edited = false;
+    if (!field.validity.badInput && field.value === this.asString(this.current())) {
+      this.drafted.emit(undefined);
+      return;
+    }
+    if (field.type === "number")
+      this.commitNumber(field);
+    else
+      this.commitText(field);
   }
 
   protected draftText(event: Event): void {
-    if (event.target instanceof HTMLInputElement)
+    if (event.target instanceof HTMLInputElement) {
+      this.edited = true;
+      this.entered = undefined;
       this.drafted.emit(new TextEntry(event.target.value, null));
+    }
   }
 
   protected revert(event: Event): void {
@@ -165,24 +181,10 @@ export class SettingRowComponent {
     if (Object.isUndefined(this.draft()) && event.target.value === stored)
       return;
     event.stopPropagation();
+    this.edited = false;
+    this.entered = undefined;
     event.target.value = stored;
     this.drafted.emit(undefined);
-  }
-
-  protected commitText(event: Event): void {
-    if (!(event.target instanceof HTMLInputElement))
-      return;
-    const value = event.target.value;
-    if (this.isRequired() && String.isNullOrWhitespace(value)) {
-      event.target.value = this.asString(this.definition().defaultValue);
-      this.drafted.emit(undefined);
-      this.reset.emit();
-      return;
-    }
-    const refused = this.check()?.(value) ?? null;
-    this.drafted.emit(new TextEntry(value, refused));
-    if (Object.isNull(refused))
-      this.choose(value);
   }
 
   protected toggleModule(id: string, isChecked: boolean): void {
@@ -210,5 +212,28 @@ export class SettingRowComponent {
 
   protected asString(value: JsonValue): string {
     return String(value);
+  }
+
+  private commitNumber(field: HTMLInputElement): void {
+    const value = field.valueAsNumber;
+    const type = this.definition().type;
+    const accepted = !Number.isNaN(value) && type.accepts(value);
+    this.drafted.emit(new TextEntry(field.value, accepted ? null : Resources.formatNumberRange(type.minimum, type.maximum, type.step)));
+    if (accepted)
+      this.choose(value);
+  }
+
+  private commitText(field: HTMLInputElement): void {
+    const value = field.value;
+    if (this.isRequired() && String.isNullOrWhitespace(value)) {
+      field.value = this.asString(this.definition().defaultValue);
+      this.drafted.emit(undefined);
+      this.reset.emit();
+      return;
+    }
+    const refused = this.check()?.(value) ?? null;
+    this.drafted.emit(new TextEntry(value, refused));
+    if (Object.isNull(refused))
+      this.choose(value);
   }
 }
