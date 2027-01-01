@@ -238,6 +238,10 @@ export class SettingsComponent {
     return definition.name.text === Resources.timeFormatSetting || definition.name.text === Resources.dateTimeFormatSetting;
   }
 
+  protected isPending(definition: SettingDefinition): boolean {
+    return this.switches.pending().has(definition.name.text);
+  }
+
   protected draft(definition: SettingDefinition, entry: TextEntry | undefined): void {
     if (Object.isUndefined(entry))
       this.dropDraft(definition);
@@ -256,10 +260,10 @@ export class SettingsComponent {
     const entry = this.draftFor(definition);
     const changing = definition === this.clock.definition ? this.clock.chooseAsync(value) : this.switches.setAsync(definition.name.text, value);
     void changing.then(() => {
-      if (!Object.isUndefined(entry) && this.draftFor(definition) === entry)
+      if (!Object.isUndefined(entry) && this.matchesDraft(definition, entry))
         this.dropDraft(definition);
     }, (error: unknown) => {
-      if (!Object.isUndefined(entry) && this.draftFor(definition) === entry)
+      if (!Object.isUndefined(entry) && this.matchesDraft(definition, entry))
         this.draft(definition, new TextEntry(entry.text, Resources.settingSaveFailed));
       this.errors.handleError(error);
     });
@@ -353,6 +357,10 @@ export class SettingsComponent {
 
   private latestText(definition: SettingDefinition): string {
     return String(this.switches.pending().get(definition.name.text) ?? this.storedText(definition));
+  }
+
+  private matchesDraft(definition: SettingDefinition, entry: TextEntry): boolean {
+    return !this.isPending(definition) && this.draftFor(definition)?.text === entry.text;
   }
 
   private dropDraft(definition: SettingDefinition): void {

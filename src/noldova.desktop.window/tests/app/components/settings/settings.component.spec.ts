@@ -370,9 +370,14 @@ describe("SettingsComponent", () => {
     });
   }
 
-  for (const [definition, first, second, typed] of [[SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm:ss"], [SettingsFixture.panelSize, "14", "15", "16"]] as const) {
+  for (const [definition, first, second, typed] of [
+    [SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm:ss"],
+    [SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm"],
+    [SettingsFixture.panelSize, "14", "15", "16"],
+    [SettingsFixture.panelSize, "14", "15", "14"]
+  ] as const) {
     for (const fails of [true, false]) {
-      it(`keeps typing in ${definition.title} across two saves when the second ${fails ? "fails" : "succeeds"}`, async () => {
+      it(`keeps ${typed} typed in ${definition.title} across two saves when the second ${fails ? "fails" : "succeeds"}`, async () => {
         settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
         render();
         if (definition === SettingsFixture.panelSize)
@@ -464,6 +469,33 @@ describe("SettingsComponent", () => {
 
       expect([field.value, field.getAttribute("aria-invalid"), settings.calls.length]).toEqual([accepted, "true", 1]);
     });
+
+    for (const key of ["Tab", "Enter"]) {
+      for (const fails of [true, false]) {
+        it(`keeps a retyped ${name} with ${key} until its one save ${fails ? "fails" : "succeeds"}`, async () => {
+          const field = await openAsync();
+          const failure = new Error("The disk is full.");
+          let finish = (): void => undefined;
+          settings.held = new Promise<void>((resolve, reject) => {
+            finish = () => fails ? reject(failure) : resolve();
+          });
+          await userEvent.keyboard(accepted + "{Enter}");
+          await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+          await userEvent.keyboard("{End}{Backspace}" + accepted.slice(-1) + `{${key}}`);
+          finish();
+          if (fails)
+            await vi.waitFor(() => expect(errors).toEqual([failure]));
+          else {
+            await vi.waitFor(() => expect(String(settings.values().get(name))).toBe(accepted));
+            settings.values.update(t => new Map([...t, [name, external]]));
+          }
+          fixture.detectChanges();
+
+          expect([field.value, field.getAttribute("aria-invalid"), settings.calls.length]).toEqual(
+            [fails ? accepted : String(external), fails ? "true" : null, 1]);
+        });
+      }
+    }
 
     it(`shows later changes after typing back the stored ${name}`, async () => {
       const field = await openAsync();

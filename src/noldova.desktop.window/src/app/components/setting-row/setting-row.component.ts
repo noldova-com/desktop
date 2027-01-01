@@ -39,8 +39,8 @@ export class SettingRowComponent {
   private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("field", { read: ElementRef<HTMLInputElement> });
   private readonly index: number = SettingRowComponent.count++;
 
-  private edited: boolean = false;
-  private entered: string | undefined;
+  private isEdited: boolean = false;
+  private enteredText: string | undefined;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly errorId: string = `${Resources.settingErrorIdPrefix}${this.index}`;
@@ -102,6 +102,7 @@ export class SettingRowComponent {
   public readonly value = input<JsonValue | undefined>(undefined);
   public readonly draft = input<TextEntry | undefined>(undefined);
   public readonly newest = input<Signal<JsonValue | undefined> | undefined>(undefined);
+  public readonly isPending = input<boolean>(false);
   public readonly isSet = input<boolean>(false);
   public readonly query = input<string>(String.empty);
   public readonly modules = input<readonly SelectOption[]>([]);
@@ -150,14 +151,15 @@ export class SettingRowComponent {
     if (!(field instanceof HTMLInputElement))
       return;
     if (event instanceof KeyboardEvent) {
-      if (event.isComposing || (!this.edited && !Object.isString(this.draft()?.message)))
+      if (event.isComposing || (!this.isEdited && !Object.isString(this.draft()?.message)))
         return;
-      this.entered = field.value;
-    } else if (event.type === Resources.changeEvent ? this.entered === field.value : !this.edited)
+      this.enteredText = field.value;
+    } else if (event.type === Resources.changeEvent ? this.enteredText === field.value : !this.isEdited)
       return;
-    this.edited = false;
+    this.isEdited = false;
     if (!field.validity.badInput && field.value === this.asString(this.current())) {
-      this.drafted.emit(undefined);
+      if (!this.isPending())
+        this.drafted.emit(undefined);
       return;
     }
     if (field.type === "number")
@@ -168,8 +170,8 @@ export class SettingRowComponent {
 
   protected draftText(event: Event): void {
     if (event.target instanceof HTMLInputElement) {
-      this.edited = true;
-      this.entered = undefined;
+      this.isEdited = true;
+      this.enteredText = undefined;
       this.drafted.emit(new TextEntry(event.target.value, null));
     }
   }
@@ -181,8 +183,8 @@ export class SettingRowComponent {
     if (Object.isUndefined(this.draft()) && event.target.value === stored)
       return;
     event.stopPropagation();
-    this.edited = false;
-    this.entered = undefined;
+    this.isEdited = false;
+    this.enteredText = undefined;
     event.target.value = stored;
     this.drafted.emit(undefined);
   }
