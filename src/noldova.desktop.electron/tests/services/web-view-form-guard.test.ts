@@ -251,6 +251,25 @@ export class WebViewFormGuardTests {
   }
 
   @TestMethod
+  public async asksNoFrameInsideAFrameThatIsGone(): Promise<void> {
+    const harness = new FormHarness();
+    harness.load(FormHarness.PAGE);
+    const inner = new FakeFormFrame("inner", "load-3", "inner");
+    inner.state = "Unknown";
+    harness.page.add(inner);
+    harness.receive("Target.attachedToTarget", { sessionId: "outer", targetInfo: { type: "iframe" } });
+    harness.receive("Target.attachedToTarget", { sessionId: "other", targetInfo: { type: "iframe" } });
+    harness.receive("Target.attachedToTarget", { sessionId: "inner", targetInfo: { type: "iframe" } }, "outer");
+    harness.receive("Target.detachedFromTarget", { sessionId: "other" });
+    const before = harness.guest.debugger.framed.length;
+
+    harness.receive("Target.detachedFromTarget", { sessionId: "outer" });
+    await harness.judgeAsync("a=1");
+
+    Assert.areEqual(String.empty, harness.guest.debugger.framed.slice(before).filter(t => t.startsWith("inner Page.getFrameTree")).join());
+  }
+
+  @TestMethod
   public async keepsNoNewStateOfAPageThatDoesntAnswerWithinASecond(): Promise<void> {
     const harness = new FormHarness();
     harness.load(FormHarness.PAGE);

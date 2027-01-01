@@ -5190,6 +5190,7 @@ export class OpenWebViewTests {
   @TestMethod
   public async letsTheEnginesPdfViewerInBelowAPdfButNotWhenAPageAsksOrAnAgentControlsTheView(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
+    harness.open.isShown = true;
     harness.open.setAllowedOrigins(["https://example.com"]);
     const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
     const document = new FakeWebViewFrame(1, "https://example.com");
@@ -5233,6 +5234,112 @@ export class OpenWebViewTests {
     Assert.areEqual("{\"cancel\":false}", JSON.stringify(got));
     Assert.areEqual("false,true", [isContentStopped, isPagesStopped].join(","));
     Assert.isFalse(isAgentsAllowed);
+  }
+
+  @TestMethod
+  @TestData("still behind", null)
+  @TestData("shown", true)
+  @TestData("taken by an agent", false)
+  @TestData("at another page", false)
+  @TestData("without the PDF's frame", false)
+  @TestData("without its page", false)
+  @TestData("closed", false)
+  public async holdsTheViewerOfAPdfBehindUntilTheViewIsShown(next: string, expected: boolean | null): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    const answers: boolean[] = [];
+    const asked = OpenWebViewTests.allowsAsync(open, viewer).then(t => answers.push(t));
+    await OpenWebViewTests.drainAsync();
+    const early = answers.length;
+
+    switch (next) {
+      case "shown":
+        open.isShown = false;
+        open.isShown = true;
+        break;
+      case "taken by an agent":
+        await open.setControlledAsync(true);
+        break;
+      case "at another page":
+        contents.show("https://example.com/b");
+        break;
+      case "without the PDF's frame":
+        open.noteRequestEnd(viewer.id, true);
+        break;
+      case "without its page":
+        contents.emit("destroyed");
+        break;
+      case "closed":
+        open.close();
+        break;
+    }
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(0, early);
+    Assert.areEqual(expected, answers[0] ?? null);
+    open.close();
+    await asked;
+  }
+
+  @TestMethod
+  public async letsAViewerThatOpenedLoadItsFilesAlsoOnceItsViewIsBehind(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    await OpenWebViewTests.showPdfAsync(harness);
+    const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+    const frame = new FakeWebViewFrame(2, viewer, new FakeWebViewFrame(1, "https://example.com"));
+    harness.open.isShown = false;
+
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, { id: 3, url: `${viewer}/main.js`, resourceType: "script", frame }));
+  }
+
+  @TestMethod
+  public async opensNoPdfForAViewThatIsClosed(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    harness.open.close();
+
+    Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, viewer));
+  }
+
+  @TestMethod
+  @TestData("asked after its page finished", "false")
+  @TestData("asked before its page finished", "false")
+  @TestData("asked before its page finished, and the page can't answer", "false")
+  @TestData("asked on a page that still loads", "")
+  @TestData("shown before the page answers", "")
+  public async saysThatAPageHasLoadedOnceOnlyThePdfInItWaitsToBeShown(when: string, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    const readLoading = (from: number): string => [...harness.describe().slice(from).matchAll(/"isLoading":(true|false)/gu)].map(t => t[1]).join();
+    if (when.endsWith("can't answer"))
+      contents.onIsolated = () => Promise.reject(new Error("The frame is gone."));
+    contents.loading = true;
+    contents.staysOnPage = when === "asked after its page finished";
+    contents.emit("did-start-loading");
+    const before = harness.describe().length;
+
+    const asked = open.judgeRequestAsync(viewer);
+    await OpenWebViewTests.drainAsync();
+    if (when.startsWith("asked before")) {
+      contents.emit("did-finish-load");
+      contents.staysOnPage = true;
+    }
+    if (when.startsWith("shown")) {
+      contents.emit("did-finish-load");
+      contents.staysOnPage = true;
+      open.isShown = true;
+    }
+    await OpenWebViewTests.drainAsync();
+    const waiting = readLoading(before);
+    const asleep = await open.sleepAsync(() => true);
+    open.isShown = true;
+    const answer = await asked;
+
+    Assert.areEqual(expected, waiting);
+    Assert.areEqual(when.startsWith("shown") ? "Shown" : expected === "false" ? "Question" : "NoPage", asleep);
+    Assert.isFalse(answer.cancel);
   }
 
   @TestMethod
@@ -13003,17 +13110,21 @@ export class OpenWebViewTests {
     contents.debugger.receive("Page.frameNavigated", { frame: { id: "viewer", url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html" } }, "viewer");
   }
 
-  private static async showPdfAsync({ contents, open }: OpenWebViewHarness): Promise<void> {
+  private static async showPdfAsync(harness: OpenWebViewHarness): Promise<void> {
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    harness.open.isShown = true;
+    await harness.open.judgeRequestAsync(viewer);
+    harness.open.isShown = false;
+    await harness.open.judgeResponseAsync({ ...viewer, statusCode: 200 });
+  }
+
+  private static async answerPdfAsync({ contents, open }: OpenWebViewHarness): Promise<IWebViewRequest> {
     const document = new FakeWebViewFrame(1, "https://example.com");
     await open.judgeResponseAsync({
       id: 1, url: "https://example.com/a.pdf", resourceType: "mainFrame", frame: document, statusCode: 200, responseHeaders: { "Content-Type": ["application/pdf"] }
     });
     contents.show("https://example.com/a.pdf");
-    const viewer: IWebViewRequest = {
-      id: 2, url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document)
-    };
-    await open.judgeRequestAsync(viewer);
-    await open.judgeResponseAsync({ ...viewer, statusCode: 200 });
+    return { id: 2, url: "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html", resourceType: "subFrame", frame: new FakeWebViewFrame(2, "https://example.com", document) };
   }
 
   private static async showFormAsync(harness: OpenWebViewHarness): Promise<FakeFormPage> {

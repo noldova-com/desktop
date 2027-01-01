@@ -25,7 +25,7 @@ export class WebViewFormGuard {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (text: string) => void;
   private readonly noteChange: () => void;
-  private readonly sessions: Set<string> = new Set();
+  private readonly sessions: Map<string, string | null> = new Map();
   private guest: IWebViewContents | null = null;
   private judged: readonly IWebViewHistoryEntry[];
   private secretAddresses: ReadonlySet<string> = new Set();
@@ -144,9 +144,9 @@ export class WebViewFormGuard {
 
   private read(guest: IWebViewContents, method: string, params: unknown, session: string | null): void {
     if (method === Resources.attachedToTargetEvent)
-      this.startFrame(guest, JsonReader.fromValue(params));
+      this.startFrame(guest, JsonReader.fromValue(params), session);
     else if (method === Resources.detachedFromTargetEvent)
-      this.sessions.delete(JsonReader.fromValue(params).readString(Resources.sessionIdField));
+      this.endSession(JsonReader.fromValue(params).readString(Resources.sessionIdField));
     else if (method === Resources.frameAttachedEvent)
       this.noteFrame(JsonReader.fromValue(params));
     else if (method === Resources.frameDetachedEvent)
@@ -237,7 +237,7 @@ export class WebViewFormGuard {
   }
 
   private async readFramesAsync(guest: IWebViewContents): Promise<readonly WebViewFormFrame[]> {
-    const trees = await Promise.all([null, ...this.sessions].map(async t =>
+    const trees = await Promise.all([null, ...this.sessions.keys()].map(async t =>
       WebViewFormGuard.readFrames(JsonReader.fromValue(await guest.debugger.sendCommand(Resources.getFrameTreeMethod, {}, t ?? undefined)).readObject(Resources.frameTreeField), t)));
     return trees.flat();
   }
@@ -248,12 +248,19 @@ export class WebViewFormGuard {
     return [new WebViewFormFrame(session, frame.readString(Resources.idField), frame.readString(Resources.loaderIdField)), ...children.flatMap(t => WebViewFormGuard.readFrames(t, session))];
   }
 
-  private startFrame(guest: IWebViewContents, reader: JsonReader): void {
+  private endSession(session: string): void {
+    this.sessions.delete(session);
+    for (const [inner, outer] of [...this.sessions])
+      if (outer === session)
+        this.endSession(inner);
+  }
+
+  private startFrame(guest: IWebViewContents, reader: JsonReader, outer: string | null): void {
     const target = reader.hasField(Resources.targetInfoField) ? reader.readObject(Resources.targetInfoField) : null;
     if (Object.isNull(target) || target.readString(Resources.typeField) !== Resources.frameTarget)
       return;
     const session = reader.readString(Resources.sessionIdField);
-    this.sessions.add(session);
+    this.sessions.set(session, outer);
     setImmediate(() => void this.addAsync(guest, session));
   }
 

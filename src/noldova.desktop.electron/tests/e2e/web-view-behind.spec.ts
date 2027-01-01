@@ -14,12 +14,15 @@ import { JsonReader } from "@noldova/context.json";
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { PdfDocument } from "./fixtures/pdf-document.ts";
 import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
+import { WebViewPdfFixture } from "./fixtures/web-view-pdf.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
 const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
 const front = "document/pages.page/keeping";
 const behind = "document/pages.page/behind";
+const framing = (tag: string): string => `<!doctype html><title>Around</title><${tag} src="${PdfDocument.PATH}" style="width:400px;height:300px"></${tag}>`;
 const grabbing = `<!doctype html><title>Behind</title><input id="field" autofocus><script>
   globalThis.grabs = 0;
   const grab = () => { focus(); document.getElementById("field").focus(); grabs++; };
@@ -51,6 +54,12 @@ class BehindPage {
   public static async startAsync(mainProcess: MainProcessFixture, html: string): Promise<BehindPage> {
     const asked: string[] = [];
     const sessions = await WebViewSessionsFixture.startAsync(mainProcess, (request, response) => {
+      const pdf = PdfDocument.find(request.url);
+      if (!Object.isNull(pdf)) {
+        asked.push(PdfDocument.PATH);
+        response.writeHead(200, { "Content-Type": "application/pdf" }).end(pdf);
+        return true;
+      }
       if (request.url?.split("?")[0] !== "/behind")
         return false;
       asked.push(request.url);
@@ -95,6 +104,27 @@ class BehindPage {
   public async readRefusedAsync(): Promise<readonly string[]> {
     const kept = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t)).filter(t => t.readString("kind") === "RequestRefused");
     return kept.map(t => t.readObject("details")).map(t => `${t.readString("request")} ${t.readString("origin")}`);
+  }
+
+  public async readLoadedTitleAsync(address: string): Promise<string | null> {
+    const states = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t)).filter(t => t.readString("kind") === "State").map(t => t.readObject("details"));
+    const last = states.filter(t => t.readString("address") === `${this.sessions.origin}${address}`).at(-1);
+    return last?.readBoolean("isLoading") === false ? last.readString("title") : null;
+  }
+
+  public readPdfPagesAsync(): Promise<readonly unknown[]> {
+    return this.mainProcess.application.evaluate(async ({ webContents }, viewer) => {
+      const frames = webContents.getAllWebContents().filter(t => t.getType() === "webview").flatMap(t => t.mainFrame.framesInSubtree);
+      return await Promise.all(frames.filter(t => t.origin === viewer).map(t => t.executeJavaScript("document.querySelector(\"pdf-viewer\")?.documentDimensions?.pageDimensions.length ?? 0")));
+    }, WebViewPdfFixture.VIEWER);
+  }
+
+  public countPagesAsync(address: string): Promise<number> {
+    return this.mainProcess.application.evaluate(({ webContents }, url) => webContents.getAllWebContents().filter(t => t.getURL() === url).length, `${this.sessions.origin}${address}`);
+  }
+
+  public async closeAsync(): Promise<void> {
+    await TabDragFixture.tab(this.mainProcess.window, behind).click({ button: "middle" });
   }
 
   public async enterFrontPageAsync(): Promise<void> {
@@ -177,4 +207,37 @@ test("a page made behind another tab gets no for its alert, confirm and prompt a
   await expect(page.content.locator("webview").first()).toBeVisible();
 
   await expect(window.locator(".nol-page-box-cover")).toHaveCount(0);
+});
+
+for (const [place, address, html] of [
+  ["as the page", PdfDocument.PATH, String.empty],
+  ["in a frame", "/behind", framing("iframe")],
+  ["in an embed", "/behind", framing("embed")]
+] as const)
+  test(`a PDF ${place} made behind another tab counts as loaded there and opens its viewer once its tab is shown`, async ({ mainProcess }) => {
+    await using page = await BehindPage.startAsync(mainProcess, html);
+    await page.openAsync(address);
+    await expect.poll(() => page.readLoadedTitleAsync(address)).toBe(address === PdfDocument.PATH ? `${new URL(page.sessions.origin).host}${address}` : "Around");
+    const waiting = await page.readPdfPagesAsync();
+
+    await page.showAsync();
+
+    await expect.poll(() => page.readPdfPagesAsync()).toEqual([2]);
+    expect(waiting).toEqual([]);
+    expect(page.asked.filter(t => t === PdfDocument.PATH)).toHaveLength(1);
+  });
+
+test("a tab closes while its PDF waits to be shown, and the next one opens its PDF", async ({ mainProcess }) => {
+  await using page = await BehindPage.startAsync(mainProcess, String.empty);
+  await page.openAsync(PdfDocument.PATH);
+  await expect.poll(() => page.readLoadedTitleAsync(PdfDocument.PATH)).not.toBeNull();
+  expect([await page.countPagesAsync(PdfDocument.PATH), await page.readPdfPagesAsync()]).toEqual([1, []]);
+
+  await page.closeAsync();
+
+  await expect.poll(() => page.countPagesAsync(PdfDocument.PATH)).toBe(0);
+  await expect(page.content).toHaveCount(0);
+  await page.openAsync(PdfDocument.PATH);
+  await page.showAsync();
+  await expect.poll(() => page.readPdfPagesAsync()).toEqual([2]);
 });

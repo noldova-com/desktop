@@ -247,7 +247,7 @@ Which views sleep, and when, is the module's decision; the main process decides 
 |---|---|
 | `Shown` | It shows in a window. |
 | `NoSession` | It was opened without a `sessionKey`, or its profile or window can't keep a session. |
-| `NoPage` | It has no page yet, or the page or a frame of it still loads. |
+| `NoPage` | It has no page yet, or the page or a frame of it still loads; [a PDF that waits to be shown](#pdf-files) doesn't count. |
 | `Sound` | The page plays sound. |
 | `PictureInPicture` | A video of the page or of one of its frames is in the [small window](#picture-in-picture), also a silent or a paused one. |
 | `DevicesInUse` | The page was allowed to use the camera or the microphone. |
@@ -1914,13 +1914,21 @@ The person scrolls, zooms, searches, selects and copies in it.
   A stated limit: a PDF that is encrypted with AES, for a password or for limited permissions, comes out different at each save, so once changed it counts as changed after a save too, until the page is loaded again; the message tells the agent so.
   While such a PDF is the page itself, the view's `State` holds `isPdfHidden`, so the module can say why nothing shows and load the page again afterwards.
   A PDF can open the print dialog by itself or by a button of its own, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
+- A PDF in a view the person controls gets its viewer only once the view is shown.
+  In a tab behind another it waits, as the page itself, in a frame or in an embed, and opens once the person goes to the tab, so a PDF there that prints itself opens its dialog in front of the person and not over another page.
+  The page around it loads as any other, and `State` says that it has loaded while only the PDF waits.
+  The title of a PDF that is the page itself is its address until its viewer opens and names it.
+  The wait ends without a viewer once an agent takes the view, the page leaves, or the view closes.
+  A PDF that opened while its view was shown stays open when the person goes to another tab.
 - The viewer's download button follows the view's [download](#downloads) rules, also for a form the person filled in, which is saved with what they typed, and for a file attached to the PDF.
   The engine would save those two with a dialog of its own and then refuse to write, which leaves the chosen file empty, so the host turns them into a download.
 - A link in a PDF follows the rules of a link on a page: a plain click loads its address in the view, or is refused with `NavigationRefused`, and one for a new tab comes as `NewWindowRequested`.
   A plain click comes with no `LinkPressed`.
 - The viewer's print button opens the system's print dialog.
 - Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
-  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site and while the PDF is out of sight, where the dialog opens over the page in front.
+  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  One whose viewer opened while its tab was shown can open the dialog once it has loaded, also when the person is at another tab by then.
+  The host goes by the tab and not by the window, so a PDF in the front tab of a minimized window doesn't wait.
   The host's scripts are asked for before the viewer's frame starts, and when the engine takes longer than 2 seconds, they reach the open viewer later.
   A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
   A very low view shows the PDF without the viewer's toolbar.
