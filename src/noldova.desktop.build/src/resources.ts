@@ -14,6 +14,7 @@ export class Resources {
   public static readonly commandName: string = "noldova-desktop-build";
   public static readonly buildCommand: string = "build";
   public static readonly installCommand: string = "install";
+  public static readonly installElectronCommand: string = "install-electron";
   public static readonly startCommand: string = "start";
   public static readonly desktopToolsCommand: string = "desktop-tools";
   public static readonly bundleCommand: string = "bundle";
@@ -32,6 +33,7 @@ export class Resources {
   public static readonly releaseUnlockCommand: string = "release-unlock";
   public static readonly commands: readonly string[] = [
     Resources.installCommand,
+    Resources.installElectronCommand,
     Resources.buildCommand,
     Resources.startCommand,
     Resources.desktopToolsCommand,
@@ -1551,6 +1553,7 @@ export class Resources {
   public static readonly buildBrowserTabsOption: string = "--browser-tabs";
   public static readonly buildListCopiesOption: string = "--list-copies";
   public static readonly buildEndOfCopies: string = "end of copies\n";
+  public static readonly installElectronUsage: string = `Usage: ${Resources.commandName} ${Resources.installElectronCommand}\n`;
   public static readonly installUsage: string = `Usage: ${Resources.commandName} ${Resources.installCommand} [--shard=<1 or 2>/2]\n`;
   public static readonly buildPartPattern: RegExp = /^--shard=([12])\/2$/u;
   public static readonly buildPackageTestsPart: number = 2;

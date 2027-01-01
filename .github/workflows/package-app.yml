@@ -365,6 +365,10 @@ jobs:
         env:
           npm_config_arch: ${{ matrix.architecture }}
         run: |
+          if node --eval 'process.exit(require("./package.json").desktop?.electron === undefined ? 1 : 0)'; then
+            npx --no-install noldova-desktop-build install-electron
+            exit
+          fi
           for attempt in 1 2 3 4; do
             if node node_modules/electron/install.js; then
               exit 0
