@@ -2230,8 +2230,7 @@ export interface ILinkOpenOptions {
   /**
    * Where the link opens, which the in-app browser is then not asked; left
    * out, the in-app browser places it by its gesture. It applies only to an
-   * http or https link while a part is the in-app browser: every other link,
-   * and every link while none is, opens in the system's application.
+   * http or https link while a part is the in-app browser.
    */
   readonly place?: LinkPlace;
 }
@@ -3045,15 +3044,16 @@ export interface IWindowPartContext {
 
   /**
    * Reports unsaved text without sending the text to the main process.
-   * If the page fails to answer Close or Quit within five seconds while any
-   * registration remains, the person must confirm before the window closes.
+   * If the page fails to answer Close or Quit within five seconds, the person
+   * must confirm before the window closes when a reported text would be lost
+   * and they haven't accepted that yet.
    * Use {@link IWindowPartContext.registerSave} for the save step itself.
    * With `read`, a close or quit that has waited a second, or that ends with
-   * the text still unsaved, keeps the text on the device: the person reads that
-   * it's kept, and {@link IWindowPartContext.readKeptTextsAsync} gives it back
-   * at the next start. Without it, the text stays in the page.
-   * From then on the window keeps the text up to date on the device, also after
-   * the person cancelled the close, until it's released.
+   * the text still unsaved, tries to keep a copy of the text on the device. Use
+   * {@link IWindowPartContext.readKeptTextsAsync} at the next start to get back
+   * the copies it kept. Without `read`, the text stays in the page.
+   * From then on the window tries to keep the copy up to date, also after the
+   * person cancelled the close, until the text is released.
    * The text goes to a plain file: never pass `read` for a field that takes a
    * token, key or password.
    *
@@ -3061,7 +3061,8 @@ export interface IWindowPartContext {
    * part's module. It may run several times during one close. Of two
    * registrations with the same key in one window, only the first is kept.
    * @returns A function to call after saving or discarding the text. Calling
-   * it again has no effect. It also removes the text from the device.
+   * it again has no effect. It also asks for the copy on the device to be
+   * removed, which may still be going on when it returns.
    * Deactivating the part releases its registrations, and what is on the device
    * stays there, also when one of its views releases as it's destroyed; a part
    * that saves in its `deactivateAsync` calls
@@ -4699,14 +4700,13 @@ export interface IWindowPartContext {
    * in the in-app browser a part registered with
    * {@link IWindowPartContext.registerInAppBrowser} when the options' place
    * says so or, with no place, where that browser places it by the options'
-   * gesture; otherwise, and when the in-app browser fails, it opens in the
-   * system's own application, such as the person's browser, as does every
-   * other link, such as a new message in their mail app. The system opens
-   * only well-formed http, https and mailto links without credentials, and
-   * Noldova Desktop Sample never asks first. The in-app browser gets a link only
-   * when it passes the same check, and in its normalized form, so a link with
-   * credentials, over 32768 characters or that does not parse goes to the
-   * system, which refuses it. A click on a link in the window's
+   * gesture; otherwise, and when the in-app browser fails, the system is asked
+   * to open it in its own application, such as the person's browser, as it is
+   * for a mailto link.
+   * Noldova Desktop Sample checks each link first and never asks the person: it
+   * opens only well-formed http, https and mailto links without credentials, of
+   * at most 32768 characters, in their normalized form, and refuses any
+   * other. A click on a link in the window's
    * content opens it the same way, with the click's gesture, unless the part
    * handled the click itself.
    *
@@ -4920,7 +4920,7 @@ export interface IWindowPartContext {
    * not found; the part never learns the chosen path.
    *
    * @param name The suggested file name, a plain name without a folder, such
-   * as `photo.png`, that every system can hold: no reserved Windows name such
+   * as `photo.png`: no reserved Windows name such
    * as `CON`, no `\ / : * ? " < > |`, control or direction characters, no
    * dot or space at its end and at most 255 bytes in UTF-8.
    * @param bytes The file's contents, at most 512 MiB.
@@ -5505,9 +5505,10 @@ export interface IWebViewOpenOptions {
   /**
    * The address the view's first page loads from, when the module knows it. On
    * a site whose sound may start by itself, a video with sound then starts as
-   * the page opens; without it, and in a view whose tab doesn't show yet, it
-   * waits for the person's press. It loads nothing: that is
-   * {@link IWebViewHandle.navigateAsync}'s.
+   * the page opens; without it, a view that shows gets a new engine page for
+   * its first address there, which takes a moment longer. In a view whose tab
+   * doesn't show yet, the video waits for the person's press. It loads nothing:
+   * that is {@link IWebViewHandle.navigateAsync}'s.
    */
   readonly startAddress?: string;
 
@@ -7137,8 +7138,8 @@ export declare class WindowPartTokens {
  * Writes dates and times in the person's formats, `desktop.timeFormat` and
  * `desktop.dateTimeFormat` from Settings → General, with the 12-hour
  * defaults, `h:mm a` and `MMM d, yyyy, h:mm a`, until the settings load.
- * Every module shows a date through it, never with `toLocaleString`,
- * `toLocaleDateString`, `toLocaleTimeString` or `Intl.DateTimeFormat`.
+ * Show dates and times through this service, so they follow the window's
+ * settings.
  *
  * It is a service of the window's root injector, which a window part's
  * components inject. Each method reads the formats as signals, so a template

@@ -25,18 +25,36 @@
   min-height: var(--nol-field-height);
 }
 
+.nol-setting-row-reserved {
+  visibility: hidden;
+}
+
+.nol-setting-row-label {
+  position: relative;
+}
+
+.nol-setting-row-gutter {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--nol-settings-edge));
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  height: 1lh;
+}
+
 .nol-setting-row-marker {
-  flex: none;
   color: var(--nol-accent);
   font-size: var(--nol-setting-marker);
   font-variation-settings: "FILL" 1;
 }
 
 .nol-setting-row-title {
+  display: block;
   color: var(--nol-setting-title);
   font-weight: var(--nol-weight-emphasis);
 }
 
+.nol-setting-row-reserved,
 .nol-setting-row-reset {
   margin-inline-start: auto;
 }

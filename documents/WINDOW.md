@@ -449,12 +449,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window asks one such question at a time, and answers false to another one meanwhile.
 - An app that names no permissions module offers neither Stop agents nor Resume agents, in no menu, search or list of shortcuts, and their key is free for a module's command or the person's own binding.
   Everything below about the stop key is for an app that names one.
-- While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
+- While any agent session is open, the main process of an app whose tray menu has the `agents` item, as the menu without a list does, asks the system for the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
   A change of the binding takes effect at once, and with the binding removed no key is taken.
+  Without that item the key works only inside the app, as [Tray](#tray) says, and the system is never asked for it.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
-  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, on GNOME too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
-  When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
+  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, and the portal never tells the app the answer.
+  When we tried it, GNOME asked the person once and KDE Plasma took the key without asking.
+  When the key isn't granted, it works only inside the app and no notice says so; Stop agents in the tray menu, where there is a tray icon and the menu has that item, needs no key.
 - A web page's menu opens on a right click in a [web view](WEB-VIEWS.md#a-views-context-menu), and with the menu key or Shift+F10 there; it is the `desktop.page` menu place, and Noldova Desktop draws it, so every module's pages have one.
   It offers what can be done at that point, and a row that can't do anything there is left out, not shown gray:
   - On a link, Copy link address.
@@ -571,6 +573,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The page's component marks each row's element with `data-setting="<id>"`.
   Searching matches a row's title and description, and lists the matching rows under the page's result, at Settings' edge, with the words that match highlighted.
   Opening a row opens the page, scrolls that row into view once the component draws it, and gives it the selected background until the person searches again or picks a page.
+  Each built-in setting and each command in Keyboard shortcuts keeps room for its modified dot and Reset even at the default, so showing or hiding them leaves the title and controls in place.
+  The modified dot sits in a setting's start padding beside the title's first line.
+  In Keyboard shortcuts it follows the command title, so the title and command name start at the same edge as the column heading.
   The window also lists every page's rows for its own search, Keyboard shortcuts' among them: a row for each command the page lists, with its title, its name as the id and its key as the description; Settings opened at a row by its id marks it the same way, a command's row in the table too.
   Inside the page, the component draws its sections with Settings' own classes: a `nol-settings-group` holds an h3 `nol-settings-group-title` and `nol-settings-rows`, whose `nol-setting-row` holds a `nol-setting-row-heading` with its `nol-setting-row-title` and an optional `nol-setting-row-end` at the heading's end, then a `nol-setting-row-description` and a `nol-setting-row-control`.
   A row reaches out past the page's edge by `--nol-settings-edge`, so its title lines up with the page's other content and its hover background spans the content's width; a module page's own element that spans the content's width, such as a section's background, reaches out by the same variable, never by a length of its own.
@@ -588,7 +593,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Enter and leaving the field check an edit even when the person typed the same value again.
   Enter retries a failed save.
   Pressing Enter again or leaving the field while the save is pending keeps the draft without sending it twice.
-  Retyping the pending text keeps it with its error if the save fails.
+  When the last save finishes, a draft that matches its value clears on success and keeps its own spelling with an error on failure.
+  This includes a pending Reset and each format saved by the Clock choice.
+  Different spellings of the same number, such as 014 and 14, count as equal once the person commits the edit.
+  While typing, a save leaves a partial number such as 1.0 or -0 as written.
   With no save pending, returning to the stored value drops the draft so later changes from another window appear.
   An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
@@ -1042,7 +1050,8 @@ A web view needs no layer: it is a part of the page.
   It closes after 8 seconds whatever its severity, not while the pointer or the keyboard is on it, and one of the same kind and key takes its place and starts the time again.
   The 5 seconds between two of a kind don't hold it back, and it never waits for room: with three toasts standing it takes the place of the oldest that has neither the pointer nor the keyboard on it.
   While Do not disturb is on or its module is muted, it is dropped.
-- While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
+- While no window is focused, the main process asks the operating system to show each new notification instead, where the system supports it.
+  It asks for none on a quiet device, of a muted module, for an update or for work in progress.
   Clicking it, or its row in the tray, brings the window that posted it forward, also from minimized, and runs the notification's command there; when that window is closed, or the runtime posted it, the window focused last does so, or a new window once its modules are ready when none is open.
   A notification names its window by its key, which a restart keeps; one posted again under the same key names the window of the later post, or none.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.

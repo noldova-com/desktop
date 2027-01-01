@@ -37,6 +37,10 @@ export class WebViewSound {
     return this.isNextFree;
   }
 
+  public needsNewStart(address: string): boolean {
+    return !this.isFree && this.rule?.startsByItself(address) === true;
+  }
+
   public noteStart(address: string): void {
     this.coming = address;
     this.apply();

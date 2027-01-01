@@ -103,7 +103,7 @@ The [architecture](../../documents/MODULES.md#command-line-commands) owns how a 
   A part that fails to start also exits with code 7.
   `--timeout` and an interruption cover starting the parts as well as running the command, and exit with code 6; no part starts, and the command does not run, after them.
   Every part that started is stopped afterwards in reverse order, even when one fails to stop.
-  A part still starting then is stopped once its start settles, whenever that is, so it may stop while the others do; the command line ends once it has written its result, so a part whose start settles later is never stopped, and the process ends even while that start holds a timer, socket or child process.
+  A part still starting then is stopped once its start settles, so it may stop while the others do; the command line ends once it has written its result, so a part whose start settles later is never stopped, and the process ends even while that start holds a timer, socket or child process.
   A part that fails to stop is reported on standard error after the command's result or error, and makes a command that succeeded exit with code 9.
   Stopping the parts is not bounded by `--timeout`: the command line waits for each part to stop, and an interruption while it waits ends the command line at once, with the exit code the system gives an interrupted program, 130 in a Linux or macOS shell, 129 when its terminal closed, and `0xC000013A` on Windows.
   A part reaches only the methods of its own module and of the modules it declares as dependencies, not of their dependencies.

@@ -25,6 +25,7 @@ import { TabContentFixture } from "./fixtures/tab-content.fixture.ts";
 import { TrayFixture } from "./fixtures/tray.fixture.ts";
 
 const quitNow = /^main: \S+ The person chose to quit now, so the runtime is ended without waiting for its work\.$|^main: \S+ The window's page didn't show why it isn't closed yet within 1 s, so a message box shows it\.$/;
+const endedScript = /^renderer: An unknown exception occurred in the isolated context, an error occurred but a valid exception was not thrown\.$/;
 const endedRuntime = /RuntimeRequestException: The runtime did not answer desktop\.\w+ in time\.|^main: Window error:     at |^main: \S+ The window closed without saving its bounds, because the runtime could not be reached; |^main: \S+ The runtime \d+ held the data directory but did not stop or answer, so it and the processes it started were ended\.$/;
 
 async function quitAsync(mainProcess: MainProcessFixture): Promise<void> {
@@ -599,11 +600,13 @@ test.describe("a blocked page at close", () => {
         const exit = exits ? waitForExitAsync(mainProcess) : null;
         const closed = page.waitForEvent("close", { timeout: 30_000 });
         const started = Date.now();
+        expect(mainProcess.failures.filter(t => endedScript.test(t))).toEqual([]);
         await closeAsync();
         await closed;
         if (!Object.isNull(exit))
           expect(await exit).toBe(0);
         mainProcess.acceptFailures(quitNow);
+        expect(mainProcess.acceptFailures(endedScript).length).toBeLessThanOrEqual(1);
         if (!draft)
           mainProcess.acceptFailures(endedRuntime);
         const choices = mainProcess.acceptFailures(/^main: \S+ The person chose (?:Keep open|Close anyway)\.$/);

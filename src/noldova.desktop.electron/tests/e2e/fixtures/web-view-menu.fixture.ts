@@ -113,8 +113,7 @@ export class WebViewMenuFixture {
       const events = await WebViewMenuFixture.listenAsync(window);
       const menus = new WebViewMenuFixture(server, held, sent, mainProcess, events, id, WebViewMenuFixture.portOf(server));
       await PageBridgeFixture.payloadAsync(window, "pages.allow", [menus.origin, menus.otherOrigin]);
-      await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/menus` });
-      await expect(view).toHaveText("Menus");
+      await menus.openPageAsync("/menus", "Menus");
       const loaded = "document.querySelector(\"iframe\").contentDocument.querySelector(\"audio\")?.readyState ?? 0";
       await expect.poll(() => menus.readAsync(loaded)).toBeGreaterThan(0);
       await menus.waitUntilPlacedAsync();
@@ -256,10 +255,14 @@ export class WebViewMenuFixture {
   public async openGardenAsync(): Promise<void> {
     await this.window.locator("[data-fixture-content=pages-content]").evaluate(t => t.setAttribute("style", "min-height: 15rem"));
     await expect.poll(async () => (await this.readEdgeAsync()).height).toBeGreaterThan(220);
-    await PageBridgeFixture.payloadAsync(this.window, "pages.navigate", { view: 0, url: `${this.origin}/garden` });
-    await expect(this.window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Garden");
+    await this.openPageAsync("/garden", "Garden");
     await expect.poll(() => this.readAsync("innerHeight")).toBeGreaterThan(220);
-    await expect.poll(() => this.readAsync("performance.getEntriesByName(\"first-contentful-paint\").length")).toBeGreaterThan(0);
+  }
+
+  public async openPageAsync(path: string, title: string): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.window, "pages.navigate", { view: 0, url: `${this.origin}${path}` });
+    await expect(this.window.locator("[data-fixture-content=pages-view-0]")).toHaveText(title);
+    await new ViewPressFixture(this.mainProcess).expectPaintedAsync(0);
   }
 
   public actAsync(action: string, suggestion?: string): Promise<boolean> {

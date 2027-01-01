@@ -734,8 +734,8 @@ export interface ICliPart {
   /**
    * Deactivates the part once the command has ended, also when its
    * activation failed: it releases its timers and files. A part still
-   * activating when the command times out or is cancelled is deactivated once
-   * its activation settles.
+   * activating when the command times out or is cancelled is deactivated only
+   * if its activation settles before the process exits.
    *
    * @returns A promise that resolves once the part has released everything; a
    * rejection is reported on standard error, and a command that succeeded

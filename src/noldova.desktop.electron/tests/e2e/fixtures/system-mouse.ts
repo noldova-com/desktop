@@ -82,6 +82,7 @@ export class SystemMouse {
         const type = kind === "down" ? 1 : kind === "up" ? 2 : isDown ? 6 : 5;
         const event = $.CGEventCreateMouseEvent($(), type, $.CGPointMake(Number(x), Number(y)), 0);
         $.CGEventSetIntegerValueField(event, 1, Number(count));
+        $.CGEventSetFlags(event, 0);
         $.CGEventPost(0, event);
         isDown = kind === "down" || (kind === "move" && isDown);
         delay(0.05);

@@ -1235,6 +1235,7 @@ export class Resources {
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
   public static readonly inputRefocusKind: string = "Refocus";
+  public static readonly inputRenewKind: string = "Renew";
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly inputDismissedKind: string = "Dismissed";
   public static readonly inputLinkKind: string = "Link";
@@ -1767,7 +1768,7 @@ export class Resources {
 })()`;
   public static readonly printWorld: string = "noldova.prints";
   public static readonly videoBindingParams: object = { [Resources.nameField]: Resources.videoBinding, [Resources.executionContextNameField]: Resources.printWorld };
-  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
+  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, the page is out of sight, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
   public static readonly nullCharacter: string = "\u0000";
@@ -1955,7 +1956,7 @@ export class Resources {
   public static readonly shipItNotFound: string = "macOS prepared the update, but nothing is waiting to install it.";
   public static readonly updateNotStagedInTime: string = "macOS didn't prepare the update for installing within 2 minutes.";
   public static readonly updateNotAuthorized: string = "The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again.";
-  public static readonly updateNeedsAdministratorTitle: string = "macOS will ask for an administrator's password";
+  public static readonly updateNeedsAdministratorTitle: string = "You may need an administrator's password";
   public static readonly continueButton: string = "Continue";
   public static readonly cancelButton: string = "Cancel";
   public static readonly osStatusErrorDomain: string = "NSOSStatusErrorDomain";
@@ -2551,6 +2552,10 @@ export class Resources {
   public static readonly developerToolsCodeFonts: readonly string[] = ["--monospace-font-family", "--source-code-font-family"];
   public static readonly developerToolsCodeSizes: readonly string[] = ["--monospace-font-size", "--source-code-font-size"];
   public static readonly panelColor: string = "panel";
+  public static readonly textColor: string = "text";
+  public static readonly developerToolsOverlays: readonly string[] = [
+    "--sys-color-state-hover-on-subtle", "--sys-color-state-hover-on-prominent", "--sys-color-state-focus-highlight"
+  ];
   public static readonly developerToolsColors: ReadonlyMap<string, readonly string[]> = new Map([
     [Resources.panelColor, [
       "--sys-color-cdt-base-container", "--sys-color-cdt-base", "--sys-color-base", "--sys-color-base-container", "--sys-color-base-container-elevated",
@@ -2558,10 +2563,9 @@ export class Resources {
       "--sys-color-surface5"
     ]],
     ["hover", [
-      "--sys-color-surface-variant", "--sys-color-omnibox-container", "--sys-color-neutral-container", "--sys-color-tonal-container",
-      "--sys-color-state-hover-on-subtle", "--sys-color-state-hover-on-prominent", "--sys-color-state-focus-highlight"
+      "--sys-color-surface-variant", "--sys-color-omnibox-container", "--sys-color-neutral-container", "--sys-color-tonal-container"
     ]],
-    ["text", ["--sys-color-on-base", "--sys-color-on-surface", "--sys-color-on-tonal-container"]],
+    [Resources.textColor, ["--sys-color-on-base", "--sys-color-on-surface", "--sys-color-on-tonal-container"]],
     ["text-muted", ["--sys-color-on-surface-secondary", "--sys-color-on-surface-subtle"]],
     ["accent", ["--sys-color-primary", "--sys-color-primary-bright", "--sys-color-state-focus-ring"]],
     ["border", ["--sys-color-divider", "--sys-color-divider-prominent", "--sys-color-neutral-outline", "--sys-color-outline"]],
@@ -3232,8 +3236,8 @@ export class Resources {
   }
 
   public static formatUpdateNeedsAdministratorDetail(version: string): string {
-    return `This copy of ${Resources.applicationName} was installed for the whole Mac rather than for you, so only an administrator can replace it. `
-      + `When you continue, macOS asks for an administrator's name and password, then installs ${Resources.applicationName} ${version} and restarts it.`;
+    return `Your account can't replace this copy of ${Resources.applicationName}. When you continue, macOS may ask for an administrator's name and password `
+      + `before it installs ${Resources.applicationName} ${version} and restarts it.`;
   }
 
   public static get updateRelaunchFailedDetail(): string {
@@ -4269,6 +4273,10 @@ export class Resources {
     return `${name}: ${value} !important;`;
   }
 
+  public static formatOverlay(color: string): string {
+    return `color-mix(in srgb, ${color} 7%, transparent)`;
+  }
+
   public static formatDeveloperToolsStyles(styles: readonly string[]): string {
     return `:root, body, :host { ${styles.join(" ")} }`;
   }
@@ -4623,6 +4631,7 @@ export class Resources {
   const { getAttribute, removeAttribute, setAttribute } = Element.prototype;
   const { toLowerCase } = String.prototype;
   const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
+  const { get: readHidden } = Reflect.getOwnPropertyDescriptor(Document.prototype, "hidden");
   const { get: readPrevented } = Reflect.getOwnPropertyDescriptor(Event.prototype, "defaultPrevented");
   const { adoptNode, execCommand: run } = Document.prototype;
   const show = globalThis.print;
@@ -4658,7 +4667,7 @@ export class Resources {
   offer();
   const { print, prompt, execCommand } = {
     print() {
-      if (apply(readState, document, []) === "complete")
+      if (apply(readState, document, []) === "complete" || apply(readHidden, document, []))
         ask();
       else if (!isWaiting) {
         isWaiting = true;
@@ -4968,7 +4977,7 @@ export class Resources {
   };
   const judge = event => {
     const rule = globalThis.noldovaPrintRule;
-    if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
+    if (!rule.isControlled && !document.hidden && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
       event.preventDefault();
     else
       console.warn(${JSON.stringify(Resources.printRefusedText)});
@@ -5668,7 +5677,7 @@ export class Resources {
   }
 
   public static formatUpdateNeedsAdministrator(bundle: string): string {
-    return `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`;
+    return `This account can't write ${bundle} or its folder, so macOS may ask for an administrator's password to install the update.`;
   }
 
   public static formatStagedUpdateKept(error: string): string {

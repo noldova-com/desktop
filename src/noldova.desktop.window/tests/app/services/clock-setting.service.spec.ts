@@ -38,6 +38,7 @@ class FakeSettingsService {
 }
 
 describe("ClockSettingService", () => {
+  const track = (_name: string, _value: string, saving: Promise<void>): Promise<void> => saving;
   let settings: FakeSettingsService;
   let clock: ClockSettingService;
 
@@ -76,10 +77,10 @@ describe("ClockSettingService", () => {
   });
 
   it("sets both formats to the chosen clock's shape, and puts both back on reset", async () => {
-    await clock.chooseAsync(ClockChoice.TwelveHour);
-    await clock.chooseAsync(ClockChoice.TwentyFourHour);
-    await clock.chooseAsync("Sundial");
-    await clock.resetAsync();
+    await clock.chooseAsync(ClockChoice.TwelveHour, track);
+    await clock.chooseAsync(ClockChoice.TwentyFourHour, track);
+    await clock.chooseAsync("Sundial", track);
+    await clock.resetAsync(track);
 
     expect(settings.calls).toEqual([
       "set desktop.timeFormat \"h:mm a\"", "set desktop.dateTimeFormat \"MMM d, yyyy, h:mm a\"",
@@ -94,9 +95,9 @@ describe("ClockSettingService", () => {
     settings.held = new Promise<void>(resolve => {
       save = resolve;
     });
-    const choosing = clock.chooseAsync(ClockChoice.TwelveHour);
+    const choosing = clock.chooseAsync(ClockChoice.TwelveHour, track);
     await vi.waitFor(() => expect(settings.calls).toHaveLength(2));
-    const resetting = clock.resetAsync();
+    const resetting = clock.resetAsync(track);
     const sent = [...settings.calls];
     save();
     await Promise.all([choosing, resetting]);

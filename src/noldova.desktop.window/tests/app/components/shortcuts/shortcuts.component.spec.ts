@@ -87,7 +87,8 @@ describe("ShortcutsComponent", () => {
   const element = (): HTMLElement => DomFixture.host(fixture);
   const row = (command: string): HTMLElement => DomFixture.one(element(), `[data-command='${command}']`);
   const keyOf = (command: string): HTMLButtonElement => DomFixture.oneOf(row(command), ".nol-shortcut-key", HTMLButtonElement);
-  const cells = (command: string): readonly string[] => [...row(command).querySelectorAll("td")].map(t => t.textContent?.trim() ?? String.empty);
+  const cells = (command: string): readonly string[] => [...row(command).querySelectorAll("td")].map(t =>
+    t.innerText.replaceAll("\n", String.empty).trim());
   const notice = (command: string): string | null => row(command).querySelector(".nol-shortcut-notice-text")?.textContent ?? null;
 
   async function renderAsync(platform: string = "linux", bindings: JsonValue = {}): Promise<void> {
@@ -221,10 +222,10 @@ describe("ShortcutsComponent", () => {
     });
 
   for (const [platform, note] of [
-    ["linux", "Under Wayland the desktop decides whether the key works in other apps and never tells the app: GNOME asks once, and if it was declined, or the desktop can't share keys, the key works only here. The tray's Stop agents always works."],
+    ["linux", "On Wayland, this key may work only in this app."],
     ["win32", null]
   ] as const)
-    it(`says under the stop key's id ${Object.isNull(note) ? "nothing" : "that the desktop decides under Wayland"} on ${platform}, and nothing under other commands`, async () => {
+    it(`says under the stop key's id ${Object.isNull(note) ? "nothing" : "that it may work only in this app on Wayland"} on ${platform}, and nothing under other commands`, async () => {
       await renderAsync(platform);
       TestBed.inject(CommandService).setCommands([
         new CommandContribution("desktop.stopAgentControl", "Stop agents", null, "Mod+Shift+Period", () => Promise.resolve(null)),

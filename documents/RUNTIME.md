@@ -564,13 +564,13 @@ A runtime part starts a program only through its context, and the runtime, not t
   Attaching and forgetting take that id: a host that has another one refuses before it does anything, with `PseudoTerminalHostChangedException`, and the module lists again.
   `stopAsync` on a lasting pseudo-terminal always names the host it was started or attached in.
   A lasting pseudo-terminal in the list that a module has nothing saved for isn't one the person closed, since another version may have started it, so a module doesn't end it for that.
-  A published host that can't be reached counts as running while its folder is locked, so a process that only got its ID later doesn't count.
   A host of another build, and one that holds a folder without a record that names a running process, are never contacted: calls go on without them, and `mayOthersRun` in the module's list says that one may run.
   A module that names no host gets `TerminalHostUnreachableException` in place of "not found" while such a host may run, and the plain list rejects with it when no host of this build runs either, since the key may be held there.
   An attach that is refused leaves the module's earlier attachment to the key as it was, unless the key is gone.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.
-  The runtime also ends a module's lasting pseudo-terminals when it switches the module off, and as it starts, those of every module that isn't active, such as one that is off or no longer installed.
+  The runtime also tries to end a module's lasting pseudo-terminals when it switches the module off, and as it starts, those of every module that isn't active, such as one that is off or no longer installed.
+  It asks only the host of its own build, and its log says what it couldn't end.
 
 ## State
 
@@ -813,7 +813,6 @@ SQLite holds every durable record.
   The missing pieces go to the module after each daily backup, and what it answers decides nothing: only the next day's comparison does.
   A new copy is published only when at most three others are needed, because each is a full copy of the database on the person's drive.
   That is never a reason to delete one: when more are needed, the new copy is thrown away, all of them stay, and the module can read since when, also after the folder was moved to another drive or computer, where no record fits its file any more; the next day tries again, or sooner once the person let one go or removed it.
-  So a protected module that stops giving a script has no new daily backup after three more days.
   A minute after a start, or later once nothing runs, the runtime reads the daily backups the same way when there is more than one, compared with the newest healthy one, so the module can read which are kept.
   A healthy one whose record matches goes before a newer one without such a record, so the last daily backup a restore can offer never goes for one it can't.
   Only where none has one, as after the folder was moved, is the newest healthy one enough; right before a daily backup whose record matches goes, the one that replaces it must have a matching record too, or it stays until the next time.

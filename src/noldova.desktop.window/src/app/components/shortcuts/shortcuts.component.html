@@ -67,9 +67,8 @@ LICENSE file in the root directory of this source tree.
               @if (row.hasKey) {
                 <button type="button" nol-button [variant]="secondary" [attr.aria-label]="resources.formatRemoveKeyLabel(row.title)" (click)="remove(row)">{{ resources.removeKeyLabel }}</button>
               }
-              @if (row.isModified) {
-                <button type="button" nol-button [variant]="secondary" [attr.aria-label]="resources.formatResetLabel(row.title)" (click)="reset(row)">{{ resources.resetLabel }}</button>
-              }
+              <button type="button" nol-button [variant]="secondary" [class.nol-shortcut-reserved]="!row.isModified" [disabled]="!row.isModified"
+                [attr.aria-label]="resources.formatResetLabel(row.title)" (click)="reset(row)">{{ resources.resetLabel }}</button>
             </div>
           </td>
         </tr>
