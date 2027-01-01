@@ -110,6 +110,10 @@ export class SystemMouse {
     this.mainProcess = mainProcess;
   }
 
+  public static async visitAsync(at: string, back: string): Promise<void> {
+    await SystemMouse.sendAsync([`move,${at},0`, `down,${at},1`, `up,${at},1`, `move,${back},0`]);
+  }
+
   public async borrowAsync(): Promise<void> {
     this.start = await this.readPlaceAsync();
     await this.moveAsync({ x: -20, y: -20 });
