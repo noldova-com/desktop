@@ -199,8 +199,8 @@ for (const isTypedAtOnce of [true, false])
       await expect.poll(() => tab.readConnectedAsync()).toBe("about:blank");
 
     await tab.typeAsync(`${sites.known}/typed`);
-    await tab.address.press("End");
-    await tab.address.pressSequentially("?more");
+    await mainProcess.window.keyboard.press("End");
+    await mainProcess.window.keyboard.type("?more");
     await tab.waitAsync(`${sites.known}/typed`);
 
     await expect.poll(() => tab.readAsync()).toEqual(STARTED);
@@ -226,6 +226,18 @@ test("an empty tab that had the keyboard after another tab's page keeps it at an
   await expect.poll(() => tab.readAsync()).toEqual(STARTED);
   await expect.poll(() => tab.hasKeyboardAsync()).toBe(true);
   expect(sites.countOf("/asked")).toBe(1);
+});
+
+test("a tab whose page isn't attached yet reads as not connected", async ({ mainProcess }) => {
+  await using sites = await SoundingSitesFixture.openAsync(mainProcess);
+  const tab = await sites.openTabAsync("about:blank");
+  await expect.poll(() => tab.readConnectedAsync()).toBe("about:blank");
+
+  await tab.putUnattachedPageFirstAsync();
+  expect(await tab.readConnectedAsync()).toBeNull();
+
+  await tab.removeFirstPageAsync();
+  expect(await tab.readConnectedAsync()).toBe("about:blank");
 });
 
 test("the test's sites close their server when their setup fails", async ({ mainProcess }) => {

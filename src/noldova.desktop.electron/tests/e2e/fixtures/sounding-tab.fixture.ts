@@ -23,6 +23,8 @@ export class SoundingTabFixture {
   public static readonly SILENT: ISoundState = { outcome: "plays", isPressed: false, isHeard: false };
   public static readonly WAITING: ISoundState = { outcome: "NotAllowedError", isPressed: false, isHeard: false };
 
+  private static readonly UNATTACHED: string = "The WebView must be attached to the DOM";
+
   private readonly mainProcess: MainProcessFixture;
   private readonly content: Locator;
 
@@ -79,8 +81,18 @@ export class SoundingTabFixture {
     return await this.page.evaluate(t => document.activeElement === t) && await this.runAsync("document.hasFocus()") === true;
   }
 
+  public async putUnattachedPageFirstAsync(): Promise<void> {
+    await this.page.evaluate(t => t.before(document.createElement("webview")));
+  }
+
+  public async removeFirstPageAsync(): Promise<void> {
+    await this.page.evaluate(t => t.remove());
+  }
+
   public async readConnectedAsync(): Promise<string | null> {
-    const id = await this.readIdAsync();
+    const id = await this.readAttachedIdAsync();
+    if (Object.isNull(id))
+      return null;
     return await this.mainProcess.application.evaluate(({ webContents }, id) => {
       const contents = webContents.fromId(id);
       return contents === undefined || contents.isLoading() ? null : contents.getURL();
@@ -140,6 +152,17 @@ export class SoundingTabFixture {
   public async runAsync(script: string): Promise<unknown> {
     const id = await this.readIdAsync();
     return await this.mainProcess.application.evaluate(({ webContents }, [id, script]) => webContents.fromId(id)?.mainFrame.executeJavaScript(script), [id, script] as const);
+  }
+
+  private async readAttachedIdAsync(): Promise<number | null> {
+    try {
+      return await this.readIdAsync();
+    }
+    catch (error) {
+      if (error instanceof Error && error.message.includes(SoundingTabFixture.UNATTACHED))
+        return null;
+      throw error;
+    }
   }
 
   private readIdAsync(): Promise<number> {
