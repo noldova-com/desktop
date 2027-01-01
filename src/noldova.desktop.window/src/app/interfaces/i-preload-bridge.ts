@@ -153,7 +153,7 @@ export interface IPreloadBridge {
   setAppShortcuts(shortcuts: JsonObject): void;
   onWebViewEvent(listener: (event: unknown) => void): () => void;
   onWebViewShortcut(listener: (stroke: unknown) => void): () => void;
-  answerWebViewShortcut(press: unknown, hasRun: boolean): void;
+  answerWebViewShortcut(press: unknown, hasRun: boolean | "waiting" | "closePopUp"): void;
   onWebViewInput(listener: (input: unknown) => void): () => void;
   onHistoryPress(listener: (press: unknown) => void): () => void;
   releaseWebViewFocus(moduleId: string, view: string): void;

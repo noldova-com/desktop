@@ -25,20 +25,22 @@ export class RetriedDownload {
     return failure;
   }
 
+  public static runAsync(subject: string, output: Writable, attemptAsync: () => Promise<string | null>, pause: number = Resources.downloadRetryPause): Promise<void> {
+    return RetriedDownload.runWithPausesAsync(subject, output, attemptAsync, Array<number>(Resources.downloadAttempts - 1).fill(pause),
+      attempt => Resources.formatDownloadRetry(subject, attempt));
+  }
 
-  public static async runAsync(subject: string, output: Writable, attemptAsync: () => Promise<string | null>,
-    pause: number = Resources.downloadRetryPause): Promise<void> {
-    let failure = String.empty;
-    for (let attempt = 1; attempt <= Resources.downloadAttempts; attempt++) {
-      const reason = await attemptAsync();
-      if (Object.isNull(reason))
+  public static async runWithPausesAsync(subject: string, output: Writable, attemptAsync: () => Promise<string | null>, pauses: readonly number[],
+    describe: (attempt: number, delay: number, failure: string) => string): Promise<void> {
+    for (const [index, delay] of pauses.entries()) {
+      const failure = await attemptAsync();
+      if (Object.isNull(failure))
         return;
-      failure = reason;
-      if (attempt < Resources.downloadAttempts) {
-        output.write(Resources.formatDownloadRetry(subject, attempt));
-        await timers.setTimeout(pause);
-      }
+      output.write(describe(index + 1, delay, failure));
+      await timers.setTimeout(delay);
     }
-    throw new BuildException(Resources.formatDownloadGaveUp(subject, failure));
+    const last = await attemptAsync();
+    if (!Object.isNull(last))
+      throw new BuildException(Resources.formatDownloadGaveUp(subject, last, pauses.length + 1));
   }
 }

@@ -20,6 +20,7 @@ import { CommandContribution } from "../../../../src/app/models/command-contribu
 import { CommandService } from "../../../../src/app/services/command.service";
 import { PaneKeysService } from "../../../../src/app/services/pane-keys.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
+import { ShortcutRecordingService } from "../../../../src/app/services/shortcut-recording.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PreloadBridgeFixture } from "../../../fixtures/preload-bridge.fixture";
@@ -234,6 +235,48 @@ describe("ShortcutsComponent", () => {
       expect([row("desktop.stopAgentControl").querySelector(".nol-shortcut-system")?.textContent ?? null, row("clock.tick").querySelector(".nol-shortcut-system")]).toEqual([note, null]);
     });
 
+  it("leaves the binding alone when the window closes before the first press", async () => {
+    await renderAsync();
+    await recordAsync("clock.tick");
+    await TestBed.inject(ShortcutRecordingService).saveAsync();
+    await settleAsync();
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+Alt+T");
+    expect(settings.calls).toEqual([]);
+  });
+
+  it("ignores a held key and commits the first press once when the window closes", async () => {
+    await renderAsync();
+    await recordAsync("clock.tick");
+    await pressAsync("clock.tick", { key: "e", code: "KeyE", ctrlKey: true });
+    await pressAsync("clock.tick", { key: "e", code: "KeyE", ctrlKey: true, repeat: true });
+    await pressAsync("clock.tick", { key: "Process", code: "KeyD" });
+    await pressAsync("clock.tick", { key: "Shift", code: "ShiftLeft", shiftKey: true });
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+E, …");
+    await TestBed.inject(ShortcutRecordingService).saveAsync();
+    expect(settings.calls).toEqual(['set desktop.keyBindings {"clock.tick":"Mod+E"}']);
+  });
+
+  it("shows the first press and saves only the pair across a modifier release", async () => {
+    await renderAsync();
+    await recordAsync("clock.tick");
+    await pressAsync("clock.tick", { key: "у", code: "KeyE", ctrlKey: true });
+    await pressAsync("clock.tick", { key: "Control", code: "ControlLeft" }, "keyup");
+    expect(settings.calls).toEqual([]);
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+E, …");
+    await pressAsync("clock.tick", { key: "в", code: "KeyD" });
+    expect(settings.calls).toEqual(['set desktop.keyBindings {"clock.tick":"Mod+E D"}']);
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+E, D");
+  });
+
+  for (const key of ["Tab", "Enter", "Escape"])
+    it("keeps the first press when listening ends with " + key, async () => {
+      await renderAsync();
+      await recordAsync("clock.tick");
+      await pressAsync("clock.tick", { key: "e", code: "KeyE", ctrlKey: true });
+      await pressAsync("clock.tick", { key, code: key });
+      expect(settings.calls).toEqual(['set desktop.keyBindings {"clock.tick":"Mod+E"}']);
+    });
+
   it("records a new key from the first key pressed after the modifiers, without running the command it would run, and keeps the focus", async () => {
     await renderAsync();
 
@@ -248,6 +291,8 @@ describe("ShortcutsComponent", () => {
     const none = keyOf("clock.tick").textContent?.trim();
     const pressed = await pressAsync("clock.tick", { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true });
 
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+Shift+K, …");
+    await pressAsync("clock.tick", { key: "Enter", code: "Enter" });
     expect(recording).toEqual(["Press the new key", "Press the new key for Tick the clock"]);
     expect([held, released, none]).toEqual(["Ctrl+Shift+…", "Ctrl+…", "Press the new key"]);
     expect(pressed.defaultPrevented).toBe(true);
@@ -295,6 +340,12 @@ describe("ShortcutsComponent", () => {
       expect(TestBed.inject(CommandService).keyLabel("desktop.nextTab")).toBe(kept);
     });
   }
+
+  it("names the first press a pane takes before a two-press shortcut can start", async () => {
+    TestBed.inject(PaneKeysService).add("1", "browser", [KeyChord.parse("Mod+L")]);
+    await renderAsync("linux", { "clock.tick": "Mod+L D" });
+    expect(cells("clock.tick").join(" ")).toContain("browser takes Ctrl+L in its pages");
+  });
 
   for (const [platform, label, mode] of [["linux", "Ctrl+Alt+N", ThemeMode.Light], ["darwin", "⌥⌘N", ThemeMode.Dark]] as const) {
     it(`says under a key that an open view's pane takes it in its pages, describes the key by it and draws it as the row's id note, under the key, on ${platform} in ${mode}`, async () => {
@@ -345,6 +396,21 @@ describe("ShortcutsComponent", () => {
 
     expect([settings.calls, notice("clock.tick"), cells("clock.tick")[2], cells("notes.newNote")[2]]).toEqual([[], null, "Ctrl+Alt+T", "Ctrl+Alt+N"]);
     expect(document.activeElement).toBe(keyOf("clock.tick"));
+  });
+
+  for (const [kept, refused] of [["Mod+E", "Mod+E D"], ["Mod+E D", "Mod+E"]] as const)
+    it("describes the prefix conflict on both rows when " + kept + " wins", async () => {
+      await renderAsync("linux", { "clock.tick": kept, "notes.newNote": refused });
+      const description = (command: string): string | undefined =>
+        document.getElementById(keyOf(command).getAttribute("aria-describedby") ?? "")?.textContent?.trim();
+      expect(description("clock.tick")).toBe("Ctrl+E conflicts with New note");
+      expect(description("notes.newNote")).toBe((refused === "Mod+E" ? "Ctrl+E" : "Ctrl+E, D") + " is taken by Tick the clock");
+    });
+
+  it("names both presses when two commands have the same pair", async () => {
+    await renderAsync("linux", { "clock.tick": "Mod+E D", "notes.newNote": "Mod+E D" });
+    expect(row("notes.newNote").querySelector(".nol-shortcut-collision")?.textContent).toBe("Ctrl+E, D is taken by Tick the clock");
+    expect(row("clock.tick").querySelector(".nol-shortcut-collision")).toBeNull();
   });
 
   it("describes each key button by its row's collision and notice while they show", async () => {
@@ -415,6 +481,7 @@ describe("ShortcutsComponent", () => {
     await recordAsync("desktop.nextTab");
     await pressAsync("desktop.nextTab", { key: "PageDown", code: "PageDown", ctrlKey: true });
 
+    await pressAsync("desktop.nextTab", { key: "Enter", code: "Enter" });
     expect([settings.calls, notice("desktop.nextTab"), cells("desktop.nextTab")[2]]).toEqual([[], null, "Ctrl+Tab, Ctrl+PageDown"]);
   });
 

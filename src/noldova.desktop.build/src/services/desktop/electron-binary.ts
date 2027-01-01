@@ -41,13 +41,16 @@ export class ElectronBinary {
     if (!existsSync(installer) || await this.isInstalledAsync())
       return;
 
+    const errors = new URL(`${Resources.electronDownloadErrors}${path.extname(import.meta.filename)}`, import.meta.url);
     output.write(Resources.electronInstalling);
-    await RetriedDownload.runAsync(Resources.electronSubject, output, async () => {
-      const result = await this.runner.captureAsync(process.execPath, [installer], this.root, Resources.downloadAttemptTimeout,
+    await RetriedDownload.runWithPausesAsync(Resources.electronSubject, output, async () => {
+      const result = await this.runner.captureAsync(process.execPath, [Resources.electronImportOption, errors.href, installer], this.root, Resources.downloadAttemptTimeout,
         { ...this.environment, [Resources.electronArchitectureVariable]: this.architecture });
+      if (!result.isSuccessful && Resources.downloadPermanentPattern.test(result.text))
+        throw new BuildException(Resources.formatDownloadNotRetried(Resources.electronSubject, Resources.formatExitCodeProblem(result.exitCode, result.text)));
       if (result.isSuccessful && !await this.isInstalledAsync())
         throw new BuildException(Resources.formatDownloadNotRetried(Resources.electronSubject, Resources.electronStillMissing));
       return RetriedDownload.describeInstall(Resources.electronSubject, result);
-    });
+    }, Resources.electronRetryPauses, Resources.formatElectronRetry);
   }
 }

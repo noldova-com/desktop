@@ -1168,6 +1168,18 @@ describe("PreloadBridgeService", () => {
     expect(bridge.moveLossReads).toEqual(["notes/1", "notes/1", "notes/1", "notes/1"]);
   });
 
+  it("protects a prefix in a page and from agent input without treating it as Close tab", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const pair = KeyChord.parseDefault("Mod+E W");
+
+    service.setAppShortcuts([[pair, "desktop.closeTab"]]);
+    service.setWebViewShortcuts([pair]);
+
+    expect(bridge.appShortcuts).toEqual([{ shortcuts: [{ key: "Mod+E", command: null, isGlobal: false }] }]);
+    expect(bridge.webViewKeys).toEqual([["Mod+E W"]]);
+  });
+
   it("gives the main process the window's keys with their commands as an app shortcut list", () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
@@ -1187,9 +1199,10 @@ describe("PreloadBridgeService", () => {
     const stroke = { key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: true, metaKey: false, press: 1 };
 
     const stop = service.onWebViewShortcut((t, isInPopUp) => presses.push(`${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.altKey} ${t.shiftKey} ${t.metaKey} ${t.cancelable} ${isInPopUp}`) > 0);
+    bridge.publishWebViewShortcut(null);
     bridge.publishWebViewShortcut(stroke);
     bridge.publishWebViewShortcut({ ...stroke, press: 8, isInPopUp: true });
-    for (const value of [null, "k", { ...stroke, key: 1, press: 2 }, { ...stroke, code: null, press: 3 }, { ...stroke, ctrlKey: 1, press: 4 }, { ...stroke, altKey: null, press: 5 },
+    for (const value of [{}, "k", { ...stroke, key: 1, press: 2 }, { ...stroke, code: null, press: 3 }, { ...stroke, ctrlKey: 1, press: 4 }, { ...stroke, altKey: null, press: 5 },
       { ...stroke, shiftKey: "yes", press: 6 }, { ...stroke, metaKey: "no", press: 7 }])
       bridge.publishWebViewShortcut(value);
     stop();
@@ -1197,6 +1210,44 @@ describe("PreloadBridgeService", () => {
 
     expect(presses).toEqual(["keydown k KeyK true false true false true false", "keydown k KeyK true false true false true true"]);
     expect(bridge.shortcutAnswers).toEqual([[1, true], [8, true], [null, false], [null, false], [2, false], [3, false], [4, false], [5, false], [6, false], [7, false]]);
+  });
+
+  it("answers both presses of a pair while the page remains in full screen", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const fullScreen = new FullScreenFixture();
+    try {
+      service.onWebViewShortcut(t => t.ctrlKey ? "waiting" : true);
+      const first = { key: "e", code: "KeyE", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, press: 1, isPairPress: true };
+      bridge.publishWebViewShortcut(first);
+      bridge.publishWebViewShortcut({ ...first, key: "x", code: "KeyX", ctrlKey: false, press: 2 });
+
+      expect(bridge.shortcutAnswers).toEqual([[1, "waiting"], [2, true]]);
+      expect(fullScreen.exits.mock.calls).toHaveLength(0);
+    }
+    finally {
+      fullScreen.clear();
+    }
+  });
+
+  it("cancels the wait from a view without answering a press or leaving full screen", () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const fullScreen = new FullScreenFixture();
+    const heard: string[] = [];
+    try {
+      const stop = service.onWebViewShortcut(t => heard.push(t.key) > 0, () => heard.push("cancel"));
+      bridge.publishWebViewShortcut(null);
+      stop();
+      bridge.publishWebViewShortcut(null);
+
+      expect(heard).toEqual(["cancel"]);
+      expect(bridge.shortcutAnswers).toEqual([]);
+      expect(fullScreen.exits.mock.calls).toHaveLength(0);
+    }
+    finally {
+      fullScreen.clear();
+    }
   });
 
   it("delivers shortcuts, close requests, quit questions and failed updates in order once the document has left full screen", async () => {

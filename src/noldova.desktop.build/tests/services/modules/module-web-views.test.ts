@@ -286,7 +286,7 @@ export class ModuleWebViewsTests {
   @TestData("[1]")
   public refusesPermissionsItDoesNotKnowOrThatRepeat(value: string): Promise<void> {
     return ModuleWebViewsTests.assertOutputAsync({ permissions: JSON.parse(value) },
-      `${ModuleWebViewsTests.FILE}must list its permissions once each, from Camera, Microphone, ClipboardRead.\n`);
+      `${ModuleWebViewsTests.FILE}must list its permissions once each, from Camera, Microphone, ClipboardRead, Autoplay.\n`);
   }
 
   @TestMethod

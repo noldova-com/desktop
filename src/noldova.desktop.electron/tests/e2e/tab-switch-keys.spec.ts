@@ -197,6 +197,28 @@ test("the page in front gets the system's keys after each switch by keyboard", a
   });
 });
 
+test("the page that just got the keyboard sees neither a missed nor a matched second press", async () => {
+  test.setTimeout(240_000);
+  const bind = `
+    const saved = await askAsync("desktop.setSetting", { name: "desktop.keyBindings", value: { "desktop.previousTab": "Mod+E D" } });
+    if (saved.kind !== "Response")
+      throw new Error("The shortcut was not saved.");
+  `;
+  await runAsync(`${openBehind}${bind}${toFront}`, async keys => {
+    const first = process.platform === "darwin" ? "Meta+e" : "Control+e";
+    await keys.switchAsync(next, "Behind");
+    await SystemKeyboard.pressAsync(first);
+    await SystemKeyboard.pressAsync("g");
+    await keys.typeAsync("a", "Behind");
+    await SystemKeyboard.pressAsync(first);
+    await keys.switchAsync("d", "Front");
+    await keys.typeAsync("b", "Front");
+
+    expect(keys.readGot("Behind")).toEqual(["Behind a"]);
+    expect(keys.readGot("Front")).toEqual(["Front b"]);
+  });
+});
+
 test("the page in front gets a key typed as soon as the window shows its tab, before its page says that it has the keyboard", async () => {
   test.setTimeout(240_000);
   await runAsync(`${openBehind}${toFront}${tellShown}`, async keys => {

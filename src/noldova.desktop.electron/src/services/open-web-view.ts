@@ -83,6 +83,7 @@ import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
+import { WebViewShortcutWait } from "./web-view-shortcut-wait.js";
 import { SavedPageLocation } from "../models/saved-page-location.js";
 import { SavedPageFile } from "./saved-page-file.js";
 import type { SiteGate } from "./site-gate.js";
@@ -141,7 +142,10 @@ import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
 import type { WebViewSmallWindow } from "./web-view-small-window.js";
+import { WebViewSoundLearning } from "./web-view-sound-learning.js";
+import type { WebViewSoundRule } from "./web-view-sound-rule.js";
 import { WebViewSound } from "./web-view-sound.js";
+import { WebViewUsedHosts } from "./web-view-used-hosts.js";
 import { WebViewStuckPage } from "./web-view-stuck-page.js";
 import { WebViewWaitingMove } from "./web-view-waiting-move.js";
 import { WebViewWheelSteps } from "./web-view-wheel-steps.js";
@@ -155,8 +159,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private readonly declaration: WebViewDeclaration;
   private readonly siteUse: WebViewSiteUse;
   private readonly report: (event: WebViewEvent) => void;
-  private readonly isShortcut: (stroke: IKeyStroke) => boolean;
-  private readonly pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean) => void) => void;
+  private readonly shortcutWait: WebViewShortcutWait;
+  private readonly isShortcut: (stroke: IKeyStroke) => boolean | string;
+  private readonly pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean, isWaiting?: boolean) => void, isSecond?: boolean) => void;
   private readonly platform: string;
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly now: () => number;
@@ -349,7 +354,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public readonly permissions: WebViewPermissionGate;
   public readonly appLinks: WebViewAppLinks | null;
   public readonly securityKey: WebViewSecurityKey;
-  public readonly sound: WebViewSound = new WebViewSound();
+  public readonly usedHosts: WebViewUsedHosts = new WebViewUsedHosts();
+  private readonly sound: WebViewSound;
+  private readonly learning: WebViewSoundLearning | null;
+  private readonly startAddress: string | null;
 
   public constructor(
     info: WebViewInfo,
@@ -359,8 +367,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     check: WebViewOriginCheck,
     declaration: WebViewDeclaration,
     report: (event: WebViewEvent) => void,
-    isShortcut: (stroke: IKeyStroke) => boolean,
-    pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean) => void) => void,
+    isShortcut: (stroke: IKeyStroke) => boolean | string,
+    pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean, isWaiting?: boolean) => void, isSecond?: boolean) => void,
     platform: string,
     waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>,
     now: () => number,
@@ -384,7 +392,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     swipesHistory: () => boolean,
     smallWindow: WebViewSmallWindow,
     appShell: IWebViewAppLinkShell | null,
-    certificateBook: WebViewCertificateBook | null = null) {
+    certificateBook: WebViewCertificateBook | null,
+    cancelShortcut: () => void,
+    soundRule: WebViewSoundRule | null = null,
+    startAddress: string | null = null) {
+    this.shortcutWait = new WebViewShortcutWait(cancelShortcut);
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -392,7 +404,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.check = check;
     this.local = new WebViewLocalAccess(check, offersLocal);
     this.declaration = declaration;
-    this.siteUse = new WebViewSiteUse(declaration.privacy?.siteUse === true, t => this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: t }), this.sound);
+    this.learning = Object.isNull(soundRule) ? null : new WebViewSoundLearning(t => void soundRule.learnAsync(t), waitAsync, now);
+    this.sound = new WebViewSound(this.usedHosts, soundRule, this.learning);
+    this.startAddress = startAddress;
+    this.siteUse = new WebViewSiteUse(declaration.privacy?.siteUse === true, t => this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: t }), this.sound, this.learning);
     this.report = report;
     this.isShortcut = isShortcut;
     this.pressShortcut = pressShortcut;
@@ -1951,6 +1966,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
   }
 
+  public decideSound(): boolean {
+    return this.sound.decideStart(Object.isUndefined(this.committedUrl) ? this.startAddress : this.isShown ? this.committedUrl : null);
+  }
+
+  public followSoundRule(isAffected: (address: string) => boolean): void {
+    this.learning?.startAgain(isAffected);
+    this.sound.apply();
+  }
+
   public forgetPermissions(): void {
     this.permissions.forgetOnce();
     this.leaveQuestions();
@@ -1971,6 +1995,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.siteHold?.resolve();
     this.closePopUp();
     this.keeper.stop();
+    this.learning?.stop();
     this.endClose(false);
     this.refusals.close();
     this.quietRefusals.close();
@@ -2008,8 +2033,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const press = presses > 0 ? Symbol(method) : null;
     const release = Resources.relayedReleaseTypes.has(method) && Resources.relayedReleaseTypes.get(method) === params[Resources.typeField] ? Symbol(method) : null;
     const isUncounted = isInput && !Resources.pressFreeInputMethods.includes(method);
-    if (isInput)
+    if (isInput) {
       this.relayedInputs += 1;
+      this.learning?.stop();
+    }
     if (!Object.isNull(press))
       this.relayedPresses = [...this.relayedPresses, ...Array.from({ length: presses }, () => press)];
     if (!Object.isNull(release))
@@ -2183,6 +2210,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     guest.on(Resources.domReadyEvent, () => this.markDocumentReady(guest));
     guest.on(Resources.willFrameNavigateEvent, navigation => this.judgeFrame(guest, navigation));
     guest.on(Resources.didStartNavigationEvent, navigation => this.noteStart(guest, navigation));
+    guest.on(Resources.didRedirectNavigationEvent, navigation => {
+      if (this.isBound(guest) && navigation.isMainFrame)
+        this.sound.noteStart(navigation.url);
+    });
+    guest.on(Resources.audioStateChangedEvent, () => {
+      if (this.isBound(guest))
+        this.sound.apply();
+    });
     guest.on(Resources.beforeInputEvent, (event, input) => {
       if (this.relayedInputs === 0)
         this.pressOrder.noteKey(input);
@@ -2191,12 +2226,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     });
     guest.on(Resources.blurEvent, () => {
       this.releaseWatchedKeysOf(guest);
-      if (this.isBound(guest))
+      if (this.isBound(guest)) {
+        this.cancelShortcut();
         this.dismissal.releaseKey();
+      }
     });
     guest.on(Resources.didNavigateEvent, () => {
       if (!this.isBound(guest))
         return;
+      this.cancelShortcut();
       this.isPdf = false;
       this.isPdfHidden = false;
       this.loads.noteDocument();
@@ -2224,6 +2262,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.menu.noteNavigation(processId, routingId);
       if (this.isBound(guest) && isMainFrame) {
         this.commit.end();
+        this.sound.noteRest();
         this.endNavigation();
         this.noteShown(guest, url);
       }
@@ -2293,6 +2332,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (!this.isBound(guest))
         return;
       this.endCommits();
+      this.sound.noteRest();
       this.endNavigation();
       this.watchLinks(guest);
       this.endPageLoad(guest);
@@ -3482,6 +3522,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.file?.access.noteStart(navigation);
       this.appLinks?.leave();
       this.certificates?.leave();
+      this.sound.noteStart(navigation.url);
       this.isNavigating = true;
       if (!Object.isNullOrUndefined(navigation.initiator))
         this.pendingLoad = new WebViewPendingLoad(null);
@@ -3964,6 +4005,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.noteSessionChange();
     }
     const isPress = Resources.personPressTypes.includes(type);
+    if (isPress && !this.isAskRelayed(type))
+      this.cancelShortcut();
     if (isPress && this.relayedPresses.length > 0) {
       this.relayedPresses = this.relayedPresses.slice(1);
       return;
@@ -4203,7 +4246,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private hearKey(guest: IWebViewContents, event: IPreventableEvent, input: IWebViewInput): void {
     const observed = new ObservedPreventableEvent(event);
-    if (Object.isNull(this.noteRelayKeySent))
+    if (Object.isNull(this.noteRelayKeySent) && !this.isAskRelayed(input.type) && this.takesSecond(input)) {
+      event.preventDefault();
+      return;
+    }
+    if (Object.isNull(this.noteRelayKeySent) && !this.shortcutWait.isPending)
       this.watchInput(guest, input);
     this.judgeInput(guest, observed, input);
     if (observed.isPrevented || !Resources.everyFrameKeyTypes.includes(input.type))
@@ -4238,7 +4285,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (isDown)
       this.accessKeyPress = null;
     if (this.isAnswerAwaited || !Object.isNull(this.declinedWait) || this.undeliveredInputs.length > 0) {
-      if (isComposed && !this.isShortcut(stroke) && Object.isNull(this.declaration.findKey(stroke, this.platform, guest.isLoading()))) {
+      if (isComposed && !this.shortcutWait.isPending && !this.isShortcut(stroke) && Object.isNull(this.declaration.findKey(stroke, this.platform, guest.isLoading()))) {
         this.endDeclinedWait();
         this.deliverHeld();
         return;
@@ -4324,7 +4371,18 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     }).catch(() => undefined);
   }
 
+  private cancelShortcut(): void {
+    if (this.shortcutWait.isPending)
+      this.heldInputs = this.heldInputs.filter(t => t.kind === HeldInputKind.Relayed);
+    this.shortcutWait.cancel();
+  }
+
+  private takesSecond(input: IWebViewInput): boolean {
+    return this.shortcutWait.takes(input, stroke => this.pressShortcut(stroke, () => undefined, true));
+  }
+
   private releaseWatchedKeys(): void {
+    this.cancelShortcut();
     for (const held of [...this.watchedDown.values()])
       this.releaseWatched(held);
   }
@@ -4336,7 +4394,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private forward(stroke: IKeyStroke, input: IWebViewInput): void {
     this.isAnswerAwaited = true;
-    this.pressShortcut(stroke, hasRun => this.takeAnswer(input, hasRun));
+    const shortcut = this.isShortcut(stroke);
+    if (Object.isString(shortcut))
+      this.shortcutWait.start(input);
+    this.pressShortcut(stroke, (hasRun, waiting) => {
+      const cancelled = Object.isString(shortcut) && !this.shortcutWait.isPending;
+      this.shortcutWait.answer(input, waiting === true && Object.isString(shortcut) ? shortcut : undefined);
+      this.takeAnswer(input, hasRun || cancelled);
+    });
   }
 
   private takeAnswer(input: IWebViewInput, hasRun: boolean): void {
@@ -4354,6 +4419,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const held = this.undeliveredInputs;
     this.undeliveredInputs = [];
     for (const [index, heldInput] of held.entries()) {
+      if (heldInput.kind === HeldInputKind.Typed && this.takesSecond(heldInput.input))
+        continue;
       if (heldInput.kind !== HeldInputKind.Declined) {
         this.send(guest, heldInput.input, heldInput.noteSent);
         continue;

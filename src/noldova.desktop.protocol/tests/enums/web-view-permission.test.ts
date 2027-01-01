@@ -13,6 +13,6 @@ import { WebViewPermission } from "@noldova/desktop.protocol";
 export class WebViewPermissionTests {
   @TestMethod
   public namesEveryValue(): void {
-    Assert.areEqual("Camera,Microphone,ClipboardRead", Object.values(WebViewPermission).join(","));
+    Assert.areEqual("Camera,Microphone,ClipboardRead,Autoplay", Object.values(WebViewPermission).join(","));
   }
 }

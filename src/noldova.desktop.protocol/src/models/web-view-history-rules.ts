@@ -14,32 +14,40 @@ import { WireContract } from "../services/wire-contract.js";
 
 export class WebViewHistoryRules {
   private static readonly FIELDS: readonly string[] = [Resources.sessionKeyField, Resources.keepsFormTextField, Resources.historyOfField, Resources.startsFreshField,
-    Resources.keepsClosedHistoryField];
+    Resources.keepsClosedHistoryField, Resources.startAddressField];
 
   public readonly sessionKey: string | null;
   public readonly keepsFormText: boolean;
   public readonly historyOf: string | null;
   public readonly startsFresh: boolean;
   public readonly keepsClosedHistory: boolean;
+  public readonly startAddress: string | null;
 
   public constructor(sessionKey: string | null = null, keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false,
-    keepsClosedHistory: boolean = false) {
+    keepsClosedHistory: boolean = false, startAddress: string | null = null) {
     this.sessionKey = sessionKey;
     this.keepsFormText = keepsFormText;
     this.historyOf = historyOf;
     this.startsFresh = startsFresh;
     this.keepsClosedHistory = keepsClosedHistory;
+    this.startAddress = startAddress;
   }
 
   public static fromJson(value: unknown, path?: string): WebViewHistoryRules {
     const reader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, WebViewHistoryRules.FIELDS);
     return new WebViewHistoryRules(reader.readNullableString(Resources.sessionKeyField), reader.readBoolean(Resources.keepsFormTextField),
-      reader.readNullableString(Resources.historyOfField), reader.readBoolean(Resources.startsFreshField), reader.readBoolean(Resources.keepsClosedHistoryField));
+      reader.readNullableString(Resources.historyOfField), reader.readBoolean(Resources.startsFreshField), reader.readBoolean(Resources.keepsClosedHistoryField),
+      reader.readNullableString(Resources.startAddressField));
+  }
+
+  public withoutStartAddress(): WebViewHistoryRules {
+    return new WebViewHistoryRules(this.sessionKey, this.keepsFormText, this.historyOf, this.startsFresh, this.keepsClosedHistory);
   }
 
   public toJson(): JsonObject {
     return { [Resources.sessionKeyField]: this.sessionKey, [Resources.keepsFormTextField]: this.keepsFormText, [Resources.historyOfField]: this.historyOf,
-      [Resources.startsFreshField]: this.startsFresh, [Resources.keepsClosedHistoryField]: this.keepsClosedHistory };
+      [Resources.startsFreshField]: this.startsFresh, [Resources.keepsClosedHistoryField]: this.keepsClosedHistory,
+      [Resources.startAddressField]: this.startAddress };
   }
 }

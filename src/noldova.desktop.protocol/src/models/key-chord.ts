@@ -21,14 +21,21 @@ export class KeyChord {
   public readonly hasShift: boolean;
   public readonly key: KeyName;
   public readonly text: string;
+  public readonly second: KeyChord | null;
 
-  private constructor(hasMod: boolean, hasCtrl: boolean, hasAlt: boolean, hasShift: boolean, key: KeyName) {
+  private constructor(hasMod: boolean, hasCtrl: boolean, hasAlt: boolean, hasShift: boolean, key: KeyName, second: KeyChord | null = null) {
     this.hasMod = hasMod;
     this.hasCtrl = hasCtrl;
     this.hasAlt = hasAlt;
     this.hasShift = hasShift;
     this.key = key;
-    this.text = [...Resources.modifierTokens.filter((_, index) => [hasMod, hasCtrl, hasAlt, hasShift][index]), key.token].join(Resources.keySeparator);
+    this.second = second;
+    const first = [...Resources.modifierTokens.filter((_, index) => [hasMod, hasCtrl, hasAlt, hasShift][index]), key.token].join(Resources.keySeparator);
+    this.text = Object.isNull(second) ? first : first + Resources.pressSeparator + second.text;
+  }
+
+  public get first(): KeyChord {
+    return Object.isNull(this.second) ? this : new KeyChord(this.hasMod, this.hasCtrl, this.hasAlt, this.hasShift, this.key);
   }
 
   public get isTypingKey(): boolean {
@@ -38,6 +45,19 @@ export class KeyChord {
   public static find(text: string): KeyChord | null {
     const chord = KeyChord.read(text);
     return Object.isNull(chord) || chord.isAmbiguous ? null : chord;
+  }
+
+  public static findBinding(text: string): KeyChord | null {
+    const presses = text.split(Resources.pressSeparator);
+    if (presses.length === 1)
+      return KeyChord.find(text);
+    if (presses.length !== 2)
+      return null;
+    const first = KeyChord.find(String(presses[0]));
+    const second = KeyChord.find(String(presses[1]));
+    if (Object.isNull(first) || !(first.hasMod || first.hasCtrl || first.hasAlt) || Object.isNull(second) || second.key.token === Resources.cancelPress)
+      return null;
+    return new KeyChord(first.hasMod, first.hasCtrl, first.hasAlt, first.hasShift, first.key, second);
   }
 
   public static parse(text: string, parameterName: string = Resources.keyParameterName): KeyChord {
@@ -50,7 +70,9 @@ export class KeyChord {
   }
 
   public static parseDefault(text: string, parameterName: string = Resources.keyParameterName): KeyChord {
-    const chord = KeyChord.parse(text, parameterName);
+    const chord = text.includes(Resources.pressSeparator) ? KeyChord.findBinding(text) : KeyChord.parse(text, parameterName);
+    if (Object.isNull(chord))
+      throw new ArgumentException(Resources.formatKeyInvalid(text), parameterName);
     if (chord.isTypingKey)
       throw new ArgumentException(Resources.formatKeyNeedsModifier(chord.text), parameterName);
 
@@ -70,18 +92,22 @@ export class KeyChord {
   }
 
   public findReservedOwner(command: QualifiedName | null): string | null {
+    if (!Object.isNull(this.second))
+      return this.first.findReservedOwner(null) ?? this.second.findReservedOwner(null);
     if (command?.isShell === true && Resources.shellCommandKeys.includes(this.text))
       return null;
     return Resources.reservedKeys.find(([platform, , reserved]) => reserved.some(t => KeyChord.parse(t).isSameOn(this, platform)))?.[1] ?? null;
   }
 
   public canBind(command: QualifiedName): boolean {
+    if (!Object.isNull(this.second) && command.isShell && command.member === Resources.stopAgentControlMember)
+      return false;
     return !this.isTypingKey && Object.isNull(this.findReservedOwner(command));
   }
 
   public matches(stroke: IKeyStroke, platform: string): boolean {
     const isMac = platform === Resources.macPlatform;
-    return stroke.ctrlKey === (isMac ? this.hasCtrl : this.hasMod || this.hasCtrl)
+    return Object.isNull(this.second) && stroke.ctrlKey === (isMac ? this.hasCtrl : this.hasMod || this.hasCtrl)
       && stroke.metaKey === (isMac && this.hasMod)
       && stroke.altKey === this.hasAlt
       && stroke.shiftKey === this.hasShift
@@ -90,6 +116,8 @@ export class KeyChord {
 
   public isSameOn(other: KeyChord, platform: string): boolean {
     const isMac = platform === Resources.macPlatform;
+    if (!Object.isNull(this.second) || !Object.isNull(other.second))
+      return !Object.isNull(this.second) && !Object.isNull(other.second) && this.first.isSameOn(other.first, platform) && this.second.isSameOn(other.second, platform);
     return other.key === this.key
       && other.hasAlt === this.hasAlt
       && other.hasShift === this.hasShift
@@ -99,6 +127,8 @@ export class KeyChord {
   }
 
   public label(platform: string): string {
+    if (!Object.isNull(this.second))
+      return this.first.label(platform) + Resources.pressLabelSeparator + this.second.label(platform);
     const isMac = platform === Resources.macPlatform;
     if (isMac) {
       const symbols = [[this.hasCtrl, Resources.macControlSymbol], [this.hasAlt, Resources.macOptionSymbol], [this.hasShift, Resources.macShiftSymbol], [this.hasMod, Resources.macCommandSymbol]] as const;
@@ -109,6 +139,8 @@ export class KeyChord {
   }
 
   public ariaKeyShortcuts(platform: string): string {
+    if (!Object.isNull(this.second))
+      return String.empty;
     const isMac = platform === Resources.macPlatform;
     const modifiers = isMac
       ? [[this.hasCtrl, Resources.ariaControlKey], [this.hasAlt, Resources.ariaAltKey], [this.hasShift, Resources.ariaShiftKey], [this.hasMod, Resources.ariaMetaKey]] as const

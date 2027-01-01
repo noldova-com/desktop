@@ -524,6 +524,10 @@ export class WindowPartContext implements IWindowPartContext {
     return untracked(() => this.host.findWindowCommand(event));
   }
 
+  public findWindowCommands(event: KeyboardEvent): readonly string[] {
+    return untracked(() => this.host.findWindowCommands(event));
+  }
+
   public keyOf(command: string): Signal<ICommandKey | null> {
     return untracked(() => this.host.keyOf(command));
   }
