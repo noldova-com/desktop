@@ -12,7 +12,7 @@ import { PassThrough } from "node:stream";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
@@ -159,29 +159,40 @@ export class ElectronBinaryTests {
   }
 
   @TestMethod
-  public async stopsWhenTheUnderlyingNameCannotResolveAsync(): Promise<void> {
+  public async retriesAndReportsFailedNameLookupsAsync(): Promise<void> {
     await using folder = await DevelopmentFolderFixture.createAsync();
     await folder.writeAsync(["node_modules", "electron", "install.js"], String.empty);
     const runner = new ScriptedRunnerFixture(() => new ProcessResult(1, String.empty, "ENOTFOUND\nTypeError: fetch failed"));
+    const output = new PassThrough();
+    const chunks: string[] = [];
+    output.on("data", (t: Buffer) => chunks.push(t.toString()));
 
     const error = await Assert.throwsAsync(
-      () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(new PassThrough()), ElectronBinaryTests.PAUSE), BuildException);
+      () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(output), ElectronBinaryTests.PAUSE), BuildException);
 
     Assert.isTrue(error.message.includes("ENOTFOUND"));
-    Assert.areEqual(1, runner.captured.length);
+    Assert.areEqual(7, runner.captured.length);
+    Assert.areEqual(6, chunks.filter(t => t.includes("ENOTFOUND")).length);
+  }
+
+  @TestMethod
+  @TestData("ENOSPC")
+  @TestData("EACCES")
+  @TestData("CERT_HAS_EXPIRED")
+  @TestData("ERR_TLS_CERT_ALTNAME_INVALID")
+  @TestData("UNABLE_TO_VERIFY_LEAF_SIGNATURE")
+  @TestData("SELF_SIGNED_CERT_IN_CHAIN")
+  @TestData("DEPTH_ZERO_SELF_SIGNED_CERT")
+  @TestData("UNABLE_TO_GET_ISSUER_CERT_LOCALLY")
+  @TestData("UNABLE_TO_GET_ISSUER_CERT")
+  @TestData("CERT_NOT_YET_VALID")
+  public async stopsOnPermanentErrorsEvenWhenFetchFailedAsync(code: string): Promise<void> {
+    await ElectronBinaryTests.expectNoRetryAsync(`${code}\nTypeError: fetch failed`);
   }
 
   @TestMethod
   public async stopsAtOnceOnAChecksumMismatchAsync(): Promise<void> {
-    await using folder = await DevelopmentFolderFixture.createAsync();
-    await folder.writeAsync(["node_modules", "electron", "install.js"], String.empty);
-    const runner = new ScriptedRunnerFixture(() => new ProcessResult(1, String.empty, "Error: checksum mismatch"));
-
-    const failure = await Assert.throwsAsync(
-      () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(new PassThrough()), ElectronBinaryTests.PAUSE), BuildException);
-
-    Assert.isTrue(failure.message.includes("checksum mismatch"));
-    Assert.areEqual(1, runner.captured.length);
+    await ElectronBinaryTests.expectNoRetryAsync("Generated checksum for \"electron.zip\" did not match expected checksum.");
   }
 
   @TestMethod
@@ -221,6 +232,18 @@ export class ElectronBinaryTests {
       () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(new PassThrough()), ElectronBinaryTests.PAUSE), BuildException);
 
     Assert.areEqual(Resources.formatDownloadNotRetried(Resources.electronSubject, Resources.electronStillMissing), error.message);
+    Assert.areEqual(1, runner.captured.length);
+  }
+
+  private static async expectNoRetryAsync(message: string): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeAsync(["node_modules", "electron", "install.js"], String.empty);
+    const runner = new ScriptedRunnerFixture(() => new ProcessResult(1, String.empty, message));
+
+    const failure = await Assert.throwsAsync(
+      () => PausedTimersFixture.withoutPausesAsync(() => new ElectronBinary(folder.path, runner).installAsync(new PassThrough()), ElectronBinaryTests.PAUSE), BuildException);
+
+    Assert.isTrue(failure.message.includes(message));
     Assert.areEqual(1, runner.captured.length);
   }
 

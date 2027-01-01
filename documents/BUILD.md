@@ -22,7 +22,10 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
   Electron's binary gets up to seven attempts, waiting 5, 15, 40, 90, 180 and 270 seconds in turn, ten minutes of waiting in all (#1865).
   Each Electron retry names the failure and the next wait.
   The installer's Node process reports the network error code before the stack so a failed fetch can say what happened even when the installer prints only the stack.
-  Both retry only when the installer's output shows a network failure: a reset, refused, unreachable or timed-out connection, a failed or cut-off fetch, a request that timed out, a download shorter than its size, or an HTTP 408, 429 or 5xx answer; any other failure, such as a 404, a name that doesn't resolve (`ENOTFOUND`, a wrong address rather than a passing fault, which `EAI_AGAIN` reports), a full disk, a wrong checksum, or Electron's installer succeeding without leaving its binary, fails at once with the installer's output (#437).
+  Both retry a reset, refused, unreachable or timed-out connection, a failed or cut-off fetch, a request that timed out, a download shorter than its size, or an HTTP 408, 429 or 5xx answer.
+  Electron retries a failed fetch with `ENOTFOUND` because a name lookup can fail briefly even for a valid address.
+  A certificate error, a full disk or denied file access stops Electron's install even when the installer also reports a failed fetch.
+  Other failures, such as a 404, a wrong checksum or Electron's installer succeeding without leaving its binary, stop the build at once with the installer's output (#437).
   It then runs `npm ls`, so it needs `npm_execpath` as `npm run` sets it, even when `npm ci` doesn't run.
   It fails when `npm ls @angular/cdk --all` lists more than one copy in the app, naming each copy with the packages it sits under, since the kit and the window would each run their own overlay container and focus handling.
   `install --shard=2/2` and `build --shard=2/2` build for the second of two parts of a test run, the one that runs the packages' tests: they leave out the browser for the Angular tests, the Angular packages, their install and the window.

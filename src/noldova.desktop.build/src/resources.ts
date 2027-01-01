@@ -1482,7 +1482,7 @@ export class Resources {
   public static readonly electronImportOption: string = "--import";
   public static readonly downloadErrorField: "error" = "error";
   public static readonly downloadErrorChannel: string = "undici:request:error";
-  public static readonly downloadPermanentPattern: RegExp = /\b(?:ENOTFOUND|ENOSPC|EACCES|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b|checksum mismatch/i;
+  public static readonly downloadPermanentPattern: RegExp = /\b(?:ENOSPC|EACCES|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_GET_ISSUER_CERT_LOCALLY|UNABLE_TO_GET_ISSUER_CERT|CERT_NOT_YET_VALID)\b/i;
   public static readonly electronInstalling: string = "Installing Electron's binary...\n";
   public static readonly electronStillMissing: string = "it reported success, but the binary is still missing";
   public static readonly windowsIconGroup: number = 1;
