@@ -10,13 +10,15 @@ Each version's section is written by the pull request that changes the version, 
 
 - Listing, attaching and forgetting a lasting pseudo-terminal can now reject with the new `TerminalHostUnreachableException`, where they gave an empty list or "not found" before, while a terminal host runs that can't be reached or one of an earlier version may still hold the terminal (#1952, #1992).
   A module that treats an empty list as "nothing runs" handles that error.
-- Code with a `switch` or a `Record` over every value of one of these gets new ones: `WebViewEventKind` with `AppLinkRequested` and `AppLinkSettled` (#1927), and `StartupStateKind` with `KeyFolderNotPrivate` and `KeyFolderOfAnotherAccount` (#1984).
+- Code with a `switch` or a `Record` over every value of one of these gets new ones: `WebViewEventKind` with `AppLinkRequested` and `AppLinkSettled` (#1927), `StartupStateKind` with `KeyFolderNotPrivate` and `KeyFolderOfAnotherAccount` (#1984), and `CloseRequestKind` with `Keep` (#1987).
 - The provider of `provideMenuGroup` can now also give a `MenuNoteContribution` (#1898).
   Code that calls a provider and reads its rows, such as a test double of the window part's context, first keeps the entries that are a `MenuRowContribution`.
 - Only a class or a test double that implements one of these interfaces itself has to add the new members; an app that starts Noldova Desktop as usual, or uses `FakeRuntimePartContext` and `FakeWindowPartContext`, changes nothing:
   - `IRuntimePartContext`: `readLastingPseudoTerminalHostAsync` (#1952), `readLastingPseudoTerminalsAsync` (#1992) and `microphone` (#1941).
   - `IWindowPartContext`: `prepareDocument` (#1980) and `microphone` (#1941).
   - `IPowerMonitorHost`: `on` for `lock-screen` and `suspend` (#1941).
+  - `IQuitHost`: `askLastTextsAsync` (#1987).
+  - `IQuitWatchHost`: `numberQuestion` (#1987).
 - On macOS and Linux an app starts only when the folder with its runtime's key, `discovery` in the data folder, is private to the person's account (#1984).
   A folder that isn't is made private by itself; when that fails, the start says why and shows the folder.
   An app that lets the person choose the data folder can meet this on a disk that keeps no owner or mode.
@@ -70,6 +72,9 @@ Each version's section is written by the pull request that changes the version, 
 
 **Starting, updating and quitting**
 
+- Text typed in a window while the app quits is saved or kept on the device, or the person is asked before it is lost (#1987).
+  Right before the app ends, each window takes no more input and keeps its unsaved text once more.
+  When a text can't be kept, a dialog says so, names the window when several are open and offers Cancel first, and "Quit now" loses only the texts its question was about.
 - The app quits cleanly while a web view's page still waits to load (#2018).
 - An update stops, and says so, when a window's open tabs can't be saved (#1996).
 - An answer to an earlier update never counts for the next one (#2004).
