@@ -120,7 +120,7 @@ export class LayoutKeeper {
 
   private confirmInTurn(window: string): Promise<boolean> {
     const confirming = this.afterWrites(window).then(() => this.confirmAsync(window));
-    this.written.set(window, confirming.then(() => undefined, () => undefined));
+    this.written.set(window, confirming.then(() => undefined));
     return confirming;
   }
 
