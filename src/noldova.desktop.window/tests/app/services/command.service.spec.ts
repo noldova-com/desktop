@@ -220,6 +220,27 @@ describe("CommandService", () => {
       }
     });
 
+  for (const movesFocus of [false, true])
+    it("restores the editable mode after composition without stealing focus when it moves: " + movesFocus, async () => {
+      const service = start("win32");
+      service.setCommands([command("notes.newNote", "Mod+E D")]);
+      const field = document.createElement("div");
+      const other = document.createElement("button");
+      added.push(field, other);
+      document.body.append(field, other);
+      field.contentEditable = "plaintext-only";
+      field.focus();
+      await userEvent.keyboard("{Control>}e{/Control}");
+      const stroke = { code: "KeyD", key: "Process", windowsVirtualKeyCode: 229 };
+      await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...stroke });
+      expect(field.isContentEditable).toBe(false);
+      if (movesFocus)
+        other.focus();
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+      expect(field.contentEditable).toBe("plaintext-only");
+      expect(document.activeElement).toBe(movesFocus ? other : field);
+    });
+
   it("captures the second press, its repeats and release before the field and cancels the next wait on a click", async () => {
     const service = start("win32");
     service.setCommands([command("notes.newNote", "Mod+E D")]);

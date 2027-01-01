@@ -82,11 +82,11 @@ LICENSE file in the root directory of this source tree.
 }
 <div #middle class="nol-window-row-middle">
   <button #field type="button" class="nol-window-row-search" [class.nol-window-row-search-covered]="palette.isShown()" [style.translate]="fieldShift()"
-    [attr.aria-keyshortcuts]="searchKey()?.includes(resources.keyListSeparator) ? null : searchKey()" (click)="openSearch()">
+    [attr.aria-keyshortcuts]="searchKey()?.ariaKeyShortcuts ? searchKey()?.label : null" (click)="openSearch()">
     <span class="nol-window-row-search-glyph material-symbols-rounded" aria-hidden="true">{{ resources.searchGlyph }}</span>
     <span class="nol-window-row-search-text" data-truncates>{{ search.placeholder() }}</span>
     @if (searchKey(); as key) {
-      <span class="nol-window-row-search-key">{{ key }}</span>
+      <span class="nol-window-row-search-key">{{ key.label }}</span>
     }
   </button>
 </div>

@@ -341,6 +341,12 @@ describe("ShortcutsComponent", () => {
     });
   }
 
+  it("names the first press a pane takes before a two-press shortcut can start", async () => {
+    TestBed.inject(PaneKeysService).add("1", "browser", [KeyChord.parse("Mod+L")]);
+    await renderAsync("linux", { "clock.tick": "Mod+L D" });
+    expect(cells("clock.tick").join(" ")).toContain("browser takes Ctrl+L in its pages");
+  });
+
   for (const [platform, label, mode] of [["linux", "Ctrl+Alt+N", ThemeMode.Light], ["darwin", "⌥⌘N", ThemeMode.Dark]] as const) {
     it(`says under a key that an open view's pane takes it in its pages, describes the key by it and draws it as the row's id note, under the key, on ${platform} in ${mode}`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);

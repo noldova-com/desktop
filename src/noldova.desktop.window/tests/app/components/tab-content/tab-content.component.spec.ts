@@ -261,6 +261,7 @@ describe("TabContentComponent", () => {
     findPlaceholderName: () => null,
     runCommandAsync: () => Promise.resolve(null),
     findWindowCommand: () => null,
+    findWindowCommands: () => [],
     keyOf: () => signal(null),
     postNotificationAsync: () => Promise.resolve(new NotificationReference("1")),
     pasteAsync: () => Promise.resolve(null),

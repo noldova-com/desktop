@@ -71,6 +71,8 @@ export class SettingsServiceTests {
     const restored = new SettingsService(settings.database, [definition], settings.diagnostics);
     Assert.areEqual('{"notes.new":"Mod+E N"}', JSON.stringify(restored.read(key)));
     Assert.isTrue(restored.snapshot(null).entries.some(t => t.isSet));
+    await restored.write(new SettingValue(key, {}, restored.read(key)));
+    Assert.areEqual('{"notes.edit":"broken"}', String(settings.database.readAll("SELECT value FROM setting_values WHERE name = 'desktop.keyBindings:pairs'")[0]?.["value"]));
     await restored.reset(key);
     Assert.areEqual(0, settings.database.readAll("SELECT name FROM setting_values").length);
   }

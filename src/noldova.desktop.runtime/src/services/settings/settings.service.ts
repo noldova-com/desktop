@@ -127,7 +127,7 @@ export class SettingsService {
 
     const value = Object.isUndefined(write.base) ? write.value : SettingEdit.apply(definition, write.base, write.value, this.read(key));
     if (isDeepStrictEqual(value, definition.defaultValue) && isDeepStrictEqual(SettingsService.valueOf(definition, this.resolve(definition, key, true)), value))
-      return this.reset(key);
+      return this.clearAsync(definition, key, true);
     const saving = this.saveAsync(definition, key, JSON.stringify(value));
     this.notify(new SettingChange(key, value, true));
     return saving;
@@ -138,7 +138,11 @@ export class SettingsService {
     const normalized = this.normalize(definition, key);
     if (this.fixed.has(key.name.text))
       return Promise.resolve(null);
-    const saving = this.saveAsync(definition, normalized, null);
+    return this.clearAsync(definition, normalized, false);
+  }
+
+  private clearAsync(definition: SettingDefinition, normalized: SettingKey, isEdit: boolean): Promise<string | null> {
+    const saving = this.saveAsync(definition, normalized, null, isEdit);
     this.notify(new SettingChange(normalized, this.read(normalized), false));
     return saving;
   }
@@ -174,9 +178,9 @@ export class SettingsService {
       throw new SettingScopeNotAllowedException(key.name.text, key.scope.name.text);
   }
 
-  private saveAsync(definition: SettingDefinition, key: SettingKey, text: string | null): Promise<string | null> {
+  private saveAsync(definition: SettingDefinition, key: SettingKey, text: string | null, isEdit = false): Promise<string | null> {
     const columns = SettingsService.columns(key);
-    const rows = definition.type.kind === SettingKind.KeyBindings ? this.bindingRows(columns, text) : [new SettingRow(columns, text)];
+    const rows = definition.type.kind === SettingKind.KeyBindings ? this.bindingRows(columns, text, isEdit) : [new SettingRow(columns, text)];
     return this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(rows, () => this.revert(definition, key)));
   }
 
@@ -190,22 +194,22 @@ export class SettingsService {
     return !Object.isNull(command) && !Object.isNull(key) && !Object.isNull(key.second) && key.canBind(command);
   }
 
-  private pairEntries(columns: SettingColumns): [string, JsonValue][] {
+  private pairEntries(columns: SettingColumns): ReadonlyMap<string, JsonValue> {
     const text = this.table.read(columns);
     const value = Object.isNull(text) ? undefined : SettingsService.parse(text);
-    return Object.isPlainObject(value) ? Object.entries(value) : [];
+    return new Map(Object.isPlainObject(value) ? Object.entries(value) : []);
   }
 
-  private bindingRows(columns: SettingColumns, text: string | null): readonly SettingRow[] {
+  private bindingRows(columns: SettingColumns, text: string | null, isEdit: boolean): readonly SettingRow[] {
     const pairs = SettingsService.pairedColumns(columns);
-    if (Object.isNull(text))
+    if (Object.isNull(text) && !isEdit)
       return [new SettingRow(columns, null), new SettingRow(pairs, null)];
-    const entries = Object.entries(JsonReader.parse(text).toJson());
+    const entries = Object.isNull(text) ? [] : Object.entries(JsonReader.parse(text).toJson());
     const stored = this.table.read(columns);
     const previous = Object.isNull(stored) ? undefined : SettingsService.parse(stored);
     const existing = new Map<string, JsonValue>(Object.isPlainObject(previous) ? Object.entries(previous) : []);
     const next = new Map<string, JsonValue>(entries);
-    const paired = new Map(this.pairEntries(pairs).filter(([command, key]) =>
+    const paired = new Map([...this.pairEntries(pairs)].filter(([command, key]) =>
       !SettingsService.isPair(command, key) && next.get(command) === existing.get(command)));
     const singles = new Map<string, JsonValue>();
     for (const [command, key] of entries) {
@@ -218,7 +222,7 @@ export class SettingsService {
       else
         singles.set(command, key);
     }
-    return [new SettingRow(columns, JSON.stringify(Object.fromEntries(singles))),
+    return [new SettingRow(columns, Object.isNull(text) ? null : JSON.stringify(Object.fromEntries(singles))),
       new SettingRow(pairs, paired.size === 0 ? null : JSON.stringify(Object.fromEntries(paired)))];
   }
 
@@ -260,7 +264,7 @@ export class SettingsService {
       const value = Object.isNull(text) ? undefined : this.accept(definition, text, Object.isNull(scope) ? Resources.applicationScope : Resources.formatScopeName(scope.name.text, scope.id), columns.device);
       if (definition.type.kind === SettingKind.KeyBindings) {
         const pairs = SettingsService.pairedColumns(columns);
-        const entries = this.pairEntries(pairs);
+        const entries = [...this.pairEntries(pairs)];
         const valid = entries.filter(([name, binding]) => SettingsService.isPair(name, binding));
         if (valid.length !== entries.length && !this.reported.has(pairs.name)) {
           this.reported.add(pairs.name);

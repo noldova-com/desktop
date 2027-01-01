@@ -118,7 +118,6 @@ export class Resources {
   public static readonly shortcutWaiting: string = "waiting";
   public static readonly popUpHintSeparator: string = " — ";
   public static readonly shortcutHintSuffix: string = ", …";
-  public static readonly shortcutTitleSeparator: string = " — ";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";
   public static readonly appShortcutsChannel: string = "desktop:appShortcuts";
   public static readonly webViewEventChannel: string = "desktop:webViewEvent";

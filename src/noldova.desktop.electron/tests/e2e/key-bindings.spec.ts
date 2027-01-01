@@ -56,6 +56,7 @@ test.describe("key bindings", () => {
   for (const { tag, ...stroke } of [
     { tag: "input", key: "Dead", code: "Quote", windowsVirtualKeyCode: 222 },
     { tag: "input", key: "Process", code: "KeyD", windowsVirtualKeyCode: 229 },
+    { tag: "div", key: "Process", code: "KeyD", windowsVirtualKeyCode: 229 },
     { tag: "textarea", key: "Process", code: "KeyA", windowsVirtualKeyCode: 229 },
     { tag: "input", key: "é", code: "Digit2", windowsVirtualKeyCode: 50 }
   ] as const) {
@@ -64,13 +65,21 @@ test.describe("key bindings", () => {
       const session = await window.context().newCDPSession(window);
       const hint = window.locator(".nol-shortcut-hint");
       await PageBridgeFixture.evaluateAsync(window, t => t.request("desktop.setSetting", { name: "desktop.keyBindings", value: { "notes.newNote": "Mod+E D" } }));
-      await window.evaluate((name: "input" | "textarea") => {
+      await window.evaluate((name: "input" | "textarea" | "div") => {
         const field = document.createElement(name);
         field.id = "shortcut-input";
         document.body.append(field);
-        field.value = "abc";
-        field.focus();
-        field.setSelectionRange(1, 2);
+        if (field instanceof HTMLDivElement) {
+          field.contentEditable = "true";
+          const text = field.appendChild(document.createTextNode("abc"));
+          field.focus();
+          document.getSelection()?.setBaseAndExtent(text, 1, text, 2);
+        }
+        else {
+          field.value = "abc";
+          field.focus();
+          field.setSelectionRange(1, 2);
+        }
       }, tag);
       const field = window.locator("#shortcut-input");
       await window.keyboard.press("ControlOrMeta+KeyE");
@@ -82,10 +91,10 @@ test.describe("key bindings", () => {
       await expect(hint).toBeHidden();
       await expect(note(window, 3)).toHaveCount(0);
       await expect(field).toBeFocused();
-      expect(await field.inputValue()).toBe("abc");
+      expect(tag === "div" ? await field.textContent() : await field.inputValue()).toBe("abc");
       await expect(field).toBeEditable();
       await window.keyboard.press("x");
-      await expect(field).toHaveValue("axc");
+      expect(tag === "div" ? await field.textContent() : await field.inputValue()).toBe("axc");
       await session.detach();
     });
   }

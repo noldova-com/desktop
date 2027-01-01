@@ -21,9 +21,11 @@ import type { ICommandKey } from "../interfaces/i-command-key.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import type { CommandContribution } from "../models/command-contribution.js";
 import { CommandKey } from "../models/command-key.js";
+import { CompositionHold } from "../models/composition-hold.js";
 import { DomType } from "../models/dom-type.js";
 import { KeyBindings } from "../models/key-bindings.js";
 import { ShellMenus } from "../models/shell-menus.js";
+import { ShortcutEntry } from "../models/shortcut-entry.js";
 import { ShortcutMap } from "../models/shortcut-map.js";
 import { Resources } from "../../resources.js";
 import { FullScreenExitService } from "./full-screen-exit.service.js";
@@ -57,12 +59,12 @@ export class CommandService {
   private readonly bindingsValue: Signal<JsonValue | undefined> = computed(() => this.settingValues().get(Resources.keyBindingsSetting));
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
 
-  private readonly waiting: WritableSignal<readonly (readonly [KeyChord, string])[]> = signal([]);
+  private readonly waiting: WritableSignal<readonly ShortcutEntry[]> = signal([]);
   private readonly announcement: WritableSignal<string> = signal(String.empty);
 
   public readonly shortcutAnnouncement: Signal<string> = this.announcement.asReadonly();
   public readonly shortcutHint: Signal<string | null> = computed(() => {
-    const first = this.waiting()[0]?.[0].first;
+    const first = this.waiting()[0]?.key.first;
     return Object.isUndefined(first) ? null : first.label(this.bridge.platform) + Resources.keyListSeparator + Resources.recordingEllipsis;
   });
   public readonly commands: Signal<readonly CommandContribution[]> = computed(() => [...this.shellCommands, ...this.moduleCommands()]);
@@ -74,10 +76,10 @@ export class CommandService {
   public constructor() {
     inject(DestroyRef).onDestroy(inject(WindowDocumentsService).follow((document, signal) => {
       const swallowed = new Set<string>();
-      let held: { code: string; field: HTMLInputElement | HTMLTextAreaElement } | null = null;
+      let held: CompositionHold | null = null;
       const release = (): void => {
         if (!Object.isNull(held)) {
-          held.field.readOnly = false;
+          held.release();
           held = null;
         }
       };
@@ -90,13 +92,8 @@ export class CommandService {
           swallowed.delete(event.code);
         }
         if (this.waiting().length > 0) {
-          if (event.keyCode === Resources.compositionKeyCode || event.isComposing) {
-            const field = event.composedPath()[0];
-            if ((DomType.is(field, HTMLInputElement) || DomType.is(field, HTMLTextAreaElement)) && !field.readOnly) {
-              field.readOnly = true;
-              held = { code: event.code, field };
-            }
-          }
+          if (event.keyCode === Resources.compositionKeyCode || event.isComposing)
+            held = CompositionHold.start(event);
           swallowed.add(event.code);
           this.dispatch(event);
         }
@@ -243,18 +240,18 @@ export class CommandService {
   }
 
   public findWindowCommands(event: KeyboardEvent): readonly string[] {
-    return this.startingWith(event).map(([, name]) => name);
+    return this.startingWith(event).map(t => t.command);
   }
 
   public findWindowCommand(event: KeyboardEvent): string | null {
     return this.commandOf(event)?.name ?? null;
   }
 
-  private startingWith(event: KeyboardEvent): readonly (readonly [KeyChord, string])[] {
+  private startingWith(event: KeyboardEvent): readonly ShortcutEntry[] {
     if (KeyBindings.isComposing(event) || event.repeat || event.defaultPrevented)
       return [];
     return this.shortcuts().pairs.filter(([key, name]) => !Object.isNull(key.second) && key.first.matches(event, this.bridge.platform)
-      && !Object.isNull(this.enabledShortcut(name)));
+      && !Object.isNull(this.enabledShortcut(name))).map(([key, name]) => new ShortcutEntry(key, name));
   }
 
   public completeShortcut(event: KeyboardEvent, isInPopUp: boolean): true | "closePopUp" {
@@ -263,10 +260,10 @@ export class CommandService {
     if (event.repeat || Resources.modifierKeys.includes(event.key))
       return true;
     const stop = this.commandOf(event);
-    const match = KeyBindings.isComposing(event) ? undefined : this.waiting().find(([key, name]) => key.second?.matches(event, this.bridge.platform)
-      && this.shortcuts().keyOf(name)?.isSameOn(key, this.bridge.platform));
+    const match = KeyBindings.isComposing(event) ? undefined : this.waiting().find(t => t.key.second?.matches(event, this.bridge.platform)
+      && this.shortcuts().keyOf(t.command)?.isSameOn(t.key, this.bridge.platform));
     this.waiting.set([]);
-    const command = stop?.name === Resources.stopAgentControlCommand ? stop : this.enabledShortcut(match?.[1]);
+    const command = stop?.name === Resources.stopAgentControlCommand ? stop : this.enabledShortcut(match?.command);
     if (Object.isNull(command))
       this.announcement.set(event.key === Resources.escapeKey ? Resources.shortcutCancelled : Resources.shortcutMissed);
     else {
