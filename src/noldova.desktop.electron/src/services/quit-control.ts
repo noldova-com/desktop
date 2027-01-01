@@ -130,7 +130,7 @@ export class QuitControl {
     const isQuit = Object.isNull(prompt);
     const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
     const listKept = (): readonly KeptModuleText[] => listWindows().flatMap(t => t.coordinator.kept);
-    const listLosing = (): readonly OpenWindow[] => listWindows().filter(t => t.coordinator.losesText);
+    const listLosing = (): readonly OpenWindow[] => listWindows().filter(t => t.coordinator.unacceptedLosses.length > 0);
     const listLosses = (): readonly string[] => listWindows().flatMap(t => t.coordinator.unacceptedLosses.map(u => `${t.key} ${u}`)).sort();
     const box = new QuitNoticeBox(this.parts.dialog);
     const describeWait = (): QuitNotice => {

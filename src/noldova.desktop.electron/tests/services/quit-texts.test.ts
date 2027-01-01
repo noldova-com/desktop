@@ -186,6 +186,7 @@ class DraftInAnyOrder {
   public readonly id: number;
   public readonly isWritable: boolean;
   public edits: number = 0;
+  private handed: number = 0;
 
   public constructor(id: number, isWritable: boolean) {
     this.id = id;
@@ -200,8 +201,20 @@ class DraftInAnyOrder {
     return `Edit ${this.edits}`;
   }
 
+  public get handedText(): string {
+    return `Edit ${this.handed}`;
+  }
+
+  public get handedName(): string {
+    return `${this.id} ${this.handed}`;
+  }
+
   public get name(): string {
     return `${this.id} ${this.edits}`;
+  }
+
+  public handOver(): void {
+    this.handed = this.edits;
   }
 }
 
@@ -232,6 +245,8 @@ class PageInAnyOrder {
     if (this.window.isGone)
       return false;
     const writable = this.drafts.filter(t => t.isWritable);
+    for (const draft of this.drafts)
+      draft.handOver();
     const isKept = await this.windows.copyAsync(this.window, new Map(writable.map(t => [t.key, t.text])), [...writable, ...this.drafts.filter(t => !t.isWritable)].map(t => t.name));
     return isKept && writable.length === this.drafts.length;
   }
@@ -261,6 +276,7 @@ class PersonInAnyOrder {
   private readonly store: FakeDeviceFileStore;
   private readonly pages: readonly PageInAnyOrder[];
   private readonly named: Map<number, ReadonlySet<string>> = new Map();
+  private readonly judged: Set<PageInAnyOrder> = new Set();
   private agreed: ReadonlySet<string> = new Set();
   private held: number | null = null;
 
@@ -274,8 +290,15 @@ class PersonInAnyOrder {
   public async startAsync(isQuitNow: boolean): Promise<void> {
     const stopped = Promise.withResolvers<Response>();
     this.windows.connection.deferred.set("desktop.stop", () => stopped.promise);
-    for (const page of this.pages)
+    for (const page of this.pages) {
+      const { onSent } = page.window.webContents;
+      page.window.webContents.onSent = (channel, values) => {
+        onSent?.(channel, values);
+        if (channel === "desktop:quitQuestion" && !Object.isNull(values[0]))
+          this.hear(page, JsonReader.fromValue(values[0]));
+      };
       page.start();
+    }
     this.windows.quit();
     await Condition.waitAsync(() => QuittingWindows.requestsOf(this.windows.first, "Save").length > 0);
     await this.goOnAsync();
@@ -295,8 +318,10 @@ class PersonInAnyOrder {
         page.edit();
     else if (step === "copy" || step === "fail")
       await this.copyAsync(step === "fail");
-    else if (step === "cancel")
-      this.windows.choose("Cancel");
+    else if (step === "cancel") {
+      if (this.windows.choose("Cancel"))
+        this.agreed = new Set();
+    }
     else if (step === "close")
       this.windows.first.close();
     else
@@ -354,20 +379,30 @@ class PersonInAnyOrder {
       for (const page of this.pages)
         this.windows.showQuestion(page.window);
     }
-    const lost = this.pages.map(t => t.drafts.filter(u => !this.isOnDisk(u)).map(u => u.name));
-    for (const number of this.windows.numbers)
-      if (!this.named.has(number))
-        this.named.set(number, new Set(lost.flat()));
-    for (const [index, page] of this.pages.entries())
-      if (this.windows.hasEnded || page.window.isGone)
-        for (const draft of lost[index] ?? [])
-          if (!this.agreed.has(draft))
-            this.wrong.add(draft);
+    for (const page of this.pages.filter(t => (this.windows.hasEnded || t.window.isGone) && !this.judged.has(t))) {
+      this.judged.add(page);
+      for (const draft of page.drafts)
+        if (!this.isOnDisk(draft) && !this.agreed.has(draft.name))
+          this.wrong.add(draft.name);
+    }
   }
 
-  private isOnDisk(draft: DraftInAnyOrder): boolean {
+  private hear(page: PageInAnyOrder, question: JsonReader): void {
+    const notice = question.readObject("notice");
+    const number = question.readInteger("number");
+    const asked = notice.readString("quitText") === "Close now" ? [page] : this.pages.filter(t => !t.window.isGone);
+    const drafts = asked.flatMap(t => t.drafts);
+    const promises = notice.readStringArray("paragraphs");
+    const named = notice.readBoolean("losesText") ? drafts.filter(t => !promises.includes(`Draft ${t.key} is kept for next time.`)).map(t => t.handedName) : [];
+    this.named.set(number, new Set(named));
+    for (const draft of drafts)
+      if (!this.isOnDisk(draft, draft.handedText) && !named.includes(draft.handedName))
+        this.wrong.add(`${draft.handedName}, which question ${number} doesn't name`);
+  }
+
+  private isOnDisk(draft: DraftInAnyOrder, text: string = draft.text): boolean {
     const texts = Object.isNull(this.store.kept) ? [] : JsonReader.fromValue(this.store.kept).readObjectArray("texts");
-    return texts.some(t => t.readObject("text").readString("key") === draft.key && t.readObject("text").readString("text") === draft.text);
+    return texts.some(t => t.readObject("text").readString("key") === draft.key && t.readObject("text").readString("text") === text);
   }
 }
 
@@ -532,6 +567,44 @@ export class QuitTextsTests {
       Assert.areEqual(`true ${!isBeforeTheAnswer} true false`, `${promised} ${isTaken} ${isOpen} ${isOldTaken}`);
       Assert.isTrue(windows.choose("Cancel"));
     }, 1);
+  }
+
+  @TestMethod
+  @TestData(false, "false")
+  @TestData(true, "false,true")
+  public async asksAgainWhileTheRuntimeStopsOnlyForTextThePersonDidNotAgreeToLose(hasMore: boolean, warnings: string): Promise<void> {
+    await QuittingWindows.runInMemoryAsync(async windows => {
+      const stopped = Promise.withResolvers<Response>();
+      windows.connection.deferred.set("desktop.stop", () => stopped.promise);
+      windows.electron.answersCloseAsks = false;
+      windows.type(windows.first);
+      windows.quit();
+      mock.timers.tick(5_000);
+      await Condition.waitAsync(() => windows.electron.dialog.pendingBoxes.length > 0);
+      windows.electron.dialog.pendingBoxes.shift()?.({ response: 1, checkboxChecked: false });
+      await windows.answerAsync(windows.second, "Ask", 1);
+      await windows.answerAsync(windows.second, "Save", 1);
+      mock.timers.tick(5_000);
+      await Condition.waitAsync(() => windows.connection.calls.includes("desktop.stop"));
+      mock.timers.tick(2_000);
+      await Condition.waitAsync(() => windows.numbers.length > 0);
+      windows.showQuestion(windows.first);
+      windows.showQuestion(windows.second);
+      if (hasMore) {
+        windows.type(windows.second);
+        Assert.isTrue(windows.choose("QuitNow"));
+      }
+      else
+        stopped.resolve(Response.success("r", {}));
+      for (let turn = 0; turn < 30 && !windows.hasEnded; turn++) {
+        await setImmediate();
+        if (turn % 10 === 9)
+          mock.timers.tick(5_000);
+      }
+
+      Assert.isTrue(windows.hasEnded);
+      Assert.areEqual(warnings, windows.notices.split(",").map(t => t.split(" ").at(-1)).join(","));
+    });
   }
 
   @TestMethod

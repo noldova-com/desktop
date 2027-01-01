@@ -1093,6 +1093,7 @@ A web view needs no layer: it is a part of the page.
   Each question holds exactly the texts that would be lost, each by its registration and the number of its edits; a text registered without a function that reads it has no edits that the window can see.
   A change of these, also in another window of the quit, makes a new question with a number of its own, in a new dialog with the focus on Cancel, so a press or a key that began on the old one can't answer it; an older "Quit now" is refused while something would be lost.
   "Quit now" agrees to these texts only: when the last question's answers, or for "Close now" the window's last copy, leave any other text lost, the person is asked again.
+  Text that the person already agreed to lose with "Close anyway" brings no warning again while the app still waits; the busy notice then speaks only of the wait.
   "Quit now" waits for nothing except the windows' last texts and then the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
   Cancel, Escape and closing the window that shows it end the quit and leave everything running; for a window's close they keep the window open.
   When that window is the last one, and the app doesn't stay without windows, its close only cancels the quit, and the window stays open.
