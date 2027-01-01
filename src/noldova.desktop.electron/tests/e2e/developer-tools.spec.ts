@@ -547,11 +547,11 @@ test.describe("developer tools", () => {
         for (const label of ["Import HAR file", "Filter"]) {
           await tools.moveToAsync(null);
           await expect.poll(() => tools.matchesAsync(label, ":hover")).toBe(false);
-          const rest = await tools.readButtonAsync(label);
           const expectVisibleAsync = async (state: string): Promise<void> => {
             await expect.poll(async () => (await tools.readButtonAsync(label)).contrast, `${label}, ${state}, ${mode}`).toBeGreaterThan(visible);
           };
-          expect(rest.contrast).toBeGreaterThan(visible);
+          await expectVisibleAsync("at rest");
+          const rest = await tools.readButtonAsync(label);
 
           await tools.moveToAsync(label);
           await expect.poll(async () => (await tools.readButtonAsync(label)).fill, `${label} is filled under the pointer, ${mode}`).not.toBe(rest.fill);
