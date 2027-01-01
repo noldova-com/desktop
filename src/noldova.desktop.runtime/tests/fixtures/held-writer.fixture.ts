@@ -27,7 +27,9 @@ export class HeldWriterFixture implements Disposable {
     "      return exec.call(this, statement);",
     "    Atomics.store(state, 3, this.prepare('PRAGMA synchronous').get().synchronous);",
     "    Atomics.store(state, 6, this.prepare('PRAGMA fullfsync').get().fullfsync);",
-    "    if (Atomics.load(state, 0) === 1) {",
+    "    if (Atomics.load(state, 8) > 0)",
+    "      Atomics.sub(state, 8, 1);",
+    "    else if (Atomics.load(state, 0) === 1) {",
     "      Atomics.store(state, 1, 1);",
     "      Atomics.wait(state, 0, 1);",
     "      Atomics.store(state, 1, 0);",
@@ -47,7 +49,7 @@ export class HeldWriterFixture implements Disposable {
   ].join("\n");
 
   private readonly script: string = Resources.shellWriterScript;
-  private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(8 * Int32Array.BYTES_PER_ELEMENT));
+  private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(9 * Int32Array.BYTES_PER_ELEMENT));
 
   public constructor() {
     setEnvironmentData(HeldWriterFixture.KEY, this.state);
@@ -70,7 +72,8 @@ export class HeldWriterFixture implements Disposable {
     return Atomics.load(this.state, 4);
   }
 
-  public hold(): void {
+  public hold(after: number = 0): void {
+    Atomics.store(this.state, 8, after);
     Atomics.store(this.state, 0, 1);
   }
 

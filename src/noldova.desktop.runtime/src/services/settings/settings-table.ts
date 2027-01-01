@@ -66,8 +66,8 @@ export class SettingsTable {
     return Object.isNull(parent) ? null : new SettingScope(QualifiedName.parse(parent.name), parent.id);
   }
 
-  public saveAsync(columns: SettingColumns, text: string | null, defaultText: string, onReverted: () => void): Promise<string | null> {
-    return this.saveValueAsync(this.values.value, columns, text, defaultText, onReverted);
+  public saveAsync(columns: SettingColumns, text: string | null, isSame: (text: string | null) => boolean, onReverted: () => void): Promise<string | null> {
+    return this.saveValueAsync(this.values.value, columns, text, isSame, onReverted);
   }
 
   public saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
@@ -78,11 +78,14 @@ export class SettingsTable {
     return this.removeValuesAndParentAsync(this.values.value, this.parents.value, scope);
   }
 
-  private async saveValueAsync(values: SavedRows<SettingRow>, columns: SettingColumns, text: string | null, defaultText: string, onReverted: () => void): Promise<string | null> {
+  private async saveValueAsync(values: SavedRows<SettingRow>, columns: SettingColumns, text: string | null, isSame: (text: string | null) => boolean, onReverted: () => void): Promise<string | null> {
     const key = SettingsTable.keyOf(columns);
+    const mark = columns.scopeName === Resources.applicationScope
+      ? [SettingsTable.markOf(columns, [text, ...values.candidates(key).map(t => t?.text ?? null).filter(isSame)])]
+      : [];
     const pending = values.set(key, new SettingRow(columns, text));
     const failure = await this.saves.saveAsync([
-      ...SettingsTable.markOf(columns, text ?? defaultText, defaultText),
+      ...mark,
       Object.isNull(text)
         ? new ShellChange(Resources.resetSettingStatement, ...columns.values)
         : new ShellChange(Resources.writeSettingStatement, ...columns.values, text)
@@ -119,10 +122,8 @@ export class SettingsTable {
     return failure;
   }
 
-  private static markOf(columns: SettingColumns, text: string, defaultText: string): readonly ShellChange[] {
-    return columns.scopeName === Resources.applicationScope
-      ? [new ShellChange(Resources.markSettingStatement, columns.name, columns.device, randomUUID(), columns.name, columns.device, defaultText, text)]
-      : [];
+  private static markOf(columns: SettingColumns, same: readonly (string | null)[]): ShellChange {
+    return new ShellChange(Resources.markSettingStatement, columns.name, columns.device, randomUUID(), JSON.stringify(same), columns.name, columns.device);
   }
 
   private static keyOf(columns: SettingColumns): string {

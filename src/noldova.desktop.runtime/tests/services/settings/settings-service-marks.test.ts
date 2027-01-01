@@ -13,16 +13,22 @@ import { SettingsService } from "@noldova/desktop.runtime";
 
 import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
+import { WaitFixture } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class SettingsServiceMarksTests {
   private static readonly KEEP: QualifiedName = QualifiedName.parse("notes.keep");
   private static readonly REMOTE: QualifiedName = QualifiedName.parse("notes.keepRemote");
   private static readonly FOLDER: QualifiedName = QualifiedName.parse("notes.folder");
+  private static readonly IGNORED: QualifiedName = QualifiedName.parse("notes.ignored");
+  private static readonly KEYS: QualifiedName = QualifiedName.parse("notes.keys");
+  private static readonly WAIT_LIMIT_MILLISECONDS: number = 30_000;
   private static readonly KEY: SettingKey = new SettingKey(SettingsServiceMarksTests.KEEP);
   private static readonly DEFINITIONS: readonly SettingDefinition[] = [
     new SettingDefinition(SettingsServiceMarksTests.KEEP, "Keep", "Keeps the notes.", SettingType.boolean(), true, SettingLocality.Shared, [SettingsServiceMarksTests.FOLDER], "Notes", "Keeping"),
-    new SettingDefinition(SettingsServiceMarksTests.REMOTE, "Keep remote", "Keeps remote notes.", SettingType.boolean(), false, SettingLocality.Device, [], "Notes", "Keeping")
+    new SettingDefinition(SettingsServiceMarksTests.REMOTE, "Keep remote", "Keeps remote notes.", SettingType.boolean(), false, SettingLocality.Device, [], "Notes", "Keeping"),
+    new SettingDefinition(SettingsServiceMarksTests.IGNORED, "Ignored", "Lists the patterns to leave out.", SettingType.list(20, false, [";", "\n"]), ["*.tmp"], SettingLocality.Shared, [], "Notes", "Keeping"),
+    new SettingDefinition(SettingsServiceMarksTests.KEYS, "Keys", "Binds keys.", SettingType.keyBindings(), {}, SettingLocality.Shared, [], "Notes", "Keeping")
   ];
 
   @TestMethod
@@ -78,6 +84,77 @@ export class SettingsServiceMarksTests {
     }
 
     Assert.areEqual("true new false|false new false|true same false|true same false", outcomes.join("|"));
+  }
+
+  @TestMethod
+  public async saysThatASaveIsOutstandingUntilTheLastOneEnded(): Promise<void> {
+    for (const failures of [0, 1]) {
+      using held = new HeldWriterFixture();
+      await using settings = await SettingsServiceMarksTests.createAsync();
+      const ended: boolean[] = [];
+      settings.service.onSaved(t => ended.push(settings.service.readSaved(t.name).isSaving));
+      held.hold(1);
+      held.fail(failures);
+
+      const saves = [SettingsServiceMarksTests.write(settings, false), SettingsServiceMarksTests.write(settings, true)];
+      Assert.isTrue(await WaitFixture.untilAsync(() => ended.length > 0, SettingsServiceMarksTests.WAIT_LIMIT_MILLISECONDS, 1));
+      const first = ended.join();
+      held.release();
+      await Promise.all(saves);
+
+      Assert.areEqual("true|true,false", `${first}|${ended.join()}`, String(failures));
+    }
+  }
+
+  @TestMethod
+  public async keepsTheMarkWhenTheSavedTextDiffersButTheValueDoesnt(): Promise<void> {
+    const { IGNORED, KEEP, KEYS } = SettingsServiceMarksTests;
+    const cases = [
+      [IGNORED, "\" *.log; dist\\nbuild ;\"", ["*.log", "dist", "build"], ["dist", "*.log", "build"]],
+      [KEYS, "{\"notes.open\":\"Mod+O\",\"notes.close\":\"Mod+W\"}", { "notes.close": "Mod+W", "notes.open": "Mod+O" }, { "notes.close": "Mod+W" }],
+      [KEEP, "7", null, false],
+      [KEEP, "7", true, false],
+      [KEEP, "true", null, false]
+    ] as const;
+    for (const [name, text, same, other] of cases) {
+      await using settings = await SettingsServiceMarksTests.createAsync();
+      const key = new SettingKey(name);
+      settings.database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES (?, '', '', '', ?)", name.text, text);
+      settings.database.run("INSERT INTO setting_values (name, scope_name, scope_id, device, value) VALUES (?, 'desktop.mark', '', '', 'm1')", name.text);
+      const service = new SettingsService(settings.database, SettingsServiceMarksTests.DEFINITIONS, settings.diagnostics);
+
+      await (Object.isNull(same) ? service.reset(key) : service.write(new SettingValue(key, same)));
+      const unchanged = service.readSaved(name).mark;
+      await service.write(new SettingValue(key, other));
+      const changed = service.readSaved(name);
+
+      Assert.areEqual("m1", unchanged, `${name.text} ${text}`);
+      Assert.isTrue(!Object.isNull(changed.mark) && changed.mark !== "m1", `${name.text} ${text}`);
+      Assert.areEqual(JSON.stringify(other), JSON.stringify(changed.value));
+    }
+  }
+
+  @TestMethod
+  public async comparesAWaitingSaveWithTheValueInTheDatabaseWhenItsTurnComes(): Promise<void> {
+    const key = new SettingKey(SettingsServiceMarksTests.KEYS);
+    const [first, reversed, other] = [{ "notes.open": "Mod+O", "notes.close": "Mod+W" }, { "notes.close": "Mod+W", "notes.open": "Mod+O" }, { "notes.open": "Mod+P" }];
+    const outcomes: string[] = [];
+    for (const failures of [0, 1]) {
+      using held = new HeldWriterFixture();
+      await using settings = await SettingsServiceMarksTests.createAsync();
+      await settings.service.write(new SettingValue(key, first));
+      const before = settings.service.readSaved(key.name).mark;
+      held.hold();
+      held.fail(failures);
+      const saves = [other, reversed, first].map(t => settings.service.write(new SettingValue(key, t)));
+      held.release();
+      await Promise.all(saves);
+      const after = settings.service.readSaved(key.name).mark;
+      await settings.service.write(new SettingValue(key, reversed));
+      outcomes.push(`${String(after === before)} ${String(settings.service.readSaved(key.name).mark === after)}`);
+    }
+
+    Assert.areEqual("false true|true true", outcomes.join("|"));
   }
 
   @TestMethod

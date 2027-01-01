@@ -98,8 +98,7 @@ export class SettingsService {
       return new SavedSetting(definition.defaultValue, null, false);
     const columns = SettingsService.columns(this.normalize(definition, new SettingKey(name, null, device)));
     const saved = this.table.readSaved(columns.name, columns.device);
-    const value = Object.isNull(saved.text) ? undefined : this.accept(definition, saved.text, Resources.applicationScope, columns.device);
-    return new SavedSetting(Object.isUndefined(value) ? definition.defaultValue : value, saved.mark, this.table.isSaving(columns));
+    return new SavedSetting(this.savedValueOf(definition, saved.text, columns.device), saved.mark, this.table.isSaving(columns));
   }
 
   public readEntry(key: SettingKey): SettingEntry {
@@ -190,8 +189,15 @@ export class SettingsService {
   }
 
   private saveAsync(definition: SettingDefinition, key: SettingKey, text: string | null): Promise<string | null> {
+    const columns = SettingsService.columns(key);
+    const isSame = (other: string | null): boolean => isDeepStrictEqual(this.savedValueOf(definition, other, columns.device), this.savedValueOf(definition, text, columns.device));
     return this.followSaveAsync(key, this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t),
-      this.table.saveAsync(SettingsService.columns(key), text, JSON.stringify(definition.defaultValue), () => this.revert(definition, key))));
+      this.table.saveAsync(columns, text, isSame, () => this.revert(definition, key))));
+  }
+
+  private savedValueOf(definition: SettingDefinition, text: string | null, device: string): JsonValue {
+    const value = Object.isNull(text) ? undefined : this.accept(definition, text, Resources.applicationScope, device);
+    return Object.isUndefined(value) ? definition.defaultValue : value;
   }
 
   private async followSaveAsync(key: SettingKey, saving: Promise<string | null>): Promise<string | null> {

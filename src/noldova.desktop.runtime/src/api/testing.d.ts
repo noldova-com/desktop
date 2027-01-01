@@ -1224,8 +1224,8 @@ export declare class FakeModuleSettings extends Fake<IModuleSettings> implements
 
   /**
    * Stands in for {@link IModuleSettings.readSaved}. Records each call, which
-   * {@link Fake.callsOf} reads, and returns what the answer that
-   * {@link Fake.answer} gives returns.
+   * {@link Fake.callsOf} reads, and returns the result of the callback
+   * configured with {@link Fake.answer}.
    *
    * @throws {UnansweredCallException} Synchronously, naming the member, while
    * the test has given it no answer.

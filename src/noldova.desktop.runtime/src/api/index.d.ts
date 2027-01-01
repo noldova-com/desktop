@@ -10297,7 +10297,7 @@ export declare class SavedSetting {
    * @param value The saved value, or the default when none is saved.
    * @param mark The mark of the last saved change to another value; `null`
    * when there was none.
-   * @param isSaving Whether a later change still waits to be saved.
+   * @param isSaving Whether a save of the setting is outstanding.
    * @example
    * ```ts
    * import { SavedSetting } from "@noldova/desktop.runtime";
@@ -10327,9 +10327,16 @@ export declare class SavedSetting {
    * none.
    *
    * The mark changes with each saved change to another value, in the same
-   * transaction as the value: two equal marks mean that no other value was
-   * saved in between. Writing the saved value again, or resetting a setting
-   * that has its default, keeps it, and no mark is given twice.
+   * transaction as the value. Writing the saved value again, or resetting a
+   * setting that has its default, keeps it. Values are compared as the setting
+   * reads them: the order of a list counts, the order of an object's
+   * properties doesn't.
+   *
+   * Two equal marks of one setting and device mean that no other value was
+   * saved in between, as long as every version that wrote to the database
+   * maintains marks and no earlier copy of the database was restored. A
+   * version of Noldova Desktop without marks leaves the mark as it is when it
+   * saves a value.
    *
    * @example
    * ```ts
@@ -10343,8 +10350,10 @@ export declare class SavedSetting {
   public readonly mark: string | null;
 
   /**
-   * Whether a later change still waits to be saved. That change is in effect
-   * already, and {@link IModuleSettings.read} gives its value.
+   * Whether a save of the setting is outstanding: it was requested, and its
+   * result isn't known yet. The latest requested change is in effect already,
+   * and {@link IModuleSettings.read} gives its value. The saved value can
+   * already be that of the outstanding save.
    *
    * @example
    * ```ts
@@ -10422,8 +10431,12 @@ export interface IModuleSettings {
   /**
    * Reads a setting's saved value and its mark from the shell's database in
    * one read, for the application or, for a device setting, for the device
-   * this runtime serves. Compare the mark with one read earlier, also in an earlier
-   * run, to tell whether the setting was changed since.
+   * this runtime serves. Compare the mark with one read earlier, also in an
+   * earlier run, to tell whether the setting was changed since.
+   *
+   * A change saved by a version of Noldova Desktop without marks doesn't
+   * change the mark, and restoring an earlier copy of the database restores
+   * its marks too.
    *
    * After a change that couldn't be saved, it gives what the database holds.
    * While {@link IModuleSettings.isDeviceKnown} is false, a device setting
@@ -10431,8 +10444,7 @@ export interface IModuleSettings {
    * `desktop.fixedSettings`, always does.
    *
    * @param name The setting's name.
-   * @returns The saved value, its mark and whether a later change still waits
-   * to be saved.
+   * @returns The saved value, its mark and whether a save is outstanding.
    * @throws {RegistrationException} As `read` does.
    * @throws {SettingException} When no such setting is declared.
    * @throws {Error} The database's error, when it can't be read.
@@ -10527,15 +10539,15 @@ export interface IModuleSettings {
   onChanged(name: string, listener: (change: SettingChange) => void): void;
 
   /**
-   * Listens for the end of each save of a readable setting's value for the
-   * application or, for a device setting, for the device this runtime serves:
-   * once the change is saved, and once it couldn't be. It is called also when
-   * the value stayed the same or a later change still waits;
+   * Calls the listener once after each save attempt of a readable setting's
+   * value for the application or, for a device setting, for the device this
+   * runtime serves, whether it succeeds or fails. That includes a save of the
+   * same value, and one after which another save is outstanding;
    * {@link IModuleSettings.readSaved} gives the state. A value set for a scope
    * object doesn't count. It stops when the part deactivates.
    *
    * @param name The setting's name.
-   * @param listener Called after each save ended.
+   * @param listener Called once after each save attempt.
    * @throws {RegistrationException} As `read` does.
    * @throws {SettingException} When no such setting is declared.
    * @example
@@ -17475,8 +17487,7 @@ export declare class SettingsService {
    *
    * @param name The setting's name.
    * @param device The device, for a device setting; `null` by default.
-   * @returns The saved value, its mark and whether a later change still waits
-   * to be saved.
+   * @returns The saved value, its mark and whether a save is outstanding.
    * @throws {SettingException} When no such setting is declared.
    * @throws {Error} The database's error, when it can't be read.
    * @example
@@ -17657,11 +17668,11 @@ export declare class SettingsService {
   public onChanged(listener: (change: SettingChange) => void): Disposable;
 
   /**
-   * Listens for the end of each value's save, whether it was saved or not. A
-   * removed scope object's values don't count.
+   * Calls the listener once after each save attempt of a value, whether it
+   * succeeds or fails. A removed scope object's values don't count.
    *
-   * @param listener Called with the value's key after its save ended. What it
-   * throws goes to the diagnostics.
+   * @param listener Called with the value's key. What it throws goes to the
+   * diagnostics.
    * @returns What stops the listener when disposed.
    * @example
    * ```ts

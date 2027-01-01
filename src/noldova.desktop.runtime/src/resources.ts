@@ -356,7 +356,7 @@ export class Resources {
   public static readonly settingMarkScope: string = "desktop.mark";
   public static readonly readAllSettingValuesStatement: string = `SELECT name, scope_name, scope_id, device, value FROM setting_values WHERE scope_name <> '${Resources.settingMarkScope}'`;
   public static readonly markSettingStatement: string =
-    `INSERT INTO setting_values (name, scope_name, scope_id, device, value) SELECT ?, '${Resources.settingMarkScope}', '', ?, ? WHERE COALESCE((SELECT value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device = ?), ?) <> ? ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value`;
+    `INSERT INTO setting_values (name, scope_name, scope_id, device, value) SELECT ?, '${Resources.settingMarkScope}', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM json_each(?) AS same WHERE same.value IS (SELECT value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device = ?)) ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value`;
   public static readonly readSavedSettingStatement: string =
     `SELECT scope_name, value FROM setting_values WHERE name = ? AND scope_name IN ('', '${Resources.settingMarkScope}') AND scope_id = '' AND device = ?`;
   public static readonly settingsFromArgument: string = "--settings-from";
