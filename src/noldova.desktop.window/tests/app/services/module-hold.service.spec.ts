@@ -25,7 +25,7 @@ describe("ModuleHoldService", () => {
   let dialogs: string;
 
   const status = (id: string, dependencies: readonly string[], state: ModuleState = ModuleState.Active): ModuleStatus =>
-    new ModuleStatus(id, "0.0.1", id, `${id} for the specs.`, dependencies, new Map(), state, state === ModuleState.Blocked ? "The clock is off." : null, null, [], id === "clock" ? "clock.enabled" : null);
+    new ModuleStatus(id, "0.0.1", id, `${id} for the specs.`, dependencies, new Map(), state, state === ModuleState.Blocked ? "The clock is off." : null, state === ModuleState.Blocked ? "clock" : null, [], id === "clock" ? "clock.enabled" : null);
   const turn = (isOn: boolean): void =>
     bridge.publishEvent("desktop.settingsChanged", new SettingChange(new SettingKey(QualifiedName.parse("clock.enabled")), isOn, true).toJson());
   const held = (): string => {

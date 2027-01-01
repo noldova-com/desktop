@@ -212,6 +212,7 @@ describe("ConfirmationDialogComponent", () => {
     await first;
     const second = confirmations.confirmAsync(new Confirmation("Delete all?", "All are deleted.", "Delete all"), closing.signal);
     old.click();
+    confirmations.answer(true, question);
     const isStillAsked = !Object.isNull(confirmations.question());
     await replacedAsync(old);
     const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
