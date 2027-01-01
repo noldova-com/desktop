@@ -15,23 +15,21 @@ import { CloseRequestKind } from "../enums/close-request-kind.js";
 import type { KeptModuleText } from "../models/kept-module-text.js";
 import { SaveFailure } from "../models/save-failure.js";
 import { Resources } from "../resources.js";
+import { LastTextQuestion } from "./last-text-question.js";
 
 export class CloseCoordinator {
   private static readonly TEXT_CLEARED: symbol = Symbol();
 
   private readonly send: (requestId: string, kind: CloseRequestKind) => boolean;
   private readonly timeout: number;
+  private readonly last: LastTextQuestion;
   private readonly pending: Map<string, (canClose: boolean) => void> = new Map();
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private hasUnsavedTextValue: boolean = false;
   private keptValue: readonly KeptModuleText[] = [];
   private isAllKept: boolean = false;
-  private hasNewText: boolean = false;
-  private hasOutstandingText: boolean = false;
-  private saves: number = 0;
-  private keepings: number = 0;
-  private unconfirmedKeep: string | null = null;
   private textVersion: number = 0;
+  private reports: number = 0;
   private isKeptByTimeoutValue: boolean = false;
   private isAccepted: boolean = false;
   private failuresValue: readonly SaveFailure[] = [];
@@ -45,6 +43,7 @@ export class CloseCoordinator {
 
     this.send = send;
     this.timeout = timeout;
+    this.last = new LastTextQuestion(t => send(t, CloseRequestKind.Keep));
     this.question = undefined;
     this.decision = undefined;
   }
@@ -54,23 +53,19 @@ export class CloseCoordinator {
   }
 
   public get losesText(): boolean {
-    return this.hasUnsavedTextValue && (!this.isAllKept || !Object.isNull(this.unconfirmedKeep));
+    return this.last.isAsked ? !this.last.isConfirmed : this.hasUnsavedTextValue && !this.isAllKept;
   }
 
-  public get hasTextSinceSave(): boolean {
-    return this.hasUnsavedTextValue && this.hasNewText;
+  public get unacceptedLoss(): number | null {
+    return this.losesText && !this.isAccepted ? this.reports : null;
   }
 
-  public get losesTextSinceSave(): boolean {
-    return (this.hasOutstandingText || !Object.isNull(this.unconfirmedKeep)) && this.losesText && !this.isAccepted;
-  }
-
-  public get lossVersion(): number {
-    return this.textVersion;
+  public get isLastTextDue(): boolean {
+    return this.last.isDue;
   }
 
   public get kept(): readonly KeptModuleText[] {
-    return Object.isNull(this.unconfirmedKeep) ? this.keptValue : [];
+    return this.keptValue;
   }
 
   public get isKeptByTimeout(): boolean {
@@ -100,18 +95,11 @@ export class CloseCoordinator {
     return true;
   }
 
-  public acceptLoss(): void {
-    this.isAccepted = this.losesText;
-  }
-
-  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean, hasFailed?: boolean) => void {
+  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean) => void {
     const version = this.textVersion;
-    const keeping = ++this.keepings;
-    this.isAllKept = false;
-    return (texts, isComplete, hasFailed = false) => {
-      if (version !== this.textVersion || keeping !== this.keepings || !this.hasUnsavedTextValue)
+    return (texts, isComplete) => {
+      if (version !== this.textVersion || !this.hasUnsavedTextValue)
         return;
-      this.hasOutstandingText ||= hasFailed;
       this.keptValue = [...texts];
       this.isAllKept = isComplete;
     };
@@ -122,16 +110,10 @@ export class CloseCoordinator {
   }
 
   public requestAsync(kind: CloseRequestKind = CloseRequestKind.Close): Promise<boolean> {
-    if ((kind === CloseRequestKind.Close || kind === CloseRequestKind.Ask) && this.pending.size === 0 && Object.isUndefined(this.question)) {
+    if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question)) {
       this.forgetDecision();
       this.clearKept();
-      this.saves = 0;
-      this.unconfirmedKeep = null;
     }
-    if (kind === CloseRequestKind.Save && this.saves++ === 0)
-      this.hasOutstandingText = false;
-    if (kind === CloseRequestKind.Save || kind === CloseRequestKind.Keep)
-      this.hasNewText = false;
     this.failuresValue = [];
     const requestId = randomUUID();
     return new Promise<boolean>(resolve => {
@@ -142,23 +124,31 @@ export class CloseCoordinator {
       };
       this.timers.set(requestId, setTimeout(() => finish(this.allowTimeoutAsync()), this.timeout));
       this.pending.set(requestId, finish);
-      if (kind === CloseRequestKind.Keep)
-        this.unconfirmedKeep = requestId;
-      if (!this.send(requestId, kind)) {
-        this.confirmKeep(requestId);
+      if (!this.send(requestId, kind))
         finish(true);
-      }
     });
   }
 
+  public async askLastTextAsync(limit: number = this.timeout): Promise<void> {
+    this.clearKept();
+    await this.last.askAsync(limit, !this.hasUnsavedTextValue);
+  }
+
+  public forgetLastText(): void {
+    this.last.forget();
+  }
+
   public answer(requestId: unknown, isSaved: unknown, failures?: unknown): boolean {
+    if (this.last.answer(requestId, isSaved === true)) {
+      this.onReported();
+      return true;
+    }
     const finish = Object.isString(requestId) ? this.pending.get(requestId) : undefined;
     if (Object.isUndefined(finish) || !Object.isBoolean(isSaved))
       return false;
     this.isKeptByTimeoutValue = false;
     this.failuresValue = SaveFailure.listFrom(failures);
     finish(isSaved);
-    this.confirmKeep(requestId);
     return true;
   }
 
@@ -177,20 +167,12 @@ export class CloseCoordinator {
 
   private report(hasUnsavedText: boolean, reason?: symbol): void {
     this.hasUnsavedTextValue = hasUnsavedText;
-    this.hasNewText = hasUnsavedText;
-    this.hasOutstandingText = hasUnsavedText;
+    this.reports++;
+    this.last.noteChange();
     this.clearKept();
     this.forgetDecision();
     this.question?.abort(reason);
     this.onReported();
-  }
-
-  private confirmKeep(requestId: unknown): void {
-    if (this.unconfirmedKeep !== requestId)
-      return;
-    this.unconfirmedKeep = null;
-    if (this.hasUnsavedTextValue)
-      this.onReported();
   }
 
   private async allowTimeoutAsync(): Promise<boolean> {

@@ -597,22 +597,22 @@ describe("WindowComponent", () => {
     fixture.destroy();
   });
 
-  it("only keeps the unsaved texts before it answers, without asking or saving, when the app is about to end", async () => {
+  it.each([true, false])("keeps the unsaved texts and answers whether nothing is lost (%s), without asking or saving, when the app is about to end", async isKept => {
     const bridge = PreloadBridgeFixture.install();
     const fixture = TestBed.createComponent(WindowComponent);
     await fixture.whenStable();
     const confirm = vi.spyOn(TestBed.inject(CloseCheckService), "confirmWindowCloseAsync");
     const save = vi.spyOn(TestBed.inject(ClosingService), "saveAsync");
-    let keep: () => void = () => undefined;
+    let keep: (isKept: boolean) => void = () => undefined;
     const settle = vi.spyOn(TestBed.inject(UnsavedTextsService), "keepLastAsync").mockReturnValue(new Promise(resolve => {
       keep = resolve;
     }));
 
     bridge.requestClose("request", CloseRequestKind.Keep);
     const early = [...bridge.answers];
-    keep();
+    keep(isKept);
 
-    await vi.waitFor(() => expect(bridge.answers).toEqual(["request:true"]));
+    await vi.waitFor(() => expect(bridge.answers).toEqual([`request:${isKept}`]));
     expect([early, settle.mock.calls.length, confirm.mock.calls.length, save.mock.calls.length]).toEqual([[], 1, 0, 0]);
     fixture.destroy();
   });

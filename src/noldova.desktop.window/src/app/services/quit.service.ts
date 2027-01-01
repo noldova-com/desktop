@@ -41,10 +41,10 @@ export class QuitService {
   }
 
   private async answerAsync(choice: QuitChoice): Promise<void> {
-    const seenLosses = this.question()?.notice?.losses ?? [];
+    const number = this.question()?.number ?? 0;
     if (choice === QuitChoice.QuitNow)
       await this.unsaved.settleAsync();
-    await this.bridge.answerQuitAsync(choice, seenLosses);
+    await this.bridge.answerQuitAsync(choice, number);
   }
 
   private show(question: QuitQuestion | null): void {

@@ -89,25 +89,42 @@ describe("UnsavedTextsService", () => {
     expect([timers, calls]).toEqual([[0, 0, 1, 0], [handed("Ship it.", true)]]);
   });
 
-  it("waits for the last copy however long it takes, also while an older one is still written", async () => {
+  it("waits for the last copy however long it takes, reads the texts again after it, and says whether all are kept", async () => {
     let text = "Ship";
     service.register("notes", () => new KeptText("plan", "Your note “Plan”", text));
     const answers: ((isKept: boolean) => void)[] = [];
-    for (let count = 0; count < 2; count++)
+    for (let count = 0; count < 3; count++)
       bridge.keepAnswers.push(new Promise(resolve => answers.push(resolve)));
     void service.settleAsync();
-    text = "Ship it.";
-    let isDone = false;
-    const last = service.keepLastAsync().then(() => {
-      isDone = true;
+    let isKept: boolean | null = null;
+    const last = service.keepLastAsync().then(t => {
+      isKept = t;
     });
     answers[0]?.(true);
     await vi.advanceTimersByTimeAsync(10_000);
-    const early = isDone;
-    answers[1]?.(false);
+    const early = isKept;
+    text = "Ship it.";
+    answers[1]?.(true);
+    await vi.waitFor(() => expect(bridge.textCalls.length).toBe(3));
+    const between = isKept;
+    answers[2]?.(true);
     await last;
 
-    expect([early, isDone, bridge.textCalls.length]).toEqual([false, true, 2]);
+    expect([early, between, isKept, bridge.textCalls.at(-1)]).toEqual([null, null, true, handed("Ship it.", true)]);
+  });
+
+  it("writes the last copy again though nothing changed, and says no when it fails, a text can't be read, or yes without any", async () => {
+    const empty = await service.keepLastAsync();
+    const release = service.register("notes", readPlan);
+    await service.settleAsync();
+    bridge.keepAnswers.push(Promise.resolve(false));
+    const failed = await service.keepLastAsync();
+    const kept = await service.keepLastAsync();
+    service.register("tasks", null);
+    const unreadable = await service.keepLastAsync();
+    release(false);
+
+    expect([empty, failed, kept, unreadable]).toEqual([true, false, true, false]);
   });
 
   it("stops with the window, and keeps one timer for two saves at once", () => {

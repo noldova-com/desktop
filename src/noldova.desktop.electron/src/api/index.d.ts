@@ -221,7 +221,7 @@ export declare enum CloseRequestKind {
   Save = "Save",
 
   /**
-   * The app is about to end: only keep the unsaved texts on the device, as they are now.
+   * The app is about to end: only keep the unsaved texts on the device and answer whether none would be lost.
    */
   Keep = "Keep"
 }
@@ -557,34 +557,19 @@ export interface IQuitWatchHost {
   describeFailures(failures: readonly SaveFailure[]): QuitNotice;
 
   /**
-   * Whether going on now loses text that was typed after its window had saved, isn't kept on the device and isn't what the
-   * person agreed to lose.
+   * Gives a question its number, by which an answer says which question the person saw.
    *
-   * @returns Whether such text is lost.
+   * @returns A number that no earlier question had.
    * @example
    * ```ts
    * import type { IQuitWatchHost } from "@noldova/desktop.electron";
    *
-   * export function mustAsk(host: IQuitWatchHost): boolean {
-   *   return host.losesNewText();
+   * export function next(host: IQuitWatchHost): number {
+   *   return host.numberQuestion();
    * }
    * ```
    */
-  losesNewText(): boolean;
-
-  /**
-   * Notes that the person agreed to lose the text that would be lost now.
-   *
-   * @example
-   * ```ts
-   * import type { IQuitWatchHost } from "@noldova/desktop.electron";
-   *
-   * export function agree(host: IQuitWatchHost): void {
-   *   host.acceptLoss();
-   * }
-   * ```
-   */
-  acceptLoss(): void;
+  numberQuestion(): number;
 
   /**
    * Finds the open window that tells the person, without opening one.
@@ -687,7 +672,7 @@ export interface IQuitHost {
   askAllAsync(): Promise<QuitRefusal | null>;
 
   /**
-   * Asks every open window to save, without asking its documents again, and again a window whose person typed after its save, twice more at most.
+   * Asks every open window to save, without asking its documents again.
    *
    * @returns A promise of `null` when every window saved, or of the windows that keep Noldova Desktop Sample open and why.
    * @example
@@ -702,50 +687,21 @@ export interface IQuitHost {
   saveAllAsync(): Promise<QuitRefusal | null>;
 
   /**
-   * Asks every window with unsaved text to keep it on the device as it is now, and lets no window take input until {@link IQuitHost.stay}.
+   * Asks every open window to keep its unsaved texts on the device as they are now and to answer whether none would be lost, and
+   * lets no window take input until {@link IQuitHost.stay}. Only these answers count from then on.
    *
-   * @returns A promise of `null` when Noldova Desktop Sample may exit, or of the windows that keep it open and why.
-   * @example
-   * ```ts
-   * import type { IQuitHost, QuitRefusal } from "@noldova/desktop.electron";
-   *
-   * export function keepAsync(host: IQuitHost): Promise<QuitRefusal | null> {
-   *   return host.keepTextsAsync();
-   * }
-   * ```
-   */
-  keepTextsAsync(): Promise<QuitRefusal | null>;
-
-  /**
-   * Whether exiting now loses text that was typed after its window had saved and isn't kept on the device.
-   *
-   * @returns Whether such text is lost.
+   * @param isNow Whether the person chose to quit now, which waits a few seconds at most for an answer.
+   * @returns A promise that settles once every window answered or its time is over.
    * @example
    * ```ts
    * import type { IQuitHost } from "@noldova/desktop.electron";
    *
-   * export function mustAsk(host: IQuitHost): boolean {
-   *   return host.losesNewText();
+   * export function askAsync(host: IQuitHost): Promise<void> {
+   *   return host.askLastTextsAsync(true);
    * }
    * ```
    */
-  losesNewText(): boolean;
-
-  /**
-   * Asks every window with unsaved text to keep it on the device as it is now, as before the person's "Quit now" ends the
-   * app, waiting a few seconds at most.
-   *
-   * @returns A promise that settles once the windows answered or the time is over.
-   * @example
-   * ```ts
-   * import type { IQuitHost } from "@noldova/desktop.electron";
-   *
-   * export function keepAsync(host: IQuitHost): Promise<void> {
-   *   return host.keepTextsNowAsync();
-   * }
-   * ```
-   */
-  keepTextsNowAsync(): Promise<void>;
+  askLastTextsAsync(isNow: boolean): Promise<void>;
 
   /**
    * Asks the runtime to stop unless another client uses it, which keeps it running with its work.
@@ -1068,7 +1024,7 @@ export declare class QuitNotice {
   public readonly losesText: boolean;
 
   /**
-   * What ending it now loses, one name for each loss, so that an answer can say which losses the person saw; never shown.
+   * A name for each loss the person hasn't agreed to yet, for the app alone: no form for the window has it.
    */
   public readonly losses: readonly string[];
 
@@ -1079,7 +1035,7 @@ export declare class QuitNotice {
    * @param paragraphs The text, one paragraph each.
    * @param quitText The text of the button that ends it now.
    * @param losesText Whether ending it now loses something that isn't saved.
-   * @param losses A name for each loss; when left out, the notice's words stand for what it loses.
+   * @param losses A name for each loss the person hasn't agreed to yet; none when left out.
    * @example
    * ```ts
    * import { QuitNotice } from "@noldova/desktop.electron";
@@ -1124,23 +1080,9 @@ export declare class QuitNotice {
     isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[], losses?: readonly string[]): QuitNotice;
 
   /**
-   * Returns whether a person who saw some losses saw every loss of this notice.
-   *
-   * @param losses The losses of the notice the person answered; anything but a list stands for none.
-   * @returns Whether each of this notice's losses is among them.
-   * @example
-   * ```ts
-   * import { QuitNotice } from "@noldova/desktop.electron";
-   *
-   * export const isCovered: boolean = QuitNotice.ofWait(true, true, [], ["main 2"]).isCoveredBy(["main 1"]);
-   * ```
-   */
-  public isCoveredBy(losses: unknown): boolean;
-
-  /**
    * Returns the form the window receives.
    *
-   * @returns The `title`, `paragraphs`, `quitText`, `losesText` and `losses` fields.
+   * @returns The `title`, `paragraphs`, `quitText` and `losesText` fields.
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
@@ -1177,12 +1119,18 @@ export declare class QuitQuestion {
   public readonly notice: QuitNotice | null;
 
   /**
+   * The number of the question, by which an answer says which one the person saw.
+   */
+  public readonly number: number;
+
+  /**
    * Creates the question.
    *
    * @param descriptions The work in progress.
    * @param isWaiting Whether the person chose to wait.
    * @param isUpdate Whether Noldova Desktop Sample asks before it stops for an update.
    * @param notice Why it isn't closed yet, or `null`, the default, for the question about work.
+   * @param number The number of the question, by which an answer says which one the person saw; 0 when left out.
    * @example
    * ```ts
    * import { QuitQuestion } from "@noldova/desktop.electron";
@@ -1190,7 +1138,7 @@ export declare class QuitQuestion {
    * export const question: QuitQuestion = new QuitQuestion(["Indexing the project"], false, false);
    * ```
    */
-  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice?: QuitNotice | null);
+  public constructor(descriptions: readonly string[], isWaiting: boolean, isUpdate: boolean, notice?: QuitNotice | null, number?: number);
 
   /**
    * Returns the form the window receives.
@@ -2703,6 +2651,11 @@ export declare class QuitWatch {
   public get losesText(): boolean;
 
   /**
+   * Whether everything that would be lost now was named by the question the person last answered with `QuitNow`.
+   */
+  public get losesOnlyWhatWasAgreed(): boolean;
+
+  /**
    * Aborts once the person ended the wait.
    */
   public get signal(): AbortSignal;
@@ -2737,8 +2690,7 @@ export declare class QuitWatch {
   public hurry(): void;
 
   /**
-   * Shows the notice again when what it says is no longer true, such as once a window saved its text, it is kept on the device or the person typed more, also
-   * the notice about what couldn't be saved; without a shown notice it does nothing.
+   * Shows the notice again when what it says is no longer true, such as once a window saved its text or it is kept on the device; without a shown notice it does nothing.
    *
    * @example
    * ```ts
@@ -2782,7 +2734,7 @@ export declare class QuitWatch {
   public send(): AbortSignal;
 
   /**
-   * Shows the notice at once instead of after the limit; a shown one stays, and once the person ended the wait it does nothing.
+   * Shows the notice at once instead of after the limit, or brings a shown one up to date; once the person ended the wait it does nothing.
    *
    * @example
    * ```ts
@@ -2861,9 +2813,9 @@ export declare class QuitWatch {
    *
    * @param prompt The window that answered.
    * @param choice The answer.
-   * @param seenLosses The losses of the notice the person answered; left out, the answer is to the shown one.
+   * @param number The number of the question the person answered; left out, it is the shown one.
    * @returns Whether it was taken: `false` for another window, no shown notice, an answer other than `QuitNow` and `Cancel`, or
-   * a `QuitNow` to an earlier notice when more is lost now than that one said.
+   * a `QuitNow` to an earlier question while something would be lost.
    * @example
    * ```ts
    * import { type IQuitPrompt, QuitChoice, type QuitWatch } from "@noldova/desktop.electron";
@@ -2873,7 +2825,7 @@ export declare class QuitWatch {
    * }
    * ```
    */
-  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean;
+  public answer(prompt: IQuitPrompt, choice: unknown, number?: unknown): boolean;
 
   /**
    * Counts the close of the window that shows the notice as Cancel; another window is ignored.
@@ -3058,7 +3010,7 @@ export declare class QuitFlow implements ICloseGuard {
    *
    * @param prompt The window that answered.
    * @param choice The answer.
-   * @param seenLosses The losses of the notice the person answered; left out, the answer is to the shown one.
+   * @param number The number of the question the person answered; left out, it is the shown one.
    * @returns Whether it was taken.
    * @example
    * ```ts
@@ -3069,7 +3021,7 @@ export declare class QuitFlow implements ICloseGuard {
    * }
    * ```
    */
-  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean;
+  public answer(prompt: IQuitPrompt, choice: unknown, number?: unknown): boolean;
 }
 
 /**
@@ -11505,21 +11457,15 @@ export declare class CloseCoordinator {
   public get losesText(): boolean;
 
   /**
-   * Whether the page reported unsaved text after it was last asked to save or keep it, and still has it.
+   * Names what ending the page now loses, by how many times the page reported its unsaved text; `null` when nothing is lost or the
+   * person agreed to lose it.
    */
-  public get hasTextSinceSave(): boolean;
+  public get unacceptedLoss(): number | null;
 
   /**
-   * Whether ending the page now loses unsaved text it reported after the first save of this close began, or whose last copy
-   * couldn't be written to the device, and which the person didn't agree to lose.
+   * Whether the page was not asked for its last text yet, or reported something after it answered.
    */
-  public get losesTextSinceSave(): boolean;
-
-  /**
-   * A number that changes whenever the window's unsaved text counts as another one: with each report, and with each close
-   * that starts. Together with the window's key it names the text that would be lost.
-   */
-  public get lossVersion(): number;
+  public get isLastTextDue(): boolean;
 
   /**
    * The page's unsaved texts kept on the device since the newest close began; none once the page reports its unsaved text again.
@@ -11591,11 +11537,10 @@ export declare class CloseCoordinator {
   public setUnsavedText(value: unknown): boolean;
 
   /**
-   * Begins keeping the page's unsaved texts on the device. Until that is settled, an earlier copy no longer counts as all of
-   * the page's unsaved text.
+   * Begins keeping the page's unsaved texts on the device.
    *
-   * @returns Records what is kept, whether that is all of the page's unsaved text, once it's on the disk, and whether writing it
-   * failed; it does nothing when the page reported its unsaved text again or a newer copy was begun meanwhile.
+   * @returns Records what is kept, and whether that is all of the page's unsaved text, once it's on the disk; it does nothing when the page
+   * reported its unsaved text again meanwhile.
    * @example
    * ```ts
    * import type { CloseCoordinator, KeptModuleText } from "@noldova/desktop.electron";
@@ -11607,21 +11552,7 @@ export declare class CloseCoordinator {
    * }
    * ```
    */
-  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean, hasFailed?: boolean) => void;
-
-  /**
-   * Notes that the person agreed to lose the text that would be lost now, until the page reports its unsaved text again.
-   *
-   * @example
-   * ```ts
-   * import type { CloseCoordinator } from "@noldova/desktop.electron";
-   *
-   * export function agree(coordinator: CloseCoordinator): void {
-   *   coordinator.acceptLoss();
-   * }
-   * ```
-   */
-  public acceptLoss(): void;
+  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean) => void;
 
   /**
    * Takes one text out of {@link CloseCoordinator.kept}, because its module saved it.
@@ -11654,6 +11585,38 @@ export declare class CloseCoordinator {
    * ```
    */
   public requestAsync(kind?: CloseRequestKind): Promise<boolean>;
+
+  /**
+   * Asks the page to keep its unsaved texts as they are now and to answer whether none would be lost. What it kept and reported before
+   * counts no more; without an answer in time its text would be lost.
+   *
+   * @param limit How long to wait, in milliseconds; the coordinator's own time limit when left out.
+   * @returns A promise that settles once the page answered the newest such question or its time is over.
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export async function canEndAsync(coordinator: CloseCoordinator): Promise<boolean> {
+   *   await coordinator.askLastTextAsync();
+   *   return !coordinator.losesText;
+   * }
+   * ```
+   */
+  public askLastTextAsync(limit?: number): Promise<void>;
+
+  /**
+   * Goes on as before {@link CloseCoordinator.askLastTextAsync}, because the app doesn't end.
+   *
+   * @example
+   * ```ts
+   * import type { CloseCoordinator } from "@noldova/desktop.electron";
+   *
+   * export function goOn(coordinator: CloseCoordinator): void {
+   *   coordinator.forgetLastText();
+   * }
+   * ```
+   */
+  public forgetLastText(): void;
 
   /**
    * Takes the window's answer to a request.
@@ -12266,22 +12229,6 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public saveAsync(): Promise<boolean>;
-
-  /**
-   * Asks the page to keep its unsaved texts on the device as they are now, without saving them. A page that has crashed counts as done
-   * at once. A five-second timeout with text that isn't kept requires consent to close.
-   *
-   * @returns A promise of whether the window may close.
-   * @example
-   * ```ts
-   * import type { OpenWindow } from "@noldova/desktop.electron";
-   *
-   * export function keepAsync(open: OpenWindow): Promise<boolean> {
-   *   return open.keepTextsAsync();
-   * }
-   * ```
-   */
-  public keepTextsAsync(): Promise<boolean>;
 
   /**
    * Whether the person is already told why this window isn't closed yet, as {@link ICloseGuard.coverAsync} says.

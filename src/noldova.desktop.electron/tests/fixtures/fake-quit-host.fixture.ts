@@ -20,14 +20,13 @@ export class FakeQuitHost implements IQuitHost {
   public readonly asks: (QuitRefusal | null)[] = [];
   public readonly saves: (QuitRefusal | null)[] = [];
   public readonly busy: boolean[] = [];
-  public readonly keeps: (QuitRefusal | null)[] = [];
-  public readonly losses: boolean[] = [];
+  public readonly lastAsks: boolean[] = [];
+  public readonly lossesAfterAsks: (readonly string[])[] = [];
   public prompt: IQuitPrompt | null = null;
   public isLastWindow: boolean = true;
   public keepsRunning: boolean = false;
   public hasExited: boolean = false;
   public stays: number = 0;
-  public kept: number = 0;
   public stopsAnyway: boolean = false;
   public saving: Promise<void> = Promise.resolve();
   public stopping: Promise<void> = Promise.resolve();
@@ -55,18 +54,12 @@ export class FakeQuitHost implements IQuitHost {
     return this.saves.shift() ?? null;
   }
 
-  public keepTextsAsync(): Promise<QuitRefusal | null> {
-    this.kept++;
-    return Promise.resolve(this.keeps.shift() ?? null);
-  }
-
-  public keepTextsNowAsync(): Promise<void> {
-    this.kept++;
+  public askLastTextsAsync(isNow: boolean): Promise<void> {
+    this.lastAsks.push(isNow);
+    const losses = this.lossesAfterAsks.shift();
+    if (!Object.isUndefined(losses))
+      this.watched.losses = losses;
     return Promise.resolve();
-  }
-
-  public losesNewText(): boolean {
-    return this.losses.shift() ?? false;
   }
 
   public async stopAsync(policy: StopPolicy, withdrawn: AbortSignal, ended: AbortSignal): Promise<StopResult> {

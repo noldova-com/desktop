@@ -1568,10 +1568,10 @@ export class Resources {
   public static readonly isWaitingField: string = "isWaiting";
   public static readonly isUpdateField: string = "isUpdate";
   public static readonly noticeField: string = "notice";
+  public static readonly numberField: string = "number";
   public static readonly paragraphsField: string = "paragraphs";
   public static readonly quitTextField: string = "quitText";
   public static readonly losesTextField: string = "losesText";
-  public static readonly lossesField: string = "losses";
   public static readonly quitTitle: string = "Work is still running";
   public static readonly quitHint: string = "Wait for it to finish, or stop it now.";
   public static readonly quitWaitingTitle: string = "Waiting for the work to finish";

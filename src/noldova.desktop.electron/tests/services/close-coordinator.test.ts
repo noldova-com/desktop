@@ -307,107 +307,6 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
-  public async knowsTextReportedSinceItsNewestSaveUntilThatIsClearedKeptOrGivenUp(): Promise<void> {
-    const coordinator = new CloseCoordinator(() => true, 1);
-    const states: string[] = [];
-    const note = (): number => states.push(`${coordinator.hasTextSinceSave} ${coordinator.losesTextSinceSave}`);
-    coordinator.onUnsavedTextTimeout(() => Promise.resolve(true));
-    coordinator.setUnsavedText(true);
-    note();
-    await coordinator.requestAsync(CloseRequestKind.Save);
-    note();
-    coordinator.setUnsavedText(true);
-    note();
-    coordinator.startKeeping()([], true);
-    note();
-    const kept = await coordinator.requestAsync(CloseRequestKind.Keep);
-    note();
-    coordinator.setUnsavedText(true);
-    const givenUp = await coordinator.requestAsync(CloseRequestKind.Keep);
-    note();
-    coordinator.setUnsavedText(false);
-    note();
-
-    Assert.areEqual("true true,false false,true true,true false,false false,false false,false false", states.join(","));
-    Assert.isTrue(kept && givenUp);
-  }
-
-  @TestMethod
-  public async losesTextReportedAfterTheFirstSaveAlsoOnceALaterSaveLeftItUntilThePersonAgrees(): Promise<void> {
-    const coordinator = new CloseCoordinator(() => false, 1);
-    const states: string[] = [];
-    const note = (): number => states.push(`${coordinator.hasTextSinceSave} ${coordinator.losesTextSinceSave}`);
-    coordinator.setUnsavedText(true);
-    await coordinator.requestAsync(CloseRequestKind.Save);
-    note();
-    coordinator.setUnsavedText(true);
-    await coordinator.requestAsync(CloseRequestKind.Save);
-    note();
-    coordinator.acceptLoss();
-    note();
-    coordinator.setUnsavedText(true);
-    note();
-    await coordinator.requestAsync(CloseRequestKind.Ask);
-    await coordinator.requestAsync(CloseRequestKind.Save);
-    note();
-
-    Assert.areEqual("false false,false true,false false,true true,false false", states.join(","));
-  }
-
-  @TestMethod
-  public async countsAnOlderCopyAsNoLongerCompleteWhileANewerOneIsWrittenOrOnceThatFailed(): Promise<void> {
-    const coordinator = new CloseCoordinator(() => false, 1);
-    const states: string[] = [];
-    const note = (): number => states.push(`${coordinator.losesText} ${coordinator.losesTextSinceSave}`);
-    coordinator.setUnsavedText(true);
-    await coordinator.requestAsync(CloseRequestKind.Save);
-    coordinator.startKeeping()([], true);
-    note();
-    const older = coordinator.startKeeping();
-    const newer = coordinator.startKeeping();
-    note();
-    older([], true);
-    note();
-    newer([], false, true);
-    note();
-    coordinator.startKeeping()([], true);
-    note();
-
-    Assert.areEqual("false false,true false,true false,true true,false false", states.join(","));
-  }
-
-  @TestMethod
-  public async countsNoCopyUntilThePageConfirmedTheLastRequestToKeepItsTexts(): Promise<void> {
-    const ids: string[] = [];
-    const coordinator = new CloseCoordinator(t => ids.push(t) > 0, 1);
-    const gone = new CloseCoordinator(() => false, 1);
-    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
-    const states: string[] = [];
-    const note = (): number => states.push(`${coordinator.losesText} ${coordinator.losesTextSinceSave} ${coordinator.kept.length}`);
-    let asked = 0;
-    let told = 0;
-    coordinator.onUnsavedTextTimeout(() => Promise.resolve(++asked === 0));
-    coordinator.setUnsavedText(true);
-    gone.setUnsavedText(true);
-    coordinator.onTextReported(() => told++);
-    await coordinator.requestAsync(CloseRequestKind.Save);
-    coordinator.startKeeping()([plan], true);
-    gone.startKeeping()([plan], true);
-    note();
-    const canClose = await coordinator.requestAsync(CloseRequestKind.Keep);
-    note();
-    const keeping = coordinator.requestAsync(CloseRequestKind.Keep);
-    const isLate = coordinator.answer(ids[1], true);
-    note();
-    coordinator.answer(ids[2], true);
-    note();
-
-    Assert.areEqual("false false 1,true true 0,true true 0,false false 1", states.join(","));
-    Assert.areEqual("false 1 false true 1", `${canClose} ${asked} ${isLate} ${await keeping} ${told}`);
-    Assert.areEqual("true false", `${await gone.requestAsync(CloseRequestKind.Keep)} ${gone.losesText}`);
-  }
-
-  @TestMethod
   public async holdsOnlyAPendingRequest(): Promise<void> {
     const requestIds: string[] = [];
     const coordinator = new CloseCoordinator(t => requestIds.push(t) > 0, 60000);
@@ -448,5 +347,56 @@ export class CloseCoordinatorTests {
     coordinator.release();
 
     Assert.areEqual("false,true,false", reported.join(","));
+  }
+
+  @TestMethod
+  public async countsOnlyTheAnswerToTheLastQuestionWhateverThePageReportedOrKeptBefore(): Promise<void> {
+    const sent: string[] = [];
+    const coordinator = new CloseCoordinator((t, u) => sent.push(`${u} ${t}`) > 0, 50);
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    const states: string[] = [];
+    const note = (): number => states.push(`${coordinator.losesText} ${coordinator.unacceptedLoss} ${coordinator.isLastTextDue} ${coordinator.kept.length}`);
+    const idOf = (index: number): string => sent[index]?.split(" ")[1] ?? String.empty;
+    let told = 0;
+    coordinator.setUnsavedText(true);
+    const settle = coordinator.startKeeping();
+    coordinator.startKeeping()([plan], true);
+    coordinator.onTextReported(() => told++);
+    note();
+    const first = coordinator.askLastTextAsync(60_000);
+    settle([plan], true);
+    note();
+    const second = coordinator.askLastTextAsync(60_000);
+    const isOldTaken = coordinator.answer(idOf(0), true);
+    note();
+    coordinator.startKeeping()([plan], true);
+    const isTaken = coordinator.answer(idOf(1), true);
+    await Promise.all([first, second]);
+    note();
+    coordinator.setUnsavedText(true);
+    note();
+    await coordinator.askLastTextAsync(1);
+    note();
+    const isLateTaken = coordinator.answer(idOf(2), true);
+    note();
+    coordinator.forgetLastText();
+    coordinator.setUnsavedText(false);
+    note();
+
+    Assert.areEqual("false null true 1,true 1 false 0,true 1 false 0,false null false 1,true 2 true 0,true 2 false 0,true 2 true 0,false null true 0", states.join(","));
+    Assert.areEqual("false true true 4", `${isOldTaken} ${isTaken} ${isLateTaken} ${told}`);
+    Assert.isTrue(sent.every(t => t.startsWith("Keep ")));
+  }
+
+  @TestMethod
+  @TestData(false, "false")
+  @TestData(true, "true")
+  public async losesTheTextOfAPageThatCannotBeAskedOnlyWhenItReportedSome(hasText: boolean, losesText: string): Promise<void> {
+    const coordinator = new CloseCoordinator(() => false, 50);
+    coordinator.setUnsavedText(hasText);
+
+    await coordinator.askLastTextAsync();
+
+    Assert.areEqual(losesText, String(coordinator.losesText));
   }
 }

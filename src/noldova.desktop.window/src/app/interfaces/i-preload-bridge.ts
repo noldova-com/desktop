@@ -76,7 +76,7 @@ export interface IPreloadBridge {
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   onUpdateFailure(listener: (reason: unknown) => void): () => void;
   notifyQuitShown(): void;
-  answerQuit(choice: string, seenLosses: readonly string[]): Promise<boolean>;
+  answerQuit(choice: string, number: number): Promise<boolean>;
   readTrayAvailable(): Promise<unknown>;
   onTrayAvailable(listener: (isAvailable: unknown) => void): () => void;
   readNotificationsBlocked(): Promise<unknown>;

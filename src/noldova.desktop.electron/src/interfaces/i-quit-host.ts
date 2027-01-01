@@ -19,9 +19,7 @@ export interface IQuitHost {
   isLast(prompt: IQuitPrompt): boolean;
   askAllAsync(): Promise<QuitRefusal | null>;
   saveAllAsync(): Promise<QuitRefusal | null>;
-  keepTextsAsync(): Promise<QuitRefusal | null>;
-  keepTextsNowAsync(): Promise<void>;
-  losesNewText(): boolean;
+  askLastTextsAsync(isNow: boolean): Promise<void>;
   stopAsync(policy: StopPolicy, withdrawn: AbortSignal, ended: AbortSignal): Promise<StopResult>;
   stay(): void;
   findPromptAsync(): Promise<IQuitPrompt | null>;

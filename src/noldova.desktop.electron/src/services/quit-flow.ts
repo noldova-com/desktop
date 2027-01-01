@@ -28,6 +28,8 @@ export class QuitFlow implements ICloseGuard {
   private refusal: QuitRefusal | null = null;
   private watch: QuitWatch | undefined;
   private shutdown: NodeJS.Timeout | undefined;
+  private asking: number = 0;
+  private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly closes: Map<IQuitPrompt, QuitWatch> = new Map();
 
   public constructor(host: IQuitHost, asker: QuitCoordinator) {
@@ -97,7 +99,11 @@ export class QuitFlow implements ICloseGuard {
   }
 
   public refresh(prompt: IQuitPrompt): void {
-    this.watch?.refresh();
+    if (this.asking === 0) {
+      this.watch?.refresh();
+      this.changed.resolve();
+      this.changed = Promise.withResolvers<void>();
+    }
     this.closes.get(prompt)?.refresh();
   }
 
@@ -105,8 +111,8 @@ export class QuitFlow implements ICloseGuard {
     return await (this.watch ?? this.closes.get(prompt))?.coverAsync(signal) ?? false;
   }
 
-  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean {
-    return (this.watch ?? this.closes.get(prompt))?.answer(prompt, choice, seenLosses) ?? false;
+  public answer(prompt: IQuitPrompt, choice: unknown, number?: unknown): boolean {
+    return (this.watch ?? this.closes.get(prompt))?.answer(prompt, choice, number) ?? false;
   }
 
   private async runAsync(): Promise<QuitAnswer | null> {
@@ -121,11 +127,11 @@ export class QuitFlow implements ICloseGuard {
       watch.hurry();
     watch.start();
     try {
-      const chosen = watch.whenChosenAsync().then(t => this.obeyAsync(t));
+      const chosen = watch.whenChosenAsync().then(t => this.obeyAsync(t, watch));
       return await Promise.race([this.finishAsync(watch, chosen), chosen]);
     }
     finally {
-      watch.end();
+      this.watch.end();
       this.watch = undefined;
     }
   }
@@ -140,31 +146,41 @@ export class QuitFlow implements ICloseGuard {
     this.shutdown = undefined;
   }
 
-  private async obeyAsync(choice: QuitChoice): Promise<QuitAnswer | null> {
+  private async obeyAsync(choice: QuitChoice, answered: QuitWatch): Promise<QuitAnswer | null> {
+    let watch = answered;
     let chosen = choice;
     while (chosen === QuitChoice.QuitNow) {
-      await this.host.keepTextsNowAsync();
-      if (!this.host.losesNewText()) {
-        await this.host.exitNowAsync();
-        return null;
+      await this.askLastTextsAsync(true);
+      if (!watch.losesOnlyWhatWasAgreed) {
+        watch = this.host.watch(null);
+        this.watch = watch;
+        if (!await this.agreeAsync(watch, true)) {
+          chosen = await watch.whenChosenAsync();
+          continue;
+        }
       }
-      chosen = await this.askAboutLossAsync();
+      await this.host.exitNowAsync();
+      return null;
     }
     this.host.stay();
     return QuitAnswer.Stayed;
   }
 
-  private async askAboutLossAsync(): Promise<QuitChoice> {
-    const watch = this.host.watch(null);
-    this.watch = watch;
-    watch.tellNow();
-    const cleared = watch.whenNothingIsLostAsync().then(() => QuitChoice.QuitNow);
-    try {
-      return await Promise.race([watch.whenChosenAsync(), cleared]);
+  private async askLastTextsAsync(isNow: boolean): Promise<void> {
+    this.asking++;
+    await this.host.askLastTextsAsync(isNow);
+    this.asking--;
+  }
+
+  private async agreeAsync(watch: QuitWatch, isNow: boolean): Promise<boolean> {
+    while (!watch.isChosen && !watch.losesOnlyWhatWasAgreed) {
+      const { promise } = this.changed;
+      watch.tellNow();
+      await Promise.race([watch.whenChosenAsync(), promise]);
+      if (!watch.isChosen)
+        await this.askLastTextsAsync(isNow);
     }
-    finally {
-      watch.end();
-    }
+    return !watch.isChosen;
   }
 
   private async finishAsync(watch: QuitWatch, chosen: Promise<QuitAnswer | null>): Promise<QuitAnswer | null> {
@@ -188,25 +204,11 @@ export class QuitFlow implements ICloseGuard {
         return this.refusal.answer;
       await this.stopAsync(outcome === QuitOutcome.StopWork ? StopPolicy.StopWork : StopPolicy.IfIdle, watch);
     }
-    this.refusal = await this.keepTextsAsync(watch);
-    if (watch.isChosen)
+    if (!watch.isChosen)
+      await this.askLastTextsAsync(false);
+    if (!await this.agreeAsync(watch, false))
       return await chosen;
-    if (!Object.isNull(this.refusal)) {
-      this.host.stay();
-      return this.refusal.answer;
-    }
     this.host.exit();
-    return null;
-  }
-
-  private async keepTextsAsync(watch: QuitWatch): Promise<QuitRefusal | null> {
-    while (!watch.isChosen) {
-      const refusal = await this.host.keepTextsAsync();
-      if (!Object.isNull(refusal) || !this.host.losesNewText())
-        return refusal;
-      watch.tellNow();
-      await watch.whenNothingIsLostAsync();
-    }
     return null;
   }
 

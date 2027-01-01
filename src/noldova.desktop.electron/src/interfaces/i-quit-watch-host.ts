@@ -15,8 +15,7 @@ export interface IQuitWatchHost {
   isLeftToPerson(): boolean;
   describeWait(): QuitNotice;
   describeFailures(failures: readonly SaveFailure[]): QuitNotice;
-  losesNewText(): boolean;
-  acceptLoss(): void;
+  numberQuestion(): number;
   findPrompt(): IQuitPrompt | null;
   askWithoutWindowAsync(notice: QuitNotice, signal: AbortSignal): Promise<QuitChoice>;
 }

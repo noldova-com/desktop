@@ -57,6 +57,67 @@ export class QuitFlowTests {
   }
 
   @TestMethod
+  @TestData("changes", "null", "exit", "false,false")
+  @TestData("QuitNow", "null", "exit now", "false,true")
+  @TestData("Cancel", "Stayed", "", "false")
+  public async asksAtOnceWhatWouldBeLostBeforeItExits(then: string, answer: string, end: string, asks: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.lossesAfterAsks.push(["a 1"]);
+    const flow = QuitFlowTests.create(host, null);
+
+    const quit = flow.quitAsync();
+    await Condition.waitAsync(() => prompt.shown.length === 1);
+    if (then === "changes") {
+      host.lossesAfterAsks.push([]);
+      flow.refresh(prompt);
+    }
+    else
+      flow.answer(prompt, then, 1);
+
+    Assert.areEqual(answer, String(await quit));
+    Assert.areEqual(["ask,save,stop IfIdle", end].filter(t => t.length > 0).join(","), host.calls.join(","));
+    Assert.areEqual(`${asks} ${then === "Cancel" ? 1 : 0}`, `${host.lastAsks.join(",")} ${host.stays}`);
+  }
+
+  @TestMethod
+  @TestData("Cancel", "Stayed", "", "true")
+  @TestData("QuitNow", "null", "exit now", "true,true")
+  @TestData("changes", "null", "exit now", "true,true")
+  public async asksOnceMoreWhenQuitNowWouldLoseWhatItsQuestionDidNotName(then: string, answer: string, end: string, asks: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.stopping = new Promise<void>(() => undefined);
+    host.lossesAfterAsks.push(["a 1"]);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const flow = QuitFlowTests.create(host, null);
+      const quit = flow.quitAsync();
+      await Condition.waitAsync(() => host.calls.includes("stop IfIdle"));
+      mock.timers.tick(2_000);
+      flow.answer(prompt, QuitChoice.QuitNow, 1);
+      await Condition.waitAsync(() => prompt.shown.length === 3);
+      const isOpen = !host.calls.includes("exit now");
+      if (then === "changes") {
+        host.lossesAfterAsks.push([]);
+        flow.refresh(prompt);
+      }
+      else
+        flow.answer(prompt, then, 2);
+
+      Assert.areEqual(answer, String(await quit));
+      Assert.isTrue(isOpen);
+      Assert.areEqual(["ask,save,stop IfIdle", end].filter(t => t.length > 0).join(","), host.calls.join(","));
+      Assert.areEqual(`${asks} ${then === "Cancel" ? 1 : 0}`, `${host.lastAsks.join(",")} ${host.stays}`);
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   @TestData("save again")
   @TestData("stop again")
   public async letsThePersonEndAQuitThatWaitsAfterTheQuestionAboutWork(step: string): Promise<void> {
@@ -733,80 +794,6 @@ export class QuitFlowTests {
     Assert.areEqual("none", prompt.shown.at(-1));
     Assert.areEqual(keepsRunning, await flow.canCloseAsync(prompt));
     Assert.areEqual(keepsRunning ? "prompt" : "quit", host.calls.at(-1));
-  }
-
-  @TestMethod
-  public async staysAndGoesOnWithTheRuntimeWhenAWindowRefusesToLoseItsTextAtTheEnd(): Promise<void> {
-    const host = new FakeQuitHost();
-    const prompt = new FakeQuitPrompt();
-    host.keeps.push(new QuitRefusal(QuitAnswer.KeptUnsavedText, [prompt]));
-
-    const answer = await QuitFlowTests.create(host, null).quitAsync();
-
-    Assert.areEqual(QuitAnswer.KeptUnsavedText, answer);
-    Assert.areEqual("ask,save,stop IfIdle 1 1", `${host.calls.join(",")} ${host.stays} ${host.kept}`);
-  }
-
-  @TestMethod
-  @TestData("clears", "null", "ask,save,stop IfIdle,exit", 2)
-  @TestData("QuitNow", "null", "ask,save,stop IfIdle,exit now", 2)
-  @TestData("Cancel", "Stayed", "ask,save,stop IfIdle", 1)
-  public async asksAtOnceBeforeItExitsWithoutNewText(then: string, answer: string, calls: string, kept: number): Promise<void> {
-    const host = new FakeQuitHost();
-    const prompt = new FakeQuitPrompt();
-    host.watched.prompt = prompt;
-    host.watched.losesText = true;
-    host.losses.push(true);
-    const flow = QuitFlowTests.create(host, null);
-
-    const quit = flow.quitAsync();
-    await Condition.waitAsync(() => prompt.shown.length === 1);
-    if (then === "clears") {
-      host.watched.losesText = false;
-      flow.refresh(prompt);
-    }
-    else
-      flow.answer(prompt, then);
-
-    Assert.areEqual(answer, String(await quit));
-    Assert.areEqual(`${calls} ${kept}`, `${host.calls.join(",")} ${host.kept}`);
-    Assert.areEqual(then === "Cancel" ? 1 : 0, host.stays);
-  }
-
-  @TestMethod
-  @TestData("Cancel", "Stayed", "ask,save,stop IfIdle", 1)
-  @TestData("QuitNow", "null", "ask,save,stop IfIdle,exit now", 2)
-  @TestData("clears", "null", "ask,save,stop IfIdle,exit now", 2)
-  public async asksOnceMoreWhenTextTypedAfterQuitNowWouldBeLost(then: string, answer: string, calls: string, kept: number): Promise<void> {
-    const host = new FakeQuitHost();
-    const prompt = new FakeQuitPrompt();
-    host.watched.prompt = prompt;
-    host.stopping = new Promise<void>(() => undefined);
-    mock.timers.enable({ apis: ["setTimeout"] });
-    try {
-      const flow = QuitFlowTests.create(host, null);
-      const quit = flow.quitAsync();
-      await Condition.waitAsync(() => host.calls.includes("stop IfIdle"));
-      mock.timers.tick(2_000);
-      host.losses.push(true);
-      host.watched.losesText = true;
-      flow.answer(prompt, QuitChoice.QuitNow, false);
-      await Condition.waitAsync(() => prompt.shown.length === 3);
-      const isOpen = !host.calls.includes("exit now");
-      if (then === "clears") {
-        host.watched.losesText = false;
-        flow.refresh(prompt);
-      }
-      else
-        flow.answer(prompt, then);
-
-      Assert.areEqual(answer, String(await quit));
-      Assert.isTrue(isOpen);
-      Assert.areEqual(`${calls} ${kept} ${then === "Cancel" ? 1 : 0}`, `${host.calls.join(",")} ${host.kept} ${host.stays}`);
-    }
-    finally {
-      mock.timers.reset();
-    }
   }
 
   private static create(host: FakeQuitHost, work: WorkReport | null): QuitFlow {

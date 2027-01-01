@@ -14,34 +14,24 @@ export class FakeQuitWatchHost implements IQuitWatchHost {
   public readonly answers: ((choice: QuitChoice) => void)[] = [];
   public isLeft: boolean = false;
   public losesText: boolean = false;
-  public failuresLoseText: boolean = true;
-  public losesNew: boolean = false;
-  public losses: readonly string[] | undefined;
-  public accepted: number = 0;
+  public losses: readonly string[] = [];
+  public numbers: number = 0;
   public prompt: IQuitPrompt | null = null;
-
-  public constructor() {
-    this.losses = undefined;
-  }
 
   public isLeftToPerson(): boolean {
     return this.isLeft;
   }
 
   public describeWait(): QuitNotice {
-    return new QuitNotice("Busy", ["Wait"], "Quit now", this.losesText, this.losses);
+    return new QuitNotice("Busy", ["Wait"], "Quit now", this.losesText || this.losses.length > 0, this.losses);
   }
 
   public describeFailures(failures: readonly SaveFailure[]): QuitNotice {
-    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", this.failuresLoseText, this.losses);
+    return new QuitNotice(failures.map(t => t.title).join("+"), failures.map(t => t.text), "Quit now", true, this.losses);
   }
 
-  public losesNewText(): boolean {
-    return this.losesNew;
-  }
-
-  public acceptLoss(): void {
-    this.accepted++;
+  public numberQuestion(): number {
+    return ++this.numbers;
   }
 
   public findPrompt(): IQuitPrompt | null {

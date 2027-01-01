@@ -25,7 +25,9 @@ export class QuitWatch {
   private isForcedValue: boolean = false;
   private isHurried: boolean = false;
   private notice: QuitNotice | null = null;
+  private number: number = 0;
   private failures: readonly SaveFailure[] | null = null;
+  private agreed: readonly string[] = [];
   private cleared: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private sending: AbortController | undefined;
   private timer: NodeJS.Timeout | undefined;
@@ -53,6 +55,10 @@ export class QuitWatch {
     return Object.isNull(this.failures) && this.notice?.losesText === true;
   }
 
+  public get losesOnlyWhatWasAgreed(): boolean {
+    return this.host.describeWait().losses.every(t => this.agreed.includes(t));
+  }
+
   public get signal(): AbortSignal {
     return this.stop.signal;
   }
@@ -73,7 +79,7 @@ export class QuitWatch {
     if (Object.isNull(this.notice))
       return;
     const notice = Object.isNull(this.failures) ? this.host.describeWait() : this.host.describeFailures(this.failures);
-    if (JSON.stringify(notice.toJson()) === JSON.stringify(this.notice.toJson()))
+    if (QuitWatch.contentOf(notice) === QuitWatch.contentOf(this.notice))
       return;
     this.place(notice);
     if (!Object.isNull(this.failures))
@@ -103,12 +109,12 @@ export class QuitWatch {
   public tellNow(): void {
     if (this.isChosen)
       return;
-    if (!Object.isNull(this.settle)) {
-      this.refresh();
-      return;
+    if (Object.isNull(this.settle)) {
+      this.stopTimer();
+      this.tellWait();
     }
-    this.stopTimer();
-    this.tellWait();
+    else
+      this.refresh();
   }
 
   public hold(): boolean {
@@ -139,10 +145,13 @@ export class QuitWatch {
     return choice;
   }
 
-  public answer(prompt: IQuitPrompt, choice: unknown, seenLosses?: unknown): boolean {
+  public answer(prompt: IQuitPrompt, choice: unknown, number?: unknown): boolean {
     if (this.prompt !== prompt || choice !== QuitChoice.QuitNow && choice !== QuitChoice.Cancel)
       return false;
-    return this.take(choice, seenLosses);
+    if (choice === QuitChoice.QuitNow && this.notice?.losesText === true && !Object.isUndefined(number) && number !== this.number)
+      return false;
+    this.finish(choice);
+    return true;
   }
 
   public dismiss(prompt: IQuitPrompt): boolean {
@@ -167,7 +176,7 @@ export class QuitWatch {
 
   private tell(): void {
     this.timer = undefined;
-    if (this.isForcedValue && !this.host.losesNewText())
+    if (this.isForcedValue)
       this.choose(QuitChoice.QuitNow);
     else if (this.host.isLeftToPerson())
       this.start();
@@ -201,11 +210,13 @@ export class QuitWatch {
   }
 
   private place(notice: QuitNotice): void {
+    if (Object.isNull(this.notice) || JSON.stringify(notice.losses) !== JSON.stringify(this.notice.losses))
+      this.number = this.host.numberQuestion();
     this.notice = notice;
     this.box?.abort();
     this.box = undefined;
     const prompt = this.prompt ?? this.host.findPrompt();
-    if (!Object.isNull(prompt) && prompt.show(new QuitQuestion([], false, false, notice))) {
+    if (!Object.isNull(prompt) && prompt.show(new QuitQuestion([], false, false, notice, this.number))) {
       this.prompt = prompt;
       return;
     }
@@ -214,24 +225,14 @@ export class QuitWatch {
     this.box = box;
     void this.host.askWithoutWindowAsync(notice, box.signal).then(t => {
       if (!box.signal.aborted)
-        this.take(t, notice.losses);
+        this.finish(t);
     });
-  }
-
-  private take(choice: QuitChoice, seenLosses: unknown): boolean {
-    if (choice === QuitChoice.QuitNow) {
-      this.refresh();
-      if (!Object.isUndefined(seenLosses) && this.notice?.isCoveredBy(seenLosses) === false)
-        return false;
-    }
-    this.finish(choice);
-    return true;
   }
 
   private finish(choice: QuitChoice): void {
     const settle = this.settle;
-    if (choice === QuitChoice.QuitNow && this.notice?.losesText === true)
-      this.host.acceptLoss();
+    if (choice === QuitChoice.QuitNow)
+      this.agreed = this.notice?.losses ?? [];
     this.withdraw();
     settle?.(choice);
   }
@@ -263,5 +264,9 @@ export class QuitWatch {
   private stopTimer(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
+  }
+
+  private static contentOf(notice: QuitNotice): string {
+    return JSON.stringify([notice.toJson(), notice.losses]);
   }
 }

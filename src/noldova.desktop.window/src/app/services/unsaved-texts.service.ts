@@ -64,8 +64,16 @@ export class UnsavedTextsService {
     };
   }
 
-  public async keepLastAsync(): Promise<void> {
-    await Promise.all([this.keepAsync(true), ...this.forgetting]);
+  public async keepLastAsync(): Promise<boolean> {
+    this.handed = String.empty;
+    let keeping: Promise<void> | null = null;
+    let next = this.keepAsync(true);
+    while (next !== keeping) {
+      keeping = next;
+      await Promise.all([keeping, ...this.forgetting]);
+      next = this.keepAsync(false);
+    }
+    return [...this.texts].every(t => t.isKept);
   }
 
   public async settleAsync(): Promise<void> {

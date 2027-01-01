@@ -143,8 +143,7 @@ export class WindowComponent {
 
   private async closeAsync(requestId: string, kind: string): Promise<void> {
     if (kind === CloseRequestKind.Keep) {
-      await this.unsaved.keepLastAsync();
-      await this.bridge.answerCloseAsync(requestId, true, []);
+      await this.bridge.answerCloseAsync(requestId, await this.unsaved.keepLastAsync(), []);
       return;
     }
     const isAsked = kind === CloseRequestKind.Save || await this.checks.confirmWindowCloseAsync(requestId, kind === CloseRequestKind.Ask);

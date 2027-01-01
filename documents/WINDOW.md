@@ -1062,9 +1062,10 @@ A web view needs no layer: it is a part of the page.
 - A window part can keep the text of a draft on the device for the time its module can't save it, by passing `registerUnsavedText()` a function that reads the draft as a `KeptText`: a key of the module's own, the name the person knows it by, the text, and whether it has files, which aren't kept.
   The window first reads it when the window closes, the app quits or an update saves before it restarts: once a second while the save runs, and once more when the save ends with the text still unsaved.
   From then on it goes on once a second for as long as a text is left, also after the person cancelled and for a text begun later.
-  Right before the app ends, also by "Quit now", every window is asked to keep its unsaved text once more, and the quit waits until each page answers and its text is written, so what is kept is what the person last typed.
-  The page's answer comes after everything it reported before, so text typed a moment earlier counts too; until a page with unsaved text has answered, its earlier copy doesn't count as its last one.
-  From then on no window takes keys or the pointer, except in a dialog of the quit itself, until the app has ended or the person cancelled, which gives each window its focus back.
+  Once nothing else is left before the app ends, also by "Quit now", every window is asked one last question: its page takes no more keys or pointer, writes every unsaved text again and answers whether none would be lost.
+  Only that answer counts, so the order of what the page reported or kept before doesn't matter; no answer within 5 seconds, or 3 after "Quit now", or a text that couldn't be written, means that the text would be lost, also in a window that never reported any.
+  A page that reports something after its answer is asked again, and the quit waits for the person while a window hasn't said that nothing would be lost.
+  Cancel gives each window its input and its focus back.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
   A read of a file in the device folder that fails is tried again twice, 50 ms apart; only a missing file counts as empty, and kept texts that still can't be read are never written over.
@@ -1073,16 +1074,13 @@ A web view needs no layer: it is a part of the page.
   A part reads its module's kept texts with `readKeptTextsAsync()`, for example when it activates, and calls `forgetKeptTextAsync()` with the key once its module saved the text; a registration released as saved forgets its text by itself.
   A registration released while its part is deactivated, also by a view that is destroyed, leaves the text on the device; a part that saves in its `deactivateAsync()` forgets it by key.
   A module reads and forgets only its own texts, through its own context.
-- A quit saves its windows at the same time, so the person can go on typing in one that has saved while another still saves.
-  A window with new unsaved text saves again once all have answered, twice more at most.
-  New text that is still neither saved nor kept right before the app ends, or whose last copy couldn't be written, brings the dialog below at once, which says that it is lost, and the quit waits for the person.
 - A failed save of the layout is logged and closing goes on.
 - Once the documents allowed it, a quit or a close that isn't done after 2 seconds tells the person why, in a dialog of the window: the app is very busy and hasn't saved everything, and they can wait, end it now or cancel.
   The dialog goes away by itself when the quit or the close goes on, which it does only while nothing would be lost.
   While it says that unsaved text is lost, the quit or the close waits for the person's answer, also once the runtime answers or is gone, and goes on by itself once the page reports its text saved or cleared; the words and the default button change with that report.
-  The dialog that names what couldn't be saved changes in the same way when text is typed in any window of the quit while it is open.
-  "Quit now" waits for nothing except the texts the windows keep, 3 seconds at most, and then the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
-  "Quit now" agrees only to the losses the dialog said: when more is lost by the time the answer arrives, or new text can't be kept after all, it asks again, with Cancel first.
+  Each question has a number, and a change of what would be lost, also in another window of the quit, makes a new one; "Quit now" says which question it answers, and an older one is refused while something would be lost.
+  What "Quit now" agreed to is checked once more against the last question's answers, and when more would be lost, the person is asked again, with Cancel first.
+  "Quit now" waits for nothing except the windows' last texts and then the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
   Cancel, Escape and closing the window that shows it end the quit and leave everything running; for a window's close they keep the window open.
   When that window is the last one, and the app doesn't stay without windows, its close only cancels the quit, and the window stays open.
   The request to stop stays on its way while the dialog is open, so a runtime that answers late still lets the quit go on by itself.
