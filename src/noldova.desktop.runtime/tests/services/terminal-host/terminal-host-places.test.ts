@@ -8,10 +8,11 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
+import { ProcessIdentity } from "@noldova/context.processes";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity } from "@noldova/desktop.protocol";
 
@@ -19,6 +20,7 @@ import { RuntimeDiscovery } from "../../../src/models/runtime-discovery.js";
 import type { TerminalHostOptions } from "../../../src/models/terminal-host-options.js";
 import { DataDirectory } from "../../../src/services/data-directory/data-directory.js";
 import { OwnershipLock } from "../../../src/services/ownership/ownership-lock.js";
+import { ReusedProcessNumber } from "../../../src/services/terminal-host/reused-process-number.js";
 import { TerminalHostPlaces } from "../../../src/services/terminal-host/terminal-host-places.js";
 import { SocketFolderFixture } from "../../fixtures/socket-folder.fixture.js";
 
@@ -55,6 +57,45 @@ export class TerminalHostPlacesTests {
       }
       Assert.areEqual("Unknown false", await readAsync(options, "{\"formatVersion\":", 0, true));
       Assert.areEqual("Free false", await readAsync(options, "{\"formatVersion\":", 0, false));
+    }
+  }
+
+  @TestMethod
+  public async takesAnotherProgramWithAnEndedHostsNumberForNoHost(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-hp-");
+    const places = await TerminalHostPlacesTests.createAsync(folder.path);
+    const file = places.first.discoveryFile;
+    const older = new BuildIdentity("0.9.0", 1, "z");
+    const other = path.join(folder.path, "other");
+    const readAsync = async (program: string, written: Date): Promise<string> => {
+      await writeFile(file, TerminalHostPlacesTests.format(older, process.pid, program));
+      await utimes(file, written, written);
+      return (await places.readAsync(places.first)).state;
+    };
+    const now = new Date();
+    const before = new Date(0);
+
+    Assert.areEqual("Free", await readAsync(other, before));
+    Assert.areEqual(0, (await places.listHeldAsync()).length);
+    Assert.areEqual("Other", await readAsync(process.execPath, before));
+    Assert.areEqual(1, (await places.listHeldAsync()).length);
+    Assert.areEqual("Other", await readAsync(other, now));
+    await readAsync(other, before);
+    using _lock = OwnershipLock.acquire(places.first.lockDirectory);
+    Assert.areEqual("Other", (await places.readAsync(places.first)).state);
+  }
+
+  @TestMethod
+  public async keepsAHostInTheListWhileTheProgramOfALaterProcessCannotBeRead(): Promise<void> {
+    await using folder = await SocketFolderFixture.createAsync("nol-hp-");
+    const { first } = await TerminalHostPlacesTests.createAsync(folder.path);
+    await writeFile(first.discoveryFile, TerminalHostPlacesTests.format(new BuildIdentity("0.9.0", 1, "z"), process.pid, path.join(folder.path, "other")));
+    await utimes(first.discoveryFile, new Date(0), new Date(0));
+
+    for (const readImageAsync of [() => Promise.resolve(null), () => Promise.reject(new Error("read"))]) {
+      const reused = new ReusedProcessNumber({ isSame: () => false, readImageAsync }, ProcessIdentity);
+      const places = new TerminalHostPlaces(first.dataDirectory, process.execPath, process.platform, TerminalHostPlacesTests.BUILD, 1_000, () => undefined, reused);
+      Assert.areEqual("Other", (await places.listHeldAsync()).map(t => t.state).join(" "));
     }
   }
 

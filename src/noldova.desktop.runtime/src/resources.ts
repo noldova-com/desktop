@@ -1858,7 +1858,7 @@ export class Resources {
   public static readonly executableLink: string = "exe";
   public static readonly deletedExecutablePattern: RegExp = / \(deleted\)$/u;
   public static readonly processGoneErrorCodes: readonly string[] = ["ENOENT", "ESRCH", "EACCES"];
-  public static readonly hungRuntimeStartMargin: number = 2_000;
+  public static readonly processStartMargin: number = 2_000;
   public static readonly runtimeNotConfirmed: string = "the system did not confirm the process this app was connected to.";
   public static readonly runtimeNotRecorded: string = "this app was not connected to it, and no record it can use names its process.";
   public static readonly runtimeProcessRole: string = "runtime";

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -26,6 +26,7 @@ import { Installation } from "../installation/installation.js";
 import { NameDigest } from "../installation/name-digest.js";
 import { OwnershipLock } from "../ownership/ownership-lock.js";
 import { ProcessSignals } from "../process/process-signals.js";
+import { ReusedProcessNumber } from "./reused-process-number.js";
 
 export class TerminalHostPlaces {
   private readonly dataDirectory: DataDirectory;
@@ -33,18 +34,21 @@ export class TerminalHostPlaces {
   private readonly identity: BuildIdentity;
   private readonly idleGrace: number;
   private readonly installation: string;
+  private readonly reused: ReusedProcessNumber;
   private readonly log: (text: string) => void;
 
   public readonly first: TerminalHostOptions;
   public readonly moved: TerminalHostOptions;
   public readonly own: TerminalHostOptions;
 
-  public constructor(dataDirectory: DataDirectory, program: string, platform: string, identity: BuildIdentity, idleGrace: number, log: (text: string) => void) {
+  public constructor(dataDirectory: DataDirectory, program: string, platform: string, identity: BuildIdentity, idleGrace: number, log: (text: string) => void,
+    reused: ReusedProcessNumber = ReusedProcessNumber.create(platform)) {
     this.dataDirectory = dataDirectory;
     this.platform = platform;
     this.identity = identity;
     this.idleGrace = idleGrace;
     this.log = log;
+    this.reused = reused;
     this.installation = Installation.locate(dataDirectory.root, program, platform);
     this.first = this.createOptions(null);
     const [moved, own] = TerminalHostPlaces.nameInstances(this.installation, identity);
@@ -71,12 +75,15 @@ export class TerminalHostPlaces {
     const isLocked = OwnershipLock.isOwned(options.lockDirectory);
     if (!isLocked && options !== this.first)
       return new TerminalHostPlace(options, TerminalHostPlaceState.Free, null);
+    const written = await stat(options.discoveryFile).then(t => t.mtimeMs, () => null);
     const record = await this.readRecordAsync(options);
     if (Object.isNull(record) || !ProcessSignals.isRunning(record.processId))
       return new TerminalHostPlace(options, isLocked ? TerminalHostPlaceState.Unknown : TerminalHostPlaceState.Free, null);
     if (this.isOwnBuild(record))
       return isLocked ? new TerminalHostPlace(options, TerminalHostPlaceState.Own, record) : new TerminalHostPlace(options, TerminalHostPlaceState.Free, null);
-    return new TerminalHostPlace(options, TerminalHostPlaceState.Other, record);
+    return !isLocked && !Object.isNull(written) && await this.reused.isProvenAsync(record, written)
+      ? new TerminalHostPlace(options, TerminalHostPlaceState.Free, null)
+      : new TerminalHostPlace(options, TerminalHostPlaceState.Other, record);
   }
 
   public async settleAsync(options: TerminalHostOptions, timeout: number = Resources.placeSettleTime): Promise<TerminalHostPlace> {
