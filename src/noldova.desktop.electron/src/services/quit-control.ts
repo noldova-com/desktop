@@ -127,13 +127,19 @@ export class QuitControl {
     const isQuit = Object.isNull(prompt);
     const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
     const listKept = (): readonly KeptModuleText[] => listWindows().flatMap(t => t.coordinator.kept);
-    const losesText = (): boolean => listWindows().some(t => t.coordinator.losesText);
+    const listLosing = (): readonly OpenWindow[] => listWindows().filter(t => t.coordinator.losesText);
     const listLosses = (): readonly string[] => listWindows().flatMap(t => Object.isNull(t.coordinator.unacceptedLoss) ? [] : [`${t.key} ${t.coordinator.unacceptedLoss}`]);
     const box = new QuitNoticeBox(this.parts.dialog);
+    const describeWait = (): QuitNotice => {
+      const losing = listLosing();
+      if (losing.length === 0 || !losing.every(t => t.coordinator.isLastTextSettled))
+        return QuitNotice.ofWait(isQuit, losing.length > 0, listKept(), listLosses());
+      return QuitNotice.ofLoss(listWindows().length === 1 ? [] : losing.map(t => Resources.formatWindowName(t.window.getTitle())), listKept(), listLosses());
+    };
     return new QuitWatch({
       isLeftToPerson: () => this.parts.phase.isExiting || listWindows().some(t => t.coordinator.isLeftToPerson),
-      describeWait: () => QuitNotice.ofWait(isQuit, losesText(), listKept(), listLosses()),
-      describeFailures: t => QuitNotice.ofFailures(isQuit, losesText(), t, listKept(), listLosses()),
+      describeWait,
+      describeFailures: t => QuitNotice.ofFailures(isQuit, listLosing().length > 0, t, listKept(), listLosses()),
       numberQuestion: () => ++this.questions,
       findPrompt: () => isQuit ? this.parts.findPrompt() : prompt,
       askWithoutWindowAsync: (t, signal) => box.askAsync(null, t, signal)

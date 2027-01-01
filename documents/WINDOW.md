@@ -1063,8 +1063,9 @@ A web view needs no layer: it is a part of the page.
   The window first reads it when the window closes, the app quits or an update saves before it restarts: once a second while the save runs, and once more when the save ends with the text still unsaved.
   From then on it goes on once a second for as long as a text is left, also after the person cancelled and for a text begun later.
   Once nothing else is left before the app ends, also by "Quit now", every window is asked one last question: its page takes no more keys or pointer, writes every unsaved text again and answers whether none would be lost.
-  Only that answer counts, so the order of what the page reported or kept before doesn't matter; no answer within 5 seconds, or 3 after "Quit now", or a text that couldn't be written, means that the text would be lost, also in a window that never reported any.
-  A page that reports something after its answer is asked again, and the quit waits for the person while a window hasn't said that nothing would be lost.
+  Only that answer counts, so the order of what the page reported or kept before doesn't matter; a text that couldn't be written, or no answer within 5 seconds, or 3 after "Quit now", from a page that reported unsaved text and didn't take it back, means that the text would be lost.
+  A page that reported none and doesn't answer doesn't hold the quit; keys pressed into a page that was already blocked can't be known.
+  A page that reports something after its answer is asked again, and while text would be lost, a dialog asks whether to quit the app without it and names the window when several are open, with Cancel as the default and "Quit anyway".
   Cancel gives each window its input and its focus back.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.

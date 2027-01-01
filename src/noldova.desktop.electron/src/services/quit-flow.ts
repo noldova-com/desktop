@@ -29,7 +29,7 @@ export class QuitFlow implements ICloseGuard {
   private watch: QuitWatch | undefined;
   private shutdown: NodeJS.Timeout | undefined;
   private asking: number = 0;
-  private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private changed: PromiseWithResolvers<void> | undefined;
   private readonly closes: Map<IQuitPrompt, QuitWatch> = new Map();
 
   public constructor(host: IQuitHost, asker: QuitCoordinator) {
@@ -38,6 +38,7 @@ export class QuitFlow implements ICloseGuard {
     this.quitting = undefined;
     this.watch = undefined;
     this.shutdown = undefined;
+    this.changed = undefined;
   }
 
   public get isQuitting(): boolean {
@@ -99,11 +100,10 @@ export class QuitFlow implements ICloseGuard {
   }
 
   public refresh(prompt: IQuitPrompt): void {
-    if (this.asking === 0) {
-      this.watch?.refresh();
+    if (!Object.isUndefined(this.changed))
       this.changed.resolve();
-      this.changed = Promise.withResolvers<void>();
-    }
+    else if (this.asking === 0)
+      this.watch?.refresh();
     this.closes.get(prompt)?.refresh();
   }
 
@@ -174,13 +174,14 @@ export class QuitFlow implements ICloseGuard {
 
   private async agreeAsync(watch: QuitWatch, isNow: boolean): Promise<boolean> {
     while (!watch.isChosen && !watch.losesOnlyWhatWasAgreed) {
-      const { promise } = this.changed;
       watch.tellNow();
-      await Promise.race([watch.whenChosenAsync(), promise]);
+      this.changed = Promise.withResolvers<void>();
+      await Promise.race([watch.whenChosenAsync(), this.changed.promise]);
+      this.changed = undefined;
       if (!watch.isChosen)
         await this.askLastTextsAsync(isNow);
     }
-    return !watch.isChosen;
+    return watch.hold();
   }
 
   private async finishAsync(watch: QuitWatch, chosen: Promise<QuitAnswer | null>): Promise<QuitAnswer | null> {

@@ -389,10 +389,12 @@ export class CloseCoordinatorTests {
   }
 
   @TestMethod
-  @TestData(false, "false")
-  @TestData(true, "true")
-  public async losesTheTextOfAPageThatCannotBeAskedOnlyWhenItReportedSome(hasText: boolean, losesText: string): Promise<void> {
-    const coordinator = new CloseCoordinator(() => false, 50);
+  @TestData(false, false, "false")
+  @TestData(false, true, "true")
+  @TestData(true, false, "false")
+  @TestData(true, true, "true")
+  public async losesTheTextOfAPageThatDoesNotAnswerOnlyWhenItReportedSome(isSent: boolean, hasText: boolean, losesText: string): Promise<void> {
+    const coordinator = new CloseCoordinator(() => isSent, 5);
     coordinator.setUnsavedText(hasText);
 
     await coordinator.askLastTextAsync();

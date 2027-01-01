@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { KeptModuleText, QuitNotice, SaveFailure } from "@noldova/desktop.electron";
 import { KeptText } from "@noldova/desktop.protocol";
 
@@ -74,6 +74,18 @@ export class QuitNoticeTests {
 
   private static read(notice: QuitNotice): string {
     return `${notice.title}: ${notice.paragraphs.join(" ")} [${notice.quitText}] ${notice.losesText}`;
+  }
+
+  @TestMethod
+  @TestData("", "Text isn't saved. If you quit now, it's lost.")
+  @TestData("Plan", "Text in the window \"Plan\" isn't saved. If you quit now, it's lost.")
+  @TestData("Plan,Note", "Text in the window \"Plan\" and 1 more window isn't saved. If you quit now, it's lost.")
+  @TestData("Plan,Note,Draft", "Text in the window \"Plan\" and 2 more windows isn't saved. If you quit now, it's lost.")
+  public asksWhetherToQuitWithoutTextThatCannotBeKept(windows: string, text: string): void {
+    const notice = QuitNotice.ofLoss(windows.split(",").filter(t => t.length > 0), [], ["main 1"]);
+
+    Assert.areEqual(JSON.stringify({ title: "Quit Noldova Desktop Sample?", paragraphs: [text], quitText: "Quit anyway", losesText: true }), JSON.stringify(notice.toJson()));
+    Assert.areEqual("main 1,", [notice, QuitNotice.ofLoss([], [])].map(t => t.losses.join("+")).join(","));
   }
 
   @TestMethod

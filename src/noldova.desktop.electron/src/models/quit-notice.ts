@@ -34,6 +34,10 @@ export class QuitNotice {
       [...paragraphs, ...QuitNotice.describeKept(kept), ...losesText ? [Resources.unsavedTextLost] : []], QuitNotice.quitTextOf(isQuit), losesText, losses);
   }
 
+  public static ofLoss(windows: readonly string[], kept: readonly KeptModuleText[], losses: readonly string[] = []): QuitNotice {
+    return new QuitNotice(Resources.formatQuitLosingText(), [Resources.formatTextNotSaved(windows), ...QuitNotice.describeKept(kept)], Resources.quitAnywayButton, true, losses);
+  }
+
   public static ofFailures(
     isQuit: boolean, losesUnsavedText: boolean, failures: readonly SaveFailure[], kept: readonly KeptModuleText[], losses: readonly string[] = []): QuitNotice {
     const losesText = losesUnsavedText || failures.some(t => !t.isKept);

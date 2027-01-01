@@ -32,11 +32,15 @@ export class LastTextQuestion {
     return this.isConfirmedValue;
   }
 
+  public get isSettled(): boolean {
+    return this.isAsked && Object.isUndefined(this.waiting);
+  }
+
   public get isDue(): boolean {
     return !this.isAsked || this.hasChanged;
   }
 
-  public askAsync(limit: number, isEmpty: boolean): Promise<void> {
+  public askAsync(limit: number): Promise<void> {
     const requestId = randomUUID();
     const waiting = this.waiting ?? Promise.withResolvers<void>();
     clearTimeout(this.timer);
@@ -46,7 +50,7 @@ export class LastTextQuestion {
     this.waiting = waiting;
     this.timer = setTimeout(() => this.settle(false), limit);
     if (!this.send(requestId))
-      this.settle(isEmpty);
+      this.settle(false);
     return waiting.promise;
   }
 
@@ -61,7 +65,7 @@ export class LastTextQuestion {
   }
 
   public noteChange(): void {
-    if (!this.isAsked || !Object.isUndefined(this.waiting))
+    if (!this.isSettled)
       return;
     this.isConfirmedValue = false;
     this.hasChanged = true;

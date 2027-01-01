@@ -1062,6 +1062,22 @@ export declare class QuitNotice {
   public static ofWait(isQuit: boolean, losesText: boolean, kept: readonly KeptModuleText[], losses?: readonly string[]): QuitNotice;
 
   /**
+   * Describes a quit that waits because it would lose text that isn't saved and can't be kept on the device.
+   *
+   * @param windows The names of the windows with such text, or none when only one window is open.
+   * @param kept The unsaved texts that are kept on the device.
+   * @param losses A name for each loss the person hasn't agreed to yet; none when left out.
+   * @returns The notice, whose button quits anyway.
+   * @example
+   * ```ts
+   * import { QuitNotice } from "@noldova/desktop.electron";
+   *
+   * export const notice: QuitNotice = QuitNotice.ofLoss(["Release notes"], []);
+   * ```
+   */
+  public static ofLoss(windows: readonly string[], kept: readonly KeptModuleText[], losses?: readonly string[]): QuitNotice;
+
+  /**
    * Describes a quit or a close that stopped because something couldn't be saved.
    *
    * @param isQuit Whether Noldova Desktop Sample quits, rather than one window closing.
@@ -11452,7 +11468,8 @@ export declare class CloseCoordinator {
   public get hasUnsavedText(): boolean;
 
   /**
-   * Whether the page has unsaved text that isn't kept on the device, so ending it now loses that.
+   * Whether the page reported unsaved text that isn't kept on the device, so ending it now loses that. Once the page was asked for its last
+   * text, only the answer to that says whether it is kept.
    */
   public get losesText(): boolean;
 
@@ -11461,6 +11478,11 @@ export declare class CloseCoordinator {
    * person agreed to lose it.
    */
   public get unacceptedLoss(): number | null;
+
+  /**
+   * Whether the page was asked for its last text and answered, or its time to answer is over.
+   */
+  public get isLastTextSettled(): boolean;
 
   /**
    * Whether the page was not asked for its last text yet, or reported something after it answered.
@@ -11588,7 +11610,7 @@ export declare class CloseCoordinator {
 
   /**
    * Asks the page to keep its unsaved texts as they are now and to answer whether none would be lost. What it kept and reported before
-   * counts no more; without an answer in time its text would be lost.
+   * counts no more; without an answer in time, unsaved text it reported and didn't take back would be lost.
    *
    * @param limit How long to wait, in milliseconds; the coordinator's own time limit when left out.
    * @returns A promise that settles once the page answered the newest such question or its time is over.

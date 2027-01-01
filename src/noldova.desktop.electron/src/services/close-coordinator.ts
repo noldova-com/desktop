@@ -53,11 +53,15 @@ export class CloseCoordinator {
   }
 
   public get losesText(): boolean {
-    return this.last.isAsked ? !this.last.isConfirmed : this.hasUnsavedTextValue && !this.isAllKept;
+    return this.hasUnsavedTextValue && !(this.last.isAsked ? this.last.isConfirmed : this.isAllKept);
   }
 
   public get unacceptedLoss(): number | null {
     return this.losesText && !this.isAccepted ? this.reports : null;
+  }
+
+  public get isLastTextSettled(): boolean {
+    return this.last.isSettled;
   }
 
   public get isLastTextDue(): boolean {
@@ -131,7 +135,7 @@ export class CloseCoordinator {
 
   public async askLastTextAsync(limit: number = this.timeout): Promise<void> {
     this.clearKept();
-    await this.last.askAsync(limit, !this.hasUnsavedTextValue);
+    await this.last.askAsync(limit);
   }
 
   public forgetLastText(): void {

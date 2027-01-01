@@ -461,7 +461,34 @@ test.describe("quitting while the runtime doesn't answer", () => {
 
     await expect(notice).toHaveCount(0);
     await expect(summary).toHaveValue("Private: kept only in this window");
+    await summary.clear();
     mainProcess.acceptFailures(endedRuntime);
+  });
+
+  test("asks before it quits without text that can't be kept, keeps it on Cancel, and quits anyway when the person says so", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const note = await TabContentFixture.openAsync(window, "document/notes.note/1");
+    const summary = note.getByRole("textbox", { name: "Summary" });
+    await summary.fill("Private: kept only in this window");
+    const question = window.getByRole("dialog", { name: "Quit Noldova Desktop Sample?" });
+
+    await quitAsync(mainProcess);
+
+    await expect(question.locator(".nol-quit-text")).toHaveText(["Text isn't saved. If you quit now, it's lost."]);
+    await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await mainProcess.checkpointAsync("quit-loses-text");
+    await window.keyboard.press("Enter");
+    await expect(question).toHaveCount(0);
+    await expect(summary).toHaveValue("Private: kept only in this window");
+    await PageBridgeFixture.payloadAsync(window, "clock.time", null);
+    const exited = waitForExitAsync(mainProcess);
+    await quitAsync(mainProcess);
+    await question.getByRole("button", { name: "Quit anyway" }).click();
+
+    expect(await exited).toBe(0);
+    mainProcess.acceptFailures(quitNow);
+    mainProcess.acceptFailures(endedRuntime);
+    mainProcess.acceptFailures(/^main: \S+ The runtime ended its connection to the main process, so the main process connects again\.$/);
   });
 
   test("quits by itself when macOS shuts down, without an answer from the person", async ({ mainProcess }) => {
