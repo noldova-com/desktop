@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import { DialogService } from "@noldova/ui.components.angular";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
@@ -158,6 +159,82 @@ describe("CommandService", () => {
     const pressed = press({ key: "z", code: "KeyZ", metaKey: true });
 
     expect([pressed.defaultPrevented, undone]).toEqual([false, false]);
+  });
+
+  it("waits for one of two second presses and consumes a miss without starting another command", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D"), command("notes.copy", "Mod+E T")]);
+    const first = (): KeyboardEvent => new KeyboardEvent("keydown", { key: "у", code: "KeyE", ctrlKey: true, cancelable: true });
+    expect(service.findWindowCommand(first())).toBeNull();
+    expect(service.findWindowCommands(first())).toEqual(["notes.newNote", "notes.copy"]);
+    service.dispatch(first(), false);
+    expect(service.shortcutHint()).toBeNull();
+    service.dispatch(first(), true);
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    const miss = new KeyboardEvent("keydown", { key: "x", code: "KeyX", cancelable: true });
+    service.dispatch(miss, true);
+    expect([miss.defaultPrevented, service.shortcutHint(), service.shortcutAnnouncement()]).toEqual([true, null, "No command on that key."]);
+    service.dispatch(first(), true);
+    service.dispatch(new KeyboardEvent("keydown", { key: "е", code: "KeyT", cancelable: true }), true);
+    await vi.waitFor(() => expect(runs).toEqual(["notes.copy null"]));
+    expect(service.shortcutHint()).toBeNull();
+  });
+
+  it("captures the second press, its repeats and release before the field and cancels the next wait on a click", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    const field = document.createElement("input");
+    added.push(field);
+    document.body.append(field);
+    field.focus();
+    const releases: string[] = [];
+    field.addEventListener("keyup", event => releases.push(event.code));
+
+    await userEvent.keyboard("{Control>}e{/Control}");
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    await userEvent.keyboard("{x>3/}");
+    expect(field.value).toBe("");
+    expect(releases).not.toContain("KeyX");
+    expect(service.shortcutHint()).toBeNull();
+    await userEvent.keyboard("{Control>}e{/Control}");
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    await userEvent.click(field);
+    expect(service.shortcutHint()).toBeNull();
+    await userEvent.keyboard("x");
+    expect(field.value).toBe("x");
+    expect(releases).toContain("KeyX");
+  });
+
+  it("keeps waiting through modifiers and repeats and cancels on Escape or loss of focus", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    const begin = () => service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
+    begin();
+    for (const stroke of [{ key: "Shift", code: "ShiftLeft" }, { key: "e", code: "KeyE", repeat: true }]) {
+      const event = new KeyboardEvent("keydown", { ...stroke, cancelable: true });
+      service.dispatch(event, true);
+      expect([event.defaultPrevented, service.shortcutHint()]).toEqual([true, "Ctrl+E, …"]);
+    }
+    service.dispatch(new KeyboardEvent("keydown", { code: "Escape", key: "Escape" }), true);
+    expect([service.shortcutHint(), service.shortcutAnnouncement()]).toEqual([null, "Shortcut cancelled."]);
+    begin();
+    window.dispatchEvent(new FocusEvent("blur"));
+    expect([service.shortcutHint(), service.shortcutAnnouncement(), runs]).toEqual([null, "Shortcut cancelled.", []]);
+  });
+
+  it("checks the binding again before running a second press and routes Close tab to the pop-up", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    const begin = () => service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
+    const finish = () => service.completeShortcut(new KeyboardEvent("keydown", { code: "KeyD", key: "d" }), true);
+    begin();
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "notes.newNote": null, "desktop.closeTab": "Mod+E D" }, isSet: true });
+    expect(finish()).toBe(true);
+    expect(service.shortcutAnnouncement()).toBe("No command on that key.");
+    begin();
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    expect(finish()).toBe("closePopUp");
+    expect(runs).toEqual([]);
   });
 
   it("runs the command a key press is bound to and keeps the browser from handling it", async () => {

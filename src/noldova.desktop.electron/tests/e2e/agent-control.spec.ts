@@ -65,6 +65,7 @@ test.describe("agent control in an app without a permissions module", () => {
     const agents = await rows.evaluateAll(t => t.map(u => u.getAttribute("data-command")).filter(u => u?.includes("AgentControl") === true));
     await key.click();
     await window.keyboard.press("Control+Shift+Period");
+    await window.keyboard.press("Enter");
     await expect(key).toHaveText(process.platform === "darwin" ? "⌃⇧." : "Ctrl+Shift+.");
     await window.locator("[data-fixture-content=notes-list]").click();
     await window.keyboard.press("Control+Shift+Period");

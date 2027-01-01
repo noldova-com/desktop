@@ -76,6 +76,7 @@ class SessionHostHarness implements AsyncDisposable {
   public readonly storage: FakeSecretStorageHost = new FakeSecretStorageHost();
   public readonly logs: string[] = [];
   public readonly presses: string[] = [];
+  public readonly cancelledShortcuts: number[] = [];
   public readonly focuses: number[] = [];
   public readonly filterCaller: FakeWebViewFilterCaller = new FakeWebViewFilterCaller();
   public readonly profile: string;
@@ -100,7 +101,7 @@ class SessionHostHarness implements AsyncDisposable {
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
       new WebViewProfiles(() => folder, new ProtectedStorage(this.storage, "linux"), "linux", t => this.logs.push(t)), t => this.temporaryNotes.push(t),
-      new DeveloperToolsPlaceStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand, t => this.focuses.push(t));
+      new DeveloperToolsPlaceStore(new FakeDeviceFileStore(), t => this.logs.push(t)), new FakeDisplayHost(), localModule, findCommand, t => this.focuses.push(t), t => this.cancelledShortcuts.push(t));
   }
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
@@ -6322,6 +6323,93 @@ export class WebViewHostTests {
     Assert.areEqual("1 PopUpRefused {\"origin\":\"https://example.net\"}", harness.shown.filter(t => t.includes("PopUpRefused")).join("|"));
     Assert.isTrue(harness.told.length > 0);
     Assert.isFalse(harness.told.some(t => t.includes("PopUpRefused") || t.includes("example.net")));
+  }
+
+  @TestMethod
+  public async keepsTheOriginHintAcrossAnInPageMoveAndClearsItWhenListeningEnds(): Promise<void> {
+    for (const end of ["blur", "mouseDown", "navigation", "Escape", "d", "x", "late"]) {
+      const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+      const guest = await harness.openAsync(null);
+      const popUp = new FakePopUpWindow(805);
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+      Assert.isTrue(harness.host.setShortcuts(1, ["Mod+E D"]));
+      const press = (input: JsonObject): boolean => popUp.contents.prevent("before-input-event", input);
+      Assert.isTrue(press(WebViewHostTests.input("e", "KeyE", true, "linux")));
+      if (end === "late")
+        popUp.contents.emit("blur");
+      Assert.isTrue(harness.host.answerShortcut(1, 1, "waiting"));
+      if (end !== "late") {
+        Assert.areEqual("Ctrl+E, …", popUp.hint);
+        popUp.contents.emit("did-navigate-in-page", {}, "https://example.com/sign-in#help");
+        Assert.areEqual("Ctrl+E, …", popUp.hint);
+        if (end === "navigation")
+          popUp.contents.emit("did-navigate", {}, "https://example.com/next");
+        else if (end === "mouseDown")
+          popUp.contents.inputInPage("mouseDown");
+        else if (end === "blur")
+          popUp.contents.emit("blur");
+        else {
+          Assert.isTrue(press(WebViewHostTests.input(end, end, false, "linux")));
+          Assert.isTrue(harness.host.answerShortcut(1, 2, true));
+        }
+      }
+      Assert.isTrue(Object.isUndefined(popUp.hint));
+      Assert.areEqual(["d", "x", "Escape"].includes(end) ? 0 : 1, harness.cancelledShortcuts.length);
+    }
+  }
+
+  @TestMethod
+  public async takesEvenAComposingKeyBeforeTheViewCanUseItWhenTheWindowAwaitsASecondPress(): Promise<void> {
+    for (const key of ["Dead", "Process", "Escape", "d"]) {
+      const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
+      const guest = await harness.openAsync(null);
+      Assert.isTrue(harness.host.setShortcuts(1, ["Mod+E D"]));
+      const press = (input: JsonObject): boolean => guest.contents.prevent("before-input-event", input);
+      Assert.isTrue(press(WebViewHostTests.input("e", "KeyE", true, "linux")));
+      const second = { ...WebViewHostTests.input(key, "KeyD", false, "linux"), isComposing: key === "Process" };
+      Assert.isTrue(press(second));
+      Assert.isTrue(harness.host.answerShortcut(1, 1, "waiting"));
+      Assert.isTrue(press({ ...second, isAutoRepeat: true }));
+      Assert.isTrue(press({ ...second, type: "keyUp" }));
+      Assert.areEqual("1 e 1,1 " + key + " 2", harness.presses.join(","));
+      Assert.isTrue(harness.host.answerShortcut(1, 2, true));
+      Assert.areEqual(0, guest.contents.inputs.length);
+    }
+  }
+
+  @TestMethod
+  public async holdsTheSecondPressInAPopUpEvenBeforeTheWindowAnswersTheFirst(): Promise<void> {
+    const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
+    const guest = await harness.openAsync(null);
+    const popUp = new FakePopUpWindow(805);
+    guest.contents.inputInPage("mouseDown");
+    guest.contents.openWindow("https://example.com/sign-in", "https://example.com/", "new-window", "popup")?.open?.(popUp);
+    Assert.isTrue(harness.host.setShortcuts(1, ["Mod+E D"]));
+    const press = (input: JsonObject): boolean => popUp.contents.prevent("before-input-event", input);
+    const first = WebViewHostTests.input("e", "KeyE", true, "linux");
+    const second = WebViewHostTests.input("d", "KeyD", false, "linux");
+
+    Assert.isTrue(press(first));
+    Assert.isTrue(press({ ...first, type: "keyUp" }));
+    Assert.isTrue(press(second));
+    Assert.isTrue(press({ ...second, isAutoRepeat: true }));
+    Assert.isTrue(press({ ...second, type: "keyUp" }));
+    Assert.areEqual("1 e 1 in a pop-up", harness.presses.join(","));
+    Assert.isFalse(harness.host.answerShortcut(1, 1, "closePopUp"));
+    Assert.isTrue(harness.host.answerShortcut(1, 1, "waiting"));
+    Assert.areEqual("1 e 1 in a pop-up,1 d 2 in a pop-up", harness.presses.join(","));
+    Assert.isTrue(harness.host.answerShortcut(1, 2, true));
+    Assert.areEqual(0, popUp.contents.inputs.length);
+    Assert.isFalse(press(second));
+
+    Assert.isTrue(press(first));
+    Assert.isTrue(harness.host.answerShortcut(1, 3, "waiting"));
+    Assert.isTrue(press(second));
+    Assert.isTrue(harness.host.answerShortcut(1, 4, "closePopUp"));
+    Assert.isFalse(harness.host.answerShortcut(1, 4, "closePopUp"));
+    await setImmediate();
+    Assert.areEqual(1, popUp.closes);
   }
 
   @TestMethod

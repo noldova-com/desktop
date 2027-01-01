@@ -53,8 +53,19 @@ export class SettingsTable {
     return Object.isNull(parent) ? null : new SettingScope(QualifiedName.parse(parent.name), parent.id);
   }
 
-  public saveAsync(columns: SettingColumns, text: string | null, onReverted: () => void): Promise<string | null> {
-    return this.saveValueAsync(this.values.value, columns, text, onReverted);
+  public async saveAsync(rows: readonly SettingRow[], onReverted: () => void): Promise<string | null> {
+    const values = this.values.value;
+    const pending = rows.map(row => {
+      const key = SettingsTable.keyOf(row.columns);
+      return [key, values.set(key, row)] as const;
+    });
+    const failure = await this.saves.saveAsync(rows.map(row => Object.isNull(row.text)
+      ? new ShellChange(Resources.resetSettingStatement, ...row.columns.values)
+      : new ShellChange(Resources.writeSettingStatement, ...row.columns.values, row.text)), ShellSaveKind.Kept);
+    const reverted = pending.map(([key, change]) => values.settle(key, change, Object.isNull(failure)));
+    if (reverted.includes(true))
+      onReverted();
+    return failure;
   }
 
   public saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
@@ -63,17 +74,6 @@ export class SettingsTable {
 
   public removeScopeAsync(scope: SettingScope): Promise<string | null> {
     return this.removeValuesAndParentAsync(this.values.value, this.parents.value, scope);
-  }
-
-  private async saveValueAsync(values: SavedRows<SettingRow>, columns: SettingColumns, text: string | null, onReverted: () => void): Promise<string | null> {
-    const key = SettingsTable.keyOf(columns);
-    const pending = values.set(key, new SettingRow(columns, text));
-    const failure = await this.saves.saveAsync([Object.isNull(text)
-      ? new ShellChange(Resources.resetSettingStatement, ...columns.values)
-      : new ShellChange(Resources.writeSettingStatement, ...columns.values, text)], ShellSaveKind.Kept);
-    if (values.settle(key, pending, Object.isNull(failure)))
-      onReverted();
-    return failure;
   }
 
   private async saveScopeParentAsync(parents: SavedRows<ScopeParent | null>, scope: SettingScope, parent: SettingScope | null): Promise<string | null> {

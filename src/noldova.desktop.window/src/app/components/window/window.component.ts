@@ -13,11 +13,13 @@ import { Component, DestroyRef, ElementRef, Injector, type Signal, type Writable
 import { AppearanceService } from "@noldova/ui.components.angular";
 
 import { CloseRequestKind } from "../../enums/close-request-kind.js";
+import type { FullScreenPage } from "../../models/full-screen-page.js";
 import { CoverSize } from "../../models/cover-size.js";
 import { AppearanceSettingsService } from "../../services/appearance-settings.service.js";
 import { SpellingService } from "../../services/spelling.service.js";
 import { CloseCheckService } from "../../services/close-check.service.js";
 import { BuildTokens } from "../../models/build-tokens.js";
+import { CommandService } from "../../services/command.service.js";
 import { ClosingService } from "../../services/closing.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
 import { FontWarmUpService } from "../../services/font-warm-up.service.js";
@@ -29,6 +31,7 @@ import { QuitService } from "../../services/quit.service.js";
 import { UpdateFailureService } from "../../services/update-failure.service.js";
 import { RecentCommandsService } from "../../services/recent-commands.service.js";
 import { StartupService } from "../../services/startup.service.js";
+import { WebViewService } from "../../services/web-view.service.js";
 import { WindowPartHostService } from "../../services/window-part-host.service.js";
 import { WindowRowTabsService } from "../../services/window-row-tabs.service.js";
 import { WindowTranslucencyService } from "../../services/window-translucency.service.js";
@@ -63,12 +66,15 @@ export class WindowComponent {
   private readonly checks: CloseCheckService = inject(CloseCheckService);
 
   private readonly injector: Injector = inject(Injector);
+  private readonly hint: Signal<ElementRef<HTMLElement> | undefined> = viewChild("shortcutHint");
   private readonly origin: Signal<ElementRef<HTMLElement> | undefined> = viewChild(CdkOverlayOrigin, { read: ElementRef });
   private readonly coverSizeValue: WritableSignal<CoverSize> = signal(CoverSize.none);
   private coverReference: OverlayRef | null = null;
   private openedFocus: HTMLElement | null = null;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly commands: CommandService = inject(CommandService);
+  protected readonly fullScreenPage: Signal<FullScreenPage | null> = inject(WebViewService).fullScreenPage;
   protected readonly hasStatusBar: boolean = inject(BuildTokens.statusBar);
   protected readonly startup: StartupService = inject(StartupService);
   protected readonly documentTabs: WindowRowTabsService = inject(WindowRowTabsService);
@@ -77,6 +83,9 @@ export class WindowComponent {
   protected readonly coverSize: Signal<CoverSize> = this.coverSizeValue.asReadonly();
 
   public constructor() {
+    afterRenderEffect(() => {
+      this.hint()?.nativeElement.togglePopover(!Object.isNull(this.commands.shortcutHint()));
+    });
     inject(AppearanceService);
     inject(AppearanceSettingsService);
     inject(SpellingService);

@@ -21,6 +21,7 @@ import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutService } from "./layout.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { ModuleSwitchService } from "./module-switch.service.js";
+import { ShortcutRecordingService } from "./shortcut-recording.service.js";
 import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { WindowPartHostService } from "./window-part-host.service.js";
 
@@ -29,6 +30,7 @@ export class ClosingService implements IModuleSaver {
   private readonly parts: WindowPartHostService = inject(WindowPartHostService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
+  private readonly recording: ShortcutRecordingService = inject(ShortcutRecordingService);
   private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
@@ -65,6 +67,7 @@ export class ClosingService implements IModuleSaver {
     const stopKeeping = this.unsaved.startKeeping();
     const [outcomes] = await Promise.all([
       Promise.all([...this.parts.listSaves()].map(async ([moduleId, saves]): Promise<readonly [string, PartSaveOutcome]> => [moduleId, await this.savePartAsync(moduleId, saves, isUpdate, onFailed)])),
+      this.recording.saveAsync(),
       this.saveLayoutAsync(isUpdate)
     ]).finally(stopKeeping);
     await this.unsaved.settleAsync();

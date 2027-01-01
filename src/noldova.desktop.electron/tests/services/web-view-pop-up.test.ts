@@ -82,7 +82,8 @@ class PopUpHarness {
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
       new WebViewSiteUse(true, t => this.uses.push(t), this.sound), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
-      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, waitAsync, () => 0, log), this.offersLocal);
+      }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, waitAsync, () => 0, log), this.offersLocal,
+      () => undefined, t => this.presses.push(t.key));
     return this.popUp;
   }
 

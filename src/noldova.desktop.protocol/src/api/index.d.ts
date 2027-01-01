@@ -10309,7 +10309,7 @@ export declare class KeyChord {
   public readonly hasShift: boolean;
 
   /**
-   * The key the chord ends with.
+   * The key of the first press.
    */
   public readonly key: KeyName;
 
@@ -10317,6 +10317,16 @@ export declare class KeyChord {
    * The chord's text with its modifiers in the order Mod, Ctrl, Alt, Shift.
    */
   public readonly text: string;
+
+  /**
+   * The second press, or `null` for a single key.
+   */
+  public readonly second: KeyChord | null;
+
+  /**
+   * The first press alone. A single key returns itself.
+   */
+  public get first(): KeyChord;
 
   /**
    * Whether the chord could take typing: it has no Mod, Ctrl or Alt and is
@@ -10343,6 +10353,22 @@ export declare class KeyChord {
   public static find(text: string): KeyChord | null;
 
   /**
+   * Reads a command binding of one or two presses. The first of two
+   * needs Mod, Ctrl or Alt. Escape cancels a wait.
+   *
+   * @param text One key or two separated by a space.
+   * @returns The binding or `null` for invalid text.
+   *
+   * @example
+   * ```ts
+   * import { KeyChord } from "@noldova/desktop.protocol";
+   *
+   * export const pair: KeyChord | null = KeyChord.findBinding("Mod+E D");
+   * ```
+   */
+  public static findBinding(text: string): KeyChord | null;
+
+  /**
    * Reads a chord from its text, with its modifiers in any order.
    *
    * @param text The chord, such as `Mod+Shift+K`.
@@ -10361,7 +10387,9 @@ export declare class KeyChord {
   public static parse(text: string, parameterName?: string): KeyChord;
 
   /**
-   * Reads a chord a command may have as its default key. A default needs
+   * Reads a command default. For two presses such as `Mod+E D`, the
+   * first needs Mod, Ctrl or Alt and both must be free of reserved keys.
+   * A single press needs
    * Mod, Ctrl or Alt, or a function key, so that typing is never taken, and
    * must not be a key that editing or the operating system owns on any
    * platform: Mod+A, C, V, X, Z and Y and Mod+Shift+Z; on macOS Mod+Q, W,
@@ -10448,7 +10476,7 @@ export declare class KeyChord {
    * @param stroke The key a keyboard event reports.
    * @param platform The platform, as in `process.platform`; `darwin` reads
    * Mod as Cmd.
-   * @returns `true` when the stroke is this chord.
+   * @returns `true` for a matching single press. A pair always returns `false`.
    *
    * @example
    * ```ts
@@ -10465,7 +10493,7 @@ export declare class KeyChord {
    *
    * @param other The other chord.
    * @param platform The platform, as in `process.platform`.
-   * @returns `true` when both chords press the same keys there.
+   * @returns `true` when all presses match in order on that platform.
    *
    * @example
    * ```ts

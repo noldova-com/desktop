@@ -726,6 +726,26 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
   public readonly findWindowCommand: IWindowPartContext["findWindowCommand"];
 
   /**
+   * Stands in for {@link IWindowPartContext.findWindowCommands}. Records each
+   * call, which {@link Fake.callsOf} reads, and returns what the answer that
+   * {@link Fake.answer} gives returns.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+   *
+   * export function answerFindWindowCommands(fake: FakeWindowPartContext, value: ReturnType<NonNullable<IWindowPartContext["findWindowCommands"]>>): void {
+   *   fake.answer("findWindowCommands", () => value);
+   * }
+   * ```
+   */
+  public readonly findWindowCommands: NonNullable<IWindowPartContext["findWindowCommands"]>;
+
+  /**
    * Stands in for {@link IWindowPartContext.keyOf}. Records each call, which
    * {@link Fake.callsOf} reads, and returns what the answer that
    * {@link Fake.answer} gives returns.

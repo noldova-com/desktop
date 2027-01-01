@@ -998,6 +998,7 @@ export class Resources {
   public static readonly trayIconSetting: string = "trayIcon";
   public static readonly hideDockSetting: string = "hideDockWithoutWindows";
   public static readonly keepTerminalsOnQuitSetting: string = "keepTerminalsOnQuit";
+  public static readonly pairedKeysSuffix: string = ":pairs";
   public static readonly keyBindingsSetting: string = "keyBindings";
   public static readonly recentCommandCountSetting: string = "recentCommandCount";
   public static readonly spellCheckSetting: string = "spellCheck";

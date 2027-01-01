@@ -17,6 +17,18 @@ describe("ShortcutMap", () => {
   const press = (key: string, code: string, modifiers: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>>): KeyboardEventInit & { key: string; code: string } =>
     ({ key, code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...modifiers });
 
+  it("keeps distinct second keys but reports a single key against either prefix in both orders", () => {
+    const pairs = [command("notes.newNote", "Mod+E D"), command("clock.tick", "Ctrl+E T")];
+    const single = command("notes.edit", "Mod+E");
+    const longer = new ShortcutMap([], [...pairs, single], [], "win32");
+    const shorter = new ShortcutMap([], [single, ...pairs], [], "linux");
+    expect(longer.keys.map(t => t.text)).toEqual(["Mod+E D", "Ctrl+E T"]);
+    expect(longer.collisions.length).toBe(1);
+    expect(longer.find(new KeyboardEvent("keydown", press("e", "KeyE", { ctrlKey: true })))).toBeUndefined();
+    expect(shorter.keys.map(t => t.text)).toEqual(["Mod+E"]);
+    expect(shorter.collisions.length).toBe(2);
+  });
+
   it("finds the command a key runs, by the platform's modifiers", () => {
     const commands = [command("notes.newNote", "Mod+Alt+N"), command("clock.tick", "Ctrl+Alt+T")];
 

@@ -34,6 +34,18 @@ export class KeyBindingMovesTests {
   }
 
   @TestMethod
+  public async movesPairsOnlyWhenTheNewNameHasNoBindingInEitherRow(): Promise<void> {
+    await using settings = await KeyBindingMovesTests.createAsync({ "notes.add": "Mod+E D", "notes.create": "F6", "tasks.run": "Mod+E T" });
+    const writes = KeyBindingMovesTests.countWrites(settings);
+
+    KeyBindingMoves.move(settings.service, [KeyBindingMovesTests.NOTES, KeyBindingMovesTests.TASKS]);
+    KeyBindingMoves.move(settings.service, [KeyBindingMovesTests.NOTES, KeyBindingMovesTests.TASKS]);
+
+    Assert.areEqual(JSON.stringify({ "notes.create": "F6", "tasks.start": "Mod+E T" }), JSON.stringify(settings.service.read(KeyBindingMovesTests.KEY)));
+    Assert.areEqual(1, writes.length);
+  }
+
+  @TestMethod
   public async keepsTheBindingThePersonSetForTheCommandOrTheFirstFormerNameTheirBindingsHoldAndDropsTheOthers(): Promise<void> {
     await using set = await KeyBindingMovesTests.createAsync({ "notes.add": "Mod+K", "notes.create": "Mod+J" });
     await using both = await KeyBindingMovesTests.createAsync({ "notes.new": "Mod+L", "notes.add": "Mod+K" });

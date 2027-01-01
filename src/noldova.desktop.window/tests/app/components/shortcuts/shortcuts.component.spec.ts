@@ -226,6 +226,27 @@ describe("ShortcutsComponent", () => {
       expect([row("desktop.stopAgentControl").querySelector(".nol-shortcut-system")?.textContent ?? null, row("clock.tick").querySelector(".nol-shortcut-system")]).toEqual([note, null]);
     });
 
+  it("shows the first press and saves only the pair across a modifier release", async () => {
+    await renderAsync();
+    await recordAsync("clock.tick");
+    await pressAsync("clock.tick", { key: "у", code: "KeyE", ctrlKey: true });
+    await pressAsync("clock.tick", { key: "Control", code: "ControlLeft" }, "keyup");
+    expect(settings.calls).toEqual([]);
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+E, …");
+    await pressAsync("clock.tick", { key: "в", code: "KeyD" });
+    expect(settings.calls).toEqual(['set desktop.keyBindings {"clock.tick":"Mod+E D"}']);
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+E, D");
+  });
+
+  for (const key of ["Tab", "Enter", "Escape"])
+    it("keeps the first press when listening ends with " + key, async () => {
+      await renderAsync();
+      await recordAsync("clock.tick");
+      await pressAsync("clock.tick", { key: "e", code: "KeyE", ctrlKey: true });
+      await pressAsync("clock.tick", { key, code: key });
+      expect(settings.calls).toEqual(['set desktop.keyBindings {"clock.tick":"Mod+E"}']);
+    });
+
   it("records a new key from the first key pressed after the modifiers, without running the command it would run, and keeps the focus", async () => {
     await renderAsync();
 
@@ -240,6 +261,8 @@ describe("ShortcutsComponent", () => {
     const none = keyOf("clock.tick").textContent?.trim();
     const pressed = await pressAsync("clock.tick", { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true });
 
+    expect(keyOf("clock.tick").textContent?.trim()).toBe("Ctrl+Shift+K, …");
+    await pressAsync("clock.tick", { key: "Enter", code: "Enter" });
     expect(recording).toEqual(["Press the new key", "Press the new key for Tick the clock"]);
     expect([held, released, none]).toEqual(["Ctrl+Shift+…", "Ctrl+…", "Press the new key"]);
     expect(pressed.defaultPrevented).toBe(true);
@@ -407,6 +430,7 @@ describe("ShortcutsComponent", () => {
     await recordAsync("desktop.nextTab");
     await pressAsync("desktop.nextTab", { key: "PageDown", code: "PageDown", ctrlKey: true });
 
+    await pressAsync("desktop.nextTab", { key: "Enter", code: "Enter" });
     expect([settings.calls, notice("desktop.nextTab"), cells("desktop.nextTab")[2]]).toEqual([[], null, "Ctrl+Tab, Ctrl+PageDown"]);
   });
 

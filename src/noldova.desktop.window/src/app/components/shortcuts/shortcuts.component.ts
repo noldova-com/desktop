@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, effect, inject, input, signal } from "@angular/core";
+import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, effect, inject, input, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import {
@@ -20,6 +20,7 @@ import type { ShortcutRow } from "../../models/settings/shortcut-row.js";
 import { Resources } from "../../../resources.js";
 import { CommandService } from "../../services/command.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
+import { ShortcutRecordingService } from "../../services/shortcut-recording.service.js";
 import { SettingsService } from "../../services/settings.service.js";
 import { HighlightedTextComponent } from "../highlighted-text/highlighted-text.component.js";
 
@@ -42,6 +43,8 @@ export class ShortcutsComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector: Injector = inject(Injector);
   private readonly platform: string = inject(PreloadBridgeService).platform;
+  private readonly recorder: ShortcutRecordingService = inject(ShortcutRecordingService);
+  private first: KeyChord | null = null;
   private pending: KeyBindings | null = null;
 
   protected readonly resources: typeof Resources = Resources;
@@ -57,6 +60,7 @@ export class ShortcutsComponent {
   public readonly query = input<string>(String.empty);
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.finish());
     effect(() => this.settle(this.commands.bindings()));
     effect(() => this.keepFocus(this.rows()));
   }
@@ -66,41 +70,91 @@ export class ShortcutsComponent {
   }
 
   protected record(row: ShortcutRow): void {
+    this.recorder.finish?.();
+    this.recorder.finish = () => this.finish();
     this.notice.set(null);
+    this.first = null;
     this.hint.set(Resources.recordingHint);
     this.recording.set(row.name);
   }
 
   protected press(row: ShortcutRow, event: KeyboardEvent): void {
-    if (this.recording() !== row.name || (event.key === Resources.tabKey && !event.ctrlKey && !event.altKey && !event.metaKey))
+    if (this.recording() !== row.name)
       return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (Resources.modifierKeys.includes(event.key)) {
-      this.hint.set(this.heldLabel(event));
+    const first = this.first;
+    if (event.key === Resources.tabKey && (!Object.isNull(first) || (!event.ctrlKey && !event.altKey && !event.metaKey))) {
+      if (!Object.isNull(first))
+        this.finish();
       return;
     }
-    this.recording.set(null);
-    if (event.key !== Resources.escapeKey || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey)
-      this.choose(row.name, event);
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat)
+      return;
+    if (Resources.modifierKeys.includes(event.key)) {
+      if (Object.isNull(first))
+        this.hint.set(this.heldLabel(event));
+      return;
+    }
+    if (!(event.ctrlKey || event.altKey || event.shiftKey || event.metaKey)
+      && (event.key === Resources.escapeKey || (!Object.isNull(first) && event.key === Resources.enterKey))) {
+      this.finish();
+      return;
+    }
+    const stroke = KeyChord.fromStroke(event, this.platform);
+    const key = Object.isNull(first) || Object.isNull(stroke) ? stroke : KeyChord.findBinding(first.text + Resources.bindingSeparator + stroke.text);
+    this.first = null;
+    this.finish();
+    if (Object.isNull(key)) {
+      this.notice.set(new ShortcutNotice(row.name, this.unnamedKeyRefusal(event)));
+      return;
+    }
+    const refusal = this.refusalOf(row.name, key);
+    if (!Object.isNull(refusal)) {
+      this.notice.set(new ShortcutNotice(row.name, refusal));
+      return;
+    }
+    if (Object.isNull(first) && row.name !== Resources.stopAgentControlCommand && (key.hasMod || key.hasCtrl || key.hasAlt)) {
+      this.recorder.finish = () => this.finish();
+      this.first = key;
+      this.hint.set(key.label(this.platform) + Resources.keyListSeparator + Resources.recordingEllipsis);
+      this.recording.set(row.name);
+      this.choose(row.name, key);
+      return;
+    }
+    this.choose(row.name, key);
   }
 
   protected release(row: ShortcutRow, event: KeyboardEvent): void {
-    if (this.recording() === row.name && Resources.modifierKeys.includes(event.key))
+    if (this.recording() === row.name && Object.isNull(this.first) && Resources.modifierKeys.includes(event.key))
       this.hint.set(this.heldLabel(event));
   }
 
   protected stopRecording(row: ShortcutRow): void {
     if (this.recording() === row.name)
-      this.recording.set(null);
+      this.finish();
+  }
+
+  private finish(): void {
+    const command = this.recording();
+    if (Object.isNull(command))
+      return;
+    const first = this.first;
+    this.first = null;
+    this.recording.set(null);
+    this.recorder.finish = null;
+    if (!Object.isNull(first))
+      this.choose(command, first);
   }
 
   protected remove(row: ShortcutRow): void {
-    this.write(this.bindings.with(row.name, null), row.name);
+    this.focusKey(row.name);
+    this.write(this.bindings.with(row.name, null));
   }
 
   protected reset(row: ShortcutRow): void {
-    this.write(this.bindings.without(row.name), row.name);
+    this.focusKey(row.name);
+    this.write(this.bindings.without(row.name));
   }
 
   protected resetAll(): void {
@@ -111,7 +165,8 @@ export class ShortcutsComponent {
   protected useHere(notice: ShortcutNotice, holder: string): void {
     const bindings = this.bindings.with(notice.command, notice.key);
     const keepsDefaults = !bindings.has(holder) && this.commands.defaultKeysOf(holder).length > 1;
-    this.write(keepsDefaults ? bindings : bindings.with(holder, null), notice.command);
+    this.focusKey(notice.command);
+    this.write(keepsDefaults ? bindings : bindings.with(holder, null));
   }
 
   protected dismiss(notice: ShortcutNotice): void {
@@ -141,23 +196,16 @@ export class ShortcutsComponent {
     return ids.length === 0 ? null : ids.join(Resources.idListSeparator);
   }
 
-  private choose(command: string, event: KeyboardEvent): void {
+  private choose(command: string, key: KeyChord): void {
     const shortcuts = this.commands.shortcuts();
-    if (shortcuts.find(event) === command)
+    this.notice.set(null);
+    if (shortcuts.keysOf(command).some(t => t.isSameOn(key, this.platform)))
       return;
-    const key = KeyChord.fromStroke(event, this.platform);
-    if (Object.isNull(key)) {
-      this.notice.set(new ShortcutNotice(command, this.unnamedKeyRefusal(event)));
-      return;
-    }
-    const refusal = this.refusalOf(command, key);
-    if (!Object.isNull(refusal)) {
-      this.notice.set(new ShortcutNotice(command, refusal));
-      return;
-    }
     const holder = shortcuts.holderOf(key);
-    if (Object.isUndefined(holder) || holder === command)
-      this.write(this.bindings.with(command, key), command);
+    if (Object.isUndefined(holder) || holder === command) {
+      if (Object.isNull(this.first))
+        this.write(this.bindings.with(command, key));
+    }
     else
       this.notice.set(new ShortcutNotice(command, Resources.formatKeyUsed(key.label(this.platform), this.commands.titleOf(holder)), key, holder));
   }
@@ -183,13 +231,13 @@ export class ShortcutsComponent {
     return String.isNullOrEmpty(held) ? Resources.recordingHint : `${held}${Resources.recordingEllipsis}`;
   }
 
-  private write(bindings: KeyBindings, command: string): void {
+  private write(bindings: KeyBindings): void {
     this.notice.set(null);
-    this.focusKey(command);
     this.track(bindings, this.settings.setAsync(Resources.keyBindingsSetting, bindings.toJson()));
   }
 
   private track(bindings: KeyBindings, request: Promise<void>): void {
+    this.recorder.track(request);
     this.pending = bindings;
     request.then(() => this.settle(this.commands.bindings()), (error: unknown) => {
       if (this.pending === bindings)

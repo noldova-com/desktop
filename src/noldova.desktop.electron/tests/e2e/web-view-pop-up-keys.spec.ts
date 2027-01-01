@@ -78,6 +78,7 @@ test("the key the person gave Close the tab, and the macOS menu's row also after
     await row.click();
     await expect(row).toHaveText("Press the new key");
     await window.keyboard.press("ControlOrMeta+Shift+KeyY");
+    await window.keyboard.press("Enter");
     await expect(row).toHaveText(isMac ? "⇧⌘Y" : "Ctrl+Shift+Y");
 
     for (const [title, command, count] of [["Open the page", "pages.openPage", 1], ["Open the other profile's page", "pages.openOther", 2]] as const) {

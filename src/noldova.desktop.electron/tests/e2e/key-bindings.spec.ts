@@ -10,6 +10,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { MediaFixture } from "./fixtures/media.fixture.ts";
+import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { SettingsFixture } from "./fixtures/settings.fixture.ts";
 import { WindowModeFixture } from "./fixtures/window-mode.fixture.ts";
 
@@ -46,11 +48,107 @@ test.describe("key bindings", () => {
     await expect(note(mainProcess.window, 2)).toBeVisible();
   });
 
+  for (const { tag, ...stroke } of [
+    { tag: "input", key: "Dead", code: "Quote", windowsVirtualKeyCode: 222 },
+    { tag: "input", key: "Process", code: "KeyA", windowsVirtualKeyCode: 229 },
+    { tag: "textarea", key: "Process", code: "KeyA", windowsVirtualKeyCode: 229 },
+    { tag: "input", key: "é", code: "Digit2", windowsVirtualKeyCode: 50 }
+  ] as const) {
+    test("keeps the second key out of a focused " + tag + " for " + stroke.key, async ({ mainProcess }) => {
+      const window = mainProcess.window;
+      const session = await window.context().newCDPSession(window);
+      const hint = window.locator(".nol-shortcut-hint");
+      await PageBridgeFixture.evaluateAsync(window, t => t.request("desktop.setSetting", { name: "desktop.keyBindings", value: { "notes.newNote": "Mod+E D" } }));
+      await window.evaluate((name: "input" | "textarea") => {
+        const field = document.createElement(name);
+        field.id = "shortcut-input";
+        document.body.append(field);
+        field.value = "abc";
+        field.focus();
+        field.setSelectionRange(1, 2);
+      }, tag);
+      const field = window.locator("#shortcut-input");
+      await window.keyboard.press("ControlOrMeta+KeyE");
+      await expect(hint).toBeVisible();
+      await session.send("Input.dispatchKeyEvent", { type: "keyDown", ...stroke, text: stroke.key === "é" ? stroke.key : "" });
+      if (stroke.key === "Process")
+        await session.send("Input.imeSetComposition", { text: "あ", selectionStart: 1, selectionEnd: 1 });
+      await session.send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+      await expect(hint).toBeHidden();
+      await expect(field).toBeFocused();
+      expect(await field.inputValue()).toBe("abc");
+      await expect(field).toBeEditable();
+      await window.keyboard.press("x");
+      await expect(field).toHaveValue("axc");
+      await session.detach();
+    });
+  }
+
+  test("records two presses and waits for the second without moving the window", async ({ mainProcess }, testInfo) => {
+    const window = mainProcess.window;
+    const key = keyOf(window, "notes.newNote");
+    const hint = window.locator(".nol-shortcut-hint");
+    const textPlaceAsync = async (item: Locator): Promise<number[]> => item.evaluate(t => {
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      const { left, top, height } = range.getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return [left / rem, top / rem, height / rem];
+    });
+    const status = window.locator(".nol-status-bar-left .nol-status-bar-item-text").first();
+    const pictureAsync = async (name: string): Promise<void> => {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await MediaFixture.emulateAsync(window, { colorScheme });
+        await expect.poll(() => window.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(colorScheme);
+        if (name === "waiting") {
+          expect(await textPlaceAsync(hint)).toEqual(await textPlaceAsync(status));
+          await expect(hint).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        }
+        await testInfo.attach(name + "-" + colorScheme, { body: await window.screenshot(), contentType: "image/png" });
+      }
+    };
+
+    await openShortcutsAsync(window);
+    await key.scrollIntoViewIfNeeded();
+    const before = await key.boundingBox();
+    await recordAsync(window, "notes.newNote", "ControlOrMeta+KeyE");
+    await expect(key).toHaveText(label("Ctrl+E, …", "⌘E, …"));
+    expect(await key.boundingBox()).toEqual(before);
+    await pictureAsync("recording");
+    const listening = await key.boundingBox();
+    await window.keyboard.press("KeyD");
+    await expect(key).toHaveText(label("Ctrl+E, D", "⌘E, D"));
+    expect(await key.boundingBox()).toEqual(listening);
+    await pictureAsync("pair");
+
+    await window.locator("[data-fixture-content=notes-list]").click();
+    const content = await note(window, 2).boundingBox();
+    await window.keyboard.press("ControlOrMeta+KeyE");
+    await expect(hint).toHaveText(label("Ctrl+E, …", "⌘E, …"));
+    await expect(hint).toBeVisible();
+    expect(await note(window, 2).boundingBox()).toEqual(content);
+    await pictureAsync("waiting");
+    await window.keyboard.press("KeyD");
+    await expect(hint).toBeHidden();
+    await expect(note(window, 3)).toBeVisible();
+  });
+
+  test("closing while listening saves the single key before the runtime stops", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    await openShortcutsAsync(window);
+    await recordAsync(window, "notes.newNote", "ControlOrMeta+Shift+KeyY");
+    await expect(keyOf(window, "notes.newNote")).toHaveText(label("Ctrl+Shift+Y, …", "⇧⌘Y, …"));
+    await mainProcess.restartAsync();
+    await openShortcutsAsync(mainProcess.window);
+    await expect(keyOf(mainProcess.window, "notes.newNote")).toHaveText(label("Ctrl+Shift+Y", "⇧⌘Y"));
+  });
+
   test("a key recorded on Keyboard shortcuts runs its command instead of the default, shows in menus and command search, and outlives a restart", async ({ mainProcess }) => {
     let window = mainProcess.window;
     await openShortcutsAsync(window);
 
     await recordAsync(window, "notes.newNote", "ControlOrMeta+Shift+KeyY");
+    await window.keyboard.press("Enter");
 
     await expect(keyOf(window, "notes.newNote")).toHaveText(label("Ctrl+Shift+Y", "⇧⌘Y"));
     await expect(keyOf(window, "notes.newNote")).toBeFocused();

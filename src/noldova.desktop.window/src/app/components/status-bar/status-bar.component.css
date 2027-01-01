@@ -7,6 +7,7 @@
  */
 
 :host {
+  position: relative;
   display: flex;
   align-items: stretch;
   justify-content: space-between;
@@ -28,4 +29,17 @@
   align-items: flex-start;
   gap: var(--nol-status-bar-item-gap);
   min-width: 0;
+}
+
+.nol-status-bar-waiting {
+  visibility: hidden;
+}
+
+.nol-shortcut-hint {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  height: var(--nol-status-bar-item-height);
+  padding: 0 var(--nol-pill-padding);
+  pointer-events: none;
 }

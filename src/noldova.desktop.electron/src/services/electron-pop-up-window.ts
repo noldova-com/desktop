@@ -53,13 +53,14 @@ export class ElectronPopUpWindow implements IPopUpWindow {
     return this.window.webContents;
   }
 
-  public showOrigin(): void {
+  public showOrigin(hint?: string): void {
     if (this.window.isDestroyed())
       return;
     const page = this.window.webContents;
     const origin = WebViewFrameValues.readOne(() => page.mainFrame.origin);
     const shown = Object.isNull(origin) || origin === Resources.nullOrigin ? URL.parse(page.getURL())?.origin ?? Resources.nullOrigin : origin;
-    this.window.setTitle(shown === Resources.nullOrigin ? Resources.popUpUnknownOrigin : shown);
+    const title = shown === Resources.nullOrigin ? Resources.popUpUnknownOrigin : shown;
+    this.window.setTitle(Object.isUndefined(hint) ? title : title + Resources.popUpHintSeparator + hint);
   }
 
   public askAsync(options: MessageBoxOptions): Promise<MessageBoxReturnValue> {

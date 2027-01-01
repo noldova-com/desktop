@@ -89,6 +89,7 @@ export class Resources {
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly keyUpEvent: "keyup" = "keyup";
   public static readonly webViewPressField: string = "press";
+  public static readonly isPairPressField: string = "isPairPress";
   public static readonly webViewInPopUpField: string = "isInPopUp";
   public static readonly keepsCtrlKeysAttribute: string = "data-nol-keeps-ctrl-keys";
   public static readonly partOwnerAttribute: string = "data-part-owner";
@@ -479,6 +480,11 @@ export class Resources {
   public static readonly removeKeyLabel: string = "Remove";
   public static readonly useKeyHereLabel: string = "Use it here";
   public static readonly cancelLabel: string = "Cancel";
+  public static readonly bindingSeparator: string = " ";
+  public static readonly shortcutCancelled: string = "Shortcut cancelled.";
+  public static readonly shortcutMissed: string = "No command on that key.";
+  public static readonly shortcutCompleted: string = "Shortcut complete.";
+  public static readonly shortcutWaiting: string = "Waiting for the second key.";
   public static readonly recordingHint: string = "Press the new key";
   public static readonly recordingEllipsis: string = "…";
   public static readonly unknownKeyRefused: string = "This key can't be part of a shortcut.";

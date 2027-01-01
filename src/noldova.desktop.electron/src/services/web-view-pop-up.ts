@@ -24,6 +24,7 @@ import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import type { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
+import { WebViewShortcutWait } from "./web-view-shortcut-wait.js";
 import { WebViewContentsRules } from "./web-view-contents-rules.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewKeyInput } from "./web-view-key-input.js";
@@ -42,8 +43,9 @@ export class WebViewPopUp {
   private readonly session: IWebViewSession;
   private readonly check: WebViewOriginCheck;
   private readonly readPolicy: () => WebViewNavigationPolicy;
-  private readonly isShortcut: (stroke: IKeyStroke) => boolean;
-  private readonly pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean) => void) => void;
+  private readonly shortcutWait: WebViewShortcutWait;
+  private readonly isShortcut: (stroke: IKeyStroke) => boolean | string;
+  private readonly pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean, isWaiting?: boolean) => void) => void;
   private readonly platform: string;
   private readonly privacyGuard: WebViewPrivacyGuard;
   private readonly printGuard: WebViewPrintGuard;
@@ -61,6 +63,8 @@ export class WebViewPopUp {
   private readonly securityKey: WebViewSecurityKey;
   private readonly local: WebViewLocalAccess;
   private readonly redirects: Set<number> = new Set();
+  private readonly pressSecond: (stroke: IKeyStroke) => void;
+  private readonly heldKeys: IWebViewInput[] = [];
   private readonly replays: IKeyStroke[] = [];
   private readonly attached: Promise<boolean>;
   private isClosed: boolean = false;
@@ -71,8 +75,8 @@ export class WebViewPopUp {
     session: IWebViewSession,
     check: WebViewOriginCheck,
     readPolicy: () => WebViewNavigationPolicy,
-    isShortcut: (stroke: IKeyStroke) => boolean,
-    pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean) => void) => void,
+    isShortcut: (stroke: IKeyStroke) => boolean | string,
+    pressShortcut: (stroke: IKeyStroke, answer: (hasRun: boolean, isWaiting?: boolean) => void) => void,
     platform: string,
     privacyGuard: WebViewPrivacyGuard,
     printGuard: WebViewPrintGuard,
@@ -85,7 +89,11 @@ export class WebViewPopUp {
     log: (text: string) => void,
     smallVideo: WebViewSmallVideo,
     securityKey: WebViewSecurityKey,
-    offersLocal: boolean) {
+    offersLocal: boolean,
+    cancelShortcut: () => void,
+    pressSecond: (stroke: IKeyStroke) => void) {
+    this.pressSecond = pressSecond;
+    this.shortcutWait = new WebViewShortcutWait(cancelShortcut, hint => window.showOrigin(hint));
     this.local = new WebViewLocalAccess(check, offersLocal);
     this.smallVideo = smallVideo;
     this.securityKey = securityKey;
@@ -271,7 +279,12 @@ export class WebViewPopUp {
       if (!this.takesKey(event, input))
         this.noteInput(input, input.isAutoRepeat);
     });
-    contents.on(Resources.beforeMouseEvent, (_event, input) => this.noteInput(input));
+    contents.on(Resources.blurEvent, () => this.cancelShortcut());
+    contents.on(Resources.beforeMouseEvent, (_event, input) => {
+      if (Resources.personPressTypes.includes(input.type))
+        this.cancelShortcut();
+      this.noteInput(input);
+    });
     contents.on(Resources.inputEvent, (_event, input) => {
       if (!Resources.everyFrameMouseTypes.includes(input.type) && !Resources.everyFrameKeyTypes.includes(input.type))
         this.noteInput(input);
@@ -282,6 +295,7 @@ export class WebViewPopUp {
         this.siteUse.noteFailure(url);
     });
     contents.on(Resources.didNavigateEvent, (_event, url) => {
+      this.cancelShortcut();
       this.siteUse.noteDocument(contents, url ?? contents.getURL());
       this.local.noteShown(url ?? contents.getURL());
       this.privacyGuard.noteNavigation(contents);
@@ -289,7 +303,7 @@ export class WebViewPopUp {
     });
     contents.on(Resources.didNavigateInPageEvent, (_event, url) => {
       this.noteAddress(url);
-      this.window.showOrigin();
+      this.window.showOrigin(this.shortcutWait.hint);
     });
     contents.on(Resources.didStopLoadingEvent, () => {
       if (!contents.isLoading())
@@ -316,6 +330,15 @@ export class WebViewPopUp {
   }
 
   private takesKey(event: IPreventableEvent, input: IWebViewInput): boolean {
+    if (this.shortcutWait.isPending) {
+      this.heldKeys.push(input);
+      event.preventDefault();
+      return true;
+    }
+    if (this.shortcutWait.takes(input, this.pressSecond)) {
+      event.preventDefault();
+      return true;
+    }
     if (!Resources.keyDownInputs.includes(input.type))
       return false;
     const stroke: IKeyStroke = { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta };
@@ -324,19 +347,39 @@ export class WebViewPopUp {
       this.replays.splice(replay, 1);
       return false;
     }
-    if (!this.isShortcut(stroke))
+    const shortcut = this.isShortcut(stroke);
+    if (!shortcut)
       return false;
     event.preventDefault();
-    if (!input.isAutoRepeat)
-      this.pressShortcut(stroke, hasRun => this.replayUnlessRun(input, hasRun));
+    if (input.isAutoRepeat)
+      return true;
+    if (Object.isString(shortcut))
+      this.shortcutWait.start(input);
+    this.pressShortcut(stroke, (hasRun, waiting) => {
+      if (Object.isString(shortcut) && !this.shortcutWait.awaits(input))
+        return;
+      this.replayUnlessRun(input, hasRun);
+      if (Object.isString(shortcut)) {
+        this.shortcutWait.answer(input, waiting === true ? shortcut : undefined);
+        for (const held of this.heldKeys.splice(0))
+          if (!this.shortcutWait.takes(held, this.pressSecond))
+            this.replayUnlessRun(held, false);
+      }
+    });
     return true;
+  }
+
+  private cancelShortcut(): void {
+    this.heldKeys.length = 0;
+    this.shortcutWait.cancel();
   }
 
   private replayUnlessRun(input: IWebViewInput, hasRun: boolean): void {
     const contents = this.window.contents;
     if (hasRun || this.isClosed || contents.isDestroyed())
       return;
-    this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
+    if (Resources.keyDownInputs.includes(input.type))
+      this.replays.push({ key: input.key, code: String.empty, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
     for (const event of WebViewKeyInput.fromInput(input, this.platform))
       contents.sendInputEvent(event);
   }
@@ -345,6 +388,7 @@ export class WebViewPopUp {
     if (this.isClosed)
       return;
     this.isClosed = true;
+    this.cancelShortcut();
     this.redirects.clear();
     this.local.clear();
     this.privacyGuard.reset();

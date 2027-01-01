@@ -155,7 +155,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly webViewPageChecks: string[] = [];
   public readonly webViewsShown: string[] = [];
   public readonly webViewKeys: (readonly string[])[] = [];
-  public readonly shortcutAnswers: (readonly [unknown, boolean])[] = [];
+  public readonly shortcutAnswers: (readonly [unknown, boolean | "waiting" | "closePopUp"])[] = [];
   public readonly appShortcuts: JsonObject[] = [];
   public isWebViewOpened: boolean = true;
   public webViewDownloads: unknown = [];
@@ -924,7 +924,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
       listener(stroke);
   }
 
-  public answerWebViewShortcut(press: unknown, hasRun: boolean): void {
+  public answerWebViewShortcut(press: unknown, hasRun: boolean | "waiting" | "closePopUp"): void {
     this.shortcutAnswers.push([press, hasRun]);
   }
 
