@@ -208,7 +208,6 @@ export class ShortcutsComponent {
   }
 
   private settle(bindings: KeyBindings): void {
-    // A single update can include another window's later choice for the same command.
     if (!Object.isNull(this.beforeWrite) && (bindings !== this.beforeWrite || this.pending?.isSameAs(bindings) === true)) {
       this.pending = null;
       this.beforeWrite = null;
