@@ -101,11 +101,11 @@ export class Package {
       await new ProductIcons(this.root).writeAsync();
       const selection = await EngineSelection.readAsync(this.root, this.platform, this.architecture);
       await new NamedEngineInstall(selection).runAsync(this.output);
-      const engine = new PackedEngine(await selection.readVersionAsync(), await EngineLicenses.readChecksumsAsync(selection.distribution));
+      const engineVersion = await selection.readVersionAsync();
       const electron = new ElectronDistribution(selection, layout.electron);
       const hasWebViews = await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures);
       const permissions = await new ModuleCatalog(this.root).listWebViewPermissionsAsync(fixtures);
-      const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, engine.version,
+      const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, engineVersion,
         !Object.isNull(signing), signing?.windowsPublisher ?? null, hasWebViews, metadata, permissions);
       await configuration.writeAsync(layout.configuration);
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
@@ -116,6 +116,7 @@ export class Package {
       await configuration.writeAsync(layout.configuration, patterns);
       await rm(layout.output, { recursive: true, force: true });
       await electron.copyAsync();
+      const engine = new PackedEngine(engineVersion, await EngineLicenses.readChecksumsAsync(selection.distribution));
       try {
         if (!Object.isNull(signing) && target.platform === Resources.macosTarget)
           this.runner.start(Resources.macPackagingLimit);

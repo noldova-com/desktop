@@ -170,7 +170,6 @@ export class PackageSmoke {
     const publisher = this.environment[Resources.windowsPublisherVariable] ?? String.empty;
     delete this.environment[Resources.windowsPublisherVariable];
     const version = this.contents?.version ?? (await RootManifest.readAsync(this.root)).productVersion;
-    const contents = this.contents ?? await PackageContents.readAsync(new PackageLayout(this.root).contents);
     const product = await ProductIdentity.readAsync(this.root);
     const target = running.withInstallFolder(product.installFolder);
     if (this.isMacInstaller && (target.platform !== Resources.macosTarget || !target.isFoldered))
@@ -199,7 +198,8 @@ export class PackageSmoke {
     this.output.write(Resources.formatOutputLine(await PackagedPublisherCheck.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile), publisher.length === 0 ? null : publisher)));
     this.output.write(Resources.formatOutputLine(await (Object.isNull(this.contents) ? PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)
       : PackagedUnpackedFiles.verifyListAsync(installed.resources, this.contents.unpackedFiles))));
-    this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(installed.resources, contents.engine.licenses)));
+    const { engine } = this.contents ?? await PackageContents.readAsync(new PackageLayout(this.root).contents);
+    this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(installed.resources, engine.licenses)));
     this.output.write(Resources.formatOutputLine(await PackagedBundles.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile))));
     if (!Object.isNull(installed.command))
       await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsIntro);

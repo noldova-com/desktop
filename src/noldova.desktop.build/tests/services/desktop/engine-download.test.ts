@@ -7,6 +7,7 @@
  */
 
 import { PassThrough } from "node:stream";
+import { text } from "node:stream/consumers";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -50,9 +51,10 @@ export class EngineDownloadTests {
     const output = new PassThrough();
 
     const data = await EngineDownloadTests.createAsync([new TypeError("fetch failed"), new Response("busy", { status: 503 }), new Response("archive")], [], output);
+    output.end();
 
     Assert.areEqual("archive", data.toString());
-    Assert.areEqual(2, String(output.read()).split("trying again").length - 1);
+    Assert.areEqual(2, (await text(output)).split("trying again").length - 1);
   }
 
   @TestMethod
