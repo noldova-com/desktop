@@ -256,10 +256,15 @@ export class WebViewMenuFixture {
   public async openGardenAsync(): Promise<void> {
     await this.window.locator("[data-fixture-content=pages-content]").evaluate(t => t.setAttribute("style", "min-height: 15rem"));
     await expect.poll(async () => (await this.readEdgeAsync()).height).toBeGreaterThan(220);
-    await PageBridgeFixture.payloadAsync(this.window, "pages.navigate", { view: 0, url: `${this.origin}/garden` });
-    await expect(this.window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Garden");
+    await this.openPageAsync("/garden", "Garden");
     await expect.poll(() => this.readAsync("innerHeight")).toBeGreaterThan(220);
-    await expect.poll(() => this.readAsync("performance.getEntriesByName(\"first-contentful-paint\").length")).toBeGreaterThan(0);
+  }
+
+  public async openPageAsync(path: string, title: string): Promise<void> {
+    await PageBridgeFixture.payloadAsync(this.window, "pages.navigate", { view: 0, url: `${this.origin}${path}` });
+    await expect(this.window.locator("[data-fixture-content=pages-view-0]")).toHaveText(title);
+    await expect.poll(() => this.readAsync("performance.getEntriesByName(\"first-contentful-paint\").length"),
+      { message: "Until a new page is painted, the window can get a press in it instead of the page." }).toBeGreaterThan(0);
   }
 
   public actAsync(action: string, suggestion?: string): Promise<boolean> {
