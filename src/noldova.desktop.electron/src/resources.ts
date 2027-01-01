@@ -2710,6 +2710,7 @@ export class Resources {
   public static readonly quitQuestionHidden: string = "The window's page didn't show the question about work in progress within 5 s, so a message box asks it.";
   public static readonly closeAnywayButton: string = "Close anyway";
   public static readonly windowNotRespondingDetail: string = "You can wait for it or reload it.";
+  public static readonly windowNotRespondingLossDetail: string = `${Resources.windowNotRespondingDetail} Reloading loses text that isn't saved yet.`;
   public static readonly reloadButton: string = "Reload";
   public static readonly quitButton: string = "Quit";
   public static readonly waitButton: string = "Wait";
