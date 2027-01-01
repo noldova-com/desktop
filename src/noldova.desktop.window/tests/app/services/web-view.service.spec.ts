@@ -861,6 +861,17 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("sleep"))).toEqual(["sleep notes 1 true", "sleep notes 1 true"]);
   });
 
+  it("opens a page whose certificate isn't trusted, but none once the view is closed", async () => {
+    const handle = await openAsync();
+
+    const taken = await handle.openUntrustedAsync("3");
+    handle.close();
+    const closed = await handle.openUntrustedAsync("4");
+
+    expect([taken, closed]).toEqual([true, false]);
+    expect(bridge.webViewCalls.filter(t => t.startsWith("untrusted"))).toEqual(["untrusted notes 1 3"]);
+  });
+
   it("answers a page's question, but none once the view is closed or the question is gone", async () => {
     const handle = await openAsync();
 

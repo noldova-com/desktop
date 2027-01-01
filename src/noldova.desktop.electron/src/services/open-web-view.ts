@@ -87,6 +87,8 @@ import { WebViewAskedAction } from "./web-view-asked-action.js";
 import { WebViewAskedLoad } from "./web-view-asked-load.js";
 import { WebViewBoxes } from "./web-view-boxes.js";
 import { WebViewCommit } from "./web-view-commit.js";
+import type { WebViewCertificateBook } from "./web-view-certificate-book.js";
+import { WebViewCertificates } from "./web-view-certificates.js";
 import { WebViewContentsRules } from "./web-view-contents-rules.js";
 import { WebViewDismissal } from "./web-view-dismissal.js";
 import { WebViewEventCut } from "./web-view-event-cut.js";
@@ -163,6 +165,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private readonly formGuard: WebViewFormGuard;
   private readonly openPopUp: (window: IPopUpWindow) => void;
   private readonly sites: SiteGate;
+  private readonly certificates: WebViewCertificates | null;
   private readonly frameSessions: WebViewFrameSessions;
   private readonly frameTyping: WebViewFrameTyping;
   private readonly pause: WebViewPause;
@@ -371,7 +374,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     askSystemAsync: (permission: WebViewPermission) => Promise<boolean>,
     offersLocal: boolean,
     swipesHistory: () => boolean,
-    smallWindow: WebViewSmallWindow) {
+    smallWindow: WebViewSmallWindow,
+    certificateBook: WebViewCertificateBook | null = null) {
     this.info = info;
     this.windowId = windowId;
     this.partition = partition;
@@ -409,6 +413,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.openPopUp = openPopUp;
     this.pressOrder = pressOrder;
     this.sites = sites;
+    this.certificates = Object.isNull(certificateBook) ? null : new WebViewCertificates(certificateBook, session);
     this.frameSessions = new WebViewFrameSessions(info.id, privacyGuard, printGuard, log, this.historyScript, (declaration.history || declaration.magnify) && platform === Resources.macPlatform);
     this.frameSessions.takeFiles(null, declaration.fileUploads);
     this.frameTyping = new WebViewFrameTyping(this.frameSessions, () => this.isLeaving,
@@ -1265,6 +1270,13 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.actUnlessOvertakenAsync(new WebViewAskedAction(action, policy, isPersons, this.actionCount, () => this.loadedAsk > asked || this.followedLinks !== links));
   }
 
+  public openUntrusted(question: string): boolean {
+    if (this.isControlAsked || this.certificates?.accept(question) !== true)
+      return false;
+    void this.actAsync(WebViewAction.Reload, this.personPolicy, true);
+    return true;
+  }
+
   private async actUnlessOvertakenAsync(ask: WebViewAskedAction): Promise<JsonObject | null> {
     const { action, policy, isPersons } = ask;
     const contents = this.guest;
@@ -2090,6 +2102,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     WebViewContentsRules.listen(guest, request => {
       if (this.isBound(guest))
         this.refuse(request);
+    }, (refusal, isMainFrame) => {
+      const certificates = this.certificates;
+      if (Object.isNull(certificates) || !this.isBound(guest))
+        return false;
+      return isMainFrame ? certificates.judgePageAsync(refusal) : certificates.takesRequest(refusal, guest.getURL());
     });
     guest.takeDialogs((request, answer) => {
       if (!this.isBound(guest))
@@ -2197,7 +2214,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
           this.dismissal.noteNavigation();
           this.reportState();
         }
-        this.emit(WebViewEventKind.LoadFailed, { [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description });
+        this.emit(WebViewEventKind.LoadFailed, {
+          [Resources.addressField]: url, [Resources.codeField]: code, [Resources.descriptionField]: description, ...this.certificates?.describeFailure(url, committed)
+        });
         if (committed)
           this.favicon.noteFailedNavigation();
       }
@@ -3427,6 +3446,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     }
     if (this.isBound(guest) && navigation.isMainFrame && !navigation.isSameDocument) {
       this.file?.access.noteStart(navigation);
+      this.certificates?.leave();
       this.isNavigating = true;
       if (!Object.isNullOrUndefined(navigation.initiator))
         this.pendingLoad = new WebViewPendingLoad(null);
@@ -3879,6 +3899,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       [Resources.canGoBackField]: guest.canGoBack(),
       [Resources.canGoForwardField]: guest.canGoForward(),
       ...this.isPdfHidden ? { [Resources.isPdfHiddenField]: true } : {},
+      ...this.certificates?.isUntrusted(url) === true ? { [Resources.isUntrustedField]: true } : {},
       ...Object.isUndefined(this.loads.shown) ? {} : { [Resources.loadField]: this.loads.shown }
     };
   }

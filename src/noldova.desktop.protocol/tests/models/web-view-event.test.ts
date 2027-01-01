@@ -19,6 +19,9 @@ export class WebViewEventTests {
     [WebViewEventKind.Closed, {}],
     [WebViewEventKind.State, { address: "https://example.com/", title: "Example", isLoading: false, canGoBack: true, canGoForward: false }],
     [WebViewEventKind.LoadFailed, { address: "https://example.com/", code: -105, description: "ERR_NAME_NOT_RESOLVED" }],
+    [WebViewEventKind.LoadFailed, { address: "https://printer.example/", code: -202, description: "ERR_CERT_AUTHORITY_INVALID", certificate: "Untrusted", id: "1" }],
+    [WebViewEventKind.LoadFailed, { address: "https://printer.example/", code: -202, description: "ERR_CERT_AUTHORITY_INVALID", certificate: "Untrusted", isStrict: true }],
+    [WebViewEventKind.State, { address: "https://printer.example/", title: "Printer", isLoading: false, canGoBack: false, canGoForward: false, isUntrusted: true }],
     [WebViewEventKind.LinkPressed, { address: "https://example.net/" }],
     [WebViewEventKind.PageUsed, { origin: "https://example.net" }],
     [WebViewEventKind.NavigationRefused, { address: "https://example.net/", origin: "https://example.net", isRedirect: true, fromPress: false, isUnreachable: true, isProxied: true }],
@@ -151,7 +154,10 @@ export class WebViewEventTests {
         { address: "x", title: "t", isLoading: false, canGoBack: true, canGoForward: false, load: "1" }
       ]],
       [WebViewEventKind.LoadFailed, [
-        { address: "x", code: 1.5, description: "d" }
+        { address: "x", code: 1.5, description: "d" },
+        { address: "x", code: 1, description: "d", certificate: "Bad" },
+        { address: "x", code: 1, description: "d", certificate: "Untrusted", isStrict: "true" },
+        { address: "x", code: 1, description: "d", certificate: "Untrusted", id: 1 }
       ]],
       [WebViewEventKind.FrameNavigationRefused, [
         { address: "https://example.net/", origin: "https://example.net", isRedirect: false },

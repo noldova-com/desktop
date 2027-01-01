@@ -6712,10 +6712,11 @@ export interface IWebViewContents {
    * Listens for a certificate the engine doesn't trust, which the listener answers.
    *
    * @param event The event's name.
-   * @param listener Receives the cancellable event, the address, the error, the certificate and the callback that answers whether to trust it.
+   * @param listener Receives the cancellable event, the address, the error, the certificate, the callback that answers whether to trust it, and
+   * whether the request is for the page itself; without that it counts as another request, which can't bring up the choice to open it.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "certificate-error", listener: (event: IPreventableEvent, url: string, error: string, certificate: unknown, callback: (isTrusted: boolean) => void) => void): unknown;
+  on(event: "certificate-error", listener: (event: IPreventableEvent, url: string, error: string, certificate: unknown, callback: (isTrusted: boolean) => void, isMainFrame?: boolean) => void): unknown;
 
   /**
    * Listens for a site asking for a client certificate, which the listener answers.
@@ -7271,6 +7272,27 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   resolveHostAsync(host: string, isFresh?: boolean): Promise<readonly string[]>;
+
+  /**
+   * Finds whether a site told browsers never to open it when its certificate isn't trusted (HSTS), without sending anything.
+   *
+   * Without it, an app without agents refuses every page whose certificate isn't trusted, as an app with agents does.
+   *
+   * @param host The site's host name or IP address.
+   * @returns Whether the site forbids it, and `true` too when the session can't tell.
+   */
+  refusesUntrustedAsync?(host: string): Promise<boolean>;
+
+  /**
+   * Closes every connection of the session, and ends the requests that use one.
+   *
+   * The host calls it when the person's choices to open sites whose certificate isn't trusted are cleared; a session that has
+   * `refusesUntrustedAsync` has it too.
+   *
+   * @returns A promise that settles once they are closed.
+   * @throws ProfileNotClearedException asynchronously when the engine can't close them; the clear then says that it isn't done.
+   */
+  closeConnectionsAsync?(): Promise<void>;
 
   /**
    * Finds how the session reaches an address: `DIRECT`, or the proxies it goes through, as Electron's `resolveProxy` writes them.

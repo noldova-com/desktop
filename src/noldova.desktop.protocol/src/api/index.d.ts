@@ -588,6 +588,34 @@ export declare enum WebViewPermissionAnswer {
 }
 
 /**
+ * Why the certificate of a site isn't trusted, as a `LoadFailed` event of a web
+ * view names it.
+ */
+export declare enum WebViewCertificateProblem {
+  /**
+   * Nobody this computer trusts signed the certificate, as on many routers and
+   * printers.
+   */
+  Untrusted = "Untrusted",
+
+  /**
+   * The certificate is no longer valid, or not yet.
+   */
+  Expired = "Expired",
+
+  /**
+   * The certificate is for another name.
+   */
+  WrongName = "WrongName",
+
+  /**
+   * Something else is wrong with it, such as a signature that is too weak, or a
+   * certificate that was withdrawn.
+   */
+  Other = "Other"
+}
+
+/**
  * Where the developer tools of a web view stand.
  */
 export declare enum WebViewToolsDock {
@@ -938,11 +966,18 @@ export declare enum WebViewEventKind {
    * `load` names the load the shown page came from: the number of the {@link WebViewNavigation.load} that started it, redirects included, or
    * `null` when the page before it, or anything else than a call, started it. A page that changes its address without a load keeps the number,
    * and the details have no `load` while the view doesn't know it, which is never the same as `null`.
+   * `isUntrusted` is `true` while the address is one of a site that the person opened though its certificate isn't trusted, until the app ends;
+   * show such a page as not secure.
    */
   State = "State",
 
   /**
    * A load failed; its details are the `address`, the engine's `code` and its `description`.
+   *
+   * In an app without agents, a page that failed since its site's certificate isn't trusted also has `certificate`, a `WebViewCertificateProblem`,
+   * and `isStrict`, `true` when the site itself tells browsers to refuse such a certificate, or when the engine couldn't tell whether it does. `id` is
+   * there only when the person may open the page anyway, so offer that by `id`, never by `isStrict`: hand it to the view handle's `openUntrustedAsync`
+   * once they chose to.
    */
   LoadFailed = "LoadFailed",
 

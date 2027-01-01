@@ -30,6 +30,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   leaveFullScreenAsync: FakeMember.answered(t => t.leaveFullScreenAsync()),
   setDownloadsAsync: FakeMember.answered(t => t.setDownloadsAsync(WebViewDownloads.Ask)),
   answerPermissionAsync: FakeMember.answered(t => t.answerPermissionAsync("1", WebViewPermissionAnswer.Allow)),
+  openUntrustedAsync: FakeMember.answered(t => t.openUntrustedAsync?.("1")),
   answerSecurityKeyAsync: FakeMember.answered(t => t.answerSecurityKeyAsync("1", null)),
   getZoomAsync: FakeMember.answered(t => t.getZoomAsync()),
   setZoomAsync: FakeMember.answered(t => t.setZoomAsync(1.5)),
