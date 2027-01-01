@@ -23,6 +23,15 @@ export class SettingValueTests {
   }
 
   @TestMethod
+  public keepsTheBaseOfAnEditFromAnotherWindow(): void {
+    const edit = { name: "desktop.keyBindings", value: { "notes.add": "F7" }, base: { "notes.add": "F6" } };
+
+    const read = SettingValue.fromJson(edit);
+
+    Assert.areEqual(JSON.stringify(edit), JSON.stringify(read.toJson()));
+  }
+
+  @TestMethod
   @TestData("{\"name\":\"desktop.mode\"}", "$.value")
   @TestData("{\"name\":\"mode\",\"value\":\"Dark\"}", "$.name")
   @TestData("{\"name\":\"desktop.mode\",\"value\":\"Dark\",\"extra\":1}", "$.extra")

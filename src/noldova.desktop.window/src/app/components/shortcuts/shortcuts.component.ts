@@ -43,6 +43,7 @@ export class ShortcutsComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly platform: string = inject(PreloadBridgeService).platform;
   private pending: KeyBindings | null = null;
+  private base: KeyBindings | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly isLinux: boolean = this.platform === Resources.linuxPlatform;
@@ -105,6 +106,7 @@ export class ShortcutsComponent {
 
   protected resetAll(): void {
     this.notice.set(null);
+    this.base = null;
     this.track(KeyBindings.fromJson({}), this.settings.resetAsync(Resources.keyBindingsSetting));
   }
 
@@ -186,7 +188,10 @@ export class ShortcutsComponent {
   private write(bindings: KeyBindings, command: string): void {
     this.notice.set(null);
     this.focusKey(command);
-    this.track(bindings, this.settings.setAsync(Resources.keyBindingsSetting, bindings.toJson()));
+    const previous = this.bindings;
+    if (Object.isNull(this.pending))
+      this.base = previous;
+    this.track(bindings, this.settings.setAsync(Resources.keyBindingsSetting, bindings.toJson(), null, previous.toJson()));
   }
 
   private track(bindings: KeyBindings, request: Promise<void>): void {
@@ -199,7 +204,7 @@ export class ShortcutsComponent {
   }
 
   private settle(bindings: KeyBindings): void {
-    if (this.pending?.isSameAs(bindings) === true)
+    if (this.pending?.isSameAs(bindings) === true || (!Object.isNull(this.pending) && !Object.isNull(this.base) && bindings.includesChanges(this.base, this.pending)))
       this.pending = null;
   }
 

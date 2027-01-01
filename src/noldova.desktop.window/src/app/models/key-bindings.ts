@@ -57,6 +57,13 @@ export class KeyBindings {
     return this.keys.size === other.keys.size && [...this.keys].every(([command, key]) => other.keys.has(command) && other.keys.get(command)?.text === key?.text);
   }
 
+  public includesChanges(base: KeyBindings, edited: KeyBindings): boolean {
+    const before = base.toJson();
+    const after = edited.toJson();
+    const current = this.toJson();
+    return [...Object.keys(before), ...Object.keys(after)].every(name => before[name] === after[name] || current[name] === after[name]);
+  }
+
   public with(command: string, key: KeyChord | null): KeyBindings {
     return new KeyBindings(new Map([...this.keys, [command, key]]));
   }

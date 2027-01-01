@@ -51,6 +51,7 @@ class FakeSettingsService {
   public readonly values: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map<string, JsonValue>([["desktop.mode", "Dark"], ["desktop.panelSize", 13]]));
   public readonly sets: WritableSignal<ReadonlySet<string>> = signal(new Set(["desktop.mode"]));
   public readonly calls: string[] = [];
+  public readonly bases: (JsonValue | undefined)[] = [];
   public failure: Error | null = null;
   public held: Promise<void> | null = null;
 
@@ -62,7 +63,8 @@ class FakeSettingsService {
     return computed(() => this.values().get(name));
   }
 
-  public setAsync(name: string, value: JsonValue): Promise<void> {
+  public setAsync(name: string, value: JsonValue, _scope: null, base?: JsonValue): Promise<void> {
+    this.bases.push(base);
     this.calls.push(`set ${name} ${JSON.stringify(value)}`);
     if (!Object.isNull(this.held))
       return this.held.then(() => this.values.update(t => new Map([...t, [name, value]])));
@@ -1146,6 +1148,7 @@ describe("SettingsComponent", () => {
     await userEvent.keyboard("p{Enter}");
     await fixture.whenStable();
 
+    expect(settings.bases).toEqual([["*.log", "dist"], ["*.log", "dist"]]);
     expect([waiting, listed().slice(0, 2)]).toEqual([["dist"], ["*.log", "dist"]]);
     expect(settings.calls).toEqual(["set notes.ignored [\"dist\"]", "set notes.ignored [\"*.log\",\"dist\",\"*.tmp\"]"]);
   });

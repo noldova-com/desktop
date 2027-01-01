@@ -254,7 +254,8 @@ export class SettingsComponent {
     if (definition === this.clock.definition)
       this.dropDraft(definition);
     const entry = this.draftFor(definition);
-    const changing = definition === this.clock.definition ? this.clock.chooseAsync(value) : this.switches.setAsync(definition.name.text, value);
+    const base = definition.type.kind === SettingKind.List ? this.latestValues().get(definition.name.text)?.() ?? definition.defaultValue : undefined;
+    const changing = definition === this.clock.definition ? this.clock.chooseAsync(value) : this.switches.setAsync(definition.name.text, value, base);
     void changing.then(() => {
       if (!Object.isUndefined(entry) && this.draftFor(definition) === entry)
         this.dropDraft(definition);

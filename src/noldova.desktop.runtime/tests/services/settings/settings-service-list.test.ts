@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { QualifiedName, SettingDefinition, SettingKey, SettingLocality, SettingType, SettingValue } from "@noldova/desktop.protocol";
-import { SettingsService } from "@noldova/desktop.runtime";
+import { SettingsService, SettingValueInvalidException } from "@noldova/desktop.runtime";
 
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
@@ -22,6 +22,59 @@ export class SettingsServiceListTests {
       SettingLocality.Shared, [], "Files", "Search"),
     new SettingDefinition(SettingsServiceListTests.FOLDERS, "Folders", "Lists the folders to search.", SettingType.list(20), [], SettingLocality.Shared, [], "Files", "Search")
   ];
+
+  @TestMethod
+  public async keepsListEditsFromTwoWindowsThatReadTheSameItems(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceListTests.DEFINITIONS);
+    const key = new SettingKey(SettingsServiceListTests.FOLDERS);
+    const base = ["src", "tests"];
+    await settings.service.write(new SettingValue(key, base));
+
+    const first = new SettingValue(key, [...base, "docs"], base);
+    const second = new SettingValue(key, [...base, "images"], base);
+    await Promise.all([settings.service.write(first), settings.service.write(second)]);
+
+    const expected = JSON.stringify([...base, "docs", "images"]);
+    Assert.areEqual(expected, JSON.stringify(settings.service.read(key)));
+    Assert.areEqual(expected, String(settings.database.readAll("SELECT value FROM setting_values")[0]?.["value"]));
+  }
+
+  @TestMethod
+  public async editsOnlyTheItemThatMovedWhenAnotherWindowRemovedAnEarlierItem(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceListTests.DEFINITIONS);
+    const key = new SettingKey(SettingsServiceListTests.FOLDERS);
+    const base = ["src", "tests", "docs"];
+    await settings.service.write(new SettingValue(key, base));
+    await settings.service.write(new SettingValue(key, ["tests", "docs"], base));
+    await settings.service.write(new SettingValue(key, ["src", "tests", "examples"], base));
+    await settings.service.write(new SettingValue(key, base, base));
+
+    Assert.areEqual(JSON.stringify(["tests", "examples"]), JSON.stringify(settings.service.read(key)));
+  }
+
+  @TestMethod
+  public async editsTheNearestMatchingItemWhenAnEarlierRemovalShiftsRepeatedText(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceListTests.DEFINITIONS);
+    const key = new SettingKey(SettingsServiceListTests.FOLDERS);
+    const base = ["src", "docs", "tests", "docs"];
+    await settings.service.write(new SettingValue(key, base));
+
+    await settings.service.write(new SettingValue(key, ["docs", "tests", "docs"], base));
+    await settings.service.write(new SettingValue(key, ["src", "docs", "tests", "images"], base));
+
+    Assert.areEqual(JSON.stringify(["docs", "tests", "images"]), JSON.stringify(settings.service.read(key)));
+  }
+
+  @TestMethod
+  public async refusesAnInvalidListEditOrOneForAnItemThatHasGone(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceListTests.DEFINITIONS);
+    const key = new SettingKey(SettingsServiceListTests.FOLDERS);
+    const base = ["src", "tests"];
+    for (const value of [["src", "docs"], ["other", "docs"], ["src", "tests", "one", "two"], []])
+      Assert.throws(() => settings.service.write(new SettingValue(key, value, base)), SettingValueInvalidException);
+
+    Assert.areEqual("[]", JSON.stringify(settings.service.read(key)));
+  }
 
   @TestMethod
   public async readsAOneLineTextValueAsTheListsItemsAndKeepsItUntilTheNextWrite(): Promise<void> {
