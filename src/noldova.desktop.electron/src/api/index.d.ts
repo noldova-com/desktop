@@ -2262,7 +2262,7 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
   public readonly refusal: string | null;
 
   /**
-   * Whether this account can't write the app bundle or its folder, so that macOS will ask for an administrator's
+   * Whether this account can't write the app bundle or its folder, so that macOS may ask for an administrator's
    * password to install the update; always `false` without a bundle.
    *
    * @example
@@ -2285,7 +2285,7 @@ export declare class SquirrelHandoff implements IUpdateHandoff {
    * @param schedule Runs a callback after a delay and gives what cancels it.
    * @param log Records a ShipIt job that cannot be removed, and a copy whose update needs an administrator's password.
    * @param bundle The app bundle the update replaces, or `null` by default. When this account can't write it or its
-   * folder, macOS asks for an administrator's password, so the stage waits for the answer with no time limit.
+   * folder, macOS may ask for an administrator's password, so the stage waits for the answer with no time limit.
    * @param website The app's website, which a refused password names as where to get the newest `.pkg`, or `null` by
    * default.
    * @example

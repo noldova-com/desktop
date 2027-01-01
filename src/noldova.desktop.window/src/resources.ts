@@ -476,7 +476,7 @@ export class Resources {
   public static readonly shortcutPaneNoteIdPrefix: string = "nol-shortcut-pane-note-";
   public static readonly shortcutNoticeIdPrefix: string = "nol-shortcut-notice-";
   public static readonly shortcutIdSeparator: string = "-";
-  public static readonly shortcutsExplanation: string = "The keys that run commands. Choose a key to record a new one; your keys apply on every device.";
+  public static readonly shortcutsExplanation: string = "The keys that run commands. Choose a key to record a new one.";
   public static readonly resetAllShortcutsLabel: string = "Reset all shortcuts";
   public static readonly removeKeyLabel: string = "Remove";
   public static readonly useKeyHereLabel: string = "Use it here";
@@ -1498,7 +1498,7 @@ export class Resources {
   public static readonly resumeAgentsLabel: string = "Resume";
   public static readonly resumeAgentControlCommand: string = "desktop.resumeAgentControl";
   public static readonly stopAgentControlCommand: string = "desktop.stopAgentControl";
-  public static readonly stopKeyWaylandNote: string = "Under Wayland the desktop decides whether the key works in other apps and never tells the app: GNOME asks once, and if it was declined, or the desktop can't share keys, the key works only here. The tray's Stop agents always works.";
+  public static readonly stopKeyWaylandNote: string = "On Wayland, this key may work only in this app. If you have a tray icon, you can also use Stop agents there.";
   public static readonly moduleContributionKinds: readonly (readonly [string, string])[] = [
     [Resources.commandsKind, "Commands"],
     [Resources.settingsKind, "Settings"],

@@ -21,9 +21,9 @@ export class SettingsFixture {
     SettingType.choice([new SettingOption("Top", "On top"), new SettingOption("Panel", "In a panel")]), "Top", "Appearance", "Layout");
   public static readonly panelSize: SettingDefinition = SettingsFixture.define("desktop.panelSize", "Interface text size", "The size of interface text, in pixels.",
     SettingType.number(12, 18, 1), 13, "Appearance", "Text");
-  public static readonly windowOpacity: SettingDefinition = SettingsFixture.define("desktop.windowOpacity", "Window opacity", "How opaque the background of every window is, in percent.",
+  public static readonly windowOpacity: SettingDefinition = SettingsFixture.define("desktop.windowOpacity", "Window opacity", "How opaque the background of every window is, in percent. Text stays opaque.",
     SettingType.number(0, 100, 5, true), 100, "Appearance", "Theme");
-  public static readonly windowBlur: SettingDefinition = SettingsFixture.define("desktop.windowBlur", "Blur", "Blurs what is behind the window.",
+  public static readonly windowBlur: SettingDefinition = SettingsFixture.define("desktop.windowBlur", "Blur", "Blurs what is behind the window, if the system supports it.",
     SettingType.boolean(), true, "Appearance", "Theme");
   public static readonly doNotDisturb: SettingDefinition = SettingsFixture.define("desktop.doNotDisturb", "Do not disturb", "Holds back notifications on this device.",
     SettingType.boolean(), false, "Notifications", "Notifications");
