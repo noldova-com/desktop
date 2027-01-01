@@ -73,7 +73,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly turnOffAnswers: boolean[] = [];
   public readonly commitAnswers: boolean[] = [];
   public moduleSaveProblems: unknown = [];
-  public inputHold: Promise<unknown> = Promise.resolve({ isHeld: false, moduleIds: [] });
+  public inputHold: Promise<unknown> = Promise.resolve({ isHeld: false, moduleIds: [], turn: null });
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
   public trayAvailable: Promise<unknown> = Promise.resolve(true);
@@ -118,7 +118,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
   public readonly quitNumbers: number[] = [];
-  private readonly holdListeners: Set<(isHeld: boolean, moduleIds: unknown, isLeaving: boolean) => void> = new Set();
+  private readonly applyListeners: Set<(turn: number) => void> = new Set();
+  private readonly holdListeners: Set<(isHeld: boolean, moduleIds: unknown) => void> = new Set();
   public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
   public readonly logged: string[] = [];
@@ -304,18 +305,18 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(this.moduleSaveProblems);
   }
 
-  public commitTurnOff(): Promise<boolean> {
+  public commitSwitch(): Promise<boolean> {
     this.turnOffCalls.push("commit");
     return Promise.resolve(this.commitAnswers.shift() ?? true);
   }
 
-  public endSwitchTurn(isOff: boolean): Promise<boolean> {
-    this.turnOffCalls.push(`end ${isOff}`);
+  public endSwitchTurn(isWritten: boolean): Promise<boolean> {
+    this.turnOffCalls.push(`end ${isWritten}`);
     return Promise.resolve(true);
   }
 
-  public notePartsGone(): void {
-    this.turnOffCalls.push("parts gone");
+  public noteSwitchApplied(turn: number): void {
+    this.turnOffCalls.push(`applied ${turn}`);
   }
 
   public readInputHold(): Promise<unknown> {
@@ -557,14 +558,24 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.fileDialogListeners.delete(listener);
   }
 
-  public onHoldInput(listener: (isHeld: boolean, moduleIds: unknown, isLeaving: boolean) => void): () => void {
+  public onHoldInput(listener: (isHeld: boolean, moduleIds: unknown) => void): () => void {
     this.holdListeners.add(listener);
     return () => this.holdListeners.delete(listener);
   }
 
-  public holdInput(isHeld: boolean, moduleIds: unknown = [], isLeaving: boolean = false): void {
+  public holdInput(isHeld: boolean, moduleIds: unknown = []): void {
     for (const listener of this.holdListeners)
-      listener(isHeld, moduleIds, isLeaving);
+      listener(isHeld, moduleIds);
+  }
+
+  public onApplySwitch(listener: (turn: number) => void): () => void {
+    this.applyListeners.add(listener);
+    return () => this.applyListeners.delete(listener);
+  }
+
+  public applySwitch(turn: number): void {
+    for (const listener of this.applyListeners)
+      listener(turn);
   }
 
   public onQuitQuestion(listener: (question: unknown) => void): () => void {

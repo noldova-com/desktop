@@ -62,10 +62,11 @@ export class Resources {
   public static readonly takeSwitchTurnChannel: string = "desktop:takeSwitchTurn";
   public static readonly startTurnOffChannel: string = "desktop:startTurnOff";
   public static readonly saveModulesChannel: string = "desktop:saveModules";
-  public static readonly commitTurnOffChannel: string = "desktop:commitTurnOff";
+  public static readonly commitSwitchChannel: string = "desktop:commitSwitch";
   public static readonly endSwitchTurnChannel: string = "desktop:endSwitchTurn";
-  public static readonly notePartsGoneChannel: string = "desktop:notePartsGone";
-  public static readonly partsGoneLimit: number = 5_000;
+  public static readonly applySwitchChannel: string = "desktop:applySwitch";
+  public static readonly noteSwitchAppliedChannel: string = "desktop:noteSwitchApplied";
+  public static readonly switchAppliedLimit: number = 5_000;
   public static readonly readInputHoldChannel: string = "desktop:readInputHold";
   public static readonly noteLateTextChannel: string = "desktop:noteLateText";
   public static readonly showTurnOffChannel: string = "desktop:showTurnOff";
@@ -1806,6 +1807,7 @@ export class Resources {
   public static readonly secretValueParameter: string = "value";
   public static readonly windowShellMethods: readonly string[] = [
     ShellMethods.modules.text,
+    ShellMethods.switchesHandled.text,
     ShellMethods.commands.text,
     ShellMethods.runCommand.text,
     ShellMethods.agentControl.text,
@@ -2293,9 +2295,10 @@ export class Resources {
     takeSwitchTurn: Resources.takeSwitchTurnChannel,
     startTurnOff: Resources.startTurnOffChannel,
     saveModules: Resources.saveModulesChannel,
-    commitTurnOff: Resources.commitTurnOffChannel,
+    commitSwitch: Resources.commitSwitchChannel,
     endSwitchTurn: Resources.endSwitchTurnChannel,
-    notePartsGone: Resources.notePartsGoneChannel,
+    applySwitch: Resources.applySwitchChannel,
+    noteSwitchApplied: Resources.noteSwitchAppliedChannel,
     readInputHold: Resources.readInputHoldChannel,
     noteLateText: Resources.noteLateTextChannel,
     showTurnOff: Resources.showTurnOffChannel,

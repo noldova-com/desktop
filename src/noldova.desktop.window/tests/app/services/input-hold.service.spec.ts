@@ -8,10 +8,7 @@
 
 import { TestBed } from "@angular/core/testing";
 
-import { ModuleState, ModuleStatus } from "@noldova/desktop.protocol";
-
 import { InputHoldService } from "../../../src/app/services/input-hold.service";
-import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { UnsavedTextsService } from "../../../src/app/services/unsaved-texts.service";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
@@ -80,29 +77,19 @@ describe("InputHoldService", () => {
     expect([alone, stopped, document.body.inert]).toEqual([[false, true], false, false]);
   });
 
-  it("says that no part of the modules that turned off is left here once that is so, and takes no input until the main process says so", () => {
-    const statuses = TestBed.inject(ModuleStatusService);
-    const status = (id: string, state: ModuleState): ModuleStatus => new ModuleStatus(id, "0.0.1", id, id, [], new Map(), state, null, null, [], `${id}.enabled`);
-    const seen: unknown[] = [];
-    const see = (): void => {
-      TestBed.tick();
-      seen.push([document.body.inert, service.isTurningOff("notes"), bridge.turnOffCalls.length]);
-    };
+  it("hands on each turn that the main process wants applied, also the one a window finds when it starts, until it stops listening", async () => {
+    const turns: number[] = [];
+    bridge.applySwitch(1);
+    service.passTurnsTo(t => turns.push(t));
+    bridge.inputHold = Promise.resolve({ isHeld: true, moduleIds: ["notes"], turn: 3 });
 
-    statuses.set([status("notes", ModuleState.Off), status("clock", ModuleState.Active)]);
-    bridge.holdInput(true, ["notes"]);
-    see();
-    statuses.set([status("notes", ModuleState.Active), status("clock", ModuleState.Active)]);
-    see();
-    bridge.holdInput(true, ["notes"], true);
-    see();
-    statuses.set([status("notes", ModuleState.Off), status("clock", ModuleState.Active)]);
-    see();
-    bridge.holdInput(false);
-    see();
+    bridge.applySwitch(2);
+    await service.loadAsync();
+    await service.loadAsync();
+    stop();
+    bridge.applySwitch(4);
 
-    expect(seen).toEqual([[true, true, 0], [true, true, 0], [true, true, 0], [true, true, 1], [false, false, 1]]);
-    expect(bridge.turnOffCalls).toEqual(["parts gone"]);
+    expect(turns).toEqual([2, 3]);
   });
 
   it("tells only of the texts of the modules that are turned off now, from their own save on", () => {
@@ -120,7 +107,7 @@ describe("InputHoldService", () => {
 
     act(() => bridge.holdInput(true, ["notes"]));
     act(() => service.watchText());
-    act(() => bridge.holdInput(true, ["notes"], true));
+    act(() => bridge.holdInput(false));
     act(() => bridge.holdInput(true, ["clock"]));
     act(() => service.watchText());
 
@@ -160,7 +147,7 @@ describe("InputHoldService", () => {
 
   it("learns once what a window that opens meanwhile takes, watches its texts from then on, and lets a newer word win", async () => {
     const unsaved = TestBed.inject(UnsavedTextsService);
-    bridge.inputHold = Promise.resolve({ isHeld: true, moduleIds: ["notes"] });
+    bridge.inputHold = Promise.resolve({ isHeld: true, moduleIds: ["notes"], turn: null });
     await Promise.all([service.loadAsync(), service.loadAsync()]);
     unsaved.register("notes", null)(true);
     unsaved.register("clock", null)(true);

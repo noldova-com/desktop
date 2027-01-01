@@ -17,6 +17,7 @@ export class InputHold {
   private readonly windows: WindowRegistry;
   private isQuitting: boolean = false;
   private turn: SwitchTurn | null = null;
+  private turns: number = 0;
   private last: Promise<unknown> = Promise.resolve();
 
   public constructor(windows: WindowRegistry) {
@@ -31,7 +32,7 @@ export class InputHold {
   public async takeTurnAsync(asker: OpenWindow | null): Promise<boolean> {
     if (Object.isNull(asker))
       return false;
-    const turn = new SwitchTurn(asker);
+    const turn = new SwitchTurn(asker, ++this.turns);
     if (!this.followPage(turn, asker, () => this.finish(turn, turn.isWriting)))
       return false;
     const before = this.last;
@@ -74,22 +75,27 @@ export class InputHold {
     return true;
   }
 
-  public async endTurnAsync(asker: OpenWindow | null, isOff: unknown): Promise<boolean> {
+  public async endTurnAsync(asker: OpenWindow | null, isWritten: unknown): Promise<boolean> {
     const turn = this.turnOf(asker);
     if (Object.isNull(turn))
       return false;
-    this.finish(turn, isOff === true);
+    this.finish(turn, isWritten === true);
     await turn.over;
     return true;
   }
 
-  public notePartsGone(window: OpenWindow | null): void {
-    if (!Object.isNull(window) && !Object.isNull(this.turn))
+  public noteApplied(window: OpenWindow | null, number: unknown): void {
+    if (!Object.isNull(window) && !Object.isNull(this.turn) && this.turn.number === number)
       this.letGo(this.turn, window);
   }
 
   public read(window: OpenWindow | null): object | null {
-    return Object.isNull(window) ? null : { isHeld: this.isHeld, moduleIds: this.moduleIds };
+    if (Object.isNull(window))
+      return null;
+    const turn = this.turn?.isApplying === true ? this.turn : null;
+    if (!Object.isNull(turn))
+      this.waitFor(turn, window);
+    return { isHeld: this.isHeld, moduleIds: this.moduleIds, turn: turn?.number ?? null };
   }
 
   public showAsker(window: OpenWindow | null): void {
@@ -117,22 +123,25 @@ export class InputHold {
     return true;
   }
 
-  private finish(turn: SwitchTurn, isOff: boolean): void {
-    if (turn.isOver || turn.isLeaving)
+  private finish(turn: SwitchTurn, isWritten: boolean): void {
+    if (turn.isOver || turn.isApplying)
       return;
-    if (!isOff || turn.moduleIds.length === 0) {
+    if (isWritten) {
+      turn.isApplying = true;
+      for (const open of this.windows.all.filter(t => !t.window.isDestroyed()))
+        this.waitFor(turn, open);
+    }
+    if (turn.waitingFor.size === 0) {
       this.end(turn);
       return;
     }
-    turn.isLeaving = true;
-    for (const open of this.windows.all.filter(t => !t.window.isDestroyed()))
-      if (this.followPage(turn, open, () => this.letGo(turn, open)))
-        turn.waitingFor.add(open);
-    turn.limit = setTimeout(() => this.end(turn), Resources.partsGoneLimit);
-    if (turn.waitingFor.size === 0)
-      this.end(turn);
-    else
-      this.tell();
+    turn.limit = setTimeout(() => this.end(turn), Resources.switchAppliedLimit);
+    this.windows.sendToAll(Resources.applySwitchChannel, turn.number);
+  }
+
+  private waitFor(turn: SwitchTurn, window: OpenWindow): void {
+    if (this.followPage(turn, window, () => this.letGo(turn, window)))
+      turn.waitingFor.add(window);
   }
 
   private letGo(turn: SwitchTurn, window: OpenWindow): void {
@@ -149,6 +158,6 @@ export class InputHold {
   }
 
   private tell(): void {
-    this.windows.sendToAll(Resources.holdInputChannel, this.isHeld, this.moduleIds, this.turn?.isLeaving === true);
+    this.windows.sendToAll(Resources.holdInputChannel, this.isHeld, this.moduleIds);
   }
 }

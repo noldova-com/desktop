@@ -234,6 +234,7 @@ export class WindowPartHostService implements IWindowPartHost {
     destroyRef.onDestroy(this.bridge.onStartup(t => this.follow(t)));
     destroyRef.onDestroy(this.bridge.onEvent((name, payload) => this.receiveCommands(name, payload)));
     destroyRef.onDestroy(this.bridge.onNamedEvent(ShellEvents.modulesChanged.text, t => this.followModules(t)));
+    this.input.passTurnsTo(t => void this.applyTurnAsync(t));
     void this.bridge.readStartupAsync().then(t => this.follow(t));
   }
 
@@ -831,6 +832,17 @@ export class WindowPartHostService implements IWindowPartHost {
   private followModules(payload: JsonValue): void {
     const connection = this.connection;
     this.reloading = this.reloading.then(() => this.reloadAsync(connection, ModuleStatusList.fromJson(payload))).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  private async applyTurnAsync(turn: number): Promise<void> {
+    try {
+      await this.bridge.requestAsync(ShellMethods.switchesHandled.text, null);
+      this.reloading = this.reloading.then(() => this.bridge.noteSwitchApplied(turn));
+    }
+    catch (error) {
+      if (!RuntimeDisconnectedException.isIn(error))
+        this.errors.handleError(error);
+    }
   }
 
   private isConnected(connection: number): boolean {

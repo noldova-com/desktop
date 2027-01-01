@@ -64,10 +64,10 @@ describe("PreloadBridgeService", () => {
     takeSwitchTurn: (): Promise<boolean> => Promise.resolve(true),
     startTurnOff: (): Promise<boolean> => Promise.resolve(true),
     saveModules: (): Promise<unknown> => Promise.resolve([]),
-    commitTurnOff: (): Promise<boolean> => Promise.resolve(true),
+    commitSwitch: (): Promise<boolean> => Promise.resolve(true),
     endSwitchTurn: (): Promise<boolean> => Promise.resolve(true),
-    notePartsGone: (): void => undefined,
-    readInputHold: (): Promise<unknown> => Promise.resolve({ isHeld: false, moduleIds: [] }),
+    noteSwitchApplied: (): void => undefined,
+    readInputHold: (): Promise<unknown> => Promise.resolve({ isHeld: false, moduleIds: [], turn: null }),
     noteLateText: (): void => undefined,
     showTurnOff: (): void => undefined,
     readStartup: (): Promise<unknown> => Promise.resolve(null),
@@ -110,6 +110,7 @@ describe("PreloadBridgeService", () => {
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
     onHoldInput: (): (() => void) => () => undefined,
+    onApplySwitch: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
     onUpdateFailure: (): (() => void) => () => undefined,
     notifyQuitShown: (): void => undefined,
@@ -217,9 +218,9 @@ describe("PreloadBridgeService", () => {
     ["no takeSwitchTurn", { ...complete, takeSwitchTurn: null }],
     ["no startTurnOff", { ...complete, startTurnOff: null }],
     ["no saveModules", { ...complete, saveModules: null }],
-    ["no commitTurnOff", { ...complete, commitTurnOff: null }],
+    ["no commitSwitch", { ...complete, commitSwitch: null }],
     ["no endSwitchTurn", { ...complete, endSwitchTurn: null }],
-    ["no notePartsGone", { ...complete, notePartsGone: null }],
+    ["no noteSwitchApplied", { ...complete, noteSwitchApplied: null }],
     ["no readInputHold", { ...complete, readInputHold: null }],
     ["no noteLateText", { ...complete, noteLateText: null }],
     ["no showTurnOff", { ...complete, showTurnOff: null }],
@@ -263,6 +264,7 @@ describe("PreloadBridgeService", () => {
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onHoldInput", { ...complete, onHoldInput: null }],
+    ["no onApplySwitch", { ...complete, onApplySwitch: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
     ["no onUpdateFailure", { ...complete, onUpdateFailure: null }],
     ["no notifyQuitShown", { ...complete, notifyQuitShown: null }],
@@ -428,21 +430,21 @@ describe("PreloadBridgeService", () => {
     bridge.turnOffAnswers.push(false);
     bridge.commitAnswers.push(false);
 
-    const answers = [await service.takeSwitchTurnAsync(), await service.startTurnOffAsync(["notes", "tasks"]), await service.commitTurnOffAsync(), await service.endSwitchTurnAsync(true)];
-    service.notePartsGone();
+    const answers = [await service.takeSwitchTurnAsync(), await service.startTurnOffAsync(["notes", "tasks"]), await service.commitSwitchAsync(), await service.endSwitchTurnAsync(true)];
+    service.noteSwitchApplied(2);
     service.noteLateText();
     service.showTurnOff();
     const stop = service.onHoldInput(t => heard.push(t));
-    bridge.holdInput(true, ["notes"], true);
+    bridge.holdInput(true, ["notes"]);
     for (const wrong of [null, [1]])
       expect(() => bridge.holdInput(true, wrong)).toThrow();
     stop();
     bridge.holdInput(false);
-    bridge.inputHold = Promise.resolve({ isHeld: true, moduleIds: ["clock"] });
+    bridge.inputHold = Promise.resolve({ isHeld: true, moduleIds: ["clock"], turn: 3 });
 
-    expect([answers, bridge.turnOffCalls]).toEqual([[true, false, false, true], ["turn", "start notes,tasks", "commit", "end true", "parts gone", "late text", "show"]]);
-    expect([heard, await service.readInputHoldAsync()]).toEqual([[new InputHold(true, ["notes"], true)], new InputHold(true, ["clock"])]);
-    for (const wrong of [null, { isHeld: true, moduleIds: [1] }]) {
+    expect([answers, bridge.turnOffCalls]).toEqual([[true, false, false, true], ["turn", "start notes,tasks", "commit", "end true", "applied 2", "late text", "show"]]);
+    expect([heard, await service.readInputHoldAsync()]).toEqual([[new InputHold(true, ["notes"])], new InputHold(true, ["clock"], 3)]);
+    for (const wrong of [null, { isHeld: true, moduleIds: [1], turn: null }]) {
       bridge.inputHold = Promise.resolve(wrong);
       await expect(service.readInputHoldAsync()).rejects.toThrow();
     }

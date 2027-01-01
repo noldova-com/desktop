@@ -4415,9 +4415,24 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(bridge.readInputHold).toHaveBeenCalledTimes(2));
     await new Promise(resolve => requestAnimationFrame(resolve));
     const early = [...log];
-    answer({ isHeld: true, moduleIds: ["notes"] });
+    answer({ isHeld: true, moduleIds: ["notes"], turn: null });
     await vi.waitFor(() => expect(isHeld).toEqual([true]));
 
     expect([early, errors]).toEqual([[], [failure]]);
+  });
+
+  it("doesn't say that a turn is applied when the runtime can't tell, and reports only a failure of another kind", async () => {
+    const { host } = start([source("clock", clockPart(log))], [status("clock")]);
+    onTestFinished(TestBed.inject(InputHoldService).listen());
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const broken = new Error("The answer broke.");
+
+    for (const [turn, respond] of [() => Promise.reject(broken), () => Promise.resolve({ failure: { code: "Disconnected", message: "Gone." } }), () => Promise.resolve({ payload: null })].entries()) {
+      bridge.responses.set("desktop.switchesHandled", respond());
+      bridge.applySwitch(turn);
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+
+    expect([bridge.turnOffCalls, errors]).toEqual([["applied 2"], [broken]]);
   });
 });

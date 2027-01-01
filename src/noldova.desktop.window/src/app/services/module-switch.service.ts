@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, Injector, type Signal, type WritableSignal, effect, inject, signal } from "@angular/core";
+import { Injectable, Injector, type Signal, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ModuleState, type ModuleStatus, type SettingDefinition } from "@noldova/desktop.protocol";
+import type { ModuleStatus, SettingDefinition } from "@noldova/desktop.protocol";
 
 import { ActionNotConfirmedException } from "../exceptions/action-not-confirmed.exception.js";
 import { Confirmation } from "../models/confirmation.js";
@@ -49,9 +49,13 @@ export class ModuleSwitchService {
     return this.queueAsync(name, value, new QueuedSettingChange(() => this.maySetAsync(name, value), () => this.settings.resetAsync(name)));
   }
 
+  public takeQuestionsBack(): void {
+    for (const question of this.questions.values())
+      question.abort();
+  }
+
   public sendQueued(): void {
     for (const [name, changes] of this.changes) {
-      this.questions.get(name)?.abort();
       if (changes.at(-1)?.isEdit) {
         for (const change of changes)
           change.sendAsync().catch(() => undefined);
@@ -88,37 +92,19 @@ export class ModuleSwitchService {
     const saver = this.injector.get(ModuleSwitchTokens.saver);
     if (!await saver.takeTurnAsync())
       return;
-    this.isCommitted = false;
-    let isOff = false;
+    let isWritten = false;
     try {
+      this.isCommitted = value !== false && await saver.commitSwitchAsync();
       await change.runAsync();
-      isOff = this.isCommitted;
-      if (value === true)
-        await this.waitUntilOnAsync(name);
+      isWritten = this.isCommitted;
     }
     catch (error) {
-      isOff = this.isCommitted && error instanceof ActionNotConfirmedException;
+      isWritten = this.isCommitted && error instanceof ActionNotConfirmedException;
       throw error;
     }
     finally {
-      await saver.endTurnAsync(isOff);
+      await saver.endTurnAsync(isWritten);
     }
-  }
-
-  private async waitUntilOnAsync(name: string): Promise<void> {
-    let stop: () => void = () => undefined;
-    await new Promise<void>(resolve => {
-      const limit = setTimeout(resolve, Resources.turnOnLimit);
-      const waiting = effect(() => {
-        if (!this.statuses.modules().some(t => t.switchSetting === name && t.state === ModuleState.Off))
-          resolve();
-      }, { injector: this.injector });
-      stop = () => {
-        clearTimeout(limit);
-        waiting.destroy();
-      };
-    });
-    stop();
   }
 
   private async maySetAsync(name: string, value: JsonValue): Promise<boolean> {
@@ -132,7 +118,7 @@ export class ModuleSwitchService {
     const problems = await saver.saveToTurnOffAsync(module.id, moduleIds);
     if (problems.length > 0 && !await this.acceptsAsync(name, module, problems))
       return false;
-    this.isCommitted = await saver.commitTurnOffAsync();
+    this.isCommitted = await saver.commitSwitchAsync();
     if (!this.isCommitted)
       this.reportStayedOn(module, Resources.formatTurnOffSaving(module.displayName, []));
     return this.isCommitted;

@@ -305,8 +305,7 @@ export class ModuleHost {
 
   private async switchAsync(declaration: ModuleDeclaration, change: SettingChange, settings: SettingsService, processes: ProcessSupervisor): Promise<void> {
     try {
-      await settings.whenSavedAsync(change.key.name);
-      const isOff = ModuleHost.isOff(declaration, settings);
+      const isOff = await settings.readSavedAsync(new SettingKey(change.key.name)) === false;
       if (isOff === (this.statuses.get(declaration.id)?.state === ModuleState.Off))
         return;
       if (isOff)

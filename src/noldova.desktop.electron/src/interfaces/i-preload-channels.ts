@@ -94,9 +94,10 @@ export interface IPreloadChannels {
   readonly takeSwitchTurn: string;
   readonly startTurnOff: string;
   readonly saveModules: string;
-  readonly commitTurnOff: string;
+  readonly commitSwitch: string;
   readonly endSwitchTurn: string;
-  readonly notePartsGone: string;
+  readonly applySwitch: string;
+  readonly noteSwitchApplied: string;
   readonly readInputHold: string;
   readonly noteLateText: string;
   readonly showTurnOff: string;

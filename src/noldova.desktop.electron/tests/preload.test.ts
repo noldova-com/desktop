@@ -40,9 +40,9 @@ export class PreloadTests {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "takeSwitchTurn", "startTurnOff", "saveModules", "commitTurnOff", "endSwitchTurn", "notePartsGone", "readInputHold", "noteLateText", "showTurnOff", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "takeSwitchTurn", "startTurnOff", "saveModules", "commitSwitch", "endSwitchTurn", "noteSwitchApplied", "readInputHold", "noteLateText", "showTurnOff", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
-      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onHoldInput", "onQuitQuestion", "onUpdateFailure",
+      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onHoldInput", "onApplySwitch", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "openUntrustedWebView", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "showDeveloperToolsPart", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "placeMicrophone", "stopMicrophone", "readMicrophone", "onMicrophoneState", "onMicrophoneLevel", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
@@ -198,7 +198,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["notifyReady"], "ready");
     PreloadTests.invoke(api["notifyAppearance"], "appearance");
     PreloadTests.invoke(api["notifyQuitShown"]);
-    PreloadTests.invoke(api["notePartsGone"]);
+    PreloadTests.invoke(api["noteSwitchApplied"], 3);
     PreloadTests.invoke(api["noteLateText"]);
     PreloadTests.invoke(api["showTurnOff"]);
     PreloadTests.invoke(api["keepAppearance"], "preferences");
@@ -228,7 +228,7 @@ export class PreloadTests {
       ["desktop:ready", "ready"],
       ["desktop:appearance", "appearance"],
       ["desktop:quitShown"],
-      ["desktop:notePartsGone"],
+      ["desktop:noteSwitchApplied", 3],
       ["desktop:noteLateText"],
       ["desktop:showTurnOff"],
       ["desktop:keepAppearance", "preferences"],
@@ -308,7 +308,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["takeSwitchTurn"]),
       PreloadTests.invoke(api["startTurnOff"], ["notes"]),
       PreloadTests.invoke(api["saveModules"]),
-      PreloadTests.invoke(api["commitTurnOff"]),
+      PreloadTests.invoke(api["commitSwitch"]),
       PreloadTests.invoke(api["endSwitchTurn"], true),
       PreloadTests.invoke(api["readInputHold"]),
       PreloadTests.invoke(api["readStartup"]),
@@ -399,7 +399,7 @@ export class PreloadTests {
       ["desktop:takeSwitchTurn"],
       ["desktop:startTurnOff", ["notes"]],
       ["desktop:saveModules"],
-      ["desktop:commitTurnOff"],
+      ["desktop:commitSwitch"],
       ["desktop:endSwitchTurn", true],
       ["desktop:readInputHold"],
       ["desktop:readStartup"],
@@ -543,7 +543,8 @@ export class PreloadTests {
   @TestData("onBrowserLinksWaiting", "desktop:browserLinksWaiting", 0)
   @TestData("onCommandWaiting", "desktop:commandWaiting", 0)
   @TestData("onFileDialogOpened", "desktop:fileDialogOpened", 0)
-  @TestData("onHoldInput", "desktop:holdInput", 3)
+  @TestData("onHoldInput", "desktop:holdInput", 2)
+  @TestData("onApplySwitch", "desktop:applySwitch", 1)
   @TestData("onQuitQuestion", "desktop:quitQuestion", 1)
   @TestData("onUpdateFailure", "desktop:updateFailure", 1)
   @TestData("onUpdate", "desktop:updateState", 1)

@@ -755,8 +755,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A module that still has unsaved text registered once its save steps are done counts as one that couldn't save.
   While this saves and asks, no window takes any input, from before the first save step to the answer or the write, so nothing newer than the save can be typed: no click, key or menu command works in any part of a window, also in one that opens meanwhile, which starts no part before it knows this.
   The main process holds this one state for every window, beside the one that holds them while the app quits; a cancelled quit ends only its own.
-  Switches to off and on, from any window, take turns in the main process: the next one starts only once the one before has ended for good.
-  Quitting doesn't wait for its turn: it takes an open question back, with the module left on.
+  Switches to off and on, from any window, take turns in the main process: each gets its number there, and the next one starts only once the one before has ended.
+  Quitting doesn't wait for its turn: it takes an open question back once the window's saves end, with the module left on.
   Only quitting, closing a window from the system and stopping agent control still work, and the question itself; a click in a window that takes no input, such as on its own close button, brings the window with the question to the front.
   The modules' own code still runs meanwhile, such as their save steps, and the commands that code runs; a command of a module that turns off doesn't start for the code of a module that stays on.
   When one fails or doesn't finish within 4 seconds, or a window doesn't answer within 5, the module stays on while the window asks: it names each module that couldn't save its text, with the reason the module gave, or that it is still saving, or the window that doesn't answer, and offers Cancel, first and focused, and Turn off anyway.
@@ -766,10 +766,12 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   With more than one window open it also names the first window where that module couldn't save, without the app's name, and how many more there are.
   Cancel, or closing or reloading the window where the module was turned off before it sends the switch, writes nothing: the module stays on, and every window takes input again.
   A switch that can't be saved changes nothing: the runtime doesn't touch the module before the setting is saved, and every window takes input again at once.
-  Once the switch is saved, or its window is gone after it was sent, all windows take input again together when each has deactivated the parts of these modules, and 5 seconds later at the latest, also when a part is still there; only then has the switch ended.
-  A switch to on ends when the module is no longer off, and after 5 seconds at the latest.
+  Once a switch to off or on is saved, or its window is gone after it was sent, every open window applies it, and the switch ends when each has answered with its number, or 5 seconds later.
+  A window answers once the runtime says, with `desktop.switchesHandled`, that it has handled every switch so far, and the window has then finished all it was told of them: the last saves, every part that deactivates and every part that starts, dependents included.
+  A window that opens meanwhile counts as one that hasn't answered, and one that closes or reloads isn't waited for.
+  After a switch to off, all windows take input again together when it ends.
   A switch from the command line doesn't take a turn, and saves nothing first.
-  While an update saves, a switch whose modules still save waits on, and an open question is taken back, with the module left on.
+  While an update saves, a switch whose modules still save waits on, and an open question is taken back once its saves end, with the module left on.
   While another question is open in the window, it doesn't ask: the module stays on, and the failure is reported as `desktop.saveFailed`.
   The window's checkbox shows the person's choice while the change runs, then the setting.
 

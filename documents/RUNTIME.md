@@ -216,6 +216,7 @@ Windows keeps the record for this comparison only.
 - When its connection ends, the main process connects again at once; each further end within 30 seconds of being ready waits 1, 2, 4 and then 8 seconds first, and the sixth stops and shows why.
   Before each reconnection it writes a line to `logs/main.log` saying whether the runtime or the main process ended the connection.
 - `desktop.modules` answers each module's status in the order the runtime activated them, with the modules it optionally depends on as `optionalDependencies`, apart from its `dependencies` and only when it has some; an optional dependency never blocks a module, and the runtime's log names each one a module runs without and why, as [MODULES.md](MODULES.md#optional-dependencies) says.
+- `desktop.switchesHandled` answers `null` once the runtime has handled every change of a module's switch made so far; the `desktop.modulesChanged` events of these changes come before the answer.
 - Noldova Desktop checks the envelope without knowing modules' models.
   The runtime routes only methods that active parts registered, and the owning part checks the payload and reports failures as the organization's code standard, `https://github.com/noldova-com/.github/blob/main/standards/CODE.md`, says for data contracts.
 - A handler's error that is neither a method failure, a protocol error nor a JSON reading error is answered `Internal` with a fixed message, and the runtime writes the method and the error, with its stack, to its log.

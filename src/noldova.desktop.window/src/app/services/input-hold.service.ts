@@ -6,15 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, type Signal, type WritableSignal, computed, effect, inject, signal, untracked } from "@angular/core";
+import { Injectable, type Signal, type WritableSignal, computed, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { ModuleState } from "@noldova/desktop.protocol";
 
 import { HeldFocus } from "../models/held-focus.js";
 import { InputHold } from "../models/input-hold.js";
 import { Resources } from "../../resources.js";
-import { ModuleStatusService } from "./module-status.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { UnsavedTextsService } from "./unsaved-texts.service.js";
 import { WindowDocumentsService } from "./window-documents.service.js";
@@ -22,7 +20,6 @@ import { WindowDocumentsService } from "./window-documents.service.js";
 @Injectable({ providedIn: "root" })
 export class InputHoldService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
-  private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly documents: WindowDocumentsService = inject(WindowDocumentsService);
   private readonly focuses: Map<Document, HeldFocus> = new Map();
@@ -32,21 +29,16 @@ export class InputHoldService {
   private reading: Promise<void> | null = null;
   private isTold: boolean = false;
   private dispatchKey: (event: KeyboardEvent) => boolean = () => false;
+  private applyTurn: (turn: number) => void = () => undefined;
 
   public readonly isHeld: Signal<boolean> = computed(() => this.hold().isHeld);
-
-  public constructor() {
-    effect(() => {
-      const { moduleIds, isLeaving } = this.hold();
-      if (isLeaving && !this.statuses.modules().some(t => t.state === ModuleState.Active && moduleIds.includes(t.id)))
-        this.bridge.notePartsGone();
-    });
-  }
 
   public listen(): () => void {
     const stopDocuments = this.documents.follow((document, stopped) => this.follow(document, stopped));
     const stopHolds = this.bridge.onHoldInput(t => this.receive(t));
+    const stopTurns = this.bridge.onApplySwitch(t => this.applyTurn(t));
     return () => {
+      stopTurns();
       stopHolds();
       this.receive(new InputHold(false, []));
       stopDocuments();
@@ -75,6 +67,10 @@ export class InputHoldService {
     this.dispatchKey = dispatch;
   }
 
+  public passTurnsTo(apply: (turn: number) => void): void {
+    this.applyTurn = apply;
+  }
+
   public watchText(): void {
     this.stopWatching?.();
     this.stopWatching = this.unsaved.onRegistered(t => {
@@ -98,6 +94,8 @@ export class InputHoldService {
         this.receive(hold);
       if (this.hold().moduleIds.length > 0)
         this.watchText();
+      if (!Object.isNull(hold.turn))
+        this.applyTurn(hold.turn);
     }
     catch (error) {
       this.reading = null;
@@ -108,7 +106,7 @@ export class InputHoldService {
   private receive(hold: InputHold): void {
     this.isTold = true;
     this.hold.set(hold);
-    if (hold.moduleIds.length === 0 || hold.isLeaving) {
+    if (hold.moduleIds.length === 0) {
       this.stopWatching?.();
       this.stopWatching = null;
     }

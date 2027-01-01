@@ -84,22 +84,21 @@ export class SettingsServiceSavesTests {
   }
 
   @TestMethod
-  public async tellsThatASettingIsSavedOnlyAfterEveryChangeOfItIsSavedOrBackAndAtOnceForOneThatIsNotChanging(): Promise<void> {
+  public async readsASavedValueOnlyAfterEveryWriteOfTheSettingIsSavedOrBackAndAtOnceWhenNoneIsPending(): Promise<void> {
     using held = new HeldWriterFixture();
     await using settings = await SettingsServiceSavesTests.createAsync();
-    await settings.service.whenSavedAsync(SettingsServiceSavesTests.COLOR);
+    const before = await settings.service.readSavedAsync(SettingsServiceSavesTests.KEY);
     held.hold();
 
     const first = SettingsServiceSavesTests.write(settings, "red");
-    const saved = settings.service.whenSavedAsync(SettingsServiceSavesTests.COLOR).then(() => String(settings.service.read(SettingsServiceSavesTests.KEY)));
+    const saved = settings.service.readSavedAsync(SettingsServiceSavesTests.KEY);
     const isHeld = await held.waitUntilHeldAsync();
     const second = SettingsServiceSavesTests.write(settings, "blue");
-    await settings.service.whenSavedAsync(SettingsServiceSavesTests.PROJECT);
     const isPending = await WaitFixture.isPendingAsync(saved);
     held.fail(1, 1);
     held.release();
 
-    Assert.areEqual("true,true", [isHeld, isPending].join(","));
+    Assert.areEqual("gray,true,true", [before, isHeld, isPending].join(","));
     Assert.areEqual(`red,,${HeldWriterFixture.REASON}`, [await saved, await first, await second].join(","));
   }
 

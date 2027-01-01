@@ -12,7 +12,7 @@ export interface IModuleSaver {
   takeTurnAsync(): Promise<boolean>;
   startTurnOffAsync(moduleIds: ReadonlySet<string>): Promise<boolean>;
   saveToTurnOffAsync(moduleId: string, moduleIds: ReadonlySet<string>): Promise<readonly TurnOffProblem[]>;
-  commitTurnOffAsync(): Promise<boolean>;
-  endTurnAsync(isOff: boolean): Promise<void>;
+  commitSwitchAsync(): Promise<boolean>;
+  endTurnAsync(isWritten: boolean): Promise<void>;
   reportSaveFailed(moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void;
 }

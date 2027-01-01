@@ -131,12 +131,12 @@ class QuittingWindows {
   public async turnOffAsync(window: FakeMainProcessWindow, moduleId: string): Promise<void> {
     Assert.areEqual(true, await this.invoke(window, "desktop:takeSwitchTurn"));
     Assert.areEqual(true, this.invoke(window, "desktop:startTurnOff", [moduleId]));
-    Assert.areEqual(true, this.invoke(window, "desktop:commitTurnOff"));
+    Assert.areEqual(true, this.invoke(window, "desktop:commitSwitch"));
     this.invoke(window, "desktop:endSwitchTurn", true);
   }
 
-  public notePartsGone(window: FakeMainProcessWindow): void {
-    this.electron.ipcMain.send("desktop:notePartsGone", MainProcessStartFixture.trustedEvent("linux", window.id));
+  public noteApplied(window: FakeMainProcessWindow): void {
+    this.electron.ipcMain.send("desktop:noteSwitchApplied", MainProcessStartFixture.trustedEvent("linux", window.id), 1);
   }
 
   public modulesOf(window: FakeMainProcessWindow): string {
@@ -487,13 +487,13 @@ export class QuitTextsTests {
       await Condition.waitAsync(() => windows.notices.length > 0);
 
       Assert.isTrue(windows.choose("Cancel"));
-      await Condition.waitAsync(() => windows.modulesOf(windows.second).split("|").length === 4);
+      await Condition.waitAsync(() => windows.modulesOf(windows.second).split("|").length === 3);
       const cancelled = windows.modulesOf(windows.second);
       for (const window of [windows.first, windows.second])
-        windows.notePartsGone(window);
+        windows.noteApplied(window);
 
-      Assert.areEqual("true notes false|true notes true|true notes true|true notes true", cancelled);
-      Assert.areEqual(`${cancelled}|false  false`, windows.modulesOf(windows.second));
+      Assert.areEqual("true notes|true notes|true notes", cancelled);
+      Assert.areEqual(`${cancelled}|false `, windows.modulesOf(windows.second));
     });
   }
 

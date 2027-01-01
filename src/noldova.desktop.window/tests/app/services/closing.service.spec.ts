@@ -9,13 +9,15 @@
 import { ErrorHandler, effect, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
-import { KeptText, NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
+import { KeptText, ModuleState, ModuleStatus, NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
 
 import { WindowPartFailureException } from "../../../src/app/exceptions/window-part-failure.exception";
+import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens";
 import { ProductName } from "../../../src/app/models/product-name";
 import { TurnOffProblem } from "../../../src/app/models/turn-off-problem";
 import { SaveFailure } from "../../../src/app/models/save-failure";
 import { ClosingService } from "../../../src/app/services/closing.service";
+import { ConfirmationService } from "../../../src/app/services/confirmation.service";
 import { InputHoldService } from "../../../src/app/services/input-hold.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
@@ -241,6 +243,23 @@ describe("ClosingService", () => {
     expect([failures.length, changes()]).toEqual([1, [{ name: "clock.step", value: 1 }]]);
   });
 
+  it.each(["close", "update"])("takes the question about a module back before a %s that fails to save, with the module left on", async occasion => {
+    TestBed.configureTestingModule({ providers: [{ provide: ModuleSwitchTokens.saver, useExisting: ClosingService }] });
+    const closing = TestBed.inject(ClosingService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    const notes = new ModuleStatus("notes", "0.0.1", "Notes", "Notes", [], new Map(), ModuleState.Active, null, null, [], "notes.enabled");
+    Object.assign(TestBed.inject(ModuleStatusService), { modules: () => [notes], reach: () => new Set(["notes"]) });
+    saves.set("notes", [() => Promise.reject(new Error("The disk is full."))]);
+
+    const off = TestBed.inject(ModuleSwitchService).setAsync("notes.enabled", false);
+    await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+    await (occasion === "close" ? closing.saveAsync() : closing.saveForUpdateAsync());
+    const question = confirmations.question();
+    await off;
+
+    expect([question, changes(), bridge.turnOffCalls.at(-1)]).toEqual([null, [], "end false"]);
+  });
+
   it("names nothing for an update when every part saved", async () => {
     saves.set("notes", [() => Promise.resolve()]);
 
@@ -416,7 +435,7 @@ describe("ClosingService", () => {
     register();
     await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     register();
-    const isCommitted = await closing.commitTurnOffAsync();
+    const isCommitted = await closing.commitSwitchAsync();
     await closing.endTurnAsync(false);
     bridge.holdInput(false);
     register();

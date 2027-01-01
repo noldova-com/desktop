@@ -156,9 +156,10 @@ export class SettingsService {
     return this.reportAsync(t => Resources.formatScopeNotSaved(Resources.formatScopeName(scope.name.text, scope.id), t), this.table.removeScopeAsync(scope));
   }
 
-  public async whenSavedAsync(name: QualifiedName): Promise<void> {
-    for (let saving = this.saving.get(name.text); !Object.isUndefined(saving); saving = this.saving.get(name.text))
+  public async readSavedAsync(key: SettingKey): Promise<JsonValue> {
+    for (let saving = this.saving.get(key.name.text); !Object.isUndefined(saving); saving = this.saving.get(key.name.text))
       await saving;
+    return this.read(key);
   }
 
   public onChanged(listener: (change: SettingChange) => void): Disposable {

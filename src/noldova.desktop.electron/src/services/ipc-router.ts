@@ -79,9 +79,9 @@ export class IpcRouter {
     ipc.handle(Resources.takeSwitchTurnChannel, event => owners.inputHold.takeTurnAsync(this.findTrusted(event)));
     ipc.handle(Resources.startTurnOffChannel, (event, moduleIds) => owners.inputHold.startTurnOff(this.findTrusted(event), moduleIds));
     ipc.handle(Resources.saveModulesChannel, event => owners.inputHold.saveAsync(this.findTrusted(event)));
-    ipc.handle(Resources.commitTurnOffChannel, event => owners.inputHold.commit(this.findTrusted(event)));
-    ipc.handle(Resources.endSwitchTurnChannel, (event, isOff) => owners.inputHold.endTurnAsync(this.findTrusted(event), isOff));
-    ipc.on(Resources.notePartsGoneChannel, event => owners.inputHold.notePartsGone(this.findTrusted(event)));
+    ipc.handle(Resources.commitSwitchChannel, event => owners.inputHold.commit(this.findTrusted(event)));
+    ipc.handle(Resources.endSwitchTurnChannel, (event, isWritten) => owners.inputHold.endTurnAsync(this.findTrusted(event), isWritten));
+    ipc.on(Resources.noteSwitchAppliedChannel, (event, turn) => owners.inputHold.noteApplied(this.findTrusted(event), turn));
     ipc.handle(Resources.readInputHoldChannel, event => owners.inputHold.read(this.findTrusted(event)));
     ipc.on(Resources.noteLateTextChannel, event => owners.inputHold.noteLateText(this.findTrusted(event)));
     ipc.on(Resources.showTurnOffChannel, event => owners.inputHold.showAsker(this.findTrusted(event)));

@@ -86,12 +86,12 @@ export class ClosingService implements IModuleSaver {
     });
   }
 
-  public commitTurnOffAsync(): Promise<boolean> {
-    return this.bridge.commitTurnOffAsync();
+  public commitSwitchAsync(): Promise<boolean> {
+    return this.bridge.commitSwitchAsync();
   }
 
-  public async endTurnAsync(isOff: boolean): Promise<void> {
-    await this.bridge.endSwitchTurnAsync(isOff);
+  public async endTurnAsync(isWritten: boolean): Promise<void> {
+    await this.bridge.endSwitchTurnAsync(isWritten);
   }
 
   public async saveHereToTurnOffAsync(moduleIds: ReadonlySet<string>): Promise<readonly SaveFailure[]> {
@@ -139,6 +139,7 @@ export class ClosingService implements IModuleSaver {
       this.saveLayoutAsync(occasion === PartSaveOccasion.Update)
     ]).finally(stopKeeping);
     await this.unsaved.settleAsync();
+    this.switches.takeQuestionsBack();
     if (outcomes.every(([, outcome]) => outcome !== PartSaveOutcome.Failed))
       this.switches.sendQueued();
     return outcomes;

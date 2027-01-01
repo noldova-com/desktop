@@ -13,15 +13,17 @@ export class SwitchTurn {
   private readonly controller: AbortController = new AbortController();
 
   public readonly asker: OpenWindow;
+  public readonly number: number;
   public readonly waitingFor: Set<OpenWindow> = new Set();
   public moduleIds: readonly string[] = [];
   public hasLateText: boolean = false;
   public isWriting: boolean = false;
-  public isLeaving: boolean = false;
+  public isApplying: boolean = false;
   public limit: NodeJS.Timeout | undefined;
 
-  public constructor(asker: OpenWindow) {
+  public constructor(asker: OpenWindow, number: number) {
     this.asker = asker;
+    this.number = number;
   }
 
   public get over(): Promise<void> {
