@@ -371,7 +371,7 @@ export class WebViewSmallVideoTests {
       page.judge(false);
       page.leaveByPage();
       page.tell("enterpictureinpicture", video, true);
-      page.document.hidden = state.endsWith("unseen") || state.endsWith("unheard");
+      page.document.isHidden = state.endsWith("unseen") || state.endsWith("unheard");
       video.webkitAudioDecodedByteCount = state.endsWith("unheard") ? 5 : 0;
       video.paused = state.includes("paused");
       video.ended = state === "ended";
@@ -401,7 +401,7 @@ export class WebViewSmallVideoTests {
     try {
       page.judge(false);
       page.tell("enterpictureinpicture", video, true);
-      page.document.hidden = true;
+      page.document.isHidden = true;
       page.tell("leavepictureinpicture", video, true);
       page.tell("pause", video);
 
