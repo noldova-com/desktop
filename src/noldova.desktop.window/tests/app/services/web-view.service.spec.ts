@@ -702,6 +702,56 @@ describe("WebViewService", () => {
     }
   });
 
+  it("connects a view's element anew in its place when the main process asks for it, and gives it the keyboard it had once the new page took it, unless the person went elsewhere", async () => {
+    const handle = await openAsync();
+    handle.mount(host);
+    handle.show();
+    const { guest, frame } = handle;
+    guest.tabIndex = 0;
+    const behind = document.createElement("div");
+    frame.append(behind);
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    const removed: Node[] = [];
+    const watch = new MutationObserver(records => removed.push(...records.flatMap(t => [...t.removedNodes])));
+    watch.observe(frame, { childList: true });
+    const renew = (): void => bridge.publishWebViewInput({ module: "notes", view: handle.id, kind: WebViewInputKind.Renew });
+    const connect = (): void => {
+      guest.dispatchEvent(new Event("did-attach"));
+    };
+    try {
+      outside.focus();
+      renew();
+      const typing = [document.activeElement === outside];
+      connect();
+      typing.push(document.activeElement === outside);
+      guest.focus();
+      renew();
+      const kept = [document.activeElement === guest];
+      guest.blur();
+      connect();
+      kept.push(document.activeElement === guest);
+      guest.blur();
+      connect();
+      kept.push(document.activeElement === guest);
+      guest.focus();
+      renew();
+      outside.focus();
+      connect();
+      await Promise.resolve();
+
+      expect(typing).toEqual([true, true]);
+      expect(kept).toEqual([true, true, false]);
+      expect(document.activeElement).toBe(outside);
+      expect(removed).toEqual([guest, guest, guest]);
+      expect([...frame.children].filter(t => t === guest || t === behind)).toEqual([guest, behind]);
+    }
+    finally {
+      watch.disconnect();
+      outside.remove();
+    }
+  });
+
   it("sends a page no release of a press the window didn't send it, as one that starts on the window, or one after a press on the view the page dragged away", async () => {
     const handle = await openAsync();
     handle.mount(host);

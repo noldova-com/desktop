@@ -276,6 +276,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private asked: PromiseWithResolvers<WebViewNavigationPolicy> = Promise.withResolvers();
   private siteHold: PromiseWithResolvers<void> | null = null;
   private isStarted: boolean = false;
+  private isEmpty: boolean;
   private keptScroll: ScrollPosition | null = null;
   private pendingScroll: { readonly guest: IWebViewContents; readonly scroll: ScrollPosition; readonly url: string | null; readonly count: number; readonly inputs: number } | null = null;
   private documentCount: number = 0;
@@ -357,7 +358,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public readonly usedHosts: WebViewUsedHosts = new WebViewUsedHosts();
   private readonly sound: WebViewSound;
   private readonly learning: WebViewSoundLearning | null;
-  private readonly startAddress: string | null;
+  private startAddress: string | null;
 
   public constructor(
     info: WebViewInfo,
@@ -460,6 +461,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.formGuard = new WebViewFormGuard(info.id, keeper.keepsFormText, this.saved, waitAsync, log, () => this.noteSessionChange());
     this.led = new WebViewLedAddresses(this.saved?.history ?? null);
     this.isSavedPending = !Object.isNull(keeper.saved);
+    this.isEmpty = !this.isSavedPending;
     this.lastInput = undefined;
     this.lastPress = undefined;
     this.lastNewPress = undefined;
@@ -1059,7 +1061,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (isOpening && this.isStarted)
       return OpenWebView.started();
     const passed = isOpening && !Object.isNull(this.guest) && this.passed?.guest === this.guest ? this.passed.waiting : null;
-    if (Object.isNull(this.guest) || this.isSavedPending || !Object.isNull(passed)) {
+    const empty = this.startsAnew(url) ? this.guest : null;
+    if (!Object.isNull(empty) && (this.isReady || !Object.isNull(this.documentReady)))
+      this.renew(empty, url);
+    if (Object.isNull(this.guest) || this.isSavedPending || !Object.isNull(passed) || !Object.isNull(empty)) {
       const request = new WebViewNavigationRequest(url, isOpening, policy, ask, countsAsPress, controls, again);
       (passed ?? this.waiting).push(request);
       this.asked.resolve(policy);
@@ -1093,6 +1098,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     }
     this.loadedAsk = ask;
     this.isStarted = true;
+    this.isEmpty &&= url === Resources.blankPage;
     this.isSavedPending = false;
     const behind = countsAsPress && this.hasOpening ? this.saved : null;
     this.saved = null;
@@ -1125,6 +1131,16 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (!Object.isNull(failure) && this.guest === guest)
       this.loseUnlessEnding(guest, failure);
     return OpenWebView.started(answered);
+  }
+
+  private startsAnew(url: string): boolean {
+    return this.isEmpty && this.isShown && Object.isUndefined(this.committedUrl) && this.sound.needsNewStart(url);
+  }
+
+  private renew(guest: IWebViewContents, url: string): void {
+    this.startAddress = url;
+    this.unbind(guest);
+    this.input(Resources.inputRenewKind);
   }
 
   private async loadOverAsync(guest: IWebViewContents, history: WebViewHistory, url: string): Promise<void> {

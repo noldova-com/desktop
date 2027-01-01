@@ -34,6 +34,7 @@ import { WindowPartHostService } from "../../../../src/app/services/window-part-
 import { SettingCheckService } from "../../../../src/app/services/setting-check.service";
 import { SettingNoteService } from "../../../../src/app/services/setting-note.service";
 import { CommandService } from "../../../../src/app/services/command.service";
+import { ModuleSwitchService } from "../../../../src/app/services/module-switch.service";
 import { PreloadBridgeService } from "../../../../src/app/services/preload-bridge.service";
 import { SettingsPageService } from "../../../../src/app/services/settings-page.service";
 import { SettingOptionsService } from "../../../../src/app/services/setting-options.service";
@@ -73,6 +74,8 @@ class FakeSettingsService {
 
   public resetAsync(name: string): Promise<void> {
     this.calls.push(`reset ${name}`);
+    if (!Object.isNull(this.held))
+      return this.held.then(() => this.values.update(t => new Map([...t].filter(([key]) => key !== name))));
     return Object.is(this.failure, null) ? Promise.resolve() : Promise.reject(this.failure);
   }
 }
@@ -512,6 +515,134 @@ describe("SettingsComponent", () => {
       expect(field.value).toBe(String(external));
     });
   }
+
+  for (const action of ["Reset", "Clock", "number", "leading zero"]) {
+    for (const fails of [true, false]) {
+      for (const same of [true, false]) {
+        it(`settles a ${same ? "matching" : "different"} draft when ${action} ${fails ? "fails" : "succeeds"}`, async () => {
+          const clock = action === "Clock";
+          const name = clock ? "desktop.timeFormat" : "desktop.panelSize";
+          const number = action === "leading zero" ? "014" : "14";
+          const expected = clock ? "HH:mm" : action === "Reset" ? "13" : number;
+          const typed = same ? expected : clock ? "HH:mm:ss" : "16";
+          const external = clock ? "H:mm" : 15;
+          const failure = new Error("The disk is full.");
+          let finish = (): void => undefined;
+          settings.held = new Promise<void>((resolve, reject) => {
+            finish = () => fails ? reject(failure) : resolve();
+          });
+          if (clock)
+            settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+          if (action === "Reset") {
+            settings.sets.set(new Set([name]));
+            settings.values.set(new Map([[name, 17]]));
+          }
+          render();
+          if (!clock)
+            await searchAsync("Interface text size");
+          const field = DomFixture.oneOf(element(), `[data-setting='${name}'] input`, HTMLInputElement);
+          if (clock)
+            await page.getByRole("radio", { name: "24-hour" }).click();
+          else if (action === "Reset")
+            await page.getByRole("button", { name: "Reset Interface text size" }).click();
+          else {
+            field.focus();
+            field.select();
+            await userEvent.keyboard(action === "leading zero" ? "14{Enter}" : "014{Enter}");
+          }
+          await vi.waitFor(() => expect(settings.calls).toHaveLength(clock ? 2 : 1));
+          field.focus();
+          field.select();
+          await userEvent.keyboard(typed);
+          if (same)
+            await userEvent.keyboard("{Tab}");
+          finish();
+          if (fails)
+            await vi.waitFor(() => expect(errors).toEqual([failure]));
+          else {
+            await vi.waitFor(() => expect(TestBed.inject(ModuleSwitchService).pending().size).toBe(0));
+            settings.values.update(t => new Map([...t, [name, external]]));
+          }
+          fixture.detectChanges();
+
+          expect([field.value, field.getAttribute("aria-invalid"), settings.calls.length]).toEqual(
+            [same && !fails ? String(external) : typed, same && fails ? "true" : null, clock ? 2 : 1]);
+        });
+      }
+    }
+  }
+
+  it("settles each format separately when only the time format fails after a Clock choice", async () => {
+    settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
+    render();
+    const failure = new Error("The disk is full.");
+    let fail = (): void => undefined;
+    const failing = new Promise<void>((_resolve, reject) => fail = () => reject(failure));
+    let save = (): void => undefined;
+    settings.held = new Promise<void>(resolve => save = resolve);
+    vi.spyOn(settings, "setAsync").mockImplementationOnce(() => failing);
+    await page.getByRole("radio", { name: "24-hour" }).click();
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+    const time = DomFixture.oneOf(element(), "[data-setting='desktop.timeFormat'] input", HTMLInputElement);
+    const dateTime = DomFixture.oneOf(element(), "[data-setting='desktop.dateTimeFormat'] input", HTMLInputElement);
+    for (const field of [time, dateTime]) {
+      field.focus();
+      field.select();
+      await userEvent.keyboard(field.value + "{Tab}");
+    }
+    fail();
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    save();
+    await vi.waitFor(() => expect(TestBed.inject(ModuleSwitchService).pending().size).toBe(0));
+    settings.values.update(t => new Map([...t, ["desktop.dateTimeFormat", "yyyy HH:mm"]]));
+    fixture.detectChanges();
+
+    expect([time.value, time.getAttribute("aria-invalid"), dateTime.value, dateTime.getAttribute("aria-invalid")]).toEqual(["HH:mm", "true", "yyyy HH:mm", null]);
+  });
+
+  for (const partial of ["1.0", "-0"]) {
+    it(`lets typing continue from ${partial} when the earlier number save finishes`, async () => {
+      settings.definitions.set([SettingsFixture.define("clock.offset", "Offset", "The offset.", SettingType.number(-20, 20, 0.05), 2, "Clock", "Ticks")]);
+      render();
+      await page.getByRole("treeitem", { name: "Clock", exact: true }).click();
+      const field = DomFixture.oneOf(element(), "[data-setting='clock.offset'] input", HTMLInputElement);
+      let save = (): void => undefined;
+      settings.held = new Promise<void>(resolve => save = resolve);
+      field.focus();
+      field.select();
+      await userEvent.keyboard(String(Number(partial)) + "{Enter}");
+      await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+      field.select();
+      await userEvent.keyboard(partial);
+      expect(field.value).toBe(partial);
+      save();
+      await vi.waitFor(() => expect(TestBed.inject(ModuleSwitchService).pending().size).toBe(0));
+      fixture.detectChanges();
+      await userEvent.keyboard(partial === "-0" ? ".5" : "5");
+
+      expect(field.value).toBe(partial === "-0" ? "-0.5" : "1.05");
+    });
+  }
+
+  it("keeps a blank number draft when a pending zero is saved", async () => {
+    settings.definitions.set([SettingsFixture.define("clock.offset", "Offset", "The offset.", SettingType.number(-20, 20, 0.5), 1, "Clock", "Ticks")]);
+    render();
+    await page.getByRole("treeitem", { name: "Clock", exact: true }).click();
+    const field = DomFixture.oneOf(element(), "[data-setting='clock.offset'] input", HTMLInputElement);
+    let save = (): void => undefined;
+    settings.held = new Promise<void>(resolve => save = resolve);
+    field.focus();
+    field.select();
+    await userEvent.keyboard("0{Enter}");
+    await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+    field.select();
+    await userEvent.keyboard("{Backspace}");
+    save();
+    await vi.waitFor(() => expect(TestBed.inject(ModuleSwitchService).pending().size).toBe(0));
+    fixture.detectChanges();
+
+    expect(field.value).toBe(String.empty);
+  });
 
   it("keeps the draft and its save error until a retry succeeds", async () => {
     const field = await renderSitesAsync("example.org");
