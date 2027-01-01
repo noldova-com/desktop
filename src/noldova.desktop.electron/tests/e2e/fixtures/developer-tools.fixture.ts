@@ -7,19 +7,28 @@
  */
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
 import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 
-interface IToolsBox {
+interface IToolsPlace {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+interface IToolsBox extends IToolsPlace {
   readonly isShown: boolean;
   readonly index: number;
   readonly window: string;
+}
+
+interface IToolsButton {
+  readonly fill: string;
+  readonly contrast: number;
 }
 
 export class DeveloperToolsFixture {
@@ -39,9 +48,11 @@ export class DeveloperToolsFixture {
       Reflect.set(globalThis, "keptStyles", kept);
       app.on("web-contents-created", (_event, contents) => {
         const insert = contents.insertCSS.bind(contents);
-        contents.insertCSS = (styles, options) => {
+        contents.insertCSS = async (styles, options) => {
           kept.push(styles);
-          return insert(styles, options);
+          const key = await insert(styles, options);
+          Reflect.set(globalThis, "keptStylesKey", key);
+          return key;
         };
       });
     });
@@ -49,6 +60,73 @@ export class DeveloperToolsFixture {
 
   public readStylesAsync(): Promise<string> {
     return this.mainProcess.application.evaluate(() => String((Reflect.get(globalThis, "keptStyles") as readonly string[]).at(-1)));
+  }
+
+  public async dropStylesAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }, scheme) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      await tools?.removeInsertedCSS(String(Reflect.get(globalThis, "keptStylesKey")));
+    }, DeveloperToolsFixture.SCHEME);
+  }
+
+  public async readColorsAsync(names: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const read = JsonReader.fromValue(await this.readAsync(`(() => {
+      const probe = document.body.appendChild(document.createElement("p"));
+      const colors = {};
+      for (const name of ${JSON.stringify(names)}) {
+        probe.style.color = \`var(\${name})\`;
+        colors[name] = getComputedStyle(probe).color;
+      }
+      probe.remove();
+      return colors;
+    })()`));
+    return new Map(names.map(t => [t, read.readString(t)]));
+  }
+
+  public static findTranslucent(colors: ReadonlyMap<string, string>): readonly string[] {
+    return [...colors].filter(([, color]) => /rgba|\//u.test(color)).map(([name]) => name);
+  }
+
+  public async openPanelAsync(panel: string): Promise<void> {
+    await expect.poll(() => this.findAsync(`(() => {
+      const tab = all(document).find(t => t.id === ${JSON.stringify(`tab-${panel}`)});
+      tab?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      return tab?.getAttribute("aria-selected") ?? null;
+    })()`)).toBe("true");
+  }
+
+  public async moveToAsync(label: string | null, type: "mouseMove" | "mouseDown" | "mouseUp" = "mouseMove"): Promise<void> {
+    const { x, y, width, height } = Object.isNull(label) ? { x: 300, y: 150, width: 0, height: 0 } : await this.readPlaceAsync(label);
+    await this.mainProcess.application.evaluate(({ webContents }, [kind, left, top, scheme]) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      tools?.sendInputEvent({ type: kind, x: left, y: top, button: "left", clickCount: 1 });
+    }, [type, Math.round(x + width / 2), Math.round(y + height / 2), DeveloperToolsFixture.SCHEME] as const);
+  }
+
+  public async focusAsync(label: string): Promise<void> {
+    await this.pressAsync("Tab");
+    await this.findAsync(`${DeveloperToolsFixture.formatButton(label)}.focus()`);
+  }
+
+  public matchesAsync(label: string, selector: string): Promise<unknown> {
+    return this.findAsync(`${DeveloperToolsFixture.formatButton(label)}?.matches(${JSON.stringify(selector)}) ?? null`);
+  }
+
+  public async readButtonAsync(label: string): Promise<IToolsButton> {
+    const { x, y, width, height } = await this.readPlaceAsync(label);
+    const inset = 5;
+    const part = { x: Math.round(x) + inset, y: Math.round(y) + inset, width: Math.round(width) - 2 * inset, height: Math.round(height) - 2 * inset };
+    return await this.mainProcess.application.evaluate(async ({ webContents }, [place, scheme]) => {
+      const tools = webContents.getAllWebContents().find(t => t.getURL().startsWith(scheme));
+      const bitmap = (await tools?.capturePage(place))?.toBitmap() ?? Buffer.alloc(0);
+      const pixels = Array.from({ length: bitmap.length / 4 }, (_, index) => [...bitmap.subarray(index * 4, index * 4 + 3)]);
+      const counts = new Map<string, number>();
+      for (const pixel of pixels)
+        counts.set(pixel.join(), (counts.get(pixel.join()) ?? 0) + 1);
+      const [fill = ""] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+      const channels = fill.split(",").map(Number);
+      return { fill, contrast: Math.max(0, ...pixels.flatMap(t => t.map((channel, index) => Math.abs(channel - (channels[index] ?? 0))))) };
+    }, [part, DeveloperToolsFixture.SCHEME] as const);
   }
 
   public countAsync(): Promise<number> {
@@ -329,6 +407,16 @@ export class DeveloperToolsFixture {
     const [width, height, ...tabs] = await this.findAsync(`[document.documentElement.clientWidth, document.documentElement.clientHeight,
       ...["tab-elements", "tab-console", "tab-sources"].flatMap(t => all(document).find(u => u.id === t)?.getBoundingClientRect().left ?? [])]`) as readonly number[];
     return [width ?? 0, height ?? 0, ...tabs.map(t => Math.round(t + left))];
+  }
+
+  private async readPlaceAsync(label: string): Promise<IToolsPlace> {
+    const read = await this.findAsync(`${DeveloperToolsFixture.formatButton(label)}?.getBoundingClientRect().toJSON() ?? null`);
+    const place = JsonReader.fromValue(read);
+    return { x: place.readNumber("x"), y: place.readNumber("y"), width: place.readNumber("width"), height: place.readNumber("height") };
+  }
+
+  private static formatButton(label: string): string {
+    return `all(document).find(t => t.localName === "button" && (t.getAttribute("aria-label") ?? t.title).startsWith(${JSON.stringify(label)}))`;
   }
 
   private findAsync(expression: string): Promise<unknown> {

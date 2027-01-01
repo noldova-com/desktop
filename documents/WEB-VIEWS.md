@@ -1043,6 +1043,7 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
+  What the tools draw over their own content, such as the fill of a button under the pointer, gets a light tint of the app's text color, so the icon and text under it stay visible.
 - The tools load nothing but themselves: their session refuses every address outside them and every permission.
   Each page's tools have a session of their own in memory, so what the person typed in the console is offered again only in the same page's tools, until the app ends.
   The engine keeps the tools' settings and the snippets the person saves in the profile of the inspected view, on the disk if that profile is.

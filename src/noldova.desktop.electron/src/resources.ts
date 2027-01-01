@@ -2529,6 +2529,10 @@ export class Resources {
   public static readonly developerToolsCodeFonts: readonly string[] = ["--monospace-font-family", "--source-code-font-family"];
   public static readonly developerToolsCodeSizes: readonly string[] = ["--monospace-font-size", "--source-code-font-size"];
   public static readonly panelColor: string = "panel";
+  public static readonly textColor: string = "text";
+  public static readonly developerToolsOverlays: readonly string[] = [
+    "--sys-color-state-hover-on-subtle", "--sys-color-state-hover-on-prominent", "--sys-color-state-focus-highlight"
+  ];
   public static readonly developerToolsColors: ReadonlyMap<string, readonly string[]> = new Map([
     [Resources.panelColor, [
       "--sys-color-cdt-base-container", "--sys-color-cdt-base", "--sys-color-base", "--sys-color-base-container", "--sys-color-base-container-elevated",
@@ -2536,10 +2540,9 @@ export class Resources {
       "--sys-color-surface5"
     ]],
     ["hover", [
-      "--sys-color-surface-variant", "--sys-color-omnibox-container", "--sys-color-neutral-container", "--sys-color-tonal-container",
-      "--sys-color-state-hover-on-subtle", "--sys-color-state-hover-on-prominent", "--sys-color-state-focus-highlight"
+      "--sys-color-surface-variant", "--sys-color-omnibox-container", "--sys-color-neutral-container", "--sys-color-tonal-container"
     ]],
-    ["text", ["--sys-color-on-base", "--sys-color-on-surface", "--sys-color-on-tonal-container"]],
+    [Resources.textColor, ["--sys-color-on-base", "--sys-color-on-surface", "--sys-color-on-tonal-container"]],
     ["text-muted", ["--sys-color-on-surface-secondary", "--sys-color-on-surface-subtle"]],
     ["accent", ["--sys-color-primary", "--sys-color-primary-bright", "--sys-color-state-focus-ring"]],
     ["border", ["--sys-color-divider", "--sys-color-divider-prominent", "--sys-color-neutral-outline", "--sys-color-outline"]],
@@ -4241,6 +4244,10 @@ export class Resources {
 
   public static formatStyle(name: string, value: string): string {
     return `${name}: ${value} !important;`;
+  }
+
+  public static formatOverlay(color: string): string {
+    return `color-mix(in srgb, ${color} 7%, transparent)`;
   }
 
   public static formatDeveloperToolsStyles(styles: readonly string[]): string {
