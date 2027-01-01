@@ -219,9 +219,12 @@ export class SettingRowComponent {
   private commitNumber(field: HTMLInputElement): void {
     const value = field.valueAsNumber;
     const type = this.definition().type;
-    const accepted = !Number.isNaN(value) && type.accepts(value);
-    this.drafted.emit(new TextEntry(field.value, accepted ? null : Resources.formatNumberRange(type.minimum, type.maximum, type.step)));
-    if (accepted)
+    if (Number.isNaN(value) || !type.accepts(value)) {
+      this.drafted.emit(new TextEntry(field.value, Resources.formatNumberRange(type.minimum, type.maximum, type.step)));
+      return;
+    }
+    this.drafted.emit(new TextEntry(field.value, null, value));
+    if (!this.isPending() || value !== this.current())
       this.choose(value);
   }
 
