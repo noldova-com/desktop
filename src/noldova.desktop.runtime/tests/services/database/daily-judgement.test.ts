@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
@@ -26,6 +26,7 @@ import { OneStepFile } from "../../../src/services/files/one-step-file.js";
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { BackupRepairFixture } from "../../fixtures/backup-repair.fixture.js";
 import { DailyRunFixture } from "../../fixtures/daily-run.fixture.js";
+import { FailingReadsFixture } from "../../fixtures/failing-reads.fixture.js";
 import { FolderSpaceFixture } from "../../fixtures/folder-space.fixture.js";
 import { QuickBackupCheckFixture } from "../../fixtures/quick-backup-check.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
@@ -34,6 +35,7 @@ import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 export class DailyJudgementTests {
   private static readonly KEPT: string = "Some saved data is missing, so an older backup that has it is kept.";
   private static readonly NOT_COMPARED: string = "The last backup couldn't be compared with an older one, so both are kept.";
+  private static readonly SOON: Date = new Date("2026-10-02T07:00:00Z");
   private static readonly SCRIPT: string = [
     "const { DatabaseSync } = require('node:sqlite');",
     "const [copy, older] = process.argv.slice(1).map(t => new DatabaseSync(t, { readOnly: true }).prepare('SELECT name FROM items').all().map(u => u.name));",
@@ -755,6 +757,61 @@ export class DailyJudgementTests {
   }
 
   @TestMethod
+  @TestData("cannot be read", true)
+  @TestData("is missing", false)
+  public async keepsTheLastCheckedBackupWhenTheRecordOfANewerOne(_name: string, isUnreadable: boolean): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyJudgementTests.recordOnlyTheOlderAsync(folder.path);
+    const newer = run.locate("20261002");
+    if (isUnreadable)
+      await mkdir(`${newer}-record`);
+
+    const status = await run.useAsync(DailyJudgementTests.SOON, t => t.readStatusAsync());
+
+    Assert.areEqual("20261001,20261002", await run.listAsync());
+    Assert.areEqual(run.locate("20261001"), status.file);
+    Assert.areEqual(isUnreadable, run.output.text.includes(`could not read the record of the backup ${newer}, so it keeps that backup`), run.output.text);
+  }
+
+  @TestMethod
+  public async leavesARestoreItsCheckedBackupWhicheverReadOfItsRecordFails(): Promise<void> {
+    const offered: number[] = [];
+    let logged = 0;
+    for (let read = 1; read <= 8; read++) {
+      await using folder = await TemporaryFolderFixture.createAsync();
+      const run = await DailyJudgementTests.recordOnlyTheOlderAsync(folder.path);
+      const older = run.locate("20261001");
+      {
+        using _reads = new FailingReadsFixture(`${older}-record`, [read]);
+        await run.useAsync(DailyJudgementTests.SOON, () => Promise.resolve());
+      }
+      offered.push((await BackupRetention.listCheckedAsync(run.directory.backupsFolder, ["notes-daily-"])).length);
+      if (run.output.text.includes(`could not read the record of the backup ${older}, so it keeps that backup`))
+        logged++;
+    }
+
+    Assert.areEqual("1,1,1,1,1,1,1,1", offered.join());
+    Assert.isTrue(logged > 0);
+  }
+
+  @TestMethod
+  @TestData("check")
+  @TestData("digest")
+  public async leavesARestoreItsCheckedBackupWhenItCouldNotBeReadThisTime(step: string): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const run = await DailyJudgementTests.recordOnlyTheOlderAsync(folder.path);
+    const older = run.locate("20261001");
+    let failures = 0;
+    run.checker.onStart = (what, file) => what === step && file === older && failures++ === 0 ? "fail" : null;
+
+    const status = await run.useAsync(DailyJudgementTests.SOON, t => t.readStatusAsync());
+
+    Assert.areEqual(1, failures);
+    Assert.areEqual(older, status.file);
+    Assert.areEqual("20261001,20261002", await run.listAsync());
+  }
+
+  @TestMethod
   public async neverWritesOverABackupOfTheSameSecond(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const run = await DailyRunFixture.createAsync(folder.path, "a");
@@ -765,6 +822,15 @@ export class DailyJudgementTests {
 
     Assert.areEqual("notes-daily-1-20261002T080000Z.sqlite,notes-daily-2-20261002T080000Z.sqlite", run.listFiles().join());
     Assert.areEqual("a,x", QuickBackupCheckFixture.readNames(run.locate("20261002")).join());
+  }
+
+  private static async recordOnlyTheOlderAsync(root: string): Promise<DailyRunFixture> {
+    const run = await DailyRunFixture.createAsync(root, "a");
+    for (const day of ["20261001", "20261002"])
+      await run.writeAsync(day, "a", false, false);
+    run.repair = null;
+    await rm(`${run.locate("20261002")}-record`);
+    return run;
   }
 
   private static migrate(run: DailyRunFixture): void {

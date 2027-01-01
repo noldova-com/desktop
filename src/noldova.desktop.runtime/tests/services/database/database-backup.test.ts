@@ -376,6 +376,23 @@ export class DatabaseBackupTests {
   }
 
   @TestMethod
+  public async leavesTheLeftoverOfABackupWhoseRecordCannotBeReadAndRemovesTheOthers(): Promise<void> {
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const backup = "notes-before-migration-2-20261002T080910Z.sqlite";
+    const other = "notes-before-migration-3-20261003T080910Z.sqlite.tmp";
+    for (const name of [backup, `${backup}.tmp`, other])
+      await writeFile(path.join(folder.path, name), "kept");
+    await mkdir(path.join(folder.path, `${backup}-record`));
+    const output = new TextOutputFixture();
+
+    const removed = await DatabaseBackup.removeLeftoversAsync(folder.path, output);
+
+    Assert.areEqual(other, removed.join());
+    Assert.areEqual([".backup-guard", backup, `${backup}-record`, `${backup}.tmp`].join(), (await readdir(folder.path)).sort().join());
+    Assert.isTrue(output.text.includes(`${path.join(folder.path, backup)}.tmp`), output.text);
+  }
+
+  @TestMethod
   public async keepsTheLeftoversWhileABackupInThisOrAnotherProcessIsRunning(): Promise<void> {
     await using folder = await TemporaryFolderFixture.createAsync();
     const leftover = path.join(folder.path, "notes-before-migration-2-20261002T080910Z.sqlite.tmp");

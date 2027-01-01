@@ -643,13 +643,15 @@ export class RuntimeHost implements IIdleParticipant {
     const folder = this.lock.dataDirectory.backupsFolder;
     let checkedFile: string | null = null;
     let checked: string | null = null;
-    let text = Resources.damagedDatabaseText;
+    let text: string;
     try {
+      await BackupRetention.tellUnreadableAsync(folder, owner, this.log.diagnostics);
       checkedFile = await BackupRetention.findNewestAsync(folder, owner);
       checked = Resources.formatCheckedBackup(checkedFile);
       text = Resources.formatDatabaseDamagedText(checkedFile);
     }
     catch (error) {
+      text = Resources.damagedDatabaseWithoutFolderText;
       this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
     }
     this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checked));

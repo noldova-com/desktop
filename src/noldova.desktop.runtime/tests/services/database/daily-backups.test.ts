@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, lstat, mkdir, readdir, readFile, truncate, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rename, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
@@ -29,6 +29,8 @@ import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-fo
 import { BackupCheckStarterFixture } from "../../fixtures/backup-check-starter.fixture.js";
 import { CopyHandleFixture } from "../../fixtures/copy-handle.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { FailedStatFixture } from "../../fixtures/failed-stat.fixture.js";
+import { FailingReadsFixture } from "../../fixtures/failing-reads.fixture.js";
 import { FolderSpaceFixture } from "../../fixtures/folder-space.fixture.js";
 import { HeldBackupCheckFixture } from "../../fixtures/held-backup-check.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
@@ -485,6 +487,85 @@ export class DailyBackupsTests {
     const names = ["notes-daily-0-unprotected-20261001T210000Z.sqlite", DailyBackupsTests.NEWER, path.basename(other)];
     Assert.areEqual(names.join(), await DailyBackupsTests.listAsync(directory));
     Assert.areEqual(String.empty, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async makesTheBackupAndKeepsAnOlderOneWhoseRecordCannotBeRead(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    const unreadable = path.join(directory.backupsFolder, "notes-daily-0-unprotected-20260930T080000Z.sqlite");
+    await writeFile(unreadable, "the source");
+    await mkdir(`${unreadable}-record`);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.turn(true);
+
+    daily.start(checks);
+    await checks.running;
+    const status = await entry.readStatusAsync();
+    daily.end();
+
+    Assert.areEqual([path.basename(unreadable), DailyBackupsTests.NEWER].join(), await DailyBackupsTests.listAsync(directory));
+    Assert.areEqual(path.join(directory.backupsFolder, DailyBackupsTests.NEWER), status.file);
+    Assert.areEqual("the source", await readFile(unreadable, "utf8"));
+    const { text } = settings.diagnostics;
+    Assert.isTrue(text.includes(`could not read the record of the backup ${unreadable}, so it keeps that backup`), text);
+  }
+
+  @TestMethod
+  @TestData(1)
+  @TestData(2)
+  public async tellsInTheStatusThatOneReadOfTheBackupsFolderFailed(read: number): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    const entry = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW)).open("notes");
+    using reads = new FailingReadsFixture(directory.backupsFolder, [read]);
+
+    const status = await entry.readStatusAsync();
+
+    const hasFailed = reads.failures > 0;
+    Assert.areEqual(read === 1, hasFailed);
+    Assert.areEqual(hasFailed ? "The folder with the backups couldn't be read." : null, status.problem);
+    Assert.areEqual(hasFailed ? null : path.join(directory.backupsFolder, DailyBackupsTests.OLDER), status.file);
+  }
+
+  @TestMethod
+  public async passesOnAStatusFailureThatIsNotTheFolders(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    const entry = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW)).open("notes");
+    const failure = new TypeError("Fixture could not read the file");
+    using _stat = new FailedStatFixture(path.join(directory.backupsFolder, DailyBackupsTests.OLDER), failure);
+
+    Assert.areEqual<unknown>(failure, await Assert.throwsAsync(() => entry.readStatusAsync(), TypeError));
+  }
+
+  @TestMethod
+  public async saysThatTheBackupsFolderCannotBeRead(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const directory = await DailyBackupsTests.prepareAsync(folder.path, settings);
+    await rename(directory.backupsFolder, `${directory.backupsFolder}-moved`);
+    await writeFile(directory.backupsFolder, String.empty);
+    const daily = new DailyBackups(directory, settings.diagnostics, DailyBackupsTests.failOnDamage, () => new Date(DailyBackupsTests.NOW));
+    const checks = DailyBackupsTests.createChecks(directory, settings);
+    const entry = daily.open("notes");
+    entry.turn(true);
+
+    daily.start(checks);
+    await checks.running;
+    const during = await entry.readStatusAsync();
+    await rename(directory.backupsFolder, `${directory.backupsFolder}-file`);
+    const after = await entry.readStatusAsync();
+    daily.end();
+
+    const said = "The folder with the backups couldn't be read.";
+    Assert.areEqual([null, said, said].join(), [during.file, during.problem, after.problem].join());
+    Assert.isTrue(settings.diagnostics.text.includes(`The backups folder ${directory.backupsFolder} could not be read: `), settings.diagnostics.text);
   }
 
   @TestMethod
