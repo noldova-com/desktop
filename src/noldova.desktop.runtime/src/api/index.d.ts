@@ -10287,6 +10287,78 @@ export interface IModuleDatabase {
 }
 
 /**
+ * The saved state of a setting for the application or a device, as the shell's
+ * database holds it. {@link IModuleSettings.readSaved} gives it.
+ */
+export declare class SavedSetting {
+  /**
+   * Creates the saved state of a setting.
+   *
+   * @param value The saved value, or the default when none is saved.
+   * @param mark The mark of the last saved change to another value; `null`
+   * when there was none.
+   * @param isSaving Whether a later change still waits to be saved.
+   * @example
+   * ```ts
+   * import { SavedSetting } from "@noldova/desktop.runtime";
+   *
+   * export const saved: SavedSetting = new SavedSetting(true, null, false);
+   * ```
+   */
+  public constructor(value: JsonValue, mark: string | null, isSaving: boolean);
+
+  /**
+   * The saved value, or the default when none is saved.
+   *
+   * @example
+   * ```ts
+   * import type { JsonValue } from "@noldova/context.json";
+   * import type { SavedSetting } from "@noldova/desktop.runtime";
+   *
+   * export function valueOf(saved: SavedSetting): JsonValue {
+   *   return saved.value;
+   * }
+   * ```
+   */
+  public readonly value: JsonValue;
+
+  /**
+   * The mark of the last saved change to another value; `null` when there was
+   * none.
+   *
+   * The mark changes with each saved change to another value, in the same
+   * transaction as the value: two equal marks mean that no other value was
+   * saved in between. Writing the saved value again, or resetting a setting
+   * that has its default, keeps it, and no mark is given twice.
+   *
+   * @example
+   * ```ts
+   * import type { SavedSetting } from "@noldova/desktop.runtime";
+   *
+   * export function isSameChoice(saved: SavedSetting, mark: string | null): boolean {
+   *   return saved.mark === mark;
+   * }
+   * ```
+   */
+  public readonly mark: string | null;
+
+  /**
+   * Whether a later change still waits to be saved. That change is in effect
+   * already, and {@link IModuleSettings.read} gives its value.
+   *
+   * @example
+   * ```ts
+   * import type { SavedSetting } from "@noldova/desktop.runtime";
+   *
+   * export function isSettled(saved: SavedSetting): boolean {
+   *   return !saved.isSaving;
+   * }
+   * ```
+   */
+  public readonly isSaving: boolean;
+}
+
+/**
  * A runtime part's access to settings: it reads its own settings, its
  * dependencies' and the shell's, changes only its own, and describes the
  * setting scopes its declaration lists. Calls are synchronous: a change is in
@@ -10346,6 +10418,34 @@ export interface IModuleSettings {
    * ```
    */
   read(name: string, scope?: SettingScope | null, device?: string | null): JsonValue;
+
+  /**
+   * Reads a setting's saved value and its mark from the shell's database in
+   * one read, for the application or, for a device setting, for the device
+   * this runtime serves. Compare the mark with one read earlier, also in an earlier
+   * run, to tell whether the setting was changed since.
+   *
+   * After a change that couldn't be saved, it gives what the database holds.
+   * While {@link IModuleSettings.isDeviceKnown} is false, a device setting
+   * gives its default and no mark. A setting the app fixes, in its
+   * `desktop.fixedSettings`, always does.
+   *
+   * @param name The setting's name.
+   * @returns The saved value, its mark and whether a later change still waits
+   * to be saved.
+   * @throws {RegistrationException} As `read` does.
+   * @throws {SettingException} When no such setting is declared.
+   * @throws {Error} The database's error, when it can't be read.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function wasChanged(context: IRuntimePartContext, mark: string | null): boolean {
+   *   return context.settings.readSaved("clock.keepsHistory").mark !== mark;
+   * }
+   * ```
+   */
+  readSaved(name: string): SavedSetting;
 
   /**
    * Sets one of the module's own settings for the application, a scope
@@ -10425,6 +10525,29 @@ export interface IModuleSettings {
    * ```
    */
   onChanged(name: string, listener: (change: SettingChange) => void): void;
+
+  /**
+   * Listens for the end of each save of a readable setting's value for the
+   * application or, for a device setting, for the device this runtime serves:
+   * once the change is saved, and once it couldn't be. It is called also when
+   * the value stayed the same or a later change still waits;
+   * {@link IModuleSettings.readSaved} gives the state. A value set for a scope
+   * object doesn't count. It stops when the part deactivates.
+   *
+   * @param name The setting's name.
+   * @param listener Called after each save ended.
+   * @throws {RegistrationException} As `read` does.
+   * @throws {SettingException} When no such setting is declared.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+   *
+   * export function followSaved(context: IRuntimePartContext, apply: (mark: string | null) => void): void {
+   *   context.settings.onSaved("clock.keepsHistory", () => apply(context.settings.readSaved("clock.keepsHistory").mark));
+   * }
+   * ```
+   */
+  onSaved(name: string, listener: () => void): void;
 
   /**
    * Listens for the runtime learning the device it serves: from then on,
@@ -17345,6 +17468,30 @@ export declare class SettingsService {
   public read(key: SettingKey): JsonValue;
 
   /**
+   * Reads a setting's saved value for the application or a device and its mark
+   * from the shell's database, in one read. The mark changes with each saved
+   * change to another value. A device setting without a device, and a fixed
+   * setting, give the default and no mark.
+   *
+   * @param name The setting's name.
+   * @param device The device, for a device setting; `null` by default.
+   * @returns The saved value, its mark and whether a later change still waits
+   * to be saved.
+   * @throws {SettingException} When no such setting is declared.
+   * @throws {Error} The database's error, when it can't be read.
+   * @example
+   * ```ts
+   * import { QualifiedName } from "@noldova/desktop.protocol";
+   * import type { SavedSetting, SettingsService } from "@noldova/desktop.runtime";
+   *
+   * export function readSavedMode(settings: SettingsService): SavedSetting {
+   *   return settings.readSaved(QualifiedName.parse("desktop.mode"));
+   * }
+   * ```
+   */
+  public readSaved(name: QualifiedName, device?: string | null): SavedSetting;
+
+  /**
    * Reads the value in effect for a key as `read` does, and whether a value
    * is stored for the key itself. It validates the key as `write` does: a
    * device setting needs the key's device.
@@ -17508,6 +17655,24 @@ export declare class SettingsService {
    * ```
    */
   public onChanged(listener: (change: SettingChange) => void): Disposable;
+
+  /**
+   * Listens for the end of each value's save, whether it was saved or not. A
+   * removed scope object's values don't count.
+   *
+   * @param listener Called with the value's key after its save ended. What it
+   * throws goes to the diagnostics.
+   * @returns What stops the listener when disposed.
+   * @example
+   * ```ts
+   * import type { SettingsService } from "@noldova/desktop.runtime";
+   *
+   * export function watchSaves(settings: SettingsService, report: (name: string) => void): Disposable {
+   *   return settings.onSaved(t => report(t.name.text));
+   * }
+   * ```
+   */
+  public onSaved(listener: (key: SettingKey) => void): Disposable;
 
   /**
    * Listens for the device this runtime serves becoming known: each call of

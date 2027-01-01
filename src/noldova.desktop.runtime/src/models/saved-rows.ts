@@ -23,6 +23,10 @@ export class SavedRows<TRow> {
     return Object.isUndefined(pending) ? this.saved.get(key) : pending.row;
   }
 
+  public isPending(key: string): boolean {
+    return this.pending.has(key);
+  }
+
   public list(): readonly TRow[] {
     return [...new Map([...this.saved, ...[...this.pending].map(([key, pending]) => [key, pending.row] as const)]).values()];
   }

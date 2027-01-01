@@ -40,12 +40,14 @@ export class HeldWriterFixture implements Disposable {
     "    }",
     "    exec.call(this, statement);",
     "    Atomics.add(state, 4, 1);",
+    "    if (Atomics.compareExchange(state, 7, 1, 0) === 1)",
+    "      process.exit(0);",
     "  };",
     "}"
   ].join("\n");
 
   private readonly script: string = Resources.shellWriterScript;
-  private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(7 * Int32Array.BYTES_PER_ELEMENT));
+  private readonly state: Int32Array = new Int32Array(new SharedArrayBuffer(8 * Int32Array.BYTES_PER_ELEMENT));
 
   public constructor() {
     setEnvironmentData(HeldWriterFixture.KEY, this.state);
@@ -80,6 +82,10 @@ export class HeldWriterFixture implements Disposable {
   public fail(times: number = HeldWriterFixture.ALWAYS, after: number = 0): void {
     Atomics.store(this.state, 5, after);
     Atomics.store(this.state, 2, times);
+  }
+
+  public endAfterCommit(): void {
+    Atomics.store(this.state, 7, 1);
   }
 
   public recover(): void {

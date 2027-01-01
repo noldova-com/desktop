@@ -63,7 +63,7 @@ export class SettingsServiceTests {
 
     const expected = JSON.stringify({ "chat.send": "F7", "desktop.closeTab": null });
     Assert.areEqual(expected, JSON.stringify(settings.service.read(key)));
-    Assert.areEqual(expected, String(settings.database.readAll("SELECT value FROM setting_values")[0]?.["value"]));
+    Assert.areEqual(expected, String(settings.database.readAll("SELECT value FROM setting_values WHERE scope_name = ''")[0]?.["value"]));
   }
 
   @TestMethod
@@ -167,7 +167,7 @@ export class SettingsServiceTests {
     }
     Assert.isFalse(settings.service.snapshot(null).entries.some(t => t.isSet));
     await settings.database.shellSaves.settledAsync();
-    Assert.areEqual(0, settings.database.readAll("SELECT name FROM setting_values").length);
+    Assert.areEqual(0, settings.database.readAll("SELECT name FROM setting_values WHERE scope_name = ''").length);
     Assert.areEqual(14, changes.length);
 
     const mode = SettingsServiceTests.KINDS[0]?.[0];

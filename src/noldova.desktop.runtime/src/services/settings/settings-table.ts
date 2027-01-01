@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -13,6 +14,7 @@ import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
 
 import { ShellSaveKind } from "../../enums/shell-save-kind.js";
 import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
+import { SavedPair } from "../../models/saved-pair.js";
 import { SavedRows } from "../../models/saved-rows.js";
 import { ScopeParent } from "../../models/scope-parent.js";
 import { SettingColumns } from "../../models/setting-columns.js";
@@ -23,11 +25,13 @@ import type { ShellDatabase } from "../database/shell-database.js";
 import { ShellTable } from "../database/shell-table.js";
 
 export class SettingsTable {
+  private readonly database: ShellDatabase;
   private readonly saves: IShellSaves;
   private readonly values: ShellTable<SavedRows<SettingRow>>;
   private readonly parents: ShellTable<SavedRows<ScopeParent | null>>;
 
   public constructor(database: ShellDatabase, diagnostics: Writable) {
+    this.database = database;
     this.saves = database.shellSaves;
     this.values = new ShellTable(Resources.settingValuesTable, () => new SavedRows(database.readAll(Resources.readAllSettingValuesStatement).map(t => {
       const columns = new SettingColumns(String(t[Resources.nameColumn]), String(t[Resources.scopeNameColumn]), String(t[Resources.scopeIdColumn]), String(t[Resources.deviceColumn]));
@@ -43,6 +47,15 @@ export class SettingsTable {
     return this.values.value.find(SettingsTable.keyOf(columns))?.text ?? null;
   }
 
+  public readSaved(name: string, device: string): SavedPair {
+    const rows = new Map(this.database.readAll(Resources.readSavedSettingStatement, name, device).map(t => [String(t[Resources.scopeNameColumn]), String(t[Resources.valueColumn])]));
+    return new SavedPair(rows.get(Resources.applicationScope) ?? null, rows.get(Resources.settingMarkScope) ?? null);
+  }
+
+  public isSaving(columns: SettingColumns): boolean {
+    return this.values.value.isPending(SettingsTable.keyOf(columns));
+  }
+
   public readDevices(name: string): readonly SettingRow[] {
     return this.values.value.list().filter(t =>
       t.columns.name === name && t.columns.scopeName === Resources.applicationScope && t.columns.scopeId === Resources.applicationScope && t.columns.device !== Resources.sharedDevice);
@@ -53,8 +66,8 @@ export class SettingsTable {
     return Object.isNull(parent) ? null : new SettingScope(QualifiedName.parse(parent.name), parent.id);
   }
 
-  public saveAsync(columns: SettingColumns, text: string | null, onReverted: () => void): Promise<string | null> {
-    return this.saveValueAsync(this.values.value, columns, text, onReverted);
+  public saveAsync(columns: SettingColumns, text: string | null, defaultText: string, onReverted: () => void): Promise<string | null> {
+    return this.saveValueAsync(this.values.value, columns, text, defaultText, onReverted);
   }
 
   public saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
@@ -65,12 +78,15 @@ export class SettingsTable {
     return this.removeValuesAndParentAsync(this.values.value, this.parents.value, scope);
   }
 
-  private async saveValueAsync(values: SavedRows<SettingRow>, columns: SettingColumns, text: string | null, onReverted: () => void): Promise<string | null> {
+  private async saveValueAsync(values: SavedRows<SettingRow>, columns: SettingColumns, text: string | null, defaultText: string, onReverted: () => void): Promise<string | null> {
     const key = SettingsTable.keyOf(columns);
     const pending = values.set(key, new SettingRow(columns, text));
-    const failure = await this.saves.saveAsync([Object.isNull(text)
-      ? new ShellChange(Resources.resetSettingStatement, ...columns.values)
-      : new ShellChange(Resources.writeSettingStatement, ...columns.values, text)], ShellSaveKind.Kept);
+    const failure = await this.saves.saveAsync([
+      ...SettingsTable.markOf(columns, text ?? defaultText, defaultText),
+      Object.isNull(text)
+        ? new ShellChange(Resources.resetSettingStatement, ...columns.values)
+        : new ShellChange(Resources.writeSettingStatement, ...columns.values, text)
+    ], ShellSaveKind.Kept);
     if (values.settle(key, pending, Object.isNull(failure)))
       onReverted();
     return failure;
@@ -101,6 +117,12 @@ export class SettingsTable {
       values.settle(name, pending, Object.isNull(failure));
     parents.settle(key, parent, Object.isNull(failure));
     return failure;
+  }
+
+  private static markOf(columns: SettingColumns, text: string, defaultText: string): readonly ShellChange[] {
+    return columns.scopeName === Resources.applicationScope
+      ? [new ShellChange(Resources.markSettingStatement, columns.name, columns.device, randomUUID(), columns.name, columns.device, defaultText, text)]
+      : [];
   }
 
   private static keyOf(columns: SettingColumns): string {

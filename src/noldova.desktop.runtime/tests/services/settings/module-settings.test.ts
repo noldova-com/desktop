@@ -115,6 +115,28 @@ export class ModuleSettingsTests {
   }
 
   @TestMethod
+  public async readsASavedValueWithItsMarkAndHearsEachOfItsSavesUntilWithdrawn(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(ModuleContextFixture.SETTINGS);
+    const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());
+    const heard: string[] = [];
+    context.settings.onSaved("notes.sortBy", () => heard.push(String(context.settings.readSaved("notes.sortBy").value)));
+    const folder = new SettingScope(QualifiedName.parse("notes.folder"), "f1");
+
+    await settings.service.write(new SettingValue(new SettingKey(QualifiedName.parse("notes.sortBy")), "b"));
+    await settings.service.write(new SettingValue(new SettingKey(QualifiedName.parse("notes.sortBy"), folder), "c"));
+    await settings.service.write(new SettingValue(new SettingKey(QualifiedName.parse("tasks.size")), "d"));
+    const saved = context.settings.readSaved("notes.sortBy");
+    context[Symbol.dispose]();
+    context.settings.onSaved("notes.sortBy", () => heard.push("late"));
+    await settings.service.write(new SettingValue(new SettingKey(QualifiedName.parse("notes.sortBy")), "e"));
+
+    Assert.areEqual("b", heard.join(","));
+    Assert.isTrue(!Object.isNull(saved.mark) && !saved.isSaving);
+    Assert.throws(() => context.settings.readSaved("clock.speed"), SettingNotReadableException);
+    Assert.throws(() => context.settings.onSaved("clock.speed", () => undefined), SettingNotReadableException);
+  }
+
+  @TestMethod
   public async followsAReadableSettingUntilWithdrawn(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(ModuleContextFixture.SETTINGS);
     const context = ModuleContextFixture.create(settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry());

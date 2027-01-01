@@ -29,6 +29,7 @@ import { SettingScopeNotAllowedException } from "../../exceptions/setting-scope-
 import { SettingUnknownException } from "../../exceptions/setting-unknown.exception.js";
 import { SettingValueInvalidException } from "../../exceptions/setting-value-invalid.exception.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { SavedSetting } from "../../models/saved-setting.js";
 import { SettingColumns } from "../../models/setting-columns.js";
 import { StoredSetting } from "../../models/stored-setting.js";
 import { Resources } from "../../resources.js";
@@ -43,6 +44,7 @@ export class SettingsService {
   private readonly hidden: readonly QualifiedName[];
   private readonly fixed: ReadonlySet<string>;
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
+  private readonly savedListeners: Set<(key: SettingKey) => void> = new Set();
   private readonly deviceListeners: Set<() => void> = new Set();
   private readonly reported: Set<string> = new Set();
   private ownDevice: string | null = null;
@@ -88,6 +90,16 @@ export class SettingsService {
     const definition = this.define(key.name);
     SettingsService.requireListedScope(definition, key);
     return SettingsService.valueOf(definition, this.resolve(definition, key));
+  }
+
+  public readSaved(name: QualifiedName, device: string | null = null): SavedSetting {
+    const definition = this.define(name);
+    if (this.fixed.has(name.text) || (definition.locality === SettingLocality.Device && Object.isNull(device)))
+      return new SavedSetting(definition.defaultValue, null, false);
+    const columns = SettingsService.columns(this.normalize(definition, new SettingKey(name, null, device)));
+    const saved = this.table.readSaved(columns.name, columns.device);
+    const value = Object.isNull(saved.text) ? undefined : this.accept(definition, saved.text, Resources.applicationScope, columns.device);
+    return new SavedSetting(Object.isUndefined(value) ? definition.defaultValue : value, saved.mark, this.table.isSaving(columns));
   }
 
   public readEntry(key: SettingKey): SettingEntry {
@@ -154,6 +166,11 @@ export class SettingsService {
     return { [Symbol.dispose]: () => this.listeners.delete(listener) };
   }
 
+  public onSaved(listener: (key: SettingKey) => void): Disposable {
+    this.savedListeners.add(listener);
+    return { [Symbol.dispose]: () => this.savedListeners.delete(listener) };
+  }
+
   public onDeviceKnown(listener: () => void): Disposable {
     this.deviceListeners.add(listener);
     return { [Symbol.dispose]: () => this.deviceListeners.delete(listener) };
@@ -173,7 +190,20 @@ export class SettingsService {
   }
 
   private saveAsync(definition: SettingDefinition, key: SettingKey, text: string | null): Promise<string | null> {
-    return this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(SettingsService.columns(key), text, () => this.revert(definition, key)));
+    return this.followSaveAsync(key, this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t),
+      this.table.saveAsync(SettingsService.columns(key), text, JSON.stringify(definition.defaultValue), () => this.revert(definition, key))));
+  }
+
+  private async followSaveAsync(key: SettingKey, saving: Promise<string | null>): Promise<string | null> {
+    const failure = await saving;
+    for (const listener of [...this.savedListeners])
+      try {
+        listener(key);
+      }
+      catch (error) {
+        this.diagnostics.write(`${Resources.formatSettingListenerFailed(key.name.text, String(error))}\n`);
+      }
+    return failure;
   }
 
   private async reportAsync(format: (reason: string) => string, saving: Promise<string | null>): Promise<string | null> {
