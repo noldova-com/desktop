@@ -11,6 +11,8 @@ Each version's section is written by the pull request that changes the version, 
 - Listing, attaching and forgetting a lasting pseudo-terminal can now reject with the new `TerminalHostUnreachableException`, where they gave an empty list or "not found" before, while a terminal host runs that can't be reached or one of an earlier version may still hold the terminal (#1952, #1992).
   A module that treats an empty list as "nothing runs" handles that error.
 - Code with a `switch` or a `Record` over every value of one of these gets new ones: `WebViewEventKind` with `AppLinkRequested` and `AppLinkSettled` (#1927), and `StartupStateKind` with `KeyFolderNotPrivate` and `KeyFolderOfAnotherAccount` (#1984).
+- The provider of `provideMenuGroup` can now also give a `MenuNoteContribution` (#1898).
+  Code that calls a provider and reads its rows, such as a test double of the window part's context, first keeps the entries that are a `MenuRowContribution`.
 - Only a class or a test double that implements one of these interfaces itself has to add the new members; an app that starts Noldova Desktop as usual, or uses `FakeRuntimePartContext` and `FakeWindowPartContext`, changes nothing:
   - `IRuntimePartContext`: `readLastingPseudoTerminalHostAsync` (#1952), `readLastingPseudoTerminalsAsync` (#1992) and `microphone` (#1941).
   - `IWindowPartContext`: `prepareDocument` (#1980) and `microphone` (#1941).
