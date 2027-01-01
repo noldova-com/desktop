@@ -29,6 +29,7 @@ export class LayoutKeeper {
   private readonly forgotten: Set<string> = new Set();
   private readonly undecided: Map<string, Promise<void>> = new Map();
   private readonly unconfirmed: Map<string, JsonObject> = new Map();
+  private changes: number = 0;
 
   public constructor(windows: WindowRegistry, runtime: RuntimeCaller, device: KnownDevice, log: (text: string) => void) {
     this.windows = windows;
@@ -88,6 +89,7 @@ export class LayoutKeeper {
     if (Object.isUndefined(ifTaken) || Object.isUndefined(ifRefused))
       return Promise.resolve(RuntimeRequests.fail(FailureCode.InvalidMessage, Resources.layoutNotObject));
     const window = open.key;
+    this.changes++;
     const before = this.undecided.get(window) ?? Promise.resolve();
     const write = before.then(() => decision).then(t => this.queue(window, () => this.keepUnlessForgottenAsync(window, t ? ifTaken : ifRefused)));
     this.undecided.set(window, write.then(() => undefined, () => undefined));
@@ -95,6 +97,7 @@ export class LayoutKeeper {
   }
 
   public handOverAsync(handover: ILayoutHandover): Promise<boolean> {
+    this.changes++;
     const { giver, taker } = handover;
     const writing = Promise.all([this.afterWrites(giver), this.afterWrites(taker)]).then(() => this.handOverNowAsync(handover));
     const written = writing.then(() => undefined, () => undefined);
@@ -113,9 +116,14 @@ export class LayoutKeeper {
   }
 
   public async confirmAllAsync(): Promise<readonly string[]> {
-    await Promise.all(this.undecided.values());
-    const confirmed = await Promise.all([...this.written.keys()].map(t => this.confirmInTurn(t)));
-    return confirmed.every(t => t) ? [] : [Resources.layoutNotSavedForUpdate];
+    for (let seen = -1; seen !== this.changes;) {
+      seen = this.changes;
+      await Promise.all(this.undecided.values());
+      const confirmed = await Promise.all([...this.written.keys()].map(t => this.confirmInTurn(t)));
+      if (!confirmed.every(t => t))
+        return [Resources.layoutNotSavedForUpdate];
+    }
+    return [];
   }
 
   private confirmInTurn(window: string): Promise<boolean> {
@@ -153,6 +161,7 @@ export class LayoutKeeper {
   }
 
   private write(window: string, value: JsonObject): Promise<JsonObject> {
+    this.changes++;
     this.noteDocuments(window, value);
     const undecided = this.undecided.get(window);
     const queue = (): Promise<JsonObject> => this.queue(window, () => this.keepAsync(window, value));

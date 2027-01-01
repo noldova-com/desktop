@@ -1865,7 +1865,8 @@ export class MainProcessTests {
   public async savesAWindowsBoundsAgainWhenTheUpdateEndsBeforeTheWindowAnswersItsSaveRequest(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
-    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher);
+    const mainProcess = new FakeMainProcessEnvironment("darwin");
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher, new FakeElectron(), new FakeDeviceIdentity(), mainProcess);
     const window = MainProcessStartFixture.firstWindow(electron);
     await Condition.waitAsync(() => connection.calls.includes("desktop.readWindowBounds"));
     launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
@@ -1874,7 +1875,7 @@ export class MainProcessTests {
     const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
 
     await electron.ipcMain.invoke("desktop:updateSaveAnswer", MainProcessStartFixture.trustedEvent("darwin"), request?.[1], []);
-    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(mainProcess, "An update ended before").length === 1);
     const before = MainProcessTests.countWrites(connection);
     window.bounds = { x: 40, y: 60, width: 900, height: 640 };
     window.change("move");
@@ -1902,7 +1903,7 @@ export class MainProcessTests {
     const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
 
     await electron.ipcMain.invoke("desktop:updateSaveAnswer", MainProcessStartFixture.trustedEvent("darwin"), request?.[1], []);
-    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(mainProcess, "An update ended before").length === 1);
 
     const refused = "The window's bounds could not be saved: WindowStateRefusedException: The runtime refused desktop.writeWindowBounds: The database is busy.";
     Assert.areEqual(before + 2, MainProcessTests.countWrites(connection));
@@ -1939,7 +1940,8 @@ export class MainProcessTests {
   public async savesAWindowsBoundsAgainWhenTheUpdateEndsWhileTheWindowsHoldSavesThem(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
-    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher);
+    const mainProcess = new FakeMainProcessEnvironment("darwin");
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher, new FakeElectron(), new FakeDeviceIdentity(), mainProcess);
     const window = MainProcessStartFixture.firstWindow(electron);
     await Condition.waitAsync(() => connection.calls.includes("desktop.readWindowBounds"));
     launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
@@ -1958,7 +1960,7 @@ export class MainProcessTests {
     connection.deferred.delete("desktop.writeWindowBounds");
     writes.resolve(Response.success("r", null));
     await answered;
-    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(mainProcess, "An update ended before").length === 1);
     window.bounds = { x: 80, y: 90, width: 900, height: 640 };
     window.change("move");
     await Condition.waitAsync(() => MainProcessTests.countWrites(connection) === before + 3);

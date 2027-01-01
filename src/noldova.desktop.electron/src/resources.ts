@@ -2734,6 +2734,7 @@ export class Resources {
   public static readonly layoutWriteTimeout: number = 5000;
   public static readonly layoutAskPause: number = 500;
   public static readonly layoutConfirmAttempts: number = 2;
+  public static readonly updateEndedBeforeSaved: string = "An update ended before the windows had saved for it, so their answer was left out.";
   public static readonly layoutNotSavedForUpdate: string = "The open tabs of a window couldn't be saved.";
   public static readonly unansweredCodes: readonly FailureCode[] = [FailureCode.Unavailable, FailureCode.Disconnected, FailureCode.DeadlineExceeded, FailureCode.Cancelled];
   public static readonly notificationsRetryDelay: number = 1000;

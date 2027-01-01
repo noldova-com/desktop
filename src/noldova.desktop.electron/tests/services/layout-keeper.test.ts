@@ -11,7 +11,7 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Failure, FailureCode, PreShellData, Response, ShellMethods } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, PreShellData, Response, ShellMethods, WindowStateWrites } from "@noldova/desktop.protocol";
 import { CallUnansweredException, ConnectionClosedException, PreShellDataFoundException } from "@noldova/desktop.runtime";
 import type { IIpcEvent } from "@noldova/desktop.electron";
 
@@ -476,13 +476,16 @@ export class LayoutKeeperTests {
   }
 
   @TestMethod
-  public async writesALayoutThatComesWhileItConfirmsAfterTheOneItConfirms(): Promise<void> {
+  @TestData("", "7,7,9")
+  @TestData("The open tabs of a window couldn't be saved.", "7,7,9,9")
+  public async confirmsALayoutThatComesWhileItConfirmsAnEarlierOne(problems: string, expected: string): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const keeper = LayoutKeeperTests.create(connection);
     const event = MainProcessStartFixture.trustedEvent("linux", 1);
     await keeper.writeAsync(event, LayoutKeeperTests.layoutOf("7"));
     const answer = Promise.withResolvers<Response>();
     const asked = Promise.withResolvers<undefined>();
+    const busy = Response.failure("r", new Failure(FailureCode.Internal, "The database is busy."));
     connection.deferred.set(ShellMethods.writeWindowLayouts.text, () => {
       connection.deferred.delete(ShellMethods.writeWindowLayouts.text);
       asked.resolve(undefined);
@@ -492,12 +495,20 @@ export class LayoutKeeperTests {
     const confirming = keeper.confirmAllAsync();
     await asked.promise;
     const writing = keeper.writeAsync(event, LayoutKeeperTests.layoutOf("9"));
-    answer.resolve(Response.failure("r", new Failure(FailureCode.Internal, "The database is busy.")));
+    connection.deferred.set(ShellMethods.writeWindowLayout.text, () => {
+      if (!String.isNullOrEmpty(problems))
+        connection.answers.set(ShellMethods.writeWindowLayouts.text, busy);
+      return Promise.resolve(busy);
+    });
+    answer.resolve(busy);
     const told = await confirming;
     await writing;
 
-    Assert.areEqual(0, told.length);
-    Assert.areEqual("9", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
+    const confirmed = connection.payloads.filter((_t, index) => connection.calls[index] === ShellMethods.writeWindowLayouts.text)
+      .map(t => LayoutKeeperTests.tabsOf(WindowStateWrites.fromJson(t).writes[0]?.value)).join();
+    Assert.areEqual(problems, told.join());
+    Assert.areEqual(expected, confirmed);
+    Assert.areEqual(String.isNullOrEmpty(problems) ? "9" : "7", LayoutKeeperTests.tabsOf(connection.states.get(LayoutKeeperTests.nameOf("main"))));
   }
 
   private static handover(canStillMove: () => boolean = () => true): ILayoutHandover {
