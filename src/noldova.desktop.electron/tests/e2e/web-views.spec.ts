@@ -221,9 +221,10 @@ function readPlacesAsync(window: Page): Promise<unknown> {
 }
 
 function pressAsTabShowsAsync(mainProcess: MainProcessFixture, tabX: number, tabY: number, x: number, y: number): Promise<void> {
-  return mainProcess.application.evaluate(async ({ BrowserWindow, webContents }, [left, top, pageX, pageY]) => {
-    const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
-    const bounds = shell === undefined ? undefined : BrowserWindow.fromWebContents(shell)?.getContentBounds();
+  return mainProcess.application.evaluate(async ({ BrowserWindow }, [left, top, pageX, pageY]) => {
+    const [window] = BrowserWindow.getAllWindows();
+    const shell = window?.webContents;
+    const bounds = window?.getContentBounds();
     if (shell === undefined || bounds === undefined)
       throw new Error("The window has no page.");
     for (const type of ["mouseDown", "mouseUp"] as const)
@@ -243,10 +244,10 @@ function zoomFirstViewAsync(mainProcess: MainProcessFixture, factor: number): Pr
 
 function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: number, windowY: number, inputs: readonly PastInput[], frameX: number, frameY: number, moved: number): Promise<void> {
   return mainProcess.application.evaluate(({ BrowserWindow, webContents }, [left, top, sent, originX, originY, shift]) => {
-    const all = webContents.getAllWebContents();
-    const shell = all.find(t => t.getType() === "window");
-    const [guest] = all.filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
-    const bounds = shell === undefined ? undefined : BrowserWindow.fromWebContents(shell)?.getContentBounds();
+    const [window] = BrowserWindow.getAllWindows();
+    const shell = window?.webContents;
+    const [guest] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+    const bounds = window?.getContentBounds();
     if (shell === undefined || guest === undefined || bounds === undefined)
       throw new Error("The window has no page or no view.");
     void shell.executeJavaScript(`(() => { const until = performance.now() + 300; while (performance.now() < until) continue; Object.assign(document.querySelector("webview").style, { position: "relative", left: "${String(shift)}px" }); })()`);
@@ -262,8 +263,8 @@ function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: numbe
 }
 
 function holdAnswersAsync(mainProcess: MainProcessFixture): Promise<void> {
-  return mainProcess.application.evaluate(({ webContents }) => {
-    const shell = webContents.getAllWebContents().find(t => t.getType() === "window");
+  return mainProcess.application.evaluate(({ BrowserWindow }) => {
+    const shell = BrowserWindow.getAllWindows()[0]?.webContents;
     if (shell === undefined)
       throw new Error("The window has no page.");
     const { promise, resolve } = Promise.withResolvers<void>();
