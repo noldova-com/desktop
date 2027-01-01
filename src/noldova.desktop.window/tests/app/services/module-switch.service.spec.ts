@@ -118,8 +118,8 @@ describe("ModuleSwitchService", () => {
   });
 
   it.each([
-    ["it gets no turn", (): void => void turns.push(false), true, []],
-    ["it gets no turn", (): void => void turns.push(false), false, []],
+    ["a switch to on gets no turn", (): void => void turns.push(false), true, []],
+    ["a switch to off gets no turn", (): void => void turns.push(false), false, []],
     ["the window may not start", (): void => void starts.push(false), false, ["false"]]
   ])("saves and writes nothing when %s", async (_, refuse, value, ended) => {
     const switches = TestBed.inject(ModuleSwitchService);
