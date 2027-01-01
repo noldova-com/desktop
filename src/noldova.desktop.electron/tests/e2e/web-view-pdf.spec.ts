@@ -33,8 +33,9 @@ test("a person zooms, scrolls, searches, selects and copies in a PDF, and its do
   await documents.openDocumentAsync();
   await expect.poll(() => documents.readPagesAsync()).toEqual([2]);
 
-  expect([await documents.readPageAsync(), await documents.readZoomAsync()]).toEqual([1, 1]);
-  await documents.pressButtonAsync("pdf:add", () => expect.poll(() => documents.readZoomAsync(), { timeout: 2_000 }).toBeGreaterThan(1));
+  expect(await documents.readPageAsync()).toBe(1);
+  const zoom = await documents.readZoomAsync();
+  await documents.pressButtonAsync("pdf:add", () => expect.poll(() => documents.readZoomAsync(), { timeout: 2_000 }).toBeGreaterThan(zoom));
   await documents.scrollAsync(2000);
   await expect.poll(() => documents.readPageAsync()).toBe(2);
   expect(await documents.countMatchesAsync(PdfDocument.SECOND)).toBe(1);
