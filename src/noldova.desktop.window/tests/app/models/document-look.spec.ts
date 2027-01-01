@@ -22,7 +22,7 @@ describe("DocumentLook", () => {
   it("shows nothing of its own until it is given a part", () => {
     const look = DocumentLook.none;
 
-    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed, look.button, look.buttonCommand, look.buttonRoom]).toEqual([null, null, null, null, null, null, null, null, false]);
+    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed, look.button, look.buttonCommand, look.buttonRoom]).toEqual([null, null, null, null, null, null, null, "", false]);
   });
 
   it("takes each part it is given and keeps the others", () => {
@@ -54,7 +54,7 @@ describe("DocumentLook", () => {
       .updated({ tooltip: "Plans, in Garden", dimmed: "asleep" })
       .updated({ image: null, imageGlyph: null, status: null, marker: null, tooltip: null, dimmed: null, button: null, buttonRoom: false });
 
-    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed, look.button, look.buttonCommand, look.buttonRoom]).toEqual([null, null, null, null, null, null, null, null, false]);
+    expect([look.image, look.imageGlyph, look.status, look.marker, look.tooltip, look.dimmed, look.button, look.buttonCommand, look.buttonRoom]).toEqual([null, null, null, null, null, null, null, "", false]);
   });
 
   it("gives each tone its tab tone, and a status without one the neutral tone", () => {
@@ -74,7 +74,7 @@ describe("DocumentLook", () => {
     const unknown = look.updated({ button: { ...button, glyph: "not_a_kit_icon" } });
 
     expect([look.button, look.buttonCommand, look.buttonRoom]).toEqual([new TabButton("volume_up", "Mute tab", "playing sound"), "player.mute", true]);
-    expect([unknown.button, unknown.buttonCommand, unknown.buttonRoom]).toEqual([null, null, true]);
+    expect([unknown.button, unknown.buttonCommand, unknown.buttonRoom]).toEqual([null, "", true]);
     for (const part of ["glyph", "label", "description", "command"])
       expect(() => DocumentLook.none.updated({ button: { ...button, [part]: " " } })).toThrowError(ArgumentException);
     expect([DocumentLook.changes({ button: null }), DocumentLook.changes({ buttonRoom: false })]).toEqual([true, true]);

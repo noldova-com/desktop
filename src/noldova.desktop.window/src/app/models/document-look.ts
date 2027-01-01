@@ -23,7 +23,7 @@ import { KnownIcon } from "./known-icon.js";
 import { Resources } from "../../resources.js";
 
 export class DocumentLook {
-  public static readonly none: DocumentLook = new DocumentLook(null, null, null, null, null, null, null, null, false);
+  public static readonly none: DocumentLook = new DocumentLook(null, null, null, null, null, null, null, String.empty, false);
 
   private static readonly TONES: Readonly<Record<DocumentTone, TabTone>> = {
     [DocumentTone.Neutral]: TabTone.Neutral,
@@ -50,11 +50,11 @@ export class DocumentLook {
   public readonly tooltip: string | null;
   public readonly dimmed: string | null;
   public readonly button: TabButton | null;
-  public readonly buttonCommand: string | null;
+  public readonly buttonCommand: string;
   public readonly buttonRoom: boolean;
 
   private constructor(image: string | null, imageGlyph: IconName | null, status: TabStatus | null, marker: TabMarker | null, tooltip: string | null, dimmed: string | null,
-    button: TabButton | null, buttonCommand: string | null, buttonRoom: boolean) {
+    button: TabButton | null, buttonCommand: string, buttonRoom: boolean) {
     this.image = image;
     this.imageGlyph = imageGlyph;
     this.status = status;
@@ -92,6 +92,7 @@ export class DocumentLook {
 
   public updated(change: IDocumentUpdate): DocumentLook {
     const button = Object.isUndefined(change.button) ? this.button : DocumentLook.toButton(change.button);
+    const command = change.button?.command ?? String.empty;
     return new DocumentLook(
       Object.isUndefined(change.image) ? this.image : DocumentLook.requireImage(change.image),
       Object.isUndefined(change.imageGlyph) ? this.imageGlyph : KnownIcon.of(DocumentLook.requireText(change.imageGlyph, Resources.imageGlyphParameter)),
@@ -100,7 +101,7 @@ export class DocumentLook {
       Object.isUndefined(change.tooltip) ? this.tooltip : DocumentLook.requireText(change.tooltip, Resources.tooltipParameter),
       Object.isUndefined(change.dimmed) ? this.dimmed : DocumentLook.requireText(change.dimmed, Resources.dimmedParameter),
       button,
-      Object.isUndefined(change.button) ? this.buttonCommand : Object.isNull(button) ? null : change.button?.command ?? null,
+      Object.isUndefined(change.button) ? this.buttonCommand : Object.isNull(button) ? String.empty : command,
       change.buttonRoom ?? this.buttonRoom);
   }
 
