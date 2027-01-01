@@ -8277,6 +8277,22 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData(true, "", "mailto:ada@example.com")
+  @TestData(false, "AppLinkRequested {\"id\":\"1\",\"origin\":\"https://example.com\",\"scheme\":\"mailto\",\"app\":\"Example Meetings\"}", "")
+  @TestData(null, "RequestRefused {\"request\":\"newWindow\",\"origin\":\"https://example.com\"}", "")
+  public async asksForANewWindowsLinkThatAnotherPressLedTo(isSamePress: boolean | null, told: string, opened: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithAppLinksAsync();
+    harness.contents.onLink = () => Promise.resolve(isSamePress);
+
+    harness.contents.inputInPage("mouseDown");
+    harness.contents.openWindow("mailto:ada@example.com", "https://example.com/");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(told, harness.describe());
+    Assert.areEqual(opened, harness.openedApps.join("|"));
+  }
+
+  @TestMethod
   public async asksForTheAppARedirectOfThePagesOwnNavigationLeadsTo(): Promise<void> {
     const harness = await OpenWebViewTests.openWithAppLinksAsync();
     const { contents, open } = harness;

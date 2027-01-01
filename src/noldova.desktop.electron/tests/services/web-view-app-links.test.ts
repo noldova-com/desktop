@@ -19,7 +19,7 @@ class AppLinksHarness {
   public readonly links: WebViewAppLinks;
   public app: string | null = "Example Meetings";
   public path: string = "/Applications/Example Meetings.app";
-  public isLinkPressed: boolean = true;
+  public isSamePress: boolean | null = true;
   public needsLink: boolean = false;
   public isRecent: boolean = true;
   public isLast: boolean = true;
@@ -44,7 +44,7 @@ class AppLinksHarness {
   }
 
   public followAsync(address: string): Promise<boolean> {
-    return this.links.followAsync(address, "https://example.com", new WebViewPressProof(new WebViewLinkPress(1, 1), this.needsLink, () => Promise.resolve(this.isLinkPressed ? true : null), () => this.isRecent, () => this.isLast));
+    return this.links.followAsync(address, "https://example.com", new WebViewPressProof(new WebViewLinkPress(1, 1), this.needsLink, () => Promise.resolve(this.isSamePress), () => this.isRecent, () => this.isLast));
   }
 
   public change(way: string): void {
@@ -73,11 +73,14 @@ export class WebViewAppLinksTests {
   }
 
   @TestMethod
-  @TestData(false, true)
-  @TestData(true, false)
-  public async asksForAMailLinkWhenThePersonPressedSomethingElseOrPressedAgain(isLinkPressed: boolean, isLast: boolean): Promise<void> {
+  @TestData(null, true, false)
+  @TestData(false, true, false)
+  @TestData(false, true, true)
+  @TestData(true, false, false)
+  public async asksForAMailLinkWhenThePersonPressedSomethingElseOrPressedAgain(isSamePress: boolean | null, isLast: boolean, needsLink: boolean): Promise<void> {
     const harness = new AppLinksHarness();
-    harness.isLinkPressed = isLinkPressed;
+    harness.isSamePress = isSamePress;
+    harness.needsLink = needsLink;
     harness.isLast = isLast;
 
     await harness.followAsync(WebViewAppLinksTests.MAIL);
@@ -125,7 +128,7 @@ export class WebViewAppLinksTests {
   @TestMethod
   public async followsNoLinkThatNeedsAPressOnItWithoutOne(): Promise<void> {
     const harness = new AppLinksHarness();
-    harness.isLinkPressed = false;
+    harness.isSamePress = null;
     harness.needsLink = true;
 
     Assert.isFalse(await harness.followAsync(WebViewAppLinksTests.MAIL));

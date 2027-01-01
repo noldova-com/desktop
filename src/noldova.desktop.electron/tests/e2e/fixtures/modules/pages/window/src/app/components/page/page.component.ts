@@ -54,6 +54,7 @@ export class PageComponent {
   protected readonly layer: WritableSignal<string> = signal("none");
   protected readonly questions: WritableSignal<readonly ShownQuestion[]> = signal([]);
   protected readonly appQuestions: WritableSignal<readonly ShownAppQuestion[]> = signal([]);
+  protected readonly appAnswers: WritableSignal<string> = signal(String.empty);
   protected readonly choices: WritableSignal<string> = signal(String.empty);
   protected readonly answers: readonly WebViewPermissionAnswer[] = Object.values(WebViewPermissionAnswer);
   protected readonly dismissals: WritableSignal<string> = signal(String.empty);
@@ -123,7 +124,12 @@ export class PageComponent {
 
   protected replyToLink(question: ShownAppQuestion, isOpened: boolean): void {
     this.appQuestions.update(list => list.filter(t => t !== question));
-    this.handles.find(t => t.id === question.view)?.answerAppLinkAsync?.(question.id, isOpened).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
+    this.replyToLinkAsync(question, isOpened).catch((error: unknown) => this.failure.set(`The answer failed: ${String(error)}`));
+  }
+
+  private async replyToLinkAsync(question: ShownAppQuestion, isOpened: boolean): Promise<void> {
+    const isTaken = await this.handles.find(t => t.id === question.view)?.answerAppLinkAsync?.(question.id, isOpened);
+    this.appAnswers.update(list => `${list}${question.view} ${isOpened ? "open" : "cancel"} ${isTaken} `);
   }
 
   private async replyAsync(question: string, answer: WebViewPermissionAnswer): Promise<void> {

@@ -51,7 +51,7 @@ function page(isWhole: boolean): string {
     `<a style="position:absolute;left:${left}px;top:0;width:95px;height:30px;background:#ddd" href="${address}">${label}</a>`;
   const frame = isWhole ? `<iframe src="/frame" style="position:absolute;left:${frameLeft}px;top:0;width:200px;height:75px;border:0"></iframe>` : String.empty;
   return `<!doctype html><title>Links</title><body style="margin:0">
-${link(0, "Mail", "mailto:ada@example.com")}${link(100, "Meeting", "meetings:join?room=1")}${link(200, "Redirect", "/join")}${link(300, "Missing", "unknown-app:open")}
+${link(0, "Mail", "mailto:ada@example.com")}${link(100, "Meeting", `meetings:join?room=${isWhole ? 1 : 3}`)}${link(200, "Redirect", "/join")}${link(300, "Missing", "unknown-app:open")}
 ${link(400, "Settings", "ms-settings:privacy")}${frame}</body>`;
 }
 
@@ -227,11 +227,15 @@ test.describe("links that open an app", () => {
     await pressAsync(mainProcess, meeting, `${originOf(server)}/second`);
     await expect(questions(mainProcess)).toHaveCount(2);
     await window.locator(`[data-fixture-content=pages-app-question][data-view="${views[1]}"]`).getByRole("button", { name: "Cancel", exact: true }).click();
+    const answers = window.locator("[data-fixture-content=pages-content]");
+    await expect(answers).toHaveAttribute("data-app-answers", `${views[1]} cancel true `);
     await expect(questions(mainProcess)).toHaveCount(1);
     await expect(questions(mainProcess)).toHaveAttribute("data-view", String(views[0]));
+    expect(await readOpenedAsync(mainProcess)).toEqual([]);
     await questions(mainProcess).getByRole("button", { name: "Open", exact: true }).click();
 
     await expect.poll(() => readOpenedAsync(mainProcess)).toEqual(["meetings:join?room=1"]);
+    await expect(answers).toHaveAttribute("data-app-answers", `${views[1]} cancel true ${views[0]} open true `);
     await expect(questions(mainProcess)).toHaveCount(0);
     await mainProcess.checkpointAsync("web-view-app-link-two-views");
   });
