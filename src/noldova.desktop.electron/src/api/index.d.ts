@@ -10528,6 +10528,36 @@ export interface IMicrophoneListener {
 }
 
 /**
+ * The engine components: parts that a build of Electron gets by itself as it starts, instead of bringing them along. The
+ * main process asks for them once and never holds a window back for them.
+ */
+export interface IEngineComponents {
+  /**
+   * Tells when every engine component is there.
+   *
+   * @returns A promise that resolves once they all are, with a value nothing reads, and rejects when one can't be had, which
+   * the main process writes to its log. It may also throw at once, or never settle, such as when a server never
+   * answers, so nothing that the person waits for, such as a window, may depend on it.
+   *
+   * @example
+   * ```ts
+   * import type { IEngineComponents } from "@noldova/desktop.electron";
+   *
+   * export async function startAsync(components: IEngineComponents | undefined, openWindow: () => void, log: (text: string) => void): Promise<void> {
+   *   openWindow();
+   *   try {
+   *     await components?.whenReady();
+   *   }
+   *   catch {
+   *     log("An engine component is missing.");
+   *   }
+   * }
+   * ```
+   */
+  whenReady(): Promise<unknown>;
+}
+
+/**
  * The parts of Electron's main-process API the main process uses, which the real modules satisfy and package tests replace
  * with fakes.
  */
@@ -10540,6 +10570,22 @@ export interface IElectron {
    * the microphone for its own window.
    */
   readonly microphone?: IMicrophoneHost;
+
+  /**
+   * The engine components; left out, or undefined, where the engine has none to get. The app then starts the same, with
+   * nothing to ask for and nothing in the log.
+   *
+   * @example
+   * ```ts
+   * import type { IElectron, IEngineComponents } from "@noldova/desktop.electron";
+   *
+   * const components: IEngineComponents = { whenReady: () => Promise.resolve() };
+   *
+   * export const present: Pick<IElectron, "components"> = { components };
+   * export const absent: Pick<IElectron, "components"> = {};
+   * ```
+   */
+  readonly components?: IEngineComponents | undefined;
 
   /**
    * The application's lifecycle.
