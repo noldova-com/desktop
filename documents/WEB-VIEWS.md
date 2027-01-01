@@ -1316,6 +1316,8 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   The emulation is off while a page loads, since the engine's page process can crash when an earlier page is shown after a newer load began with the emulation on:
   - Before the host opens an address, goes back or forward, or reloads, it turns the emulation off and waits for the page's answer, for at most 250 ms, so a page that doesn't answer never keeps the load waiting longer.
   - When the page starts a load to another document itself, such as from a link or a script, the host turns the emulation off as soon as it sees the load.
+    The main frame's request waits for the release alongside its other checks, so the old page receives the blur.
+    If the release has already taken 250 ms, the request goes ahead and the next page can still receive the blur.
     A stated limit: such a load has already begun by then, so when another one follows within milliseconds, the page can still crash.
   - A call sent while a page loads goes to the page without the emulation, and the host turns it on once the page of the newest load is shown, or once loading stops; a load the host starts after the call forgets it.
   - With no such call, the emulation stays off until the next call that needs it, so the page left sees a `blur` when the person's focus isn't in it, and in the new page `document.hasFocus()` can read false until then.
