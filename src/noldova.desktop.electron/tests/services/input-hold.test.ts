@@ -104,6 +104,9 @@ export class InputHoldTests {
     Assert.areEqual("{\"isHeld\":true,\"moduleIds\":[\"notes\"]}", read);
     Assert.areEqual(`true:notes|${lifted}`, InputHoldTests.heldOf(second));
     Assert.areEqual(true, InputHoldTests.invoke(electron, second, "desktop:startTurnOff", ["clock"]));
+    if (!end.startsWith("close"))
+      first.destroy();
+    Assert.areEqual("{\"isHeld\":true,\"moduleIds\":[\"clock\"]}", JSON.stringify(InputHoldTests.invoke(electron, second, "desktop:readInputHold")));
   }
 
   @TestMethod
