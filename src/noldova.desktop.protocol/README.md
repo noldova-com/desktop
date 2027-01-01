@@ -17,7 +17,7 @@ An app or module installs it at the exact version its Noldova Desktop version pi
 import { FrameReader, FrameWriter, Request, WireDecoder } from "@noldova/desktop.protocol";
 ```
 
-Read a message with a model's `fromJson`, which takes any value, checks it and names the path of the first field that is missing, invalid or unknown, and write it with `toJson`.
+Read a message with a model's `fromJson`, which takes any value, checks it and names the path of a field it rejects, and write it with `toJson`.
 The second entry, `@noldova/desktop.protocol/testing`, holds `Fake`, the base of the fakes a test answers member by member, and `UnansweredCallException`, which a fake throws for a member the test gave no answer for.
 
 ## 3. Contents

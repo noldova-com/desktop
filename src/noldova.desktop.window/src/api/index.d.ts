@@ -2230,8 +2230,7 @@ export interface ILinkOpenOptions {
   /**
    * Where the link opens, which the in-app browser is then not asked; left
    * out, the in-app browser places it by its gesture. It applies only to an
-   * http or https link while a part is the in-app browser: for every other
-   * link, and every link while none is, the system is asked to open it.
+   * http or https link while a part is the in-app browser.
    */
   readonly place?: LinkPlace;
 }
@@ -4688,7 +4687,7 @@ export interface IWindowPartContext {
    * says so or, with no place, where that browser places it by the options'
    * gesture; otherwise, and when the in-app browser fails, the system is asked
    * to open it in its own application, such as the person's browser, as it is
-   * for every other link, such as a new message in their mail app.
+   * for a mailto link, which opens a new message in their mail app.
    * Noldova Desktop Sample checks each link first and never asks the person: it
    * opens only well-formed http, https and mailto links without credentials, of
    * at most 32768 characters, in their normalized form, and refuses any

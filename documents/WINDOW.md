@@ -449,8 +449,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window asks one such question at a time, and answers false to another one meanwhile.
 - An app that names no permissions module offers neither Stop agents nor Resume agents, in no menu, search or list of shortcuts, and their key is free for a module's command or the person's own binding.
   Everything below about the stop key is for an app that names one.
-- While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
+- While any agent session is open, the main process of an app whose tray menu has the `agents` item, as the menu without a list does, takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
   A change of the binding takes effect at once, and with the binding removed no key is taken.
+  Without that item the key works only inside the app, as [Tray](#tray) says, and the system is never asked for it.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
   On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, and the portal never tells the app the answer.

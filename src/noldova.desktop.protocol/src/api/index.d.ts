@@ -8209,7 +8209,8 @@ export declare class AgentControlState {
 
   /**
    * Whether any agent session is open, from `openSession` until its `end`;
-   * the main process takes the stop key system-wide while it is.
+   * the main process takes the stop key system-wide while it is, in an app
+   * whose tray menu has the `agents` item.
    */
   public readonly isActing: boolean;
 
