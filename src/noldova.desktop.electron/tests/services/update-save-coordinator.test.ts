@@ -87,4 +87,19 @@ export class UpdateSaveCoordinatorTests {
     Assert.areEqual(JSON.stringify([[failure], [], [{ title: "", text: "", isKept: false }]]), JSON.stringify(problems));
     Assert.areEqual("[\"notes\",\"tasks\"],null", asked.join(","));
   }
+
+  @TestMethod
+  public async takesAFailureOfEachModuleItAskedAboutAndNoAnswerWithMore(): Promise<void> {
+    const failures = Array.from({ length: 7 }, (_t, u) => ({ title: `Notes ${u}`, text: "The disk is full.", isKept: false }));
+    const taken: boolean[] = [];
+    const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(t => {
+      taken.push(coordinator.answer(t, failures), coordinator.answer(t, failures.slice(1)));
+      return true;
+    }, 60000);
+
+    const problems = await coordinator.requestModulesAsync(failures.slice(1).map(t => t.title));
+
+    Assert.areEqual("false,true", taken.join(","));
+    Assert.areEqual(JSON.stringify(failures.slice(1)), JSON.stringify(problems));
+  }
 }

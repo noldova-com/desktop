@@ -10,7 +10,7 @@ import { Injectable, Injector, type Signal, type WritableSignal, inject, signal 
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import type { SettingDefinition } from "@noldova/desktop.protocol";
+import type { ModuleStatus, SettingDefinition } from "@noldova/desktop.protocol";
 
 import { Confirmation } from "../models/confirmation.js";
 import { ModuleSwitchTokens } from "../models/module-switch-tokens.js";
@@ -50,8 +50,9 @@ export class ModuleSwitchService {
       this.questions.get(name)?.abort();
       for (const change of changes.slice(0, -1))
         change.drop();
-      if (changes.length > 1 || !this.questions.has(name))
-        changes.at(-1)?.sendAsync().catch(() => undefined);
+      const last = changes.at(-1);
+      if (!Object.isUndefined(last) && (last.isSent || Object.isNull(this.findTurningOff(name, this.pending().get(name)))))
+        last.sendAsync().catch(() => undefined);
     }
   }
 
@@ -61,6 +62,9 @@ export class ModuleSwitchService {
     changes.push(change);
     this.pendingValues.update(t => new Map([...t, [name, value]]));
     const run = (): Promise<void> => change.runAsync().finally(() => {
+      const module = this.findTurningOff(name, value);
+      if (!Object.isNull(module))
+        this.injector.get(ModuleSwitchTokens.saver).release(module.id);
       changes.shift();
       if (changes.length === 0)
         this.pendingValues.update(t => new Map([...t].filter(([key]) => key !== name)));
@@ -71,22 +75,27 @@ export class ModuleSwitchService {
   }
 
   private async maySetAsync(name: string, value: JsonValue): Promise<boolean> {
-    const modules = this.statuses.modules();
-    const module = modules.find(t => t.switchSetting === name);
-    if (value !== false || Object.isUndefined(module))
-      return true;
-    const reached = new Set([module.id]);
-    for (const other of modules)
-      if (other.dependencies.some(t => reached.has(t)))
-        reached.add(other.id);
-    const saver = this.injector.get(ModuleSwitchTokens.saver);
-    const problems = await saver.saveToTurnOffAsync(reached, module.displayName);
-    if (problems.length === 0)
-      return true;
-    if (Object.isNull(this.confirmations.question()))
-      return await this.confirmAsync(name, module.displayName, problems);
-    saver.reportSaveFailed(new Set([module.id]), t => Resources.formatPartSaveFailedStayedOn(t), problems.join(" "));
-    return false;
+    let agreed = new Set<string>();
+    for (let module = this.findTurningOff(name, value); !Object.isNull(module); module = this.findTurningOff(name, value)) {
+      const saver = this.injector.get(ModuleSwitchTokens.saver);
+      const problems = await saver.saveToTurnOffAsync(module.id, this.statuses.reach(module.id));
+      if (problems.every(t => t.losses.every(u => agreed.has(u))))
+        return true;
+      saver.release(module.id);
+      const texts = problems.map(t => t.text);
+      if (!Object.isNull(this.confirmations.question())) {
+        saver.reportSaveFailed(new Set([module.id]), t => Resources.formatPartSaveFailedStayedOn(t), texts.join(" "));
+        return false;
+      }
+      if (!await this.confirmAsync(name, module.displayName, texts))
+        return false;
+      agreed = new Set(problems.flatMap(t => t.losses));
+    }
+    return true;
+  }
+
+  private findTurningOff(name: string, value: JsonValue | undefined): ModuleStatus | null {
+    return value === false ? this.statuses.modules().find(t => t.switchSetting === name) ?? null : null;
   }
 
   private async confirmAsync(name: string, moduleName: string, problems: readonly string[]): Promise<boolean> {

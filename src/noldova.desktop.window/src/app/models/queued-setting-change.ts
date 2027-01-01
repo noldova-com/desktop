@@ -18,6 +18,10 @@ export class QueuedSettingChange {
     this.send = send;
   }
 
+  public get isSent(): boolean {
+    return !Object.isUndefined(this.sent);
+  }
+
   public async runAsync(): Promise<void> {
     if (!Object.isUndefined(this.sent) || await this.maySendAsync())
       await this.sendAsync();

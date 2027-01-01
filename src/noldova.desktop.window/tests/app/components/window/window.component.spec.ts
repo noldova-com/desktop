@@ -27,6 +27,7 @@ import { CloseCheckService } from "../../../../src/app/services/close-check.serv
 import { ClosingService } from "../../../../src/app/services/closing.service";
 import { LayoutStoreService } from "../../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { LiveViewService } from "../../../../src/app/services/live-view.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowErrorHandler } from "../../../../src/app/services/window-error-handler";
 import { SettingsService } from "../../../../src/app/services/settings.service";
@@ -530,6 +531,20 @@ describe("WindowComponent", () => {
     fixture.destroy();
 
     expect(bridge.updateSaveListenerCount).toBe(0);
+  });
+
+  it("holds the modules another window saves before it turns one off, and stops listening when destroyed", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const held = vi.spyOn(TestBed.inject(LiveViewService), "holdModules");
+    const fixture = TestBed.createComponent(WindowComponent);
+    await fixture.whenStable();
+
+    bridge.holdModules(["notes"]);
+    const during = [...held.mock.lastCall?.[0] ?? []];
+    fixture.destroy();
+    bridge.holdModules([]);
+
+    expect([during, [...held.mock.lastCall?.[0] ?? []]]).toEqual([["notes"], ["notes"]]);
   });
 
   it("answers close requests as saved and stops listening when destroyed", async () => {

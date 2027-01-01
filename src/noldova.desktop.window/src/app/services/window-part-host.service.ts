@@ -200,6 +200,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly revisionsValue: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly changedModules: Set<string> = new Set();
   private connection: number = 0;
+  private heldModules: ReadonlySet<string> = new Set();
   private isReady: boolean = false;
   private isTimingStartup: boolean = this.bridge.isTimingStartup;
   private isLayoutLoaded: boolean = false;
@@ -316,6 +317,12 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public listSaves(): ReadonlyMap<string, readonly (() => Promise<void>)[]> {
     return new Map(this.activations.filter(t => t.context.saves.length > 0).map(t => [t.context.moduleId, [...t.context.saves]]));
+  }
+
+  public holdModules(moduleIds: ReadonlySet<string>): void {
+    this.heldModules = moduleIds;
+    for (const { context } of this.activations)
+      context.hold(moduleIds.has(context.moduleId));
   }
 
   public log(moduleId: string, message: string): void {
@@ -1203,6 +1210,7 @@ export class WindowPartHostService implements IWindowPartHost {
     for (const dependency of source.optionalDependencies.filter(t => active.has(t)))
       activation.context.announceDependency(dependency, true, this.dependencyListenerFailure(status.id));
     this.activations.push(activation);
+    activation.context.hold(this.heldModules.has(status.id));
     this.changedModules.add(status.id);
     this.settledModules.delete(status.id);
     this.activatingModules.add(status.id);

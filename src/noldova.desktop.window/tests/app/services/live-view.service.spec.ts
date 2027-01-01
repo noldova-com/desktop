@@ -189,6 +189,20 @@ describe("LiveViewService", () => {
     expect([first.element.inert, second.element.inert, document.activeElement === field]).toEqual([false, false, true]);
   });
 
+  it("takes no input in the views of a module that is held, from the moment it is held and also in a view made meanwhile", async () => {
+    const first = await showAsync(firstNote, 0);
+    const other = await showAsync(plan, 1);
+    const field = first.element.appendChild(document.createElement("input"));
+    field.focus();
+
+    views.holdModules(new Set(["notes"]));
+    const during = [first.element.inert, document.activeElement === document.body, other.element.inert, (await showAsync(secondNote, 2)).element.inert];
+    views.holdModules(new Set());
+
+    expect(during).toEqual([true, true, false, true]);
+    expect([first.element.inert, document.activeElement === field]).toEqual([false, true]);
+  });
+
   function slot(index: number): HTMLElement {
     return DomFixture.present(slots[index]);
   }

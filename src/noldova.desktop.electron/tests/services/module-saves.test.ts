@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
@@ -23,12 +23,12 @@ export class ModuleSavesTests {
     second.setPageTitle("Plan — Noldova Desktop Sample");
     const failures = [{ title: "Notes", text: "The disk is full.", isKept: false }];
 
-    const saving = ModuleSavesTests.invoke(electron, first, "desktop:saveModules", ["notes", "tasks"]);
+    const saving = ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes", "tasks"]);
     await Condition.waitAsync(() => ModuleSavesTests.requestsOf(second).length === 1);
     const request = ModuleSavesTests.requestsOf(second)[0];
     ModuleSavesTests.invoke(electron, second, "desktop:updateSaveAnswer", request?.[1], failures);
 
-    Assert.areEqual(JSON.stringify([{ title: "Plan — Noldova Desktop Sample", failures }]), JSON.stringify(await saving));
+    Assert.areEqual(JSON.stringify([{ title: "Plan — Noldova Desktop Sample", failures }]), JSON.stringify(ModuleSavesTests.withoutKeys(await saving)));
     Assert.areEqual(JSON.stringify(["notes", "tasks"]), JSON.stringify(request?.[2]));
     Assert.areEqual(0, ModuleSavesTests.requestsOf(first).length);
   }
@@ -41,11 +41,11 @@ export class ModuleSavesTests {
     const third = electron.windows[2];
     Assert.isDefined(third);
 
-    const saving = ModuleSavesTests.invoke(electron, first, "desktop:saveModules", ["notes"]);
+    const saving = ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes"]);
     await Condition.waitAsync(() => ModuleSavesTests.requestsOf(second).length === 1);
     second.destroy();
     const saved = await saving;
-    const alone = await ModuleSavesTests.invoke(electron, first, "desktop:saveModules", ["notes"]);
+    const alone = await ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes"]);
 
     Assert.areEqual("[[],[]] [[]]", [saved, alone].map(t => JSON.stringify(ModuleSavesTests.failuresOf(t))).join(" "));
     Assert.areEqual(0, ModuleSavesTests.requestsOf(third).length);
@@ -56,13 +56,46 @@ export class ModuleSavesTests {
     const { electron, first, second } = await ModuleSavesTests.startAsync();
 
     const refused = await Promise.all([
-      electron.ipcMain.invoke("desktop:saveModules", { ...MainProcessStartFixture.trustedEvent("linux", first.id), senderFrame: null }, ["notes"]),
-      ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes"),
-      ModuleSavesTests.invoke(electron, first, "desktop:saveModules", ["notes", 1])
+      electron.ipcMain.invoke("desktop:saveModules", { ...MainProcessStartFixture.trustedEvent("linux", first.id), senderFrame: null }, "notes", ["notes"]),
+      ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", "notes"),
+      ModuleSavesTests.invoke(electron, first, "desktop:saveModules", 1, ["notes"]),
+      ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes", 1])
     ]);
+    const isReleased = [
+      electron.ipcMain.invoke("desktop:releaseModules", { ...MainProcessStartFixture.trustedEvent("linux", first.id), senderFrame: null }, "notes"),
+      ModuleSavesTests.invoke(electron, first, "desktop:releaseModules", 1),
+      ModuleSavesTests.invoke(electron, first, "desktop:releaseModules", "notes")
+    ];
 
-    Assert.areEqual("[null,null,null]", JSON.stringify(refused));
+    Assert.areEqual("[null,null,null,null]", JSON.stringify(refused));
+    Assert.areEqual("false,false,false", isReleased.join(","));
+    Assert.areEqual("", ModuleSavesTests.heldOf(second));
     Assert.areEqual(0, ModuleSavesTests.requestsOf(second).length);
+  }
+
+  @TestMethod
+  @TestData("release")
+  @TestData("close")
+  @TestData("leave")
+  public async holdsTheModulesInEveryOtherWindowBeforeItAsksAndUntilTheWindowThatAskedLetsGoOrIsGone(end: string): Promise<void> {
+    const { electron, first, second } = await ModuleSavesTests.startAsync();
+    electron.ipcMain.send("desktop:page", MainProcessStartFixture.trustedEvent("linux", first.id), "page");
+
+    void ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "notes", ["notes", "tasks"]);
+    void ModuleSavesTests.invoke(electron, first, "desktop:saveModules", "clock", ["clock"]);
+    await Condition.waitAsync(() => ModuleSavesTests.requestsOf(second).length === 2);
+    const order = second.webContents.sent.map(t => t[0]).filter(t => t === "desktop:heldModules" || t === "desktop:updateSaveRequest").slice(0, 2);
+    const held = [first, second].map(t => JSON.stringify(ModuleSavesTests.invoke(electron, t, "desktop:readHeldModules")));
+    if (end === "release")
+      Assert.isTrue(ModuleSavesTests.invoke(electron, first, "desktop:releaseModules", "notes"));
+    else if (end === "close")
+      first.destroy();
+    else
+      electron.ipcMain.send("desktop:page", MainProcessStartFixture.trustedEvent("linux", first.id), "next");
+
+    Assert.areEqual("desktop:heldModules,desktop:updateSaveRequest", order.join(","));
+    Assert.areEqual("[] [\"notes\",\"tasks\",\"clock\"]", held.join(" "));
+    Assert.areEqual(end === "release" ? "notes,tasks|notes,tasks,clock|clock" : "notes,tasks|notes,tasks,clock|", ModuleSavesTests.heldOf(second));
   }
 
   private static async startAsync(): Promise<{ readonly electron: FakeElectron; readonly first: FakeMainProcessWindow; readonly second: FakeMainProcessWindow }> {
@@ -81,6 +114,19 @@ export class ModuleSavesTests {
   private static failuresOf(windows: unknown): readonly unknown[] {
     Assert.isTrue(Array.isArray(windows));
     return windows.map(t => JsonReader.fromValue(t).toJson()["failures"]);
+  }
+
+  private static withoutKeys(windows: unknown): readonly unknown[] {
+    Assert.isTrue(Array.isArray(windows));
+    return windows.map(t => {
+      const { key, ...rest } = JsonReader.fromValue(t).toJson();
+      Assert.isTrue(Object.isString(key) && key.length > 0);
+      return rest;
+    });
+  }
+
+  private static heldOf(window: FakeMainProcessWindow): string {
+    return window.webContents.sent.filter(t => t[0] === "desktop:heldModules").map(t => String(t[1])).join("|");
   }
 
   private static requestsOf(window: FakeMainProcessWindow): readonly (readonly unknown[])[] {

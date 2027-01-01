@@ -2959,6 +2959,12 @@ export interface IWindowPartContext {
    * A part whose steps open another view each time they run is saved at most
    * three times; then the reset stops as it does for a step that rejects.
    *
+   * Turning off the part's module, or one it depends on, runs the same steps
+   * first, in every open window. The part's views and dialogs take no input
+   * from then until the module is off. When a step rejects or is still running
+   * after 4 seconds, they take input again, and the person is asked whether to
+   * turn the module off anyway; then the steps run once more.
+   *
    * @param save The step; it resolves once the state is saved.
    * @returns A function that removes the step; deactivation removes it too.
    * @example

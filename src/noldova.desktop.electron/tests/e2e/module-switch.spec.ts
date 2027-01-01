@@ -54,6 +54,30 @@ test.describe("module switch", () => {
     await expect(detail.locator(".nol-modules-fact-switch").getByRole("checkbox", { name: switchName })).toBeChecked();
   });
 
+  test("a module takes no input in another window while it saves before it is turned off, and takes it again while the person is asked", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const opened = mainProcess.application.waitForEvent("window");
+    await window.keyboard.press("ControlOrMeta+Shift+N");
+    const second = await opened;
+    await expect(second.locator("[data-fixture-content=clock-face]")).toHaveText(/^The runtime's time is /);
+    const content = second.locator("nol-tab-content[data-part-owner=clock]").filter({ has: second.locator("[data-fixture-content=clock-face]") });
+    await window.evaluate(() => sessionStorage.setItem("noldova-desktop.fixture.clock.failSave", "endless"));
+    await SettingsFixture.openPageAsync(window, "Clock");
+    const box = window.locator("nol-settings").getByRole("checkbox", { name: switchName });
+    const question = window.getByRole("dialog", { name: "Turn off Clock?" });
+    await expect(content).toHaveJSProperty("inert", false);
+
+    await box.click();
+    await expect(content).toHaveJSProperty("inert", true);
+    await expect(question).toContainText(/Clock couldn't save its text in the window "[^—]+"\. Saving didn't finish within 4 seconds\. If you turn it off anyway, that text can be lost\./);
+    await expect(content).toHaveJSProperty("inert", false);
+    await mainProcess.checkpointAsync("module-off-unfinished");
+    await question.getByRole("button", { name: "Cancel" }).click();
+
+    await expect(box).toBeChecked();
+    expect(mainProcess.acceptFailures(/Window error in clock: /).length).toBeGreaterThan(0);
+  });
+
   test("a module that can't save in another window stays on until the person turns it off anyway", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const opened = mainProcess.application.waitForEvent("window");

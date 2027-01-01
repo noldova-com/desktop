@@ -848,9 +848,10 @@ export declare class SaveFailure {
   public constructor(title: string, text: string, isKept?: boolean);
 
   /**
-   * Reads the failures a page sends with its answer: the first five, each text cut at 1,000 characters.
+   * Reads the failures a page sends with its answer: the first ones, each text cut at 1,000 characters.
    *
    * @param value What the page sent.
+   * @param limit How many failures to read; five when left out.
    * @returns The failures; none when the value isn't a list of them.
    * @example
    * ```ts
@@ -859,7 +860,7 @@ export declare class SaveFailure {
    * export const failures: readonly SaveFailure[] = SaveFailure.listFrom([{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]);
    * ```
    */
-  public static listFrom(value: unknown): readonly SaveFailure[];
+  public static listFrom(value: unknown, limit?: number): readonly SaveFailure[];
 }
 
 /**
@@ -11674,7 +11675,8 @@ export declare class UpdateWorkQuestion implements IUpdateWorkAsker {
 
 /**
  * Asks one window to save before Noldova Desktop Sample stops for an update, and collects what did not save: a window that is gone
- * or does not answer in time counts as not saved, since an update is never worth an unsaved change.
+ * or does not answer in time counts as not saved, since an update is never worth an unsaved change. It also asks the window to
+ * save some modules before one of them is turned off; then a window that is gone holds nothing any more and counts as saved.
  */
 export declare class UpdateSaveCoordinator {
   /**
@@ -11715,7 +11717,7 @@ export declare class UpdateSaveCoordinator {
    *
    * @param moduleIds The ids of the modules to save.
    * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text: the
-   * window's own list, or one failure without a name and a reason when it did not answer in time; empty when everything
+   * window's own list, one for each module at most, or one failure without a name and a reason when it did not answer in time; empty when everything
    * saved or the window is gone, since it then holds nothing any more.
    * @example
    * ```ts
@@ -11731,19 +11733,23 @@ export declare class UpdateSaveCoordinator {
    * Takes the window's answer to a request.
    *
    * @param requestId The request's id, as the window sent it.
-   * @param problems What the window could not save, as text.
+   * @param problems What the window could not save: a list of texts for {@link UpdateSaveCoordinator.requestAsync}, and a list of
+   * {@link SaveFailure} records, one for each module at most, for {@link UpdateSaveCoordinator.requestModulesAsync}.
    * @returns `true` when the answer settled a waiting request; `false` for an unknown or late id or a malformed answer.
    * @example
    * ```ts
-   * import { UpdateSaveCoordinator } from "@noldova/desktop.electron";
+   * import { type SaveFailure, UpdateSaveCoordinator } from "@noldova/desktop.electron";
    *
-   * export const isAccepted: boolean = new UpdateSaveCoordinator(() => true, 5000).answer("unknown", []);
+   * const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(
+   *   t => coordinator.answer(t, [{ title: "Notes", text: "The disk is full.", isKept: false }]), 5000);
+   * export const failures: readonly SaveFailure[] = await coordinator.requestModulesAsync(["notes"]);
    * ```
    */
   public answer(requestId: unknown, problems: unknown): boolean;
 
   /**
-   * Settles every waiting request as not saved, as when the window is gone.
+   * Settles every waiting request, as when the window is gone: {@link UpdateSaveCoordinator.requestAsync} with one problem that
+   * names the window, and {@link UpdateSaveCoordinator.requestModulesAsync} with an empty list.
    *
    * @example
    * ```ts

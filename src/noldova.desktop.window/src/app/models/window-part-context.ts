@@ -116,6 +116,8 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly workingTabs: Map<string, Set<object>> = new Map();
   private readonly waitingTabs: Map<string, Set<object>> = new Map();
   private readonly notedTabs: Map<string, Map<object, string>> = new Map();
+  private isHeld: boolean = false;
+  private readonly heldFocus: Map<HTMLElement, HTMLElement> = new Map();
   private readonly overlays: Set<IWindowDialog<unknown> | IWindowPalette<unknown>> = new Set();
   private isWithdrawn: boolean = false;
   private isLeaving: boolean = false;
@@ -865,7 +867,7 @@ export class WindowPartContext implements IWindowPartContext {
       const palette = this.host.openBelowWindowRow(this, component);
       if (Object.isNull(palette))
         return null;
-      this.overlays.add(palette);
+      this.addOverlay(palette);
       void palette.closed.then(() => this.overlays.delete(palette));
       return palette;
     });
@@ -877,7 +879,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return null;
       const dialog = this.host.openDialog(component, initialFocus);
-      this.overlays.add(dialog);
+      this.addOverlay(dialog);
       void dialog.closed.then(() => this.overlays.delete(dialog));
       return dialog;
     });
@@ -1108,6 +1110,14 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
+  public hold(isHeld: boolean): void {
+    if (this.isHeld === isHeld)
+      return;
+    this.isHeld = isHeld;
+    for (const overlay of this.overlays)
+      this.holdOverlay(overlay);
+  }
+
   public leave(): void {
     this.isLeaving = true;
   }
@@ -1161,6 +1171,28 @@ export class WindowPartContext implements IWindowPartContext {
 
   public isAllowed(name: string): boolean {
     return this.owners.includes(name.substring(0, name.indexOf(Resources.contributionSeparator)));
+  }
+
+  private addOverlay(overlay: IWindowDialog<unknown> | IWindowPalette<unknown>): void {
+    this.overlays.add(overlay);
+    if (this.isHeld)
+      this.holdOverlay(overlay);
+  }
+
+  private holdOverlay(overlay: IWindowDialog<unknown> | IWindowPalette<unknown>): void {
+    const element: unknown = overlay.componentRef?.location.nativeElement;
+    if (!(element instanceof HTMLElement))
+      return;
+    const focused = document.activeElement;
+    if (this.isHeld && focused instanceof HTMLElement && element.contains(focused)) {
+      this.heldFocus.set(element, focused);
+      focused.blur();
+    }
+    element.inert = this.isHeld;
+    if (!this.isHeld && focused === document.body)
+      this.heldFocus.get(element)?.focus({ preventScroll: true });
+    if (!this.isHeld)
+      this.heldFocus.delete(element);
   }
 
   private keep(stop: () => void): () => void {

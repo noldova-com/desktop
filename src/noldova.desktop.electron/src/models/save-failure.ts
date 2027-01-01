@@ -22,12 +22,12 @@ export class SaveFailure {
     this.isKept = isKept;
   }
 
-  public static listFrom(value: unknown): readonly SaveFailure[] {
+  public static listFrom(value: unknown, limit: number = Resources.saveFailureLimit): readonly SaveFailure[] {
     if (!Array.isArray(value))
       return [];
     const listed: readonly unknown[] = value;
     try {
-      return listed.slice(0, Resources.saveFailureLimit).map(t => {
+      return listed.slice(0, limit).map(t => {
         const json = JsonReader.fromValue(t);
         return new SaveFailure(SaveFailure.cut(json.readString(Resources.titleField)), SaveFailure.cut(json.readString(Resources.textField)), json.readBoolean(Resources.isKeptField));
       });

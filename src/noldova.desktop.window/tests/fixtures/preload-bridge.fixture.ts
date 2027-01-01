@@ -25,6 +25,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly updateFailureListeners: Set<(reason: unknown) => void> = new Set();
   private readonly updateListeners: Set<(state: unknown) => void> = new Set();
   private readonly fieldMenuListeners: Set<(request: unknown) => void> = new Set();
+  private readonly heldModulesListeners: Set<(moduleIds: unknown) => void> = new Set();
   private readonly updateSaveListeners: Set<(requestId: string, moduleIds?: readonly string[]) => void> = new Set();
   private readonly trayListeners: Set<(isAvailable: unknown) => void> = new Set();
   private readonly blockListeners: Set<(isBlocked: unknown) => void> = new Set();
@@ -68,6 +69,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public keptTexts: unknown = [];
   public readonly updateSaveAnswers: string[] = [];
   public readonly modulesSaved: string[] = [];
+  public readonly modulesReleased: string[] = [];
+  public releasingModules: Promise<boolean> = Promise.resolve(true);
+  public heldModules: Promise<unknown> = Promise.resolve([]);
   public moduleSaveProblems: unknown = [];
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
@@ -280,9 +284,28 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
-  public saveModules(moduleIds: readonly string[]): Promise<unknown> {
-    this.modulesSaved.push(moduleIds.join(","));
+  public saveModules(moduleId: string, moduleIds: readonly string[]): Promise<unknown> {
+    this.modulesSaved.push(`${moduleId}: ${moduleIds.join(",")}`);
     return Promise.resolve(this.moduleSaveProblems);
+  }
+
+  public releaseModules(moduleId: string): Promise<boolean> {
+    this.modulesReleased.push(moduleId);
+    return this.releasingModules;
+  }
+
+  public readHeldModules(): Promise<unknown> {
+    return this.heldModules;
+  }
+
+  public onHeldModules(listener: (moduleIds: unknown) => void): () => void {
+    this.heldModulesListeners.add(listener);
+    return () => this.heldModulesListeners.delete(listener);
+  }
+
+  public holdModules(moduleIds: unknown): void {
+    for (const listener of this.heldModulesListeners)
+      listener(moduleIds);
   }
 
   public readStartup(): Promise<unknown> {

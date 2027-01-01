@@ -88,6 +88,8 @@ export class LiveView {
     const { activeElement, body } = this.element.ownerDocument;
     if (isFrozen)
       this.frozenFocus = activeElement instanceof HTMLElement && this.element.contains(activeElement) ? activeElement : null;
+    if (isFrozen)
+      this.frozenFocus?.blur();
     this.isFrozen = isFrozen;
     this.element.inert = isFrozen || this.isConcealedValue;
     if (!isFrozen && !this.isConcealedValue && (Object.isNull(activeElement) || activeElement === body))

@@ -169,11 +169,23 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.answerUpdateSave(requestId, PreloadBridgeService.listFailures(failures));
   }
 
-  public async saveModulesElsewhereAsync(moduleIds: readonly string[]): Promise<readonly WindowSaveFailures[]> {
-    const windows = await this.bridge.saveModules(moduleIds);
+  public async saveModulesElsewhereAsync(moduleId: string, moduleIds: readonly string[]): Promise<readonly WindowSaveFailures[]> {
+    const windows = await this.bridge.saveModules(moduleId, moduleIds);
     if (!Array.isArray(windows))
       throw new PreloadBridgeException();
     return windows.map(t => WindowSaveFailures.fromJson(t));
+  }
+
+  public releaseModulesAsync(moduleId: string): Promise<boolean> {
+    return this.bridge.releaseModules(moduleId);
+  }
+
+  public async readHeldModulesAsync(): Promise<readonly string[]> {
+    return PreloadBridgeService.readNames(await this.bridge.readHeldModules());
+  }
+
+  public onHeldModules(listener: (moduleIds: readonly string[]) => void): () => void {
+    return this.bridge.onHeldModules(t => listener(PreloadBridgeService.readNames(t)));
   }
 
   public async readStartupAsync(): Promise<StartupState> {
@@ -1018,6 +1030,9 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateSaveRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerUpdateSave))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.saveModules))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseModules))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readHeldModules))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onHeldModules))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnStartup))) &&
@@ -1147,6 +1162,13 @@ export class PreloadBridgeService extends ClipboardWriter {
       [Resources.heightField]: place.height,
       [Resources.hasKeyboardField]: hasKeyboard
     };
+  }
+
+  private static readNames(value: unknown): readonly string[] {
+    const names: readonly unknown[] = Array.isArray(value) ? value : [null];
+    if (!names.every(t => Object.isString(t)))
+      throw new PreloadBridgeException();
+    return names;
   }
 
   private static listFailures(failures: readonly SaveFailure[]): readonly { title: string; text: string; isKept: boolean }[] {

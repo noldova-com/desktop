@@ -61,6 +61,9 @@ describe("PreloadBridgeService", () => {
     onUpdateSaveRequest: (): (() => void) => () => undefined,
     answerUpdateSave: (): Promise<boolean> => Promise.resolve(true),
     saveModules: (): Promise<unknown> => Promise.resolve([]),
+    releaseModules: (): Promise<boolean> => Promise.resolve(true),
+    readHeldModules: (): Promise<unknown> => Promise.resolve([]),
+    onHeldModules: (): (() => void) => () => undefined,
     readStartup: (): Promise<unknown> => Promise.resolve(null),
     onStartup: (): (() => void) => () => undefined,
     actOnStartup: (): Promise<boolean> => Promise.resolve(true),
@@ -203,6 +206,9 @@ describe("PreloadBridgeService", () => {
     ["no onUpdateSaveRequest", { ...complete, onUpdateSaveRequest: null }],
     ["no answerUpdateSave", { ...complete, answerUpdateSave: null }],
     ["no saveModules", { ...complete, saveModules: null }],
+    ["no releaseModules", { ...complete, releaseModules: null }],
+    ["no readHeldModules", { ...complete, readHeldModules: null }],
+    ["no onHeldModules", { ...complete, onHeldModules: null }],
     ["no readStartup", { ...complete, readStartup: null }],
     ["no onStartup", { ...complete, onStartup: null }],
     ["no actOnStartup", { ...complete, actOnStartup: null }],
@@ -385,15 +391,34 @@ describe("PreloadBridgeService", () => {
   it("asks for modules' saves in the other windows and refuses an answer that is no list of windows", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);
-    bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false }] }, { title: "Note", failures: [] }];
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false }] }, { key: "c", title: "Note", failures: [] }];
 
-    expect(await service.saveModulesElsewhereAsync(["notes", "tasks"]))
-      .toEqual([new WindowSaveFailures("Plan", [new SaveFailure("Notes", "The disk is full.", false)]), new WindowSaveFailures("Note", [])]);
+    expect(await service.saveModulesElsewhereAsync("notes", ["notes", "tasks"]))
+      .toEqual([new WindowSaveFailures("b", "Plan", [new SaveFailure("Notes", "The disk is full.", false)]), new WindowSaveFailures("c", "Note", [])]);
     bridge.moduleSaveProblems = null;
-    await expect(service.saveModulesElsewhereAsync(["notes"])).rejects.toBeInstanceOf(PreloadBridgeException);
-    bridge.moduleSaveProblems = [{ title: "Plan", failures: null }];
-    await expect(service.saveModulesElsewhereAsync(["notes"])).rejects.toThrow();
-    expect(bridge.modulesSaved).toEqual(["notes,tasks", "notes", "notes"]);
+    await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toBeInstanceOf(PreloadBridgeException);
+    bridge.moduleSaveProblems = [{ key: "b", title: "Plan", failures: null }];
+    await expect(service.saveModulesElsewhereAsync("notes", ["notes"])).rejects.toThrow();
+    expect(bridge.modulesSaved).toEqual(["notes: notes,tasks", "notes: notes", "notes: notes"]);
+  });
+
+  it("tells which modules another window holds, lets go of its own, and refuses held modules that are no list of names", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const held: (readonly string[])[] = [];
+    bridge.heldModules = Promise.resolve(["notes"]);
+
+    const stop = service.onHeldModules(t => held.push(t));
+    bridge.holdModules(["clock"]);
+    stop();
+    bridge.holdModules([]);
+
+    expect([await service.readHeldModulesAsync(), held]).toEqual([["notes"], [["clock"]]]);
+    expect([await service.releaseModulesAsync("notes"), bridge.modulesReleased]).toEqual([true, ["notes"]]);
+    for (const wrong of [null, ["notes", 1]]) {
+      bridge.heldModules = Promise.resolve(wrong);
+      await expect(service.readHeldModulesAsync()).rejects.toBeInstanceOf(PreloadBridgeException);
+    }
   });
 
   it("hands unsaved texts over, reads the kept ones and forgets one", async () => {

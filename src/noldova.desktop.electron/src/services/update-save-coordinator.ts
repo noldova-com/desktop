@@ -31,7 +31,7 @@ export class UpdateSaveCoordinator {
   }
 
   public requestModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]> {
-    return this.askAsync(moduleIds, t => UpdateSaveCoordinator.readFailures(t), [new SaveFailure(String.empty, String.empty)], []);
+    return this.askAsync(moduleIds, t => UpdateSaveCoordinator.readFailures(t, moduleIds.length), [new SaveFailure(String.empty, String.empty)], []);
   }
 
   public answer(requestId: unknown, problems: unknown): boolean {
@@ -70,8 +70,8 @@ export class UpdateSaveCoordinator {
     return texts.every(t => Object.isString(t)) ? texts : null;
   }
 
-  private static readFailures(problems: unknown): readonly SaveFailure[] | null {
-    const failures = SaveFailure.listFrom(problems);
-    return Array.isArray(problems) && failures.length === Math.min(problems.length, Resources.saveFailureLimit) ? failures : null;
+  private static readFailures(problems: unknown, limit: number): readonly SaveFailure[] | null {
+    const failures = SaveFailure.listFrom(problems, limit);
+    return Array.isArray(problems) && failures.length === problems.length ? failures : null;
   }
 }

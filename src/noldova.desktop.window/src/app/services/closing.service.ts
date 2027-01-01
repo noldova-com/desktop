@@ -19,10 +19,12 @@ import { WindowPartSaveFailedException } from "../exceptions/window-part-save-fa
 import type { IModuleSaver } from "../interfaces/i-module-saver.js";
 import { ProductName } from "../models/product-name.js";
 import { SaveFailure } from "../models/save-failure.js";
+import { TurnOffProblem } from "../models/turn-off-problem.js";
 import { WindowSaveFailures } from "../models/window-save-failures.js";
 import { Resources } from "../../resources.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutService } from "./layout.service.js";
+import { ModuleHoldService } from "./module-hold.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { ModuleSwitchService } from "./module-switch.service.js";
 import { UnsavedTextsService } from "./unsaved-texts.service.js";
@@ -33,6 +35,7 @@ export class ClosingService implements IModuleSaver {
   private readonly parts: WindowPartHostService = inject(WindowPartHostService);
   private readonly layout: LayoutService = inject(LayoutService);
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
+  private readonly holds: ModuleHoldService = inject(ModuleHoldService);
   private readonly switches: ModuleSwitchService = inject(ModuleSwitchService);
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
   private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
@@ -52,18 +55,28 @@ export class ClosingService implements IModuleSaver {
     return outcomes.every(t => t !== PartSaveOutcome.Failed);
   }
 
-  public async saveToTurnOffAsync(moduleIds: ReadonlySet<string>, moduleName: string): Promise<readonly string[]> {
-    const [here, others] = await Promise.all([this.saveHereToTurnOffAsync(moduleIds), this.bridge.saveModulesElsewhereAsync([...moduleIds])]);
+  public async saveToTurnOffAsync(moduleId: string, moduleIds: ReadonlySet<string>): Promise<readonly TurnOffProblem[]> {
+    this.holds.hold(moduleId, moduleIds);
+    const [here, others] = await Promise.all([this.saveHereToTurnOffAsync(moduleIds), this.bridge.saveModulesElsewhereAsync(moduleId, [...moduleIds])]);
     const reasons: Map<string, string> = new Map();
-    const windows: Map<string, string[]> = new Map();
-    for (const window of [new WindowSaveFailures(this.document.title, here), ...others])
+    const windows: Map<string, WindowSaveFailures[]> = new Map();
+    for (const window of [new WindowSaveFailures(String.empty, this.document.title, here), ...others])
       for (const failure of window.failures) {
-        const name = String.isNullOrWhitespace(failure.title) ? moduleName : failure.title;
+        const name = String.isNullOrWhitespace(failure.title) ? String.empty : failure.title;
         if (!reasons.has(name))
           reasons.set(name, failure.text);
-        windows.set(name, [...windows.get(name) ?? [], Resources.formatWindowName(ProductName.current, window.title)]);
+        windows.set(name, [...windows.get(name) ?? [], window]);
       }
-    return [...windows].map(([name, titles]) => Resources.formatTurnOffProblem(name, others.length === 0 ? [] : titles, reasons.get(name) ?? String.empty));
+    return [...windows].map(([name, failing]) => {
+      const titles = others.length === 0 ? [] : failing.map(t => Resources.formatWindowName(ProductName.current, t.title));
+      const text = name.length === 0 ? Resources.formatTurnOffUnanswered(this.statuses.nameOf(moduleId), titles)
+        : Resources.formatTurnOffProblem(name, titles, reasons.get(name) ?? String.empty);
+      return new TurnOffProblem(text, failing.map(t => JSON.stringify([t.key, name])));
+    });
+  }
+
+  public release(moduleId: string): void {
+    this.holds.release(moduleId);
   }
 
   public async saveHereToTurnOffAsync(moduleIds: ReadonlySet<string>): Promise<readonly SaveFailure[]> {
@@ -72,7 +85,7 @@ export class ClosingService implements IModuleSaver {
     const outcomes = await Promise.all(saves.map(async ([moduleId, t]): Promise<readonly [string, PartSaveOutcome]> =>
       [moduleId, await this.savePartAsync(moduleId, t, PartSaveOccasion.TurnOff, (id, text) => reasons.set(id, text))]));
     return outcomes.filter(([, outcome]) => outcome !== PartSaveOutcome.Saved)
-      .map(([moduleId]) => new SaveFailure(this.statuses.nameOf(moduleId), reasons.get(moduleId) ?? String.empty, false));
+      .map(([moduleId, outcome]) => new SaveFailure(this.statuses.nameOf(moduleId), outcome === PartSaveOutcome.Unfinished ? Resources.turnOffSaveUnfinished : reasons.get(moduleId) ?? String.empty, false));
   }
 
   public reportSaveFailed(moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void {

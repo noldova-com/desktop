@@ -14,14 +14,18 @@ import { ModuleState, ModuleStatus, QualifiedName, SettingDefinition, SettingLoc
 
 import { Confirmation } from "../../../src/app/models/confirmation";
 import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens";
+import { TurnOffProblem } from "../../../src/app/models/turn-off-problem";
 import { ConfirmationService } from "../../../src/app/services/confirmation.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 
 describe("ModuleSwitchService", () => {
+  const problem = (text: string, ...losses: readonly string[]): TurnOffProblem => new TurnOffProblem(text, losses.length === 0 ? [text] : losses);
   let calls: string[];
-  let problems: readonly string[];
+  let holds: string[];
+  let atSend: string[];
+  let problems: readonly TurnOffProblem[];
   let saving: Promise<void>;
   let confirming: Promise<void>;
 
@@ -32,6 +36,8 @@ describe("ModuleSwitchService", () => {
 
   beforeEach(() => {
     calls = [];
+    holds = [];
+    atSend = [];
     problems = [];
     saving = Promise.resolve();
     confirming = Promise.resolve();
@@ -41,6 +47,7 @@ describe("ModuleSwitchService", () => {
           provide: SettingsService, useValue: {
             setAsync: (name: string, value: JsonValue): Promise<void> => {
               calls.push(`set ${name} ${JSON.stringify(value)}`);
+              atSend.push(`${name}: ${holds.join(",")}`);
               return confirming;
             },
             resetAsync: (name: string): Promise<void> => {
@@ -51,10 +58,14 @@ describe("ModuleSwitchService", () => {
         },
         {
           provide: ModuleSwitchTokens.saver, useValue: {
-            saveToTurnOffAsync: async (moduleIds: ReadonlySet<string>, moduleName: string): Promise<readonly string[]> => {
-              calls.push(`save ${[...moduleIds].join(",")} for ${moduleName}`);
+            saveToTurnOffAsync: async (moduleId: string, moduleIds: ReadonlySet<string>): Promise<readonly TurnOffProblem[]> => {
+              calls.push(`save ${[...moduleIds].join(",")} for ${moduleId}`);
+              holds.push(moduleId);
               await saving;
               return problems;
+            },
+            release: (moduleId: string): void => {
+              holds = holds.filter(t => t !== moduleId);
             },
             reportSaveFailed: (moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void => {
               calls.push(`report ${[...moduleIds].join(",")}: ${formatFailed("Clock")}: ${text}`);
@@ -82,7 +93,7 @@ describe("ModuleSwitchService", () => {
   it("asks when a save fails, naming each problem, and turns the module off only when the person says so", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
     const confirmations = TestBed.inject(ConfirmationService);
-    problems = ["Clock couldn't save its text. The disk is full.", "Alarm couldn't save its text in the window \"Plan\"."];
+    problems = [problem("Clock couldn't save its text. The disk is full."), problem("Alarm couldn't save its text in the window \"Plan\".")];
 
     for (const isConfirmed of [false, true]) {
       const off = switches.setAsync("clock.enabled", false);
@@ -94,14 +105,68 @@ describe("ModuleSwitchService", () => {
       await off;
     }
 
-    expect(calls).toEqual(["save clock,alarm,snooze for clock", "save clock,alarm,snooze for clock", "set clock.enabled false"]);
+    expect(calls).toEqual(["save clock,alarm,snooze for clock", "save clock,alarm,snooze for clock", "save clock,alarm,snooze for clock", "set clock.enabled false"]);
+    expect([atSend, holds]).toEqual([["clock.enabled: clock"], []]);
+  });
+
+  it("saves again after the answer, without input from before the save until the switch is written, and asks about each loss the person hasn't agreed to", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    const first = problem("Clock couldn't save its text in the window \"Plan\".", "plan clock");
+    const both = problem("Clock couldn't save its text in the window \"Plan\" and 1 more window.", "plan clock", "note clock");
+    const heldAtQuestion: string[][] = [];
+    problems = [first];
+
+    const off = switches.setAsync("clock.enabled", false);
+    for (const next of [[both], [first]]) {
+      await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+      heldAtQuestion.push([...holds]);
+      problems = next;
+      confirmations.answer(true);
+      await vi.waitFor(() => expect(confirmations.question()).toBeNull());
+    }
+    await off;
+
+    expect(heldAtQuestion).toEqual([[], []]);
+    expect(calls).toEqual([...Array.from({ length: 3 }, () => "save clock,alarm,snooze for clock"), "set clock.enabled false"]);
+    expect([atSend, holds]).toEqual([["clock.enabled: clock"], []]);
+  });
+
+  it("never sends a switch to off that isn't decided yet when the window closes or an update saves, and decides it afterwards when the window stays", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    let release: () => void = () => undefined;
+    saving = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    problems = [problem("Clock couldn't save its text in the window \"Plan\".")];
+
+    for (const changes of [[false], [false, true, false]]) {
+      calls.length = 0;
+      const changing = changes.map(t => switches.setAsync("clock.enabled", t));
+      await vi.waitFor(() => expect(calls.length).toBe(1));
+      switches.sendQueued();
+      const sent = calls.filter(t => t.startsWith("set "));
+      release();
+      for (let asked = 0; asked < changes.filter(t => !t).length; asked++) {
+        await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+        confirmations.answer(false);
+        await vi.waitFor(() => expect(confirmations.question()).toBeNull());
+      }
+      await Promise.all(changing);
+
+      expect([sent, calls.filter(t => t.startsWith("set ")), holds]).toEqual([[], [], []]);
+      saving = new Promise<void>(resolve => {
+        release = resolve;
+      });
+    }
   });
 
   it("leaves the module on and reports why while another question is open", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
     const confirmations = TestBed.inject(ConfirmationService);
     const other = confirmations.confirmAsync(new Confirmation("Move Plan?", "Its form is lost.", "Move"), new AbortController().signal);
-    problems = ["Clock couldn't save its text. The disk is full."];
+    problems = [problem("Clock couldn't save its text. The disk is full.")];
 
     await switches.setAsync("clock.enabled", false);
     confirmations.answer(true);
@@ -113,7 +178,7 @@ describe("ModuleSwitchService", () => {
   it("takes a question without an answer back when the window closes, sending only a change made after it", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
     const confirmations = TestBed.inject(ConfirmationService);
-    problems = ["Clock couldn't save its text. The disk is full."];
+    problems = [problem("Clock couldn't save its text. The disk is full.")];
 
     const alone = switches.setAsync("clock.enabled", false);
     await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
@@ -149,7 +214,7 @@ describe("ModuleSwitchService", () => {
     expect(calls).toEqual(["save clock,alarm,snooze for clock", "set clock.enabled false", "set clock.enabled true"]);
   });
 
-  it("sends each setting's last queued change at once when asked, without its save or its confirmation, leaves out those between, and sends nothing again later", async () => {
+  it("sends each setting's last queued change at once when asked, without its save or its confirmation, leaves out those between and a module's switch to off, and sends nothing again later", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
     let release: () => void = () => undefined;
     confirming = new Promise<void>(resolve => {
@@ -163,12 +228,13 @@ describe("ModuleSwitchService", () => {
     switches.sendQueued();
     const sent = calls.filter(t => t.startsWith("set "));
     switches.sendQueued();
+    const again = calls.filter(t => t.startsWith("set "));
     release();
     await Promise.all(changes);
     switches.sendQueued();
 
-    expect(sent.toSorted()).toEqual(["set clock.enabled false", "set clock.step 0", "set clock.step 2", "set notes.size 3"]);
-    expect(calls.filter(t => t.startsWith("set "))).toEqual(sent);
+    expect([sent.toSorted(), again]).toEqual([["set clock.step 0", "set clock.step 2", "set notes.size 3"], sent]);
+    expect(calls.filter(t => t.startsWith("set "))).toEqual([...sent, "set clock.enabled false"]);
   });
 
   it("tells whoever made it that a change sent at once was not saved", async () => {
@@ -218,7 +284,7 @@ describe("ModuleSwitchService", () => {
   });
 
   it("writes true, and any setting that is no module's switch, without saving", async () => {
-    problems = ["Clock couldn't save."];
+    problems = [problem("Clock couldn't save.")];
     const switches = TestBed.inject(ModuleSwitchService);
 
     await switches.setAsync("clock.enabled", true);
@@ -232,7 +298,7 @@ describe("ModuleSwitchService", () => {
 
     await switches.resetAsync(define("snooze.enabled", false));
     await switches.resetAsync(define("clock.enabled", true));
-    problems = ["Clock couldn't save."];
+    problems = [problem("Clock couldn't save.")];
     const refused = switches.resetAsync(define("snooze.enabled", false));
     await vi.waitFor(() => expect(TestBed.inject(ConfirmationService).question()).not.toBeNull());
     TestBed.inject(ConfirmationService).answer(false);

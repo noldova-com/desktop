@@ -31,6 +31,10 @@ export class WindowPartHostFixture {
     return this.contributions.get(tab.key) ?? null;
   }
 
+  public holdModules(): void {
+    return;
+  }
+
   public findFailure(): ModuleFailure | null {
     return null;
   }

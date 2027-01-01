@@ -37,6 +37,7 @@ export class LiveViewService {
   private readonly limits: Map<HTMLElement, ReturnType<typeof setTimeout>> = new Map();
   private readonly destroyedValue: WritableSignal<number> = signal(0);
   private readonly shownValue: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly heldModules: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly requestedValue: WritableSignal<readonly Tab[]> = signal([]);
 
   public readonly destroyed: Signal<number> = this.destroyedValue.asReadonly();
@@ -58,7 +59,10 @@ export class LiveViewService {
           this.destroyedValue.update(t => t + 1);
       });
     });
-    effect(() => this.applyFrozen());
+    effect(() => {
+      this.layout.frozen();
+      untracked(() => this.applyFrozen());
+    });
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.layout.onChange((from, to) => {
       this.endClosed(from, to);
@@ -68,9 +72,13 @@ export class LiveViewService {
   }
 
   public applyFrozen(): void {
-    const frozen = this.layout.frozen();
     for (const view of this.views.values())
-      view.freeze(frozen.has(view.tab.key));
+      view.freeze(this.isFrozen(view.tab));
+  }
+
+  public holdModules(moduleIds: ReadonlySet<string>): void {
+    this.heldModules.set(moduleIds);
+    untracked(() => this.applyFrozen());
   }
 
   public onLeave(listener: (tab: Tab) => void): () => void {
@@ -186,6 +194,10 @@ export class LiveViewService {
     this.removeWhere(t => owns(t.tab));
   }
 
+  private isFrozen(tab: Tab): boolean {
+    return this.layout.frozen().has(tab.key) || this.heldModules().has(tab.name.slice(0, tab.name.indexOf(Resources.contributionSeparator)));
+  }
+
   private endClosed(from: Layout, to: Layout): void {
     const isEnding = (tab: Tab): boolean => from.isOpen(tab) && !to.isOpen(tab);
     for (const view of this.views.values())
@@ -244,7 +256,7 @@ export class LiveViewService {
 
   private create(tab: Tab, canWait: boolean): LiveView {
     const view = new LiveView(tab, createComponent(TabContentComponent, { environmentInjector: this.environment }));
-    view.freeze(untracked(this.layout.frozen).has(tab.key));
+    view.freeze(untracked(() => this.isFrozen(tab)));
     this.views.set(tab.key, view);
     this.withdraw(tab);
     let isPrepared = untracked(() => view.ref.instance.preparePage(tab, canWait));

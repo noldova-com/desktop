@@ -30,7 +30,10 @@ export interface IPreloadBridge {
   forgetKeptText(moduleId: string, key: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly unknown[]): Promise<boolean>;
-  saveModules(moduleIds: readonly string[]): Promise<unknown>;
+  saveModules(moduleId: string, moduleIds: readonly string[]): Promise<unknown>;
+  releaseModules(moduleId: string): Promise<boolean>;
+  readHeldModules(): Promise<unknown>;
+  onHeldModules(listener: (moduleIds: unknown) => void): () => void;
   readStartup(): Promise<unknown>;
   onStartup(listener: (state: unknown) => void): () => void;
   actOnStartup(action: string): Promise<boolean>;

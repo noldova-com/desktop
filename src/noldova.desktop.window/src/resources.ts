@@ -970,6 +970,7 @@ export class Resources {
   public static readonly moveQuestionConfirm: string = "Move";
   public static readonly sentenceEndPattern: RegExp = /[.!?]$/u;
   public static readonly turnOffAnyway: string = "Turn off anyway";
+  public static readonly turnOffSaveUnfinished: string = "Saving didn't finish within 4 seconds.";
   public static readonly turnOffLoss: string = "If you turn it off anyway, that text can be lost.";
   public static readonly moveDownloadQuestion: string = "This window closes once its last tab has moved, and a download that isn’t finished stops.";
   public static readonly moveLosses: ReadonlyMap<WebViewSleepAnswer, string> = new Map([
@@ -2200,10 +2201,17 @@ export class Resources {
   }
 
   public static formatTurnOffProblem(moduleName: string, windows: readonly string[], reason: string): string {
-    const others = windows.length - 1;
-    const more = others > 0 ? ` and ${others} more ${others === 1 ? "window" : "windows"}` : String.empty;
-    const problem = `${moduleName} couldn't save its text${windows.length === 0 ? String.empty : ` in the window "${windows[0]}"${more}`}.`;
+    const problem = `${moduleName} couldn't save its text${windows.length === 0 ? String.empty : ` in the window ${Resources.formatWindowNames(windows)}`}.`;
     return String.isNullOrWhitespace(reason) ? problem : `${problem} ${reason}${Resources.sentenceEndPattern.test(reason) ? String.empty : "."}`;
+  }
+
+  public static formatTurnOffUnanswered(moduleName: string, windows: readonly string[]): string {
+    return `The window ${Resources.formatWindowNames(windows)} didn't answer within 5 seconds, so ${moduleName} may not have saved its text there.`;
+  }
+
+  public static formatWindowNames(windows: readonly string[]): string {
+    const others = windows.length - 1;
+    return `"${windows[0]}"${others > 0 ? ` and ${others} more ${others === 1 ? "window" : "windows"}` : String.empty}`;
   }
 
   public static formatTurnOffTitle(moduleName: string): string {
