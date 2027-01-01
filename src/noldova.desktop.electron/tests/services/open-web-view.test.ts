@@ -8479,6 +8479,34 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async opensAMailLinkOnceForAKeyThePersonHoldsDown(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithAppLinksAsync();
+    const { contents } = harness;
+    const page = new FakeLinkPage();
+    contents.onLink = code => page.runAsync(code);
+    const pressAsync = async (isRepeat: boolean): Promise<void> => {
+      harness.time += 100;
+      page.time += 100;
+      contents.prevent("before-input-event", OpenWebViewTests.input("Enter", "Enter", false, "keyDown", isRepeat));
+      page.key("Enter", isRepeat);
+      page.click("mailto:ada@example.com", 0);
+      contents.navigateFrame("mailto:ada@example.com", true, new FakeWebViewFrame(1, "https://example.com"));
+      await OpenWebViewTests.drainAsync();
+    };
+
+    await pressAsync(false);
+    const once = `${harness.openedApps.length} ${harness.events.length}`;
+    await pressAsync(true);
+    await pressAsync(true);
+
+    Assert.areEqual("1 0", once);
+    Assert.areEqual(1, harness.openedApps.length);
+    Assert.areEqual("NavigationRefused,NavigationRefused", harness.events.map(t => t.kind).join(","));
+    await pressAsync(false);
+    Assert.areEqual(2, harness.openedApps.length);
+  }
+
+  @TestMethod
   public async saysThatNoAppOpensTheLinkOrNothingOnceThePageHasLeft(): Promise<void> {
     const harness = await OpenWebViewTests.openWithAppLinksAsync();
     const { contents } = harness;

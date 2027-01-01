@@ -116,6 +116,20 @@ export class WebViewLinkRecordTests {
       note(7);
       page.click(WebViewLinkRecordTests.MAIL);
     }],
+    ["a frame's late number and its own before the press", (page, note) => {
+      const pressed = page.time;
+      page.time += 2;
+      note(6);
+      note(7);
+      page.down(pressed);
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
+    ["a frame's late number and its own at the time of the press", (page, note) => {
+      note(6);
+      note(7);
+      page.down();
+      page.click(WebViewLinkRecordTests.MAIL);
+    }],
     ["an early number that was forgotten", (page, note) => {
       const pressed = page.time;
       page.time += 2;
@@ -147,6 +161,8 @@ export class WebViewLinkRecordTests {
   @TestData("the number of the press before it, late", false)
   @TestData("a frame's press before it", false)
   @TestData("a frame's press before it and its own number", true)
+  @TestData("a frame's late number and its own before the press", false)
+  @TestData("a frame's late number and its own at the time of the press", false)
   @TestData("an early number that was forgotten", false)
   @TestData("a frame's press after it", false)
   @TestData("a frame's press between it and its click", false)
