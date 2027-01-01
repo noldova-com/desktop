@@ -585,7 +585,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Beside each format's field, a note shows the time Settings opened at using the text in the field.
   A blank format goes back to its default.
   Settings keeps a typed number or text with its error across page changes and searches until that edit is saved or the person takes it back.
-  Escape returns to the latest setting.
+  Enter and leaving the field check an edit even when the person typed the same value again.
+  Enter retries a failed save.
+  Pressing Enter again or leaving the field while the save is pending keeps the draft without sending it twice.
+  Retyping the pending text keeps it with its error if the save fails.
+  With no save pending, returning to the stored value drops the draft so later changes from another window appear.
   An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
