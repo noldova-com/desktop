@@ -47,6 +47,6 @@ test("a window whose page stops asks with a native box, comes back when the pers
   })).toMatch(/Noldova Desktop Sample\s*No modules/);
   expect(await mainProcess.isVisibleAsync()).toBe(true);
   const log = await readFile(path.join(mainProcess.dataDirectory, "logs", "main.log"), "utf8");
-  expect(log.replaceAll(/^\S+ Debug: .*\n/gm, String.empty)).toMatch(/^\S+ The window's page stopped: (?:crashed|killed|abnormal-exit), exit code -?\d+\.\n\S+ The person chose Reload\.\n$/);
+  expect(log.replaceAll(/^\S+ Debug: .*\n/gm, String.empty)).toMatch(/^\S+ The app runs on Electron \d+\.\d+\.\d+\.\n\S+ The window's page stopped: (?:crashed|killed|abnormal-exit), exit code -?\d+\.\n\S+ The person chose Reload\.\n$/);
   expect(mainProcess.acceptFailures(/^main: \S+ The (?:window's page stopped|person chose Reload)/)).toHaveLength(2);
 });
