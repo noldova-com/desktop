@@ -11,7 +11,6 @@ import { existsSync } from "node:fs";
 import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
-import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 
@@ -23,7 +22,7 @@ import type { ProcessRunner } from "../processes/process-runner.ts";
 import { ProgramGate } from "./program-gate.ts";
 
 export class BackgroundProgram {
-  private static readonly ENTRY: string = fileURLToPath(new URL(`${Resources.programGateEntryName}${path.extname(import.meta.filename)}`, import.meta.url));
+  private static readonly START: string = Resources.formatProgramGateStart(`./${Resources.programGateName}${path.extname(import.meta.filename)}`);
 
   private readonly folder: string;
   private readonly target: PackageTarget;
@@ -52,7 +51,7 @@ export class BackgroundProgram {
     const list = path.join(this.folder, ProgramGate.LIST);
     const configuration = path.join(this.folder, Resources.backgroundProgramConfigurationFile);
     const { build } = await import("esbuild");
-    await build({ entryPoints: [BackgroundProgram.ENTRY], outfile: main, bundle: true, format: "esm", platform: "node", target: "esnext", legalComments: "inline", logLevel: "silent" });
+    await build({ stdin: { contents: BackgroundProgram.START, resolveDir: import.meta.dirname }, outfile: main, bundle: true, format: "esm", platform: "node", target: "esnext", legalComments: "inline", logLevel: "silent" });
     await writeFile(list, JSON.stringify(outsideFiles));
     const files = (await readdir(stage, { recursive: true, withFileTypes: true })).filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name));
     await writeFile(configuration, JSON.stringify({

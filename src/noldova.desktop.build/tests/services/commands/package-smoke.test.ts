@@ -63,6 +63,7 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
   public readonly background: SmokeProcessFixture = new SmokeProcessFixture(4848, null, () => undefined);
   public backgroundVersion: string = "1.2.3";
   public backgroundLog: string = "started\n";
+  public backgroundAnswers: boolean = true;
   public replacementChecks: number = 0;
   public replacementRuns: boolean = true;
 
@@ -125,6 +126,8 @@ class LastingSmokeRunner extends SmokeRunnerFixture {
       return new ProcessResult(2, String.empty, "Usage");
     if (!commandArguments.includes("status"))
       return new ProcessResult(64, String.empty, "refused");
+    if (!this.backgroundAnswers)
+      return new ProcessResult(3, String.empty, "no runtime");
     return new ProcessResult(0, JSON.stringify({ build: { productVersion: this.backgroundVersion }, dataDirectory: this.backgroundData, modules: this.modules }), String.empty);
   }
 }
@@ -955,6 +958,22 @@ export class PackageSmokeTests {
 
     Assert.areEqual(1, result.exitCode, result.output);
     Assert.isTrue(result.output.includes(Resources.formatSmokeBackgroundAddonFailed(failure)), result.output);
+  }
+
+  @TestMethod
+  public async failsWithTheBackgroundProgramsLogWhenItsRuntimeNeverAnswersAsync(): Promise<void> {
+    await using app = await PackageSmokeTests.createLastingAppAsync(["clock"]);
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new LastingSmokeRunner();
+    runner.backgroundAnswers = false;
+    runner.backgroundLog = "started and silent\n";
+
+    const result = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner), Resources.smokePollInterval);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes("its command line exited with 3:\nno runtime\n"), result.output);
+    Assert.isTrue(result.output.includes("started and silent"), result.output);
+    Assert.areEqual("SIGKILL", runner.background.signals.join());
   }
 
   @TestMethod

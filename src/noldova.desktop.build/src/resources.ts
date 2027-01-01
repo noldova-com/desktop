@@ -806,7 +806,7 @@ export class Resources {
   public static readonly hashbang: string = "#!";
   public static readonly sourceStacksEntryName: string = "source-stacks-entry";
   public static readonly sourceStacksFile: string = "source-stacks.mjs";
-  public static readonly programGateEntryName: string = "program-gate-entry";
+  public static readonly programGateName: string = "program-gate";
   public static readonly programGateFile: string = "program-gate.mjs";
   public static readonly backgroundProgramFolder: string = "background";
   public static readonly backgroundProgramSuffix: string = "-background";
@@ -4440,6 +4440,10 @@ export class Resources {
 
   public static formatGalleryFileContent(imports: string, isPackaged: boolean): string {
     return `${Resources.licenseHeaderBlock}\n${imports}\nexport const gallery: Type<unknown> | null = ${isPackaged ? "null" : "GalleryComponent"};\n`;
+  }
+
+  public static formatProgramGateStart(gate: string): string {
+    return `import { ProgramGate } from ${JSON.stringify(gate)};\n\nawait ProgramGate.runAsync(process, import.meta.dirname, t => import(t));\n`;
   }
 
   public static formatWindowStartFileContent(main: string): string {

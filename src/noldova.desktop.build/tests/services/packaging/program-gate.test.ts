@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -83,7 +83,7 @@ export class ProgramGateTests {
     let refusal = String.empty;
     let mark: unknown;
     try {
-      using guard = await ProgramGate.startAsync(running, path.join(folder.path, "inside"));
+      using guard = await ProgramGate.startAsync(running, path.join(folder.path, "inside"), ProgramGateTests.loadAsync);
       Assert.isNotNull(guard);
       await import(pathToFileURL(other).href).catch((error: unknown) => {
         refusal = String(error);
@@ -113,7 +113,7 @@ export class ProgramGateTests {
     await writeFile(other, "export const answer = 42;\n");
     await writeFile(path.join(folder.path, "inside", ProgramGateTests.ROLE), "throw new Error(\"made up\");\n");
 
-    const failure = await Assert.throwsAsync(() => ProgramGate.startAsync(running, path.join(folder.path, "inside")), Error);
+    const failure = await Assert.throwsAsync(() => ProgramGate.startAsync(running, path.join(folder.path, "inside"), ProgramGateTests.loadAsync), Error);
     const loaded: unknown = await import(pathToFileURL(other).href);
 
     Assert.areEqual("made up", failure.message);
@@ -127,9 +127,9 @@ export class ProgramGateTests {
     const unknown = ProgramGateTests.createProcess(folder.path, [], []);
     const changed = ProgramGateTests.createProcess(folder.path, ["command-line"], []);
 
-    const first = await ProgramGate.startAsync(unknown, path.join(folder.path, "inside"));
+    const first = await ProgramGate.startAsync(unknown, path.join(folder.path, "inside"), ProgramGateTests.loadAsync);
     await writeFile(path.join(folder.path, "app.asar.unpacked", ProgramGateTests.PART), "other");
-    const second = await ProgramGate.startAsync(changed, path.join(folder.path, "inside"));
+    const second = await ProgramGate.startAsync(changed, path.join(folder.path, "inside"), ProgramGateTests.loadAsync);
     unknown.stderr.end();
     changed.stderr.end();
 
@@ -142,6 +142,25 @@ export class ProgramGateTests {
     Assert.isTrue((await text(changed.stderr)).endsWith("is not the file this program was built with.\n"));
   }
 
+  @TestMethod
+  public async writesTheStartOfAFailureAndEndsTheProgramAsync(): Promise<void> {
+    await using folder = await ProgramGateTests.createAsync();
+    const errors = path.join(folder.path, "errors.txt");
+    const codes: number[] = [];
+    await writeFile(path.join(folder.path, "inside", ProgramGateTests.ROLE), "throw new Error(`made up ${\"long \".repeat(5000)}`);\n");
+    await using file = await open(errors, "w");
+    const written = ProgramGateTests.createEnding(folder.path, file.fd, codes);
+    const closed = ProgramGateTests.createEnding(folder.path, -1, codes);
+
+    await ProgramGate.runAsync(written, path.join(folder.path, "inside"), ProgramGateTests.loadAsync);
+    await Assert.throwsAsync(() => ProgramGate.runAsync(closed, path.join(folder.path, "inside"), ProgramGateTests.loadAsync), RangeError);
+
+    const content = await readFile(errors, "utf8");
+    Assert.isTrue(content.startsWith("Error: made up long "), content.slice(0, 100));
+    Assert.areEqual(8001, content.length);
+    Assert.areEqual("1|1", codes.join("|"));
+  }
+
   private static async createAsync(list: readonly string[] = [ProgramGateTests.PART]): Promise<TemporaryFolderFixture> {
     const folder = await TemporaryFolderFixture.createAsync("program-gate-");
     for (const [file, content] of [[`inside/${ProgramGateTests.PART}`, "part"], [`app.asar.unpacked/${ProgramGateTests.PART}`, "part"], [`inside/${ProgramGate.LIST}`, JSON.stringify(list)],
@@ -150,6 +169,20 @@ export class ProgramGateTests {
       await writeFile(path.join(folder.path, file), content);
     }
     return folder;
+  }
+
+  private static loadAsync(address: string): Promise<unknown> {
+    return import(address);
+  }
+
+  private static createEnding(folder: string, errors: number, codes: number[]): Parameters<typeof ProgramGate.runAsync>[0] {
+    return {
+      ...ProgramGateTests.createProcess(folder, ["command-line"], []),
+      stderr: Object.assign(new PassThrough(), { fd: errors, isTTY: false }) as PassThrough & NodeJS.Process["stderr"],
+      exit: code => {
+        codes.push(code);
+      }
+    };
   }
 
   private static open(folder: string): ProgramGate {

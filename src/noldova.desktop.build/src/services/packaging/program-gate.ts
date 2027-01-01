@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 
 export class ProgramGate {
   public static readonly LIST: string = "outside-files.json";
@@ -26,6 +27,8 @@ export class ProgramGate {
   private static readonly PARENT: string = "..";
   private static readonly OUTSIDE: string = "app.asar.unpacked";
   private static readonly FIRST_ARGUMENT: number = 2;
+  private static readonly FAILED: number = 1;
+  private static readonly FAILURE_LENGTH: number = 8000;
 
   private readonly root: string;
   private readonly outside: string;
@@ -35,7 +38,23 @@ export class ProgramGate {
     this.outside = outside;
   }
 
-  public static async startAsync(running: Pick<NodeJS.Process, "argv" | "dlopen" | "execPath" | "exitCode" | "stderr">, root: string): Promise<Disposable | null> {
+  public static async runAsync(running: Pick<NodeJS.Process, "argv" | "dlopen" | "execPath" | "exitCode" | "stderr"> & { exit(code: number): void }, root: string,
+    loadAsync: (address: string) => Promise<unknown>): Promise<void> {
+    try {
+      await ProgramGate.startAsync(running, root, loadAsync);
+    }
+    catch (error) {
+      try {
+        writeSync(running.stderr.fd, `${inspect(error).slice(0, ProgramGate.FAILURE_LENGTH)}\n`);
+      }
+      finally {
+        running.exit(ProgramGate.FAILED);
+      }
+    }
+  }
+
+  public static async startAsync(running: Pick<NodeJS.Process, "argv" | "dlopen" | "execPath" | "exitCode" | "stderr">, root: string,
+    loadAsync: (address: string) => Promise<unknown>): Promise<Disposable | null> {
     const gate = new ProgramGate(root, path.join(path.dirname(running.execPath), ProgramGate.PARENT, ProgramGate.OUTSIDE));
     const [role = "", ...rest] = running.argv.slice(ProgramGate.FIRST_ARGUMENT);
     let script: string;
@@ -51,7 +70,7 @@ export class ProgramGate {
     const guard = gate.guard(running);
     running.argv = [running.execPath, script, ...rest];
     try {
-      await import(pathToFileURL(script).href);
+      await loadAsync(pathToFileURL(script).href);
     }
     catch (error) {
       guard[Symbol.dispose]();
