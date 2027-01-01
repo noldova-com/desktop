@@ -47,6 +47,7 @@ import { BuildInfo } from "../models/build-info.js";
 import { ClipboardImage } from "../models/clipboard-image.js";
 import type { DeveloperToolsLook } from "../models/developer-tools-look.js";
 import { FieldMenuRequest } from "../models/field-menu-request.js";
+import { InputHold } from "../models/input-hold.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { JsonValueCheck } from "../models/json-value-check.js";
 import { OtherWindow } from "../models/other-window.js";
@@ -169,31 +170,36 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.answerUpdateSave(requestId, failures.map(t => ({ title: t.title, text: t.text, isKept: t.isKept, isSaving: t.isSaving })));
   }
 
-  public async saveModulesElsewhereAsync(moduleId: string, moduleIds: readonly string[]): Promise<readonly WindowSaveFailures[]> {
-    const windows = await this.bridge.saveModules(moduleId, moduleIds);
+  public startTurnOffAsync(moduleIds: readonly string[]): Promise<boolean> {
+    return this.bridge.startTurnOff(moduleIds);
+  }
+
+  public async saveModulesElsewhereAsync(): Promise<readonly WindowSaveFailures[]> {
+    const windows = await this.bridge.saveModules();
     if (!Array.isArray(windows))
       throw new PreloadBridgeException();
     return windows.map(t => WindowSaveFailures.fromJson(t));
   }
 
-  public releaseModulesAsync(moduleId: string): Promise<boolean> {
-    return this.bridge.releaseModules(moduleId);
+  public commitTurnOffAsync(): Promise<boolean> {
+    return this.bridge.commitTurnOff();
   }
 
-  public async readHeldModulesAsync(): Promise<readonly string[]> {
-    return PreloadBridgeService.readNames(await this.bridge.readHeldModules());
+  public endTurnOffAsync(isOff: boolean): Promise<boolean> {
+    return this.bridge.endTurnOff(isOff);
   }
 
-  public noteHeldText(moduleId: string): void {
-    this.bridge.noteHeldText(moduleId);
+  public async readInputHoldAsync(): Promise<InputHold> {
+    const reader = JsonReader.fromValue(await this.bridge.readInputHold());
+    return new InputHold(reader.readBoolean("isHeld"), reader.readStringArray("moduleIds"));
   }
 
-  public isHoldUnchangedAsync(moduleId: string): Promise<boolean> {
-    return this.bridge.isHoldUnchanged(moduleId);
+  public noteLateText(): void {
+    this.bridge.noteLateText();
   }
 
-  public onHeldModules(listener: (moduleIds: readonly string[]) => void): () => void {
-    return this.bridge.onHeldModules(t => listener(PreloadBridgeService.readNames(t)));
+  public showTurnOff(): void {
+    this.bridge.showTurnOff();
   }
 
   public async readStartupAsync(): Promise<StartupState> {
@@ -424,8 +430,8 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.onFileDialogOpened(listener);
   }
 
-  public onHoldInput(listener: (isHeld: boolean) => void): () => void {
-    return this.bridge.onHoldInput(listener);
+  public onHoldInput(listener: (hold: InputHold) => void): () => void {
+    return this.bridge.onHoldInput((isHeld, moduleIds) => listener(new InputHold(isHeld, PreloadBridgeService.readNames(moduleIds))));
   }
 
   public onQuitQuestion(listener: (question: QuitQuestion | null) => void): () => void {
@@ -1057,12 +1063,13 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.forgetKeptText))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onUpdateSaveRequest))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerUpdateSave))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.startTurnOff))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.saveModules))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.releaseModules))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readHeldModules))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onHeldModules))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.noteHeldText))) &&
-      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.isHoldUnchanged))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.commitTurnOff))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.endTurnOff))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readInputHold))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.noteLateText))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.showTurnOff))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.readStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.onStartup))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.actOnStartup))) &&

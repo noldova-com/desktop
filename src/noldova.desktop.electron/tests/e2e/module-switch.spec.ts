@@ -55,24 +55,28 @@ test.describe("module switch", () => {
     await expect(detail.locator(".nol-modules-fact-switch").getByRole("checkbox", { name: switchName })).toBeChecked();
   });
 
-  test("a module takes no input in another window from its save before it is turned off until the person cancels", async ({ mainProcess }) => {
+  test("no window takes input from the save before a module is turned off until the person cancels, but for the question", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const second = await NewWindowFixture.openAsync(mainProcess);
     await expect(second.locator("[data-fixture-content=clock-face]")).toHaveText(/^The runtime's time is /);
-    const content = second.locator("nol-tab-content[data-part-owner=clock]").filter({ has: second.locator("[data-fixture-content=clock-face]") });
+    const bodies = [window, second].map(t => t.locator("body"));
+    const expectInertAsync = async (values: readonly boolean[]): Promise<void> => {
+      for (const [index, body] of bodies.entries())
+        await expect(body).toHaveJSProperty("inert", values[index]);
+    };
     await window.evaluate(() => sessionStorage.setItem("noldova-desktop.fixture.clock.failSave", "endless"));
     await SettingsFixture.openPageAsync(window, "Clock");
     const box = window.locator("nol-settings").getByRole("checkbox", { name: switchName });
     const question = window.getByRole("dialog", { name: "Turn off Clock?" });
-    await expect(content).toHaveJSProperty("inert", false);
+    await expectInertAsync([false, false]);
 
     await box.click();
-    await expect(content).toHaveJSProperty("inert", true);
+    await expectInertAsync([true, true]);
     await expect(question).toContainText(/Clock is still saving its text in the window "[^—]+"\. If you turn it off now, that text can be lost\./);
-    await expect(content).toHaveJSProperty("inert", true);
+    await expectInertAsync([false, true]);
     await mainProcess.checkpointAsync("module-off-unfinished");
     await question.getByRole("button", { name: "Cancel" }).click();
-    await expect(content).toHaveJSProperty("inert", false);
+    await expectInertAsync([false, false]);
     await window.evaluate(() => sessionStorage.removeItem("noldova-desktop.fixture.clock.failSave"));
 
     await expect(box).toBeChecked();
@@ -104,6 +108,8 @@ test.describe("module switch", () => {
     for (const face of faces)
       await expect(face).toHaveCount(0);
     await expect(box).not.toBeChecked();
+    for (const page of [window, second])
+      await expect(page.locator("body")).toHaveJSProperty("inert", false);
     expect(mainProcess.acceptFailures(/Window error in clock: |^renderer: ERROR WindowPartSaveFailedException: /).length).toBeGreaterThan(0);
   });
 });

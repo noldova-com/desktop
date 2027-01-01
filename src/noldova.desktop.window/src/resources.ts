@@ -1407,6 +1407,7 @@ export class Resources {
   public static readonly windowPartPathOpenFailed: string = "Its window part failed to open the path the app was launched with.";
   public static readonly windowPartDependencyListenerFailed: string = "Its window part failed to follow a change of a module it optionally depends on.";
   public static readonly partSaveTimeout: number = 4000;
+  public static readonly partsGoneLimit: number = 5000;
   public static readonly keepTextInterval: number = 1000;
   public static readonly moduleField: string = "module";
   public static readonly textField: string = "text";
@@ -1506,6 +1507,7 @@ export class Resources {
   public static readonly resumeAgentsLabel: string = "Resume";
   public static readonly resumeAgentControlCommand: string = "desktop.resumeAgentControl";
   public static readonly stopAgentControlCommand: string = "desktop.stopAgentControl";
+  public static readonly heldInputCommands: readonly string[] = [Resources.quitCommand, Resources.stopAgentControlCommand];
   public static readonly stopKeyWaylandNote: string = "Under Wayland the desktop decides whether the key works in other apps and never tells the app: GNOME asks once, and if it was declined, or the desktop can't share keys, the key works only here. The tray's Stop agents always works.";
   public static readonly moduleContributionKinds: readonly (readonly [string, string])[] = [
     [Resources.commandsKind, "Commands"],

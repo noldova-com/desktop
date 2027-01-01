@@ -11,7 +11,6 @@ import type { ComponentRef } from "@angular/core";
 import "@noldova/context.core";
 
 import type { TabContentComponent } from "../components/tab-content/tab-content.component.js";
-import { HeldFocus } from "./held-focus.js";
 import type { Tab } from "./layout/tab.js";
 import { ScrollOffset } from "./scroll-offset.js";
 import { Resources } from "../../resources.js";
@@ -29,7 +28,7 @@ export class LiveView {
   private isInPlace: boolean = true;
   private isConcealedValue: boolean = false;
   private isFrozen: boolean = false;
-  private readonly frozenFocus: HeldFocus;
+  private frozenFocus: HTMLElement | null = null;
 
   public readonly tab: Tab;
   public readonly ref: ComponentRef<TabContentComponent>;
@@ -37,7 +36,6 @@ export class LiveView {
   public constructor(tab: Tab, ref: ComponentRef<TabContentComponent>) {
     this.tab = tab;
     this.ref = ref;
-    this.frozenFocus = new HeldFocus(this.element);
     this.element.addEventListener(Resources.scrollEvent, event => this.keep(event), { capture: true, passive: true });
   }
 
@@ -87,12 +85,13 @@ export class LiveView {
   public freeze(isFrozen: boolean): void {
     if (this.isFrozen === isFrozen)
       return;
+    const { activeElement, body } = this.element.ownerDocument;
     if (isFrozen)
-      this.frozenFocus.take();
+      this.frozenFocus = activeElement instanceof HTMLElement && this.element.contains(activeElement) ? activeElement : null;
     this.isFrozen = isFrozen;
     this.element.inert = isFrozen || this.isConcealedValue;
-    if (!isFrozen)
-      this.frozenFocus.giveBack(!this.isConcealedValue && this.frozenFocus.isFree);
+    if (!isFrozen && !this.isConcealedValue && (Object.isNull(activeElement) || activeElement === body))
+      this.frozenFocus?.focus({ preventScroll: true });
   }
 
   public conceal(): void {

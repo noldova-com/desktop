@@ -17848,9 +17848,7 @@ export declare class ModuleHost {
    * blocked. When one turns to `true`, the module activates, then each
    * module it alone blocked, in dependency order. No other module restarts.
    * After each change, the modules that name a changed module as an optional
-   * dependency hear it, and `desktop.modulesChanged` carries the report. When
-   * one turns to `false` and back before the module began to stop, nothing
-   * changes, and `desktop.modulesChanged` still carries the report, once.
+   * dependency hear it, and `desktop.modulesChanged` carries the report.
    *
    * @param settings The shell's settings, which the modules read and write.
    * @param processes The runtime's programs, which the modules' programs join.

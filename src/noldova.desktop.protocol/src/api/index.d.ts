@@ -8409,9 +8409,8 @@ export declare class ShellEvents {
 
   /**
    * `desktop.modulesChanged`: a module turned off or on while the runtime
-   * runs, with the modules that depend on it, or its switch was turned off and
-   * back on before it began to stop, so nothing changed; its payload is the
-   * whole `ModuleStatusList`, as `desktop.modules` answers it.
+   * runs, with the modules that depend on it; its payload is the whole
+   * `ModuleStatusList`, as `desktop.modules` answers it.
    */
   public static readonly modulesChanged: QualifiedName;
 

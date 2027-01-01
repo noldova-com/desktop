@@ -16,9 +16,9 @@ import { ProductName } from "../../../src/app/models/product-name";
 import { TurnOffProblem } from "../../../src/app/models/turn-off-problem";
 import { SaveFailure } from "../../../src/app/models/save-failure";
 import { ClosingService } from "../../../src/app/services/closing.service";
+import { InputHoldService } from "../../../src/app/services/input-hold.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
-import { ModuleHoldService } from "../../../src/app/services/module-hold.service";
 import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
 import { RunningCommandsService } from "../../../src/app/services/running-commands.service";
 import { UnsavedTextsService } from "../../../src/app/services/unsaved-texts.service";
@@ -30,7 +30,6 @@ describe("ClosingService", () => {
   const title = document.title;
   let bridge: PreloadBridgeFixture;
   let errors: unknown[];
-  let holds: string[];
   let saves: Map<string, (() => Promise<void>)[]>;
   let saveLayoutAsync: () => Promise<void>;
   let saveLayoutForUpdateAsync: () => Promise<boolean>;
@@ -43,7 +42,6 @@ describe("ClosingService", () => {
   beforeEach(() => {
     bridge = PreloadBridgeFixture.install();
     errors = [];
-    holds = [];
     saves = new Map();
     saveLayoutAsync = () => Promise.resolve();
     saveLayoutForUpdateAsync = () => Promise.resolve(true);
@@ -51,7 +49,6 @@ describe("ClosingService", () => {
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         { provide: WindowPartHostService, useValue: { listSaves: () => saves } },
-        { provide: ModuleHoldService, useValue: { hold: (moduleId: string, moduleIds: ReadonlySet<string>) => holds.push(`hold ${moduleId}: ${[...moduleIds].join(",")}`), release: (moduleId: string) => holds.push(`release ${moduleId}`), name: () => undefined, unname: () => undefined } },
         { provide: LayoutService, useValue: { saveToCloseAsync: () => saveLayoutAsync(), saveAsync: () => saveLayoutForUpdateAsync() } },
         { provide: ModuleStatusService, useValue: { modules: () => [], nameOf: (owner: string) => `${owner[0]?.toUpperCase()}${owner.slice(1)}` } }
       ]
@@ -258,11 +255,9 @@ describe("ClosingService", () => {
     const alone = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
     bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "Notes", text: "Why?", isKept: false, isSaving: false }] }];
     const both = await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
-    closing.release("notes");
 
     expect([alone, both]).toEqual([[new TurnOffProblem("Notes couldn't save its text. The disk is full.", true)],
       [new TurnOffProblem("Notes couldn't save its text in the window \"Note 1\" and 1 more window. The disk is full.", true)]]);
-    expect(holds).toEqual(["hold notes: notes", "hold notes: notes", "release notes"]);
   });
 
   it("says that a module is still saving, without a window's name when only one is open, and names a single window that doesn't answer", async () => {
@@ -286,7 +281,7 @@ describe("ClosingService", () => {
     const full = new Error("The disk is full");
     const order: string[] = [];
     saves.set("notes", [() => {
-      order.push(...holds);
+      order.push(...bridge.turnOffCalls);
       return Promise.reject(full);
     }]);
     saves.set("tasks", [() => new Promise<void>(() => undefined)]);
@@ -302,7 +297,9 @@ describe("ClosingService", () => {
     ];
     document.title = `Note 1 — ${ProductName.current}`;
 
-    const saving = TestBed.inject(ClosingService).saveToTurnOffAsync("clock", new Set(["notes", "tasks", "clock"]));
+    const closing = TestBed.inject(ClosingService);
+    const isStarted = await closing.startTurnOffAsync(new Set(["notes", "tasks", "clock"]));
+    const saving = closing.saveToTurnOffAsync("clock", new Set(["notes", "tasks", "clock"]));
     await vi.advanceTimersByTimeAsync(4000);
 
     const problems = await saving;
@@ -314,8 +311,7 @@ describe("ClosingService", () => {
       `Alarm couldn't save its text in the window "${ProductName.current}". Is it late?`,
       "The window \"Silent\" and 1 more window don't answer, so Clock may not have saved its text there."
     ]);
-    expect(order).toEqual(["hold clock: notes,tasks,clock"]);
-    expect(bridge.modulesSaved).toEqual(["clock: notes,tasks,clock"]);
+    expect([isStarted, order, bridge.turnOffCalls]).toEqual([true, ["start notes,tasks,clock"], ["start notes,tasks,clock", "save"]]);
     expect(errors.map(t => t instanceof WindowPartFailureException ? [t.moduleId, t.cause] : t)).toEqual([["notes", full]]);
     expect(bridge.errorsLogged).toEqual([["tasks", "Its window part did not finish saving within 4 seconds before a module was turned off; the person is asked."]]);
     expect(posts()).toEqual([]);
@@ -372,6 +368,48 @@ describe("ClosingService", () => {
     await vi.advanceTimersByTimeAsync(4000);
 
     expect(await saving).toEqual([new TurnOffProblem("Notes is still saving its text.", false)]);
+  });
+
+  it("starts no save step for a command that ends only after its module was named as still saving", async () => {
+    vi.useFakeTimers();
+    const ran: string[] = [];
+    let end: () => void = () => undefined;
+    const running = TestBed.inject(RunningCommandsService);
+    void running.track("notes", new Promise<void>(resolve => {
+      end = resolve;
+    }));
+    saves.set("notes", [async () => void ran.push("saved")]);
+
+    const saving = TestBed.inject(ClosingService).saveHereToTurnOffAsync(new Set(["notes"]));
+    await vi.advanceTimersByTimeAsync(4000);
+    const named = (await saving).map(t => [t.title, t.isSaving]);
+    end();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect([named, running.has("notes"), ran]).toEqual([[["Notes", true]], false, []]);
+  });
+
+  it("tells of each text the modules register after their save until the window takes input again, and passes on the answer and the end", async () => {
+    const closing = TestBed.inject(ClosingService);
+    const unsaved = TestBed.inject(UnsavedTextsService);
+    const register = (): void => {
+      for (const moduleId of ["notes", "clock"])
+        unsaved.register(moduleId, null)(true);
+    };
+    const stop = TestBed.inject(InputHoldService).listen();
+    bridge.commitAnswers.push(false);
+
+    await closing.startTurnOffAsync(new Set(["notes"]));
+    register();
+    await closing.saveToTurnOffAsync("notes", new Set(["notes"]));
+    register();
+    const isCommitted = await closing.commitTurnOffAsync();
+    closing.endTurnOff(false);
+    bridge.holdInput(false);
+    register();
+    stop();
+
+    expect([isCommitted, bridge.turnOffCalls]).toEqual([false, ["start notes", "save", "late text", "commit", "end false"]]);
   });
 
   it("counts a registered text of a module without a save step as not saved before the module is turned off, until the text is gone", async () => {

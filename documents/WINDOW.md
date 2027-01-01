@@ -753,16 +753,17 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - When the person turns a module off in the window, from its checkbox, Settings or a reset, every open window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
   A command of one of them that is still running there ends first, since it can still put a text back; one that doesn't end in time counts as a module that is still saving.
   A module that still has unsaved text registered once its save steps are done counts as one that couldn't save.
-  From then until the window has deactivated their parts, or the module stays on, the views and dialogs of these modules take no input in any window, also while the window asks and in a window that opens meanwhile, so nothing newer than the save can be typed; the rest of each window works on.
-  Their commands don't start from a key, a menu, a button or a notification then; the module's own code still runs them, since its save step may need one.
+  While this saves and asks, no window takes any input, from before the first save step to the answer or the write, so nothing newer than the save can be typed: no click, key or menu command works in any part of a window, also in one that opens meanwhile, which starts no part before it knows this.
+  The main process holds this one state for every window, the same that holds them while the app quits, and refuses a second switch to off while one runs.
+  Only quitting, closing a window from the system and stopping agent control still work, and the question itself; a click in a window that takes no input, such as on its own close button, brings the window with the question to the front.
+  The modules' own code still runs meanwhile, such as their save steps, and the commands that code runs; a command of a module that turns off doesn't start for the code of a module that stays on.
   When one fails or doesn't finish within 4 seconds, or a window doesn't answer within 5, the module stays on while the window asks: it names each module that couldn't save its text, with the reason the module gave, or that it is still saving, or the window that doesn't answer, and offers Cancel, first and focused, and Turn off anyway.
   Turn off anyway turns the module off; for a window that doesn't answer, it covers whatever text that window holds.
-  Only when one of these modules registers text meanwhile in a window that had answered, also when the question names it there, such as from a timer, the module stays on, whatever the person answered: a notification says that it is still saving, and the person can turn it off again.
+  A command that ends only after its module was named starts no save step any more.
+  When one of these modules registers text after its save in any window, such as from a timer, the module stays on, whatever the person answered: a notification says that it is still saving, and the person can turn it off again.
   With more than one window open it also names the first window where that module couldn't save, without the app's name, and how many more there are.
-  Cancel, or closing the window where the module was turned off before this is decided, writes nothing: the module stays on, and its views and dialogs take input again.
-  A module that is turning off can be turned on again from a window only once that window has deactivated its part; the switch shows the choice and waits.
-  When it is turned on in another way meanwhile, such as from the command line, its old parts still take no input until they are deactivated, or until the runtime reports that the module never began to stop.
-  When the window that turned it off closes or reloads, the other windows give the input back only once the runtime has answered them, since they know by then whether the switch was written; and a window starts no part before it knows which modules take no input.
+  Cancel, or closing or reloading the window where the module was turned off before the switch is written, writes nothing: the module stays on, and every window takes input again.
+  Once the switch is written, each window takes input again when it has deactivated the parts of these modules, and after 5 seconds at the latest, also when a part is still there.
   While an update saves, a switch whose modules still save waits on, and an open question is taken back, with the module left on.
   While another question is open in the window, it doesn't ask: the module stays on, and the failure is reported as `desktop.saveFailed`.
   The window's checkbox shows the person's choice while the change runs, then the setting.

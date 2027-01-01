@@ -17,7 +17,6 @@ import { Resources } from "../../resources.js";
 export class ModuleStatusService {
   private readonly reportedValue: WritableSignal<readonly ModuleStatus[]> = signal([]);
   private readonly modulesValue: WritableSignal<readonly ModuleStatus[]> = signal([]);
-  private readonly heldValue: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
   public readonly modules: Signal<readonly ModuleStatus[]> = this.modulesValue.asReadonly();
   public readonly notifying: Signal<readonly ModuleStatus[]> = computed(() => this.reportedValue().filter(t => t.listContributions(Resources.notificationsKind).length > 0));
@@ -30,14 +29,6 @@ export class ModuleStatusService {
   public set(modules: readonly ModuleStatus[]): void {
     this.report(modules);
     this.modulesValue.set([...modules]);
-  }
-
-  public hold(moduleIds: ReadonlySet<string>): void {
-    this.heldValue.set(moduleIds);
-  }
-
-  public isHeld(moduleId: string): boolean {
-    return this.heldValue().has(moduleId);
   }
 
   public reach(moduleId: string): ReadonlySet<string> {

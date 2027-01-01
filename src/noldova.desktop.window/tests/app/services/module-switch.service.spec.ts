@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type WritableSignal, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -17,21 +16,25 @@ import { Confirmation } from "../../../src/app/models/confirmation";
 import { ModuleSwitchTokens } from "../../../src/app/models/module-switch-tokens";
 import { TurnOffProblem } from "../../../src/app/models/turn-off-problem";
 import { ConfirmationService } from "../../../src/app/services/confirmation.service";
+import { InputHoldService } from "../../../src/app/services/input-hold.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { ModuleSwitchService } from "../../../src/app/services/module-switch.service";
 import { SettingsService } from "../../../src/app/services/settings.service";
 import { Resources } from "../../../src/resources";
+import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 
 describe("ModuleSwitchService", () => {
   const problem = (text: string): TurnOffProblem => new TurnOffProblem(text, true);
+  let bridge: PreloadBridgeFixture;
   let calls: string[];
   let holds: string[];
   let atSend: string[];
   let problems: readonly TurnOffProblem[];
-  let unchanged: boolean[];
+  let starts: boolean[];
+  let commits: boolean[];
+  let ends: string[];
   let saving: Promise<void>;
   let confirming: Promise<void>;
-  let isOn: WritableSignal<boolean>;
 
   const status = (id: string, dependencies: readonly string[], switchSetting: string | null = null): ModuleStatus =>
     new ModuleStatus(id, "0.0.1", id, `${id} for the specs.`, dependencies, new Map(), ModuleState.Active, null, null, [], switchSetting);
@@ -39,19 +42,20 @@ describe("ModuleSwitchService", () => {
     new SettingDefinition(QualifiedName.parse(name), "Clock", "Turns the clock on.", SettingType.boolean(), defaultValue, SettingLocality.Shared, [], "Clock", "Clock");
 
   beforeEach(() => {
+    bridge = PreloadBridgeFixture.install();
     calls = [];
     holds = [];
     atSend = [];
     problems = [];
-    unchanged = [];
+    starts = [];
+    commits = [];
+    ends = [];
     saving = Promise.resolve();
     confirming = Promise.resolve();
-    isOn = signal(true);
     TestBed.configureTestingModule({
       providers: [
         {
           provide: SettingsService, useValue: {
-            read: (name: string): JsonValue => name !== "clock.enabled" || isOn(),
             setAsync: (name: string, value: JsonValue): Promise<void> => {
               calls.push(`set ${name} ${JSON.stringify(value)}`);
               atSend.push(`${name}: ${holds.join(",")}`);
@@ -65,15 +69,17 @@ describe("ModuleSwitchService", () => {
         },
         {
           provide: ModuleSwitchTokens.saver, useValue: {
+            startTurnOffAsync: (): Promise<boolean> => Promise.resolve(starts.shift() ?? true),
             saveToTurnOffAsync: async (moduleId: string, moduleIds: ReadonlySet<string>): Promise<readonly TurnOffProblem[]> => {
               calls.push(`save ${[...moduleIds].join(",")} for ${moduleId}`);
               holds.push(moduleId);
               await saving;
               return problems;
             },
-            isUnchangedAsync: (): Promise<boolean> => Promise.resolve(unchanged.shift() ?? true),
-            release: (moduleId: string): void => {
-              holds = holds.filter(t => t !== moduleId);
+            commitTurnOffAsync: (): Promise<boolean> => Promise.resolve(commits.shift() ?? true),
+            endTurnOff: (isOff: boolean): void => {
+              holds = [];
+              ends.push(String(isOff));
             },
             reportSaveFailed: (moduleIds: ReadonlySet<string>, formatFailed: (moduleName: string) => string, text: string): void => {
               calls.push(`report ${[...moduleIds].join(",")}: ${formatFailed("Clock")}: ${text}`);
@@ -90,12 +96,23 @@ describe("ModuleSwitchService", () => {
     ]);
   });
 
+  afterEach(() => PreloadBridgeFixture.remove());
+
   it("saves a module and every module that needs it before it writes false to the module's switch", async () => {
     const switches = TestBed.inject(ModuleSwitchService);
 
     await switches.setAsync("clock.enabled", false);
 
-    expect(calls).toEqual(["save clock,alarm,snooze for clock", "set clock.enabled false"]);
+    expect([calls, ends]).toEqual([["save clock,alarm,snooze for clock", "set clock.enabled false"], ["true"]]);
+  });
+
+  it("saves and writes nothing while another switch to off runs, and ends none", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    starts = [false];
+
+    await switches.setAsync("clock.enabled", false);
+
+    expect([calls, ends, [...switches.pending()]]).toEqual([[], [], []]);
   });
 
   it("asks once when a save fails, naming each problem, without input from before the save until the answer, and turns the module off only when the person says so", async () => {
@@ -114,7 +131,7 @@ describe("ModuleSwitchService", () => {
     }
 
     expect(calls).toEqual(["save clock,alarm,snooze for clock", "save clock,alarm,snooze for clock", "set clock.enabled false"]);
-    expect([atSend, holds]).toEqual([["clock.enabled: clock"], []]);
+    expect([atSend, holds, ends]).toEqual([["clock.enabled: clock"], [], ["false", "true"]]);
   });
 
   it.each([
@@ -132,7 +149,7 @@ describe("ModuleSwitchService", () => {
       await off;
     };
     problems = found;
-    unchanged = [false];
+    commits = [false];
 
     await turnOffAsync();
     const late = [calls.splice(0), [...holds], confirmations.question(), [...switches.pending()]];
@@ -141,23 +158,6 @@ describe("ModuleSwitchService", () => {
     const save = "save clock,alarm,snooze for clock";
     expect(late).toEqual([[save, `report clock: Clock couldn't save, so nothing was turned off: ${Resources.formatTurnOffSaving("clock", [])}`], [], null, []]);
     expect(calls).toEqual([save, "set clock.enabled false"]);
-  });
-
-  it("waits with each change to a switch whose module still leaves until this window has let it go", async () => {
-    const switches = TestBed.inject(ModuleSwitchService);
-    const statuses = TestBed.inject(ModuleStatusService);
-    isOn.set(false);
-
-    const changes = [switches.setAsync("clock.enabled", true), switches.setAsync("notes.size", 3)];
-    await changes[1];
-    TestBed.tick();
-    const waiting = [[...calls], switches.pending().get("clock.enabled")];
-    statuses.set(statuses.modules().map(t => t.id === "clock" ? t.withState(ModuleState.Off, null) : t));
-    TestBed.tick();
-    await Promise.all(changes);
-
-    expect(waiting).toEqual([["set notes.size 3"], true]);
-    expect(calls).toEqual(["set notes.size 3", "set clock.enabled true"]);
   });
 
   it("never sends a switch to off that isn't decided yet when the window closes or an update saves, and decides it afterwards when the window stays", async () => {
@@ -188,6 +188,38 @@ describe("ModuleSwitchService", () => {
         release = resolve;
       });
     }
+  });
+
+  it("takes input for its own question only, and none again once it is answered", async () => {
+    const stop = TestBed.inject(InputHoldService).listen();
+    const switches = TestBed.inject(ModuleSwitchService);
+    const confirmations = TestBed.inject(ConfirmationService);
+    problems = [problem("Clock couldn't save its text.")];
+    bridge.holdInput(true, ["clock"]);
+
+    const other = confirmations.confirmAsync(new Confirmation("Move Plan?", "Its form is lost.", "Move"), new AbortController().signal);
+    const isInert = [document.body.inert];
+    confirmations.answer(false);
+    await other;
+    const off = switches.setAsync("clock.enabled", false);
+    await vi.waitFor(() => expect(confirmations.question()).not.toBeNull());
+    isInert.push(document.body.inert);
+    confirmations.answer(false);
+    await off;
+    isInert.push(document.body.inert);
+    stop();
+
+    expect(isInert).toEqual([true, false, true]);
+  });
+
+  it("ends the switch as still on when its save or its write fails", async () => {
+    const switches = TestBed.inject(ModuleSwitchService);
+    confirming = Promise.reject(new Error("The write broke."));
+    await expect(switches.setAsync("clock.enabled", false)).rejects.toThrow("The write broke.");
+    saving = Promise.reject(new Error("The save broke."));
+    await expect(switches.setAsync("clock.enabled", false)).rejects.toThrow("The save broke.");
+
+    expect(ends).toEqual(["false", "false"]);
   });
 
   it("says that the text can be lost if the module is turned off now while nothing has failed yet", async () => {
@@ -247,7 +279,7 @@ describe("ModuleSwitchService", () => {
 
     const off = switches.setAsync("clock.enabled", false);
     const on = switches.setAsync("clock.enabled", true);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(calls).not.toEqual([]));
     const beforeSaved = [...calls];
     release();
     await Promise.all([off, on]);

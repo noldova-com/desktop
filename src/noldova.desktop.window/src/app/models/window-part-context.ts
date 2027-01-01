@@ -56,7 +56,6 @@ import type { Confirmation } from "./confirmation.js";
 import type { DocumentContribution } from "./document-contribution.js";
 import { DocumentHeading } from "./document-heading.js";
 import { DocumentLook } from "./document-look.js";
-import { HeldFocus } from "./held-focus.js";
 import { IssuedFileGrants } from "./issued-file-grants.js";
 import { DocumentTab } from "./layout/document-tab.js";
 import type { Tab } from "./layout/tab.js";
@@ -117,8 +116,6 @@ export class WindowPartContext implements IWindowPartContext {
   private readonly workingTabs: Map<string, Set<object>> = new Map();
   private readonly waitingTabs: Map<string, Set<object>> = new Map();
   private readonly notedTabs: Map<string, Map<object, string>> = new Map();
-  private isHeld: boolean = false;
-  private readonly heldFocus: Map<HTMLElement, HeldFocus> = new Map();
   private readonly overlays: Set<IWindowDialog<unknown> | IWindowPalette<unknown>> = new Set();
   private isWithdrawn: boolean = false;
   private isLeaving: boolean = false;
@@ -513,10 +510,10 @@ export class WindowPartContext implements IWindowPartContext {
       else if (name === Resources.maximizeDockCommand)
         this.requireOwnTab(WindowPartContext.tabKeyOf(commandArguments));
       else if (Resources.moduleSplitCommands.includes(name))
-        return this.host.runCommandAsync(name, { [Resources.tabArgument]: this.readOwnTab(name, commandArguments) });
+        return this.host.runCommandAsync(this.moduleId, name, { [Resources.tabArgument]: this.readOwnTab(name, commandArguments) });
       else if (name === Resources.restoreDatabaseCommand)
         this.requireOwnDatabase(name, commandArguments);
-      return this.host.runCommandAsync(name, commandArguments);
+      return this.host.runCommandAsync(this.moduleId, name, commandArguments);
     });
   }
 
@@ -872,7 +869,7 @@ export class WindowPartContext implements IWindowPartContext {
       const palette = this.host.openBelowWindowRow(this, component);
       if (Object.isNull(palette))
         return null;
-      this.addOverlay(palette);
+      this.overlays.add(palette);
       void palette.closed.then(() => this.overlays.delete(palette));
       return palette;
     });
@@ -884,7 +881,7 @@ export class WindowPartContext implements IWindowPartContext {
       if (this.isWithdrawn)
         return null;
       const dialog = this.host.openDialog(component, initialFocus);
-      this.addOverlay(dialog);
+      this.overlays.add(dialog);
       void dialog.closed.then(() => this.overlays.delete(dialog));
       return dialog;
     });
@@ -1115,14 +1112,6 @@ export class WindowPartContext implements IWindowPartContext {
     });
   }
 
-  public hold(isHeld: boolean): void {
-    if (this.isHeld === isHeld)
-      return;
-    this.isHeld = isHeld;
-    for (const overlay of this.overlays)
-      this.holdOverlay(overlay);
-  }
-
   public leave(): void {
     this.isLeaving = true;
   }
@@ -1176,28 +1165,6 @@ export class WindowPartContext implements IWindowPartContext {
 
   public isAllowed(name: string): boolean {
     return this.owners.includes(name.substring(0, name.indexOf(Resources.contributionSeparator)));
-  }
-
-  private addOverlay(overlay: IWindowDialog<unknown> | IWindowPalette<unknown>): void {
-    this.overlays.add(overlay);
-    if (this.isHeld)
-      this.holdOverlay(overlay);
-  }
-
-  private holdOverlay(overlay: IWindowDialog<unknown> | IWindowPalette<unknown>): void {
-    const element: unknown = overlay.componentRef?.location.nativeElement;
-    if (!(element instanceof HTMLElement))
-      return;
-    const focus = this.heldFocus.get(element) ?? new HeldFocus(element);
-    if (this.isHeld)
-      focus.take();
-    element.inert = this.isHeld;
-    if (this.isHeld) {
-      this.heldFocus.set(element, focus);
-      return;
-    }
-    focus.giveBack(focus.isFree);
-    this.heldFocus.delete(element);
   }
 
   private keep(stop: () => void): () => void {

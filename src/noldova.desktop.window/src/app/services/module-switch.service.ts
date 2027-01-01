@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, Injector, type Signal, type WritableSignal, effect, inject, signal } from "@angular/core";
+import { Injectable, Injector, type Signal, type WritableSignal, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ModuleState, type ModuleStatus, type SettingDefinition } from "@noldova/desktop.protocol";
+import { type ModuleStatus, type SettingDefinition } from "@noldova/desktop.protocol";
 
 import { Confirmation } from "../models/confirmation.js";
 import { ModuleSwitchTokens } from "../models/module-switch-tokens.js";
@@ -18,6 +18,7 @@ import { QueuedSettingChange } from "../models/queued-setting-change.js";
 import type { TurnOffProblem } from "../models/turn-off-problem.js";
 import { Resources } from "../../resources.js";
 import { ConfirmationService } from "./confirmation.service.js";
+import { InputHoldService } from "./input-hold.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
 import { SettingsService } from "./settings.service.js";
 
@@ -26,10 +27,13 @@ export class ModuleSwitchService {
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
   private readonly settings: SettingsService = inject(SettingsService);
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
+  private readonly input: InputHoldService = inject(InputHoldService);
   private readonly injector: Injector = inject(Injector);
   private readonly questions: Map<string, AbortController> = new Map<string, AbortController>();
   private readonly changes: Map<string, QueuedSettingChange[]> = new Map<string, QueuedSettingChange[]>();
   private readonly ends: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+  private turningOff: string | null = null;
+  private isCommitted: boolean = false;
   private readonly pendingValues: WritableSignal<ReadonlyMap<string, JsonValue>> = signal(new Map());
 
   public readonly pending: Signal<ReadonlyMap<string, JsonValue>> = this.pendingValues.asReadonly();
@@ -67,10 +71,7 @@ export class ModuleSwitchService {
     this.changes.set(name, changes);
     changes.push(change);
     this.pendingValues.update(t => new Map([...t, [name, value]]));
-    const run = (): Promise<void> => change.runAsync().finally(() => {
-      const module = this.findTurningOff(name, value);
-      if (!Object.isNull(module))
-        this.injector.get(ModuleSwitchTokens.saver).release(module.id);
+    const run = (): Promise<void> => this.runAsync(name, change).finally(() => {
       changes.shift();
       if (changes.length === 0)
         this.pendingValues.update(t => new Map([...t].filter(([key]) => key !== name)));
@@ -80,20 +81,37 @@ export class ModuleSwitchService {
     return queued;
   }
 
+  private async runAsync(name: string, change: QueuedSettingChange): Promise<void> {
+    let isDone = false;
+    try {
+      await change.runAsync();
+      isDone = true;
+    }
+    finally {
+      if (this.turningOff === name) {
+        this.turningOff = null;
+        this.injector.get(ModuleSwitchTokens.saver).endTurnOff(isDone && this.isCommitted);
+      }
+    }
+  }
+
   private async maySetAsync(name: string, value: JsonValue): Promise<boolean> {
-    if (this.isLeaving(name))
-      await this.untilGoneAsync(name);
     const module = this.findTurningOff(name, value);
     if (Object.isNull(module))
       return true;
     const saver = this.injector.get(ModuleSwitchTokens.saver);
-    const problems = await saver.saveToTurnOffAsync(module.id, this.statuses.reach(module.id));
+    const moduleIds = this.statuses.reach(module.id);
+    if (!await saver.startTurnOffAsync(moduleIds))
+      return false;
+    this.turningOff = name;
+    this.isCommitted = false;
+    const problems = await saver.saveToTurnOffAsync(module.id, moduleIds);
     if (problems.length > 0 && !await this.acceptsAsync(name, module, problems))
       return false;
-    const isUnchanged = await saver.isUnchangedAsync(module.id);
-    if (!isUnchanged)
+    this.isCommitted = await saver.commitTurnOffAsync();
+    if (!this.isCommitted)
       this.reportStayedOn(module, Resources.formatTurnOffSaving(module.displayName, []));
-    return isUnchanged;
+    return this.isCommitted;
   }
 
   private async acceptsAsync(name: string, module: ModuleStatus, problems: readonly TurnOffProblem[]): Promise<boolean> {
@@ -108,21 +126,6 @@ export class ModuleSwitchService {
     this.injector.get(ModuleSwitchTokens.saver).reportSaveFailed(new Set([module.id]), t => Resources.formatPartSaveFailedStayedOn(t), text);
   }
 
-  private isLeaving(name: string): boolean {
-    return this.statuses.modules().some(t => t.switchSetting === name && t.state === ModuleState.Active) && this.settings.read(name) === false;
-  }
-
-  private untilGoneAsync(name: string): Promise<void> {
-    return new Promise(resolve => {
-      const watch = effect(() => {
-        if (this.isLeaving(name))
-          return;
-        watch.destroy();
-        resolve();
-      }, { injector: this.injector });
-    });
-  }
-
   private findTurningOff(name: string, value: JsonValue | undefined): ModuleStatus | null {
     return value === false ? this.statuses.modules().find(t => t.switchSetting === name) ?? null : null;
   }
@@ -130,12 +133,14 @@ export class ModuleSwitchService {
   private async confirmAsync(name: string, moduleName: string, text: string): Promise<boolean> {
     const ending = new AbortController();
     this.questions.set(name, ending);
+    this.input.setAsking(this, true);
     try {
       return await this.confirmations.confirmAsync(
         new Confirmation(Resources.formatTurnOffTitle(moduleName), text, Resources.turnOffAnyway, true), ending.signal);
     }
     finally {
       this.questions.delete(name);
+      this.input.setAsking(this, false);
     }
   }
 }

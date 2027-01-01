@@ -59,12 +59,13 @@ export class Resources {
   public static readonly forgetKeptTextChannel: string = "desktop:forgetKeptText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
+  public static readonly startTurnOffChannel: string = "desktop:startTurnOff";
   public static readonly saveModulesChannel: string = "desktop:saveModules";
-  public static readonly releaseModulesChannel: string = "desktop:releaseModules";
-  public static readonly readHeldModulesChannel: string = "desktop:readHeldModules";
-  public static readonly heldModulesChannel: string = "desktop:heldModules";
-  public static readonly noteHeldTextChannel: string = "desktop:noteHeldText";
-  public static readonly isHoldUnchangedChannel: string = "desktop:isHoldUnchanged";
+  public static readonly commitTurnOffChannel: string = "desktop:commitTurnOff";
+  public static readonly endTurnOffChannel: string = "desktop:endTurnOff";
+  public static readonly readInputHoldChannel: string = "desktop:readInputHold";
+  public static readonly noteLateTextChannel: string = "desktop:noteLateText";
+  public static readonly showTurnOffChannel: string = "desktop:showTurnOff";
   public static readonly startupStateChannel: string = "desktop:startupState";
   public static readonly readStartupChannel: string = "desktop:readStartup";
   public static readonly startupActionChannel: string = "desktop:startupAction";
@@ -2286,12 +2287,13 @@ export class Resources {
     updateFailure: Resources.updateFailureChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
     updateSaveRequest: Resources.updateSaveRequestChannel,
+    startTurnOff: Resources.startTurnOffChannel,
     saveModules: Resources.saveModulesChannel,
-    releaseModules: Resources.releaseModulesChannel,
-    readHeldModules: Resources.readHeldModulesChannel,
-    heldModules: Resources.heldModulesChannel,
-    noteHeldText: Resources.noteHeldTextChannel,
-    isHoldUnchanged: Resources.isHoldUnchangedChannel,
+    commitTurnOff: Resources.commitTurnOffChannel,
+    endTurnOff: Resources.endTurnOffChannel,
+    readInputHold: Resources.readInputHoldChannel,
+    noteLateText: Resources.noteLateTextChannel,
+    showTurnOff: Resources.showTurnOffChannel,
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,

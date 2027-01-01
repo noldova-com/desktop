@@ -103,6 +103,7 @@ import { DocumentHistoryService } from "./document-history.service.js";
 import { DocumentInstancesService } from "./document-instances.service.js";
 import { DocumentOpenerService } from "./document-opener.service.js";
 import { EditTargetService } from "./edit-target.service.js";
+import { InputHoldService } from "./input-hold.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LinkService } from "./link.service.js";
 import { LiveViewService } from "./live-view.service.js";
@@ -170,6 +171,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly unsavedTexts: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
+  private readonly input: InputHoldService = inject(InputHoldService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly sources: readonly WindowPartSource[] = inject(BuildTokens.sources);
   private readonly hostLayout: HostLayout = new HostLayout(inject(BuildTokens.layout));
@@ -192,7 +194,6 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly runtimeStates: WritableSignal<CommandList | null> = signal(null);
   private readonly failuresValue: WritableSignal<readonly ModuleFailure[]> = signal([]);
   private readonly generationValue: WritableSignal<number> = signal(0);
-  private readonly leavingValue: WritableSignal<readonly (readonly string[])[]> = signal([]);
   private readonly isUnreadValue: WritableSignal<boolean> = signal(false);
   private readonly placeholderValue: WritableSignal<ContributionMatch | null> = signal(null);
   private readonly placeholderMatches: WeakMap<PlaceholderContribution | DocumentContribution, ContributionMatch> = new WeakMap();
@@ -201,7 +202,6 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly revisionsValue: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
   private readonly changedModules: Set<string> = new Set();
   private connection: number = 0;
-  private heldModules: ReadonlySet<string> = new Set();
   private isReady: boolean = false;
   private isTimingStartup: boolean = this.bridge.isTimingStartup;
   private isLayoutLoaded: boolean = false;
@@ -211,7 +211,6 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public readonly failures: Signal<readonly ModuleFailure[]> = computed(() => this.failuresValue().filter(t => !t.isTurnedOff));
   public readonly generation: Signal<number> = this.generationValue.asReadonly();
-  public readonly leaving: Signal<readonly string[]> = computed(() => this.leavingValue().flat());
   public readonly isContentMissing: Signal<boolean> = computed(() => this.isUnreadValue() || this.failures().length > 0);
   public readonly agentControl: Signal<AgentControlState | null> = computed(() => this.injector.get(AgentControlService).state());
   public readonly maximizedDock: Signal<DockSide | null> = computed(() => this.layout.layout().maximizedSide);
@@ -319,12 +318,6 @@ export class WindowPartHostService implements IWindowPartHost {
 
   public listSaves(): ReadonlyMap<string, readonly (() => Promise<void>)[]> {
     return new Map(this.activations.filter(t => t.context.saves.length > 0).map(t => [t.context.moduleId, [...t.context.saves]]));
-  }
-
-  public holdModules(moduleIds: ReadonlySet<string>): void {
-    this.heldModules = moduleIds;
-    for (const { context } of this.activations)
-      context.hold(moduleIds.has(context.moduleId));
   }
 
   public log(moduleId: string, message: string): void {
@@ -651,8 +644,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.runtimeCommands.some(t => t.name === name) || this.activations.some(t => t.context.commands.some(u => u.name === name));
   }
 
-  public async runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
-    const result = await this.commands.runEnabledAsync(name, commandArguments);
+  public async runCommandAsync(moduleId: string, name: string, commandArguments: JsonValue): Promise<JsonValue> {
+    const result = await this.commands.runEnabledAsync(moduleId, name, commandArguments);
     if (Resources.moduleSplitCommands.includes(name))
       this.enterTab(commandArguments);
     return result;
@@ -837,16 +830,7 @@ export class WindowPartHostService implements IWindowPartHost {
 
   private followModules(payload: JsonValue): void {
     const connection = this.connection;
-    try {
-      const report = ModuleStatusList.fromJson(payload);
-      const leaving = report.modules.filter(t => t.state !== ModuleState.Active).map(t => t.id);
-      this.leavingValue.update(t => [...t, leaving]);
-      this.reloading = this.reloading.then(() => this.reloadAsync(connection, report)).catch((error: unknown) => this.errors.handleError(error))
-        .finally(() => this.leavingValue.update(t => t.filter(u => u !== leaving)));
-    }
-    catch (error) {
-      this.errors.handleError(error);
-    }
+    this.reloading = this.reloading.then(() => this.reloadAsync(connection, ModuleStatusList.fromJson(payload))).catch((error: unknown) => this.errors.handleError(error));
   }
 
   private isConnected(connection: number): boolean {
@@ -909,7 +893,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private async activateReportedAsync(connection: number): Promise<boolean> {
-    await Promise.all([this.settings.loadAsync(), this.bridge.readHeldModulesAsync().catch(() => undefined)]);
+    await Promise.all([this.settings.loadAsync(), this.input.loadAsync()]);
     this.markStartup(Resources.startupSettingsLoaded);
     const report = ModuleStatusList.fromJson(await this.bridge.requestAsync(ShellMethods.modules.text, null));
     this.markStartup(Resources.startupModulesRead);
@@ -1225,7 +1209,6 @@ export class WindowPartHostService implements IWindowPartHost {
     for (const dependency of source.optionalDependencies.filter(t => active.has(t)))
       activation.context.announceDependency(dependency, true, this.dependencyListenerFailure(status.id));
     this.activations.push(activation);
-    activation.context.hold(this.heldModules.has(status.id));
     this.changedModules.add(status.id);
     this.settledModules.delete(status.id);
     this.activatingModules.add(status.id);

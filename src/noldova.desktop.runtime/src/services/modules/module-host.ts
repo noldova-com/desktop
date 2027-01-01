@@ -235,7 +235,7 @@ export class ModuleHost {
     this.switchListener = settings.onChanged(change => {
       const declaration = switches.get(change.key.name.text);
       if (!Object.isUndefined(declaration))
-        this.switchingValue = this.switchingValue.then(() => this.switchAsync(declaration, settings, processes, change.value === false));
+        this.switchingValue = this.switchingValue.then(() => this.switchAsync(declaration, settings, processes));
     });
     try {
       for (const declaration of this.order()) {
@@ -303,14 +303,11 @@ export class ModuleHost {
       throw new AggregateError(failures, Resources.moduleDeactivationFailed);
   }
 
-  private async switchAsync(declaration: ModuleDeclaration, settings: SettingsService, processes: ProcessSupervisor, wasOff: boolean): Promise<void> {
+  private async switchAsync(declaration: ModuleDeclaration, settings: SettingsService, processes: ProcessSupervisor): Promise<void> {
     try {
       const isOff = ModuleHost.isOff(declaration, settings);
-      if (isOff === (this.statuses.get(declaration.id)?.state === ModuleState.Off)) {
-        if (wasOff && !isOff)
-          this.modulesChanged.publish(this.report.toJson());
+      if (isOff === (this.statuses.get(declaration.id)?.state === ModuleState.Off))
         return;
-      }
       if (isOff)
         await this.turnOffAsync(declaration);
       else

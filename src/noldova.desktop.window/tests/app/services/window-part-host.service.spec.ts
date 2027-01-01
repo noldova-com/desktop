@@ -13,7 +13,7 @@ import { TestBed } from "@angular/core/testing";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  KeptText, ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, SettingChange, SettingKey, type SettingOption, SettingScope, WebViewDownloadAction,
+  KeptText, ModuleState, type ModuleStatus, NotificationPost, NotificationSeverity, QualifiedName, type SettingOption, SettingScope, WebViewDownloadAction,
   WebViewDownloadRules, WebViewHistoryRules, WebViewPane, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission
 } from "@noldova/desktop.protocol";
 import { FileNotOpenedException as ExportedFileNotOpenedException, FileNotShownException as ExportedFileNotShownException, TimeFormatService } from "@noldova/desktop.window";
@@ -84,11 +84,11 @@ import { DocumentHistoryService } from "../../../src/app/services/document-histo
 import { DocumentOpenerService } from "../../../src/app/services/document-opener.service";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
+import { InputHoldService } from "../../../src/app/services/input-hold.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { LinkService } from "../../../src/app/services/link.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
 import { MenuService } from "../../../src/app/services/menu.service";
-import { ModuleHoldService } from "../../../src/app/services/module-hold.service";
 import { ModuleStatusService } from "../../../src/app/services/module-status.service";
 import { MomentaryNotificationService } from "../../../src/app/services/momentary-notification.service";
 import { SettingCheckService } from "../../../src/app/services/setting-check.service";
@@ -1108,7 +1108,7 @@ describe("WindowPartHostService", () => {
     expect([commands.isEnabled("desktop.stopAgentControl"), commands.shortcuts().find(new KeyboardEvent("keydown", { key: ">", code: "Period", ctrlKey: true, shiftKey: true }))])
       .toEqual([true, "desktop.stopAgentControl"]);
     expect(await commands.runAsync("clock.tick", { by: 2 })).toBe(3);
-    expect(await host.runCommandAsync("notes.newNote", { folder: "inbox" })).toBe("opened");
+    expect(await host.runCommandAsync("notes", "notes.newNote", { folder: "inbox" })).toBe("opened");
     expect(bridge.requests.at(-1)).toEqual(["desktop.runCommand", { name: "clock.tick", arguments: { by: 2 } }]);
     expect(runs).toEqual(["notes.newNote {\"folder\":\"inbox\"}"]);
     expect([host.isCommandRegistered("clock.tick"), host.isCommandRegistered("notes.newNote"), host.isCommandRegistered("notes.open")]).toEqual([true, true, false]);
@@ -4234,69 +4234,6 @@ describe("WindowPartHostService", () => {
     expect(errors).toEqual([]);
   });
 
-  it("starts no part before the window knows which modules another window holds", async () => {
-    let answer: (moduleIds: readonly string[]) => void = () => undefined;
-    bridge.heldModules = new Promise(resolve => {
-      answer = resolve;
-    });
-    const isHeld: boolean[] = [];
-    const notes = new WindowPartFixture("notes", log, () => isHeld.push(TestBed.inject(ModuleStatusService).isHeld("notes")));
-    const { host } = start([source("notes", notes)], [status("notes")]);
-    const stop = TestBed.inject(ModuleHoldService).listen();
-    await vi.waitFor(() => expect(bridge.requests.some(t => t[0] === "desktop.settings")).toBe(true));
-    const early = [...log];
-    answer(["notes"]);
-    await vi.waitFor(() => expect(host.generation()).toBe(1));
-    stop();
-
-    expect([early, isHeld]).toEqual([[], [true]]);
-  });
-
-  for (const order of ["before", "after"])
-    it(`takes no input in a module's parts nor its dependents' until they have deactivated when the module is switched on again ${order} the runtime reports it off, while a last save still runs`, async () => {
-      let finish: () => void = () => undefined;
-      const clock = new WindowPartFixture("clock", log, t => t.registerSave(() => Promise.resolve()));
-      const notes = new WindowPartFixture("notes", log, t => t.registerSave(() => new Promise(resolve => {
-        log.push("save notes");
-        finish = resolve;
-      })));
-      const ids = (modules: ReadonlySet<string>): string => [...modules].join(",");
-      const clockOn = { ...status("clock"), switchSetting: "clock.enabled" };
-      const on = [clockOn, status("notes", ModuleState.Active, null, ["clock"]), status("theme")];
-      const off = [{ ...clockOn, state: ModuleState.Off }, { ...status("notes", ModuleState.Blocked, "It depends on clock, which is off.", ["clock"]), blockedBy: "clock" }, status("theme")];
-      const turn = (isOn: boolean): void =>
-        bridge.publishEvent("desktop.settingsChanged", new SettingChange(new SettingKey(QualifiedName.parse("clock.enabled")), isOn, true).toJson());
-      const { host } = start([source("clock", clock), source("notes", notes, ["clock"]), source("theme", new WindowPartFixture("theme", log))], on);
-      await vi.waitFor(() => expect(host.generation()).toBe(1));
-      log.splice(0);
-      const holding = vi.spyOn(TestBed.inject(LiveViewService), "holdModules").mockImplementation(t => log.push(`held ${ids(t)}`));
-      const stop = TestBed.inject(ModuleHoldService).listen();
-      TestBed.tick();
-
-      turn(false);
-      TestBed.tick();
-      if (order === "before")
-        turn(true);
-      bridge.publishEvent("desktop.modulesChanged", { modules: off });
-      if (order === "after")
-        turn(true);
-      bridge.publishEvent("desktop.modulesChanged", { modules: on });
-      TestBed.tick();
-      await vi.waitFor(() => expect(log).toContain("save notes"));
-      TestBed.tick();
-      const heldAtSave = ids(holding.mock.lastCall?.[0] ?? new Set());
-      finish();
-      await vi.waitFor(() => expect(log).toContain("activate notes"));
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(log.at(-1)).toBe("held ");
-      });
-      stop();
-
-      expect([host.leaving(), heldAtSave]).toEqual([[], "clock,notes"]);
-      expect(log.slice(log.indexOf("save notes")).filter((t, index, all) => !t.startsWith("held clock,notes") && t !== all[index - 1])).toEqual(["save notes", "deactivate notes", "deactivate clock", "activate clock", "activate notes", "held "]);
-    });
-
   for (const [kind, hasPart] of [["with a window part", true], ["only in the runtime", false]] as const)
     it(`tells a kept part that a dependency ${kind} went off as soon as it stops, so a module the same pass starts later reads it off there, reporting a listener that fails`, async () => {
       const heard: string[] = [];
@@ -4455,5 +4392,27 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(layout.registry().hasDocument("notes.page")).toBe(true));
 
     expect([layout.registry().drawsWindowRow("notes.note"), layout.registry().drawsWindowRow("notes.page")]).toEqual([true, false]);
+  });
+
+  it("starts no part before it knows whether the window takes input, and asks again with the next start when it can't learn it", async () => {
+    const failure = new Error("No answer.");
+    let answer: (hold: unknown) => void = () => undefined;
+    vi.spyOn(bridge, "readInputHold").mockRejectedValueOnce(failure).mockReturnValueOnce(new Promise(resolve => {
+      answer = resolve;
+    }));
+    const isHeld: boolean[] = [];
+    const notes = new WindowPartFixture("notes", log, () => isHeld.push(TestBed.inject(InputHoldService).isTurningOff("notes")));
+    start([source("notes", notes)], [status("notes")]);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(bridge.readInputHold).toHaveBeenCalledTimes(2));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const early = [...log];
+    answer({ isHeld: true, moduleIds: ["notes"] });
+    await vi.waitFor(() => expect(isHeld).toEqual([true]));
+
+    expect([early, errors]).toEqual([[], [failure]]);
   });
 });

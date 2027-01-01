@@ -16,7 +16,6 @@ import { WindowPartHostService } from "../../src/app/services/window-part-host.s
 
 export class WindowPartHostFixture {
   public readonly generation: WritableSignal<number> = signal(1);
-  public readonly leaving: WritableSignal<readonly string[]> = signal([]);
   public readonly isContentMissing: WritableSignal<boolean> = signal(false);
   public readonly failures: WritableSignal<readonly ModuleFailure[]> = signal([]);
   public readonly contributions: Map<string, ContributionMatch> = new Map();
@@ -30,10 +29,6 @@ export class WindowPartHostFixture {
 
   public findContribution(tab: Tab): ContributionMatch | null {
     return this.contributions.get(tab.key) ?? null;
-  }
-
-  public holdModules(): void {
-    return;
   }
 
   public findFailure(): ModuleFailure | null {

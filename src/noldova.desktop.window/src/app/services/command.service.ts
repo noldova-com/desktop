@@ -29,6 +29,7 @@ import { ShortcutEntry } from "../models/shortcut-entry.js";
 import { ShortcutMap } from "../models/shortcut-map.js";
 import { Resources } from "../../resources.js";
 import { FullScreenExitService } from "./full-screen-exit.service.js";
+import { InputHoldService } from "./input-hold.service.js";
 import { PersonPressService } from "./person-press.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { ModuleStatusService } from "./module-status.service.js";
@@ -59,6 +60,7 @@ export class CommandService {
   private readonly settingValues: Signal<ReadonlyMap<string, JsonValue>> = inject(SettingsService).values;
   private readonly bindingsValue: Signal<JsonValue | undefined> = computed(() => this.settingValues().get(Resources.keyBindingsSetting));
   private readonly statuses: ModuleStatusService = inject(ModuleStatusService);
+  private readonly input: InputHoldService = inject(InputHoldService);
   private readonly running: RunningCommandsService = inject(RunningCommandsService);
   private readonly waiting: WritableSignal<readonly ShortcutEntry[]> = signal([]);
   private readonly announcement: WritableSignal<string> = signal(String.empty);
@@ -75,6 +77,7 @@ export class CommandService {
     this.shell.pageFirstKeys(this.bridge.platform), this.shell.partFirstKeys(this.bridge.platform), this.hidden));
 
   public constructor() {
+    this.input.passKeysTo(event => this.dispatch(event));
     inject(DestroyRef).onDestroy(inject(WindowDocumentsService).follow((document, signal) => {
       const swallowed = new Set<string>();
       let held: CompositionHold | null = null;
@@ -142,12 +145,12 @@ export class CommandService {
 
   public async runAsync(name: string, commandArguments: JsonValue = null): Promise<JsonValue> {
     const command = this.find(name);
-    return this.isHeldByReconnect(command.name) || this.isHeldWithModule(command.name) ? null : this.runCommandAsync(command, commandArguments);
+    return this.isHeldByReconnect(command.name) || this.isHeldWithInput(command.name) ? null : this.runCommandAsync(command, commandArguments);
   }
 
-  public async runEnabledAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
+  public async runEnabledAsync(callerId: string, name: string, commandArguments: JsonValue): Promise<JsonValue> {
     const command = this.find(name);
-    if (!this.isReady(command, commandArguments))
+    if (this.input.isTurningOff(CommandService.ownerIdOf(name)) && !this.input.isTurningOff(callerId) || !this.isReady(command, commandArguments))
       throw new CommandNotEnabledException(command.name);
     return this.runCommandAsync(command, commandArguments);
   }
@@ -273,9 +276,16 @@ export class CommandService {
       if (command.name === Resources.stopAgentControlCommand)
         this.runShortcut(command, true);
       else
-        this.fullScreen.runOutside(() => this.runShortcut(command, true));
+        this.fullScreen.runOutside(() => this.runCompleted(command));
     }
     return true;
+  }
+
+  private runCompleted(command: CommandContribution): void {
+    if (this.enabledShortcut(command.name) === command)
+      this.runShortcut(command, true);
+    else
+      this.announcement.set(Resources.shortcutMissed);
   }
 
   private runShortcut(command: CommandContribution, isPersons: boolean): void {
@@ -315,11 +325,11 @@ export class CommandService {
   }
 
   private canRun(command: CommandContribution, commandArguments: JsonValue): boolean {
-    return !this.isHeldWithModule(command.name) && this.isReady(command, commandArguments);
+    return !this.isHeldWithInput(command.name) && this.isReady(command, commandArguments);
   }
 
-  private isHeldWithModule(name: string): boolean {
-    return this.statuses.isHeld(CommandService.ownerIdOf(name));
+  private isHeldWithInput(name: string): boolean {
+    return this.input.isHeld() && !Resources.heldInputCommands.includes(name);
   }
 
   private isReady(command: CommandContribution, commandArguments: JsonValue): boolean {

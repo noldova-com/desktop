@@ -30,12 +30,13 @@ export interface IPreloadBridge {
   forgetKeptText(moduleId: string, key: string): Promise<boolean>;
   onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void;
   answerUpdateSave(requestId: string, problems: readonly unknown[]): Promise<boolean>;
-  saveModules(moduleId: string, moduleIds: readonly string[]): Promise<unknown>;
-  releaseModules(moduleId: string): Promise<boolean>;
-  readHeldModules(): Promise<unknown>;
-  onHeldModules(listener: (moduleIds: unknown) => void): () => void;
-  noteHeldText(moduleId: string): void;
-  isHoldUnchanged(moduleId: string): Promise<boolean>;
+  startTurnOff(moduleIds: readonly string[]): Promise<boolean>;
+  saveModules(): Promise<unknown>;
+  commitTurnOff(): Promise<boolean>;
+  endTurnOff(isOff: boolean): Promise<boolean>;
+  readInputHold(): Promise<unknown>;
+  noteLateText(): void;
+  showTurnOff(): void;
   readStartup(): Promise<unknown>;
   onStartup(listener: (state: unknown) => void): () => void;
   actOnStartup(action: string): Promise<boolean>;
@@ -78,7 +79,7 @@ export interface IPreloadBridge {
   takeBrowserLinks(moduleId: string): Promise<unknown>;
   onCommandWaiting(listener: () => void): () => void;
   onFileDialogOpened(listener: () => void): () => void;
-  onHoldInput(listener: (isHeld: boolean) => void): () => void;
+  onHoldInput(listener: (isHeld: boolean, moduleIds: unknown) => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   onUpdateFailure(listener: (reason: unknown) => void): () => void;
   notifyQuitShown(): void;

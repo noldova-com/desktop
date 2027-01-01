@@ -1155,25 +1155,6 @@ export class ModuleSwitchTests {
   }
 
   @TestMethod
-  public async reportsTheModulesOnceWhenASwitchIsTurnedOffAndOnBeforeTheModuleBeganToStop(): Promise<void> {
-    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
-    const log: string[] = [];
-    const events = new EventSinkFixture();
-    const host = ModuleSwitchTests.create(log, [], new MethodRegistry(), events);
-    await host.activateAsync(settings.service, settings.processes);
-    log.splice(0);
-
-    ModuleSwitchTests.write(settings, false);
-    ModuleSwitchTests.write(settings, true);
-    await host.switching;
-
-    Assert.areEqual(0, log.length);
-    Assert.areEqual("Active Active Active Active", events.broadcasts.filter(t => t.name.text === "desktop.modulesChanged")
-      .map(t => ModuleStatusList.fromJson(t.payload).modules.map(u => u.state).join(" ")).join(","));
-    await host.deactivateAsync();
-  }
-
-  @TestMethod
   public async abortsAMethodCallInFlightToAModuleItTurnsOff(): Promise<void> {
     await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
     const methods = new MethodRegistry();

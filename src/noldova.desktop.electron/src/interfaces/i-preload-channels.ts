@@ -91,12 +91,13 @@ export interface IPreloadChannels {
   readonly updateFailure: string;
   readonly updateSaveAnswer: string;
   readonly updateSaveRequest: string;
+  readonly startTurnOff: string;
   readonly saveModules: string;
-  readonly releaseModules: string;
-  readonly readHeldModules: string;
-  readonly heldModules: string;
-  readonly noteHeldText: string;
-  readonly isHoldUnchanged: string;
+  readonly commitTurnOff: string;
+  readonly endTurnOff: string;
+  readonly readInputHold: string;
+  readonly noteLateText: string;
+  readonly showTurnOff: string;
   readonly updateState: string;
   readonly webViewAct: string;
   readonly webViewAttach: string;

@@ -52,8 +52,6 @@ import { ViewBadge } from "../../../src/app/models/view-badge";
 import { ViewContribution } from "../../../src/app/models/view-contribution";
 import { WindowPartContext } from "../../../src/app/models/window-part-context";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
-import { DomFixture } from "../../fixtures/dom.fixture";
-import { FakeWindowDialog } from "../../fixtures/fake-window-dialog.fixture";
 import { HeldStopsFixture } from "../../fixtures/held-stops.fixture";
 import { RefusedCallFixture } from "../../fixtures/refused-call.fixture";
 import { WindowPartContextHostFixture } from "../../fixtures/window-part-context-host.fixture";
@@ -1200,40 +1198,6 @@ describe("WindowPartContext", () => {
 
     expect(second?.componentRef?.instance).toBeInstanceOf(ListComponent);
     expect(host.calls).toEqual(["dialog 1 -", "dialog 2 .notes-cancel", "close dialog 1", "close dialog 2", "refresh"]);
-  });
-
-  it("takes no input in its open and new dialogs while it is held, and gives the focus back after", async () => {
-    const first = DomFixture.present((await context.openDialogAsync(() => Promise.resolve(ListComponent)))?.componentRef);
-    const field = document.createElement("input");
-    first.location.nativeElement.append(field);
-    document.body.append(first.location.nativeElement);
-    field.focus();
-
-    context.hold(true);
-    context.hold(true);
-    const second = DomFixture.present((await context.openBelowWindowRowAsync(() => Promise.resolve(ListComponent)))?.componentRef);
-    const during = [first, second].map(t => t.location.nativeElement.inert);
-    const isBlurred = document.activeElement === document.body;
-    context.hold(false);
-    const isGivenBack = document.activeElement === field;
-    first.location.nativeElement.remove();
-
-    expect([during, isBlurred, [first, second].map(t => t.location.nativeElement.inert), isGivenBack]).toEqual([[true, true], true, [false, false], true]);
-  });
-
-  it("holds and gives back its other dialogs when one has no component", async () => {
-    const empty = new FakeWindowDialog<unknown>();
-    empty.answer("componentRef", null);
-    empty.answer("closed", Promise.race([]));
-    vi.spyOn(host, "openDialog").mockReturnValueOnce(empty);
-    await context.openDialogAsync(() => Promise.resolve(ListComponent));
-    const other = DomFixture.present((await context.openDialogAsync(() => Promise.resolve(ListComponent)))?.componentRef);
-
-    context.hold(true);
-    const during = other.location.nativeElement.inert;
-    context.hold(false);
-
-    expect([during, other.location.nativeElement.inert]).toEqual([true, false]);
   });
 
   it("creates no dialog whose component loads after its part is withdrawn, and rejects with what the loading throws", async () => {

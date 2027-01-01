@@ -20,20 +20,17 @@ import type { WindowRegistry } from "../models/window-registry.js";
 import { Resources } from "../resources.js";
 import type { FileOriginStorage } from "./file-origin-storage.js";
 import type { MicrophoneControl } from "./microphone-control.js";
-import { ModuleSaves } from "./module-saves.js";
 import type { OpenWindow } from "./open-window.js";
 
 export class IpcRouter {
   private readonly ipc: IIpcHost;
   private readonly windows: WindowRegistry;
   private readonly owners: IIpcOwners;
-  private readonly saves: ModuleSaves;
 
   public constructor(ipc: IIpcHost, windows: WindowRegistry, owners: IIpcOwners) {
     this.ipc = ipc;
     this.windows = windows;
     this.owners = owners;
-    this.saves = new ModuleSaves(windows);
   }
 
   public listen(): void {
@@ -79,11 +76,13 @@ export class IpcRouter {
     ipc.handle(Resources.readKeptTextsChannel, (event, moduleId) => owners.keptTexts.readAsync(this.findTrusted(event), moduleId));
     ipc.handle(Resources.forgetKeptTextChannel, (event, moduleId, key) => owners.keptTexts.forgetAsync(this.findTrusted(event), moduleId, key));
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
-    ipc.handle(Resources.saveModulesChannel, (event, moduleId, moduleIds) => this.saves.saveAsync(this.findTrusted(event), moduleId, moduleIds));
-    ipc.handle(Resources.releaseModulesChannel, (event, moduleId) => this.saves.release(this.findTrusted(event), moduleId));
-    ipc.handle(Resources.readHeldModulesChannel, event => this.saves.listHeld(this.findTrusted(event)));
-    ipc.on(Resources.noteHeldTextChannel, (event, moduleId) => this.saves.noteText(this.findTrusted(event), moduleId));
-    ipc.handle(Resources.isHoldUnchangedChannel, (event, moduleId) => this.saves.isUnchanged(this.findTrusted(event), moduleId));
+    ipc.handle(Resources.startTurnOffChannel, (event, moduleIds) => owners.inputHold.start(this.findTrusted(event), moduleIds));
+    ipc.handle(Resources.saveModulesChannel, event => owners.inputHold.saveAsync(this.findTrusted(event)));
+    ipc.handle(Resources.commitTurnOffChannel, event => owners.inputHold.commit(this.findTrusted(event)));
+    ipc.handle(Resources.endTurnOffChannel, (event, isOff) => owners.inputHold.end(this.findTrusted(event), isOff));
+    ipc.handle(Resources.readInputHoldChannel, event => owners.inputHold.read(this.findTrusted(event)));
+    ipc.on(Resources.noteLateTextChannel, event => owners.inputHold.noteLateText(this.findTrusted(event)));
+    ipc.on(Resources.showTurnOffChannel, event => owners.inputHold.showAsker(this.findTrusted(event)));
     ipc.handle(Resources.quitAnswerChannel, (event, choice, number) => this.answerQuit(event, choice, number));
     ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
