@@ -112,6 +112,18 @@ describe("DockedTools", () => {
     return bridge.webViewCalls.filter(t => t.startsWith("part-developer-tools")).map(t => JSON.parse(t.replace(/^\S+ \S+ \S+ /u, String.empty)) as Readonly<Record<"x" | "y" | "width" | "height", number>> | null);
   }
 
+  function countCaptures(): number {
+    return bridge.webViewCalls.filter(t => t.startsWith("capture-developer-tools")).length;
+  }
+
+  async function settleAsync(): Promise<void> {
+    for (let calls = -1; calls !== bridge.webViewCalls.length;) {
+      calls = bridge.webViewCalls.length;
+      for (let i = 0; i < 2; i++)
+        await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  }
+
   function sash(): HTMLElement {
     return DomFixture.one(area(), "[role=separator]");
   }
@@ -220,6 +232,30 @@ describe("DockedTools", () => {
     window.dispatchEvent(new Event("resize"));
 
     await vi.waitFor(() => expect(parts().at(-1)?.x).toBe(120));
+  });
+
+  it.each([true, false])("tries again by itself without a picture only when the free part isn't shown, shown: %s", async isShown => {
+    bridge.developerToolsPicture = String.empty;
+    let asked = 0;
+    vi.spyOn(bridge, "showDeveloperToolsPart").mockImplementation((_module, _view, part) => {
+      if (Object.isNull(part))
+        return Promise.resolve(true);
+      asked++;
+      return Promise.resolve(isShown);
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    open(WebViewToolsDock.Bottom);
+    add({ left: "0", top: "0", width: "120px", height: "600px" }, "nol-dock-over");
+    await vi.waitFor(() => expect(placed()).toMatch(/ true$/u));
+    await settleAsync();
+    const captures = countCaptures();
+    const askedBefore = asked;
+    await vi.advanceTimersByTimeAsync(Resources.toolsPictureWait);
+    await settleAsync();
+
+    expect(askedBefore).toBeGreaterThan(0);
+    expect(countCaptures() > captures).toBe(!isShown);
+    expect(asked > askedBefore).toBe(!isShown);
   });
 
   it("puts a new picture in place of the live part while a menu lies over it too, and shows the part again after it", async () => {

@@ -39,6 +39,7 @@ export class Resources {
   public static readonly productVersionParameterName: string = "productVersion";
   public static readonly protocolVersionParameterName: string = "protocolVersion";
   public static readonly buildParameterName: string = "build";
+  public static readonly placeParameterName: string = "place";
   public static readonly displayNameParameterName: string = "displayName";
   public static readonly dependenciesParameterName: string = "dependencies";
   public static readonly runtimePackageParameterName: string = "runtimePackage";
@@ -72,6 +73,8 @@ export class Resources {
   public static readonly exitField: string = "exit";
   public static readonly isEndingField: string = "isEnding";
   public static readonly hostIdField: string = "id";
+  public static readonly inHostField: string = "host";
+  public static readonly terminalsField: string = "terminals";
   public static readonly runtimeRunsField: string = "runtimeRuns";
   public static readonly replayField: string = "replay";
   public static readonly isTruncatedField: string = "isTruncated";
@@ -124,9 +127,16 @@ export class Resources {
   public static readonly runtimeLogFileName: string = "runtime.log";
   public static readonly terminalInstanceArgument: string = "--instance";
   public static readonly terminalInstancePattern: RegExp = /^[a-f0-9]{16}$/u;
-  public static readonly primaryHostUnreadable: string = "The separate terminal host connected, but the original host’s discovery file could not be read.";
   public static readonly otherTerminalsTitle: string = "Terminals are still running in another copy of this app";
   public static readonly otherTerminalsText: string = "To use them, open the app from its old folder. New terminals open here.";
+  public static readonly olderTerminalsTitle: string = "Terminals of an earlier version may still be running";
+  public static readonly olderTerminalsText: string = "They can't be shown here and end when you restart the computer. New terminals open as usual.";
+  public static readonly terminalsUnavailableTitle: string = "Terminals can't be opened";
+  public static readonly terminalHostSilentText: string = "The part of the app that runs them doesn't answer. Restart the computer to open terminals again.";
+  public static readonly terminalHostWarningDelay: number = 10_000;
+  public static readonly placeSettleTime: number = 1_000;
+  public static readonly heldPlaceCheckInterval: number = 60_000;
+  public static readonly homeFolderSign: string = "~";
   public static readonly terminalHostFileName: string = "terminal-host.json";
   public static readonly terminalHostSocketName: string = "terminal-host.sock";
   public static readonly terminalHostFolderName: string = "terminal-host";
@@ -794,6 +804,7 @@ export class Resources {
   public static readonly heldDamaged: string = "This older backup is damaged.";
   public static readonly heldNotRead: string = "This older backup couldn't be read this time.";
   public static readonly heldNotCompared: string = "This older backup couldn't be compared with the newest one.";
+  public static readonly backupsFolderUnreadable: string = "The folder with the backups couldn't be read.";
   public static readonly dailyBackupFailed: string = "The backup couldn't be made.";
   public static readonly dailyBackupDatabaseDamaged: string = "The database is damaged.";
   public static readonly pageSizeStatement: string = "PRAGMA page_size";
@@ -934,6 +945,7 @@ export class Resources {
   public static readonly openBackupsFolderLabel: string = "Open backups folder";
   public static readonly openBackupsFolderMember: string = "openBackupsFolder";
   public static readonly damagedDatabaseText: string = "Some of its data may be missing or wrong.";
+  public static readonly damagedDatabaseWithoutFolderText: string = `${Resources.damagedDatabaseText} ${Resources.backupsFolderUnreadable}`;
   public static readonly noCheckedBackup: string = "There is no older backup that passed its check.";
   public static readonly checkedBackupReady: string = "A backup that passed its check is ready.";
   public static readonly restoreUnfinished: string = "Restoring its backup didn't finish.";
@@ -1922,7 +1934,12 @@ export class Resources {
   public static readonly lastingKeyMaximumLength: number = 256;
   public static readonly lastingKeyInvalid: string = "A lasting pseudo-terminal's key must be 1 to 256 characters long.";
   public static readonly escapeCharacter: string = "\u001b";
-  public static readonly libraryFolderName: string = "libraries";
+  public static readonly socketProbeTimeout: number = 2_000;
+  public static readonly refusedConnectionCode: string = "ECONNREFUSED";
+  public static readonly libraryCopiesFolderName: string = "copies";
+  public static readonly libraryLockTimeout: number = 10_000;
+  public static readonly libraryNumberSeparator: string = "-";
+  public static readonly runRightsMask: number = 0o111;
   public static readonly packageManifestName: string = "package.json";
   public static readonly libraryDigestAlgorithm: string = "sha256";
   public static readonly hashFieldSeparator: string = "\0";
@@ -1943,6 +1960,7 @@ export class Resources {
   public static readonly forgetMember: string = "forget";
   public static readonly modulesMember: string = "modules";
   public static readonly hostMember: string = "host";
+  public static readonly heldMember: string = "held";
   public static readonly endMember: string = "end";
   public static readonly outputMember: string = "output";
   public static readonly exitedMember: string = "exited";
@@ -2228,6 +2246,14 @@ export class Resources {
     return `The module already holds a lasting pseudo-terminal with the key ${key}.`;
   }
 
+  public static formatPseudoTerminalHostChanged(key: string): string {
+    return `Another terminal host runs now than the one the pseudo-terminal with the key ${key} was looked for in.`;
+  }
+
+  public static formatHeldTerminalElsewhere(key: string): string {
+    return `The pseudo-terminal with the key ${key} was asked for in another terminal host.`;
+  }
+
   public static formatPseudoTerminalNotFound(key: string): string {
     return `The module holds no lasting pseudo-terminal with the key ${key}.`;
   }
@@ -2260,8 +2286,33 @@ export class Resources {
     return `The held pseudo-terminal did not start: ${reason}`;
   }
 
-  public static formatLibraryCopyKept(folder: string, reason: string): string {
-    return `The pseudo-terminal library copy ${folder} could not be removed: ${reason}${Resources.lineEnd}`;
+  public static formatPlaceNotRead(reason: string): string {
+    return `The terminal hosts of other versions couldn't be looked for: ${reason}${Resources.lineEnd}`;
+  }
+
+  public static formatTerminalFolderNotPrivate(folder: string, isOfAnotherAccount: boolean): string {
+    return `${isOfAnotherAccount ? "This folder belongs to another account. Make your account its owner:"
+      : "Move this folder back to its usual place, or to a disk that keeps files private:"} ${folder}`;
+  }
+
+  public static formatTerminalHostNameTaken(path: string, isFolder: boolean): string {
+    return `Move this ${isFolder ? "folder" : "file"} away, since terminals need its place: ${path}`;
+  }
+
+  public static formatLibraryCopyName(name: string, number: number): string {
+    return number === 1 ? name : `${name}${Resources.libraryNumberSeparator}${number}`;
+  }
+
+  public static formatLibraryLockName(name: string): string {
+    return `${name}.lock`;
+  }
+
+  public static formatLibraryCopyDiffers(folder: string): string {
+    return `The new pseudo-terminal library copy ${folder} is not the same as the library.`;
+  }
+
+  public static formatLibraryFolderRefused(folder: string): string {
+    return `The pseudo-terminal library copies need the folder ${folder}, which is something else.`;
   }
 
   public static formatPseudoTerminalLibraryInvalid(libraryUrl: string): string {
@@ -2274,10 +2325,6 @@ export class Resources {
 
   public static formatTerminalHostClient(run: string): string {
     return `${Resources.terminalHostClientName}-${run}`;
-  }
-
-  public static formatTerminalHostUnreachable(processId: number, reason: string): string {
-    return `The terminal host, process ${processId}, can't be reached though a process with its ID runs, so terminals it may still hold don't come back: ${reason}`;
   }
 
   public static formatTerminalHostUsageFailure(failure: string): string {
@@ -3346,6 +3393,14 @@ export class Resources {
 
   public static formatBackupGuardDamaged(file: string): string {
     return `The backups' guard file ${file} is damaged, so no backup can be made.`;
+  }
+
+  public static formatBackupRecordUnreadable(file: string, reason: string): string {
+    return `The runtime could not read the record of the backup ${file}, so it keeps that backup and uses the others: ${reason}\n`;
+  }
+
+  public static formatBackupsFolderUnreadable(folder: string, reason: string): string {
+    return `The backups folder ${folder} could not be read: ${reason}`;
   }
 
   public static formatBackupsNotListed(folder: string, reason: string): string {

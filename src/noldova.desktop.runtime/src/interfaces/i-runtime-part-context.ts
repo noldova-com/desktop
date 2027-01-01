@@ -12,6 +12,7 @@ import type { AttachedPseudoTerminal } from "../models/attached-pseudo-terminal.
 import type { ClientClosure } from "../models/client-closure.js";
 import type { EventChannel } from "../models/event-channel.js";
 import type { LastingPseudoTerminalHost } from "../models/lasting-pseudo-terminal-host.js";
+import type { LastingPseudoTerminals } from "../models/lasting-pseudo-terminals.js";
 import type { LastingPseudoTerminalRecord } from "../models/lasting-pseudo-terminal-record.js";
 import type { NotificationHandle } from "../models/notification-handle.js";
 import type { OwnedProcess } from "../models/owned-process.js";
@@ -86,11 +87,13 @@ export interface IRuntimePartContext {
 
   listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
 
+  readLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminals>;
+
   readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null>;
 
-  attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
+  attachPseudoTerminalAsync(key: string, hostId?: string | null): Promise<AttachedPseudoTerminal>;
 
-  forgetPseudoTerminalAsync(key: string): Promise<void>;
+  forgetPseudoTerminalAsync(key: string, hostId?: string | null): Promise<void>;
 
   registerMethod(name: string, handler: IMethodHandler): void;
 

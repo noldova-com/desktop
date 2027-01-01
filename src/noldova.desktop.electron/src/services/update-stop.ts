@@ -45,6 +45,7 @@ export class UpdateStop {
   private readonly log: (text: string) => void;
   private readonly backUpAsync: (dataDirectory: string) => Promise<unknown>;
   private readonly requireSpaceAsync: (dataDirectories: readonly string[]) => Promise<void>;
+  private readonly requireListedAsync: (dataDirectory: string, processes: readonly UpdateProcess[]) => Promise<void>;
   private readonly held: Map<string, PromiseWithResolvers<void>> = new Map();
   private changed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
@@ -60,7 +61,8 @@ export class UpdateStop {
     restart: AppImageRestart | null,
     log: (text: string) => void,
     backUpAsync: (dataDirectory: string) => Promise<unknown> = t => UpdateBackup.createAsync(new DataDirectory(t)),
-    requireSpaceAsync: (dataDirectories: readonly string[]) => Promise<void> = t => UpdateBackup.requireSpaceAsync(t.map(u => new DataDirectory(u)))) {
+    requireSpaceAsync: (dataDirectories: readonly string[]) => Promise<void> = t => UpdateBackup.requireSpaceAsync(t.map(u => new DataDirectory(u))),
+    requireListedAsync: (dataDirectory: string, processes: readonly UpdateProcess[]) => Promise<void> = () => Promise.resolve()) {
     this.installation = installation;
     this.presence = presence;
     this.connectAsync = connectAsync;
@@ -73,6 +75,7 @@ export class UpdateStop {
     this.log = log;
     this.backUpAsync = backUpAsync;
     this.requireSpaceAsync = requireSpaceAsync;
+    this.requireListedAsync = requireListedAsync;
   }
 
   public async runAsync(version: string, handOffAsync: () => Promise<number | null>): Promise<UpdateStopResult> {
@@ -97,6 +100,8 @@ export class UpdateStop {
         recorded.forEach(t => dataDirectories.add(t));
         targets.push(...await this.connectAllAsync(recorded.filter(t => !targets.some(u => u.dataDirectory === t))));
         processes = await this.prepareAllAsync(targets);
+        for (const dataDirectory of dataDirectories)
+          await this.requireListedAsync(dataDirectory, processes);
         if (await this.stopAllAsync(targets))
           break;
         isHeld = false;

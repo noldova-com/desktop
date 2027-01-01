@@ -17,6 +17,7 @@ import { Resources } from "../../../resources.js";
 import type { Tab } from "../../models/layout/tab.js";
 import { AgentControlService } from "../../services/agent-control.service.js";
 import { CommandService } from "../../services/command.service.js";
+import { LayoutService } from "../../services/layout.service.js";
 import { LiveViewService } from "../../services/live-view.service.js";
 import { ModuleStatusService } from "../../services/module-status.service.js";
 import type { TabContentComponent } from "../tab-content/tab-content.component.js";
@@ -37,6 +38,7 @@ export class TabSlotComponent {
   private readonly agentControl: AgentControlService = inject(AgentControlService);
   private readonly modules: ModuleStatusService = inject(ModuleStatusService);
   private readonly commands: CommandService = inject(CommandService);
+  private readonly layout: LayoutService = inject(LayoutService);
   private shown: Tab | null = null;
 
   protected readonly resources: typeof Resources = Resources;
@@ -57,6 +59,13 @@ export class TabSlotComponent {
       const isDocked = this.isDocked();
       this.views.destroyed();
       untracked(() => this.show(tab, isDocked));
+    });
+    effect(() => {
+      const isDocked = this.isDocked();
+      this.views.destroyed();
+      const tabs = this.layout.layout().groupOf(this.tab())?.tabs ?? [];
+      const behind = this.views.requestedTabs().filter(t => !t.equals(this.tab()) && tabs.some(u => u.equals(t)));
+      untracked(() => behind.forEach(t => this.views.prepare(t, this.element, isDocked)));
     });
     inject(DestroyRef).onDestroy(() => this.hide());
   }

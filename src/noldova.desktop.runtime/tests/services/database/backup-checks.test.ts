@@ -14,7 +14,7 @@ import type { Writable } from "node:stream";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 
 import type { IBackupCheck } from "../../../src/interfaces/i-backup-check.js";
@@ -25,6 +25,7 @@ import { BackupRetention } from "../../../src/services/database/backup-retention
 import { TemporaryFolderFixture } from "../../../src/testing/models/temporary-folder-fixture.js";
 import { BackupCheckStarterFixture } from "../../fixtures/backup-check-starter.fixture.js";
 import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.js";
+import { FailingReadsFixture } from "../../fixtures/failing-reads.fixture.js";
 import { SettingsFixture } from "../../fixtures/settings.fixture.js";
 
 @TestClass
@@ -318,6 +319,50 @@ export class BackupChecksTests {
     Assert.isTrue(existsSync(`${file}-unchecked`));
     Assert.isFalse(existsSync(`${file}-record`));
     Assert.areEqual(`The backup ${file} changed during its check, so the next start checks it again.\n`, settings.diagnostics.text);
+  }
+
+  @TestMethod
+  @TestData("at every try", true, "1 2 3")
+  @TestData("once the check has passed", true, "2")
+  @TestData("right after it was written", false, "3")
+  public async leavesABackupWhoseRecordCannotBeReadAndChecksTheNext(_name: string, isRecorded: boolean, failing: string): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const other = "notes-before-migration-1-20260901T080910Z.sqlite";
+    for (const name of [BackupChecksTests.NEWER, other])
+      await BackupChecksTests.writeAsync(folder.path, name);
+    const file = path.join(folder.path, BackupChecksTests.NEWER);
+    if (isRecorded)
+      await BackupRecord.writeAsync(file, settings.diagnostics);
+    const checks = new BackupChecks(folder.path, settings.processes, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    using reads = new FailingReadsFixture(`${file}-record`, failing.split(" ").map(Number));
+    checks.start();
+    await checks.running;
+
+    Assert.isTrue(reads.failures > 0);
+    const left = [String.empty, "-record", "-unchecked"].map(t => `${BackupChecksTests.NEWER}${t}`);
+    Assert.areEqual([".backup-guard", other, `${other}-record`, ...left].join(), (await readdir(folder.path)).sort().join());
+    Assert.isTrue(settings.diagnostics.text.includes(`could not read the record of the backup ${file}, so it keeps that backup`), settings.diagnostics.text);
+  }
+
+  @TestMethod
+  public async checksTheNextBackupWhenAFolderTakesTheRecordsPlace(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync();
+    await using folder = await TemporaryFolderFixture.createAsync();
+    const other = "notes-before-migration-1-20260901T080910Z.sqlite";
+    for (const name of [BackupChecksTests.NEWER, other])
+      await BackupChecksTests.writeAsync(folder.path, name);
+    await mkdir(path.join(folder.path, `${BackupChecksTests.NEWER}-record`));
+    const checks = new BackupChecks(folder.path, settings.processes, settings.diagnostics, BackupChecksTests.failOnDamage, () => Promise.resolve());
+
+    checks.start();
+    await checks.running;
+
+    Assert.isTrue(existsSync(path.join(folder.path, `${BackupChecksTests.NEWER}-record`)));
+    Assert.isTrue(existsSync(path.join(folder.path, `${BackupChecksTests.NEWER}-unchecked`)));
+    Assert.isTrue(existsSync(path.join(folder.path, `${other}-record`)));
+    Assert.isFalse(existsSync(path.join(folder.path, `${other}-unchecked`)));
   }
 
   @TestMethod

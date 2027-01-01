@@ -168,6 +168,6 @@ export class HeldTerminalEnderTests {
   }
 
   private static hold(handle: PseudoTerminalHandleFixture): HeldTerminal {
-    return new HeldTerminal(new HeldTerminalName("notes", "shell-1"), "/bin/sh", handle, 80, 24, "/copies/notes", "linux", 1, new Date(), () => true);
+    return new HeldTerminal(new HeldTerminalName("notes", "shell-1"), "/bin/sh", handle, 80, 24, "linux", 1, new Date(), () => true);
   }
 }

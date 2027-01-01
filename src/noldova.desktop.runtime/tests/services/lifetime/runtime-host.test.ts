@@ -605,6 +605,7 @@ export class RuntimeHostTests {
 
   @TestMethod
   @TestData("checked", 0)
+  @TestData("beside one whose record cannot be read", 0)
   @TestData("missing", 0)
   @TestData("unreadable", 1)
   public postsOneNoticeAndOneLogLineWhenARunningModuleMeetsDamageInItsDatabase(backups: string, failures: number): Promise<void> {
@@ -619,22 +620,35 @@ export class RuntimeHostTests {
       await writeFile(backup, "checked");
       await BackupRecord.writeAsync(backup, new TextOutputFixture());
       await writeFile(`${backup}-days`, RuntimeHostTests.SIX_DAYS);
-      const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RuntimeHostTests.createDamageReadingPart(folder, backups))]);
+      const other = path.join(folder, "notes-before-update-20260801T080910Z.sqlite");
+      const isOtherUnreadable = backups === "beside one whose record cannot be read";
+      if (isOtherUnreadable) {
+        await writeFile(other, "kept");
+        await mkdir(`${other}-record`);
+      }
+      const isKept = isOtherUnreadable || backups === "checked";
+      const declarations = await fixture.writeModulesAsync([
+        new ModuleSourceFixture("notes", RuntimeHostTests.createDamageReadingPart(folder, isKept ? "checked" : backups))
+      ]);
 
       const host = await fixture.startAsync(30_000, declarations);
       host.requestStop("test");
       await host.waitForStopAsync();
 
-      const checked = backups === "checked" ? " A backup that passed its check is ready."
-        : backups === "missing" ? " There is no older backup that passed its check." : String.empty;
+      const missing = backups === "missing" ? " There is no older backup that passed its check." : String.empty;
+      const checked = isKept ? " A backup that passed its check is ready."
+        : backups === "unreadable" ? " The folder with the backups couldn't be read." : missing;
       Assert.areEqual(`desktop.databaseDamaged|notes|notes's database is damaged|Some of its data may be missing or wrong.${checked}`,
         host.notifications.list.notifications.map(t => [t.post.kind.text, t.post.key, t.post.title, t.post.text].join("|")).join("\n"));
       const lines = (await readFile(directory.runtimeLog, "utf8")).split("\n");
       const damaged = lines.filter(t => t.includes(`${path.join("modules", "notes", "notes.sqlite")} is damaged: database disk image is malformed (SQLite code 11).`));
       Assert.areEqual(1, damaged.length, lines.join("\n"));
-      Assert.isTrue(damaged[0]?.endsWith(backups === "checked" ? `${path.basename(backup)}.` : `(SQLite code 11).${checked}`) ?? false, damaged[0]);
+      Assert.isTrue(damaged[0]?.endsWith(isKept ? `${path.basename(backup)}.` : `(SQLite code 11).${missing}`) ?? false, damaged[0]);
+      Assert.areEqual(isOtherUnreadable, lines.some(t =>
+        t.includes("could not read the record of the backup ") && t.includes(`${path.basename(other)}, so it keeps that backup`)));
+      Assert.areEqual(isOtherUnreadable, existsSync(other));
       Assert.areEqual(failures, lines.filter(t => t.includes("The runtime could not look for a checked backup in ")).length);
-      Assert.areEqual(backups === "checked", existsSync(backup));
+      Assert.areEqual(isKept, existsSync(backup));
       Assert.isFalse(existsSync(`${backup}-days`));
     });
   }
@@ -868,9 +882,9 @@ export class RuntimeHostTests {
             seen.push("unfinished true");
           return removeLeftoversAsync(folder, diagnostics);
         }),
-        mock.method(BackupRetention, "removeDailyAsync", (file: string, diagnostics: Writable) => {
+        mock.method(BackupRetention, "removeDailyAsync", (file: string, hasCheckedSuccessor: boolean, diagnostics: Writable) => {
           seen.push(`older ${String(isTurn)}`);
-          return removeDailyAsync(file, diagnostics);
+          return removeDailyAsync(file, hasCheckedSuccessor, diagnostics);
         }),
         mock.method(BackupRetention, "removeUnneededAsync", (file: string, days: number, diagnostics: Writable) => {
           seen.push(`unneeded ${String(isTurn)}`);
@@ -2078,6 +2092,34 @@ export class RuntimeHostTests {
   }
 
   @TestMethod
+  public tellsAWindowAsNewThatNoTerminalOpenedBeforeItWasThere(): Promise<void> {
+    return RuntimeHostFixture.runAsync(async fixture => {
+      const file = fixture.dataDirectory.terminalHostFile;
+      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      await writeFile(file, "mine");
+      const part = new ModuleSourceFixture("clock", RuntimeHostTests.createLastingTerminalPart(fixture.dataDirectory.root));
+      const host = await fixture.startAsync(30_000, await fixture.writeModulesAsync([part], [], [], [], ["clock"]));
+      await WaitFixture.untilAsync(() => host.notifications.list.notifications.length > 0, 30_000, 1);
+      const { connection } = await fixture.handshakeAsync("main", RuntimeBuild.identity);
+      const readAsync = async (id: string, window?: number): Promise<NotificationState> => {
+        connection.sendMessages(new Request(id, ShellMethods.notifications, new NotificationsQuery("laptop").toJson(), undefined, window));
+        return NotificationState.fromJson((await connection.readAnswerAsync(id)).payload);
+      };
+      await readAsync("main:1");
+      const tray = host.notifications.list.notifications.length;
+      const first = await readAsync("main:2", 1);
+      await WaitFixture.untilAsync(() => host.notifications.list.notifications.length > 1, 30_000, 1);
+      const [told, ...others] = host.notifications.list.notifications;
+
+      Assert.areEqual("clock.alarm: refused: TerminalHostNameTakenException", first.notifications.map(t => `${t.post.kind.text}: ${t.post.title} ${t.post.text ?? String.empty}`.trimEnd()).join("|"));
+      Assert.areEqual("1 1 1", [tray, first.notifications.length, others.length].join(" "));
+      Assert.areEqual("desktop.terminalsUnavailable: Terminals can't be opened", `${String(told?.post.kind.text)}: ${String(told?.post.title)}`);
+      Assert.isTrue((told?.sequence ?? 0) > first.sequence);
+      Assert.areEqual("mine", await readFile(file, "utf8"));
+    });
+  }
+
+  @TestMethod
   public refusesToStartWithUnreadableDeclarations(): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const declarations = path.join(fixture.root, "declarations.json");
@@ -2199,6 +2241,26 @@ export class RuntimeHostTests {
       "  ];",
       String.empty,
       "  async activateAsync() {",
+      "  }",
+      String.empty,
+      "  async deactivateAsync() {",
+      "  }",
+      "}",
+      String.empty
+    ].join("\n");
+  }
+
+  private static createLastingTerminalPart(folder: string): string {
+    return [
+      `import { NotificationPost, QualifiedName } from ${JSON.stringify(import.meta.resolve("@noldova/desktop.protocol"))};`,
+      `import { LastingPseudoTerminalOptions, PseudoTerminalRequest } from ${JSON.stringify(import.meta.resolve("@noldova/desktop.runtime"))};`,
+      String.empty,
+      "export class RuntimePart {",
+      "  async activateAsync(context) {",
+      "    const lasting = new LastingPseudoTerminalOptions(\"shell\", import.meta.url);",
+      `    const request = new PseudoTerminalRequest({ spawn: () => undefined }, process.execPath, [], ${JSON.stringify(folder)}, 80, 24, {}, { lasting });`,
+      "    const outcome = await context.startPseudoTerminalAsync(request).then(() => \"opened\", t => `refused: ${t.cause?.name ?? t.name}`);",
+      "    context.postNotification(new NotificationPost(QualifiedName.parse(\"clock.alarm\"), null, outcome, null, \"Success\", null, [], null));",
       "  }",
       String.empty,
       "  async deactivateAsync() {",

@@ -48,6 +48,7 @@ export class FakeRuntimePartContextTests {
     startProcessAsync: ["answered", t => t.startProcessAsync(new ProcessRequest("git", ["status"], FakeRuntimePartContextTests.FOLDER))],
     startPseudoTerminalAsync: ["answered", t => t.startPseudoTerminalAsync(new PseudoTerminalRequest(new PseudoTerminalLibraryFixture(), "bash", [], FakeRuntimePartContextTests.FOLDER, 80, 24, {}))],
     listLastingPseudoTerminalsAsync: ["answered", t => t.listLastingPseudoTerminalsAsync()],
+    readLastingPseudoTerminalsAsync: ["answered", t => t.readLastingPseudoTerminalsAsync()],
     readLastingPseudoTerminalHostAsync: ["answered", t => t.readLastingPseudoTerminalHostAsync()],
     attachPseudoTerminalAsync: ["answered", t => t.attachPseudoTerminalAsync("shell-1")],
     forgetPseudoTerminalAsync: ["answered", t => t.forgetPseudoTerminalAsync("shell-1")],

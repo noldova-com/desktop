@@ -357,6 +357,8 @@ export class Resources {
   public static readonly databaseNotRestoredMember: string = "databaseNotRestored";
   public static readonly permissionNotSavedMember: string = "permissionNotSaved";
   public static readonly otherTerminalsMember: string = "otherTerminals";
+  public static readonly olderTerminalsMember: string = "olderTerminals";
+  public static readonly terminalsUnavailableMember: string = "terminalsUnavailable";
   public static readonly settingNotSavedMember: string = "settingNotSaved";
   public static readonly optionsField: string = "options";
   public static readonly dynamicField: string = "dynamic";
@@ -512,6 +514,9 @@ export class Resources {
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
   public static readonly isAppPortField: string = "isAppPort";
+  public static readonly certificateField: string = "certificate";
+  public static readonly isStrictField: string = "isStrict";
+  public static readonly isUntrustedField: string = "isUntrusted";
   public static readonly loadField: string = "load";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly formField: string = "form";

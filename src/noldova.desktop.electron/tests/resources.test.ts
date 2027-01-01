@@ -44,6 +44,11 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public formatsTheAddressThatChecksForAStrictSiteWithoutSecurity(): void {
+    Assert.areEqual("http://router.example/check-1", Resources.formatStrictCheck("router.example", "check-1"));
+  }
+
+  @TestMethod
   public formatsASubdomainSuffixWithALeadingDot(): void {
     Assert.areEqual(".example.org", Resources.formatSubdomainSuffix("example.org"));
   }

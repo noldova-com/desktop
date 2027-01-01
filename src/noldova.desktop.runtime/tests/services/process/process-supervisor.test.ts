@@ -34,7 +34,6 @@ import { NativeAddon } from "../../../src/services/native/native-addon.js";
 import { HeldTerminalEnder } from "../../../src/services/terminal-host/held-terminal-ender.js";
 import { HeldTerminals } from "../../../src/services/terminal-host/held-terminals.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
-import { LibraryCopy } from "../../../src/models/library-copy.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
 import { ProcessKillFixture } from "../../fixtures/process-kill.fixture.js";
@@ -714,7 +713,7 @@ export class NodePtyTerminalsTests {
     const request = new PseudoTerminalRequest(library, program, ["printed"], folder.path, 80, 24, environment);
     const terminal = await processes.startPseudoTerminalAsync(ProcessSupervisorFixture.MODULE, request);
     const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "short");
-    const held = NodePtyTerminalsTests.heldIn(folder.path, library);
+    const held = NodePtyTerminalsTests.held(library);
     try {
       await held.startAsync(new HeldTerminalStart(name, "file:///unused", program, ["held"], null, 80, 24, folder.path, environment, false), 1);
       const exit = await terminal.exited;
@@ -737,7 +736,7 @@ export class NodePtyTerminalsTests {
     await using settings = await SettingsFixture.createAsync();
     await using folder = await TemporaryFolderFixture.createAsync();
     const processes = ProcessSupervisorFixture.create(settings);
-    const held = NodePtyTerminalsTests.heldIn(folder.path, pty);
+    const held = NodePtyTerminalsTests.held(pty);
     const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "many");
     const program = "/bin/sh";
     const environment = NodePtyTerminalsTests.ENVIRONMENT;
@@ -772,7 +771,7 @@ export class NodePtyTerminalsTests {
     const processes = ProcessSupervisorFixture.create(settings);
     const diagnostics = new TextOutputFixture();
     const library = new PseudoTerminalLibraryFixture();
-    const held = NodePtyTerminalsTests.heldIn(folder.path, library, diagnostics);
+    const held = NodePtyTerminalsTests.held(library, diagnostics);
     const name = new HeldTerminalName(ProcessSupervisorFixture.MODULE, "direct");
     const program = process.execPath;
     const args = [ProgramFixture.file, ProgramFixture.EXIT, "17"];
@@ -801,8 +800,8 @@ export class NodePtyTerminalsTests {
     }
   }
 
-  private static heldIn(folder: string, library: IPseudoTerminalLibrary, diagnostics: TextOutputFixture = new TextOutputFixture()): HeldTerminals {
-    return new HeldTerminals({ acquireAsync: async () => new LibraryCopy(folder, library), releaseAsync: async () => undefined },
+  private static held(library: IPseudoTerminalLibrary, diagnostics: TextOutputFixture = new TextOutputFixture()): HeldTerminals {
+    return new HeldTerminals({ loadAsync: async () => library },
       process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, new ProcessSettings(300, 2_000), diagnostics));
   }
 

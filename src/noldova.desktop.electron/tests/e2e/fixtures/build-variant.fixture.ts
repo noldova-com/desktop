@@ -38,6 +38,11 @@ export class BuildVariantFixture {
     }
   }
 
+  public static async changeProductAndDeclarationsAsync(changeProduct: (text: string) => string, changeDeclarations: (text: string) => string): Promise<void> {
+    await BuildVariantFixture.changeProductAsync(changeProduct);
+    await BuildVariantFixture.changeBuiltAsync(BuildVariantFixture.DECLARATIONS_SEGMENTS, BuildVariantFixture.DECLARATIONS_FILE, changeDeclarations);
+  }
+
   public static changeDeclarationsAsync(change: (text: string) => string): Promise<void> {
     return BuildVariantFixture.changeFileAsync(BuildVariantFixture.DECLARATIONS_SEGMENTS, BuildVariantFixture.DECLARATIONS_FILE, change);
   }
@@ -59,6 +64,10 @@ export class BuildVariantFixture {
 
   private static async changeFileAsync(segments: readonly string[], kept: string, change: (text: string) => string): Promise<void> {
     await BuildVariantFixture.restoreAsync();
+    await BuildVariantFixture.changeBuiltAsync(segments, kept, change);
+  }
+
+  private static async changeBuiltAsync(segments: readonly string[], kept: string, change: (text: string) => string): Promise<void> {
     const built = path.join(BuildVariantFixture.BUILD_FOLDER, ...segments);
     const text = await readFile(built, "utf8");
     await mkdir(BuildVariantFixture.SWAPPED_FOLDER, { recursive: true });

@@ -370,9 +370,14 @@ describe("SettingsComponent", () => {
     });
   }
 
-  for (const [definition, first, second, typed] of [[SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm:ss"], [SettingsFixture.panelSize, "14", "15", "16"]] as const) {
+  for (const [definition, first, second, typed] of [
+    [SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm:ss"],
+    [SettingsFixture.timeFormat, "HH:mm", "H:mm", "HH:mm"],
+    [SettingsFixture.panelSize, "14", "15", "16"],
+    [SettingsFixture.panelSize, "14", "15", "14"]
+  ] as const) {
     for (const fails of [true, false]) {
-      it(`keeps typing in ${definition.title} across two saves when the second ${fails ? "fails" : "succeeds"}`, async () => {
+      it(`keeps ${typed} typed in ${definition.title} across two saves when the second ${fails ? "fails" : "succeeds"}`, async () => {
         settings.definitions.set([SettingsFixture.timeFormat, SettingsFixture.dateTimeFormat, ...SettingsFixture.all]);
         render();
         if (definition === SettingsFixture.panelSize)
@@ -408,6 +413,102 @@ describe("SettingsComponent", () => {
         expect([between, field.value]).toEqual([typed, typed]);
       });
     }
+  }
+
+  for (const [name, query, refused, accepted, stored, external] of [
+    ["desktop.panelSize", "Interface text size", "99", "14", "13", 15],
+    ["clock.sites", "Sites", "git hub.com", "github.com", "example.org", "example.net"]
+  ] as const) {
+    const openAsync = async (): Promise<HTMLInputElement> => {
+      await renderSitesAsync("example.org");
+      await searchAsync(query);
+      const field = DomFixture.oneOf(element(), `[data-setting='${name}'] input`, HTMLInputElement);
+      field.focus();
+      field.select();
+      return field;
+    };
+
+    it(`checks a refused ${name} again after typing back the same text and leaving`, async () => {
+      const field = await openAsync();
+      await userEvent.keyboard(refused + "{Tab}");
+      fixture.detectChanges();
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      field.focus();
+      await userEvent.keyboard("{End}{Backspace}" + refused.slice(-1) + "{Tab}");
+      fixture.detectChanges();
+
+      expect([field.value, field.getAttribute("aria-invalid")]).toEqual([refused, "true"]);
+    });
+
+    it(`retries a failed ${name} once with Enter and does not save again on blur`, async () => {
+      await openAsync();
+      settings.failure = new Error("The disk is full.");
+      await userEvent.keyboard(accepted + "{Enter}");
+      await vi.waitFor(() => expect(errors).toHaveLength(1));
+      settings.failure = null;
+      settings.held = Promise.resolve();
+      await userEvent.keyboard("{Enter}");
+      await vi.waitFor(() => expect(String(settings.values().get(name))).toBe(accepted));
+      await userEvent.keyboard("{Tab}");
+      await fixture.whenStable();
+
+      expect(settings.calls).toHaveLength(2);
+    });
+
+    it(`keeps the draft when Enter is pressed again while a ${name} save is pending`, async () => {
+      const field = await openAsync();
+      const failure = new Error("The disk is full.");
+      let fail = (): void => undefined;
+      settings.held = new Promise<void>((_resolve, reject) => fail = () => reject(failure));
+      await userEvent.keyboard(accepted + "{Enter}");
+      await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+      await userEvent.keyboard("{Enter}{Tab}");
+      fail();
+      await vi.waitFor(() => expect(errors).toEqual([failure]));
+      fixture.detectChanges();
+
+      expect([field.value, field.getAttribute("aria-invalid"), settings.calls.length]).toEqual([accepted, "true", 1]);
+    });
+
+    for (const key of ["Tab", "Enter"]) {
+      for (const fails of [true, false]) {
+        it(`keeps a retyped ${name} with ${key} until its one save ${fails ? "fails" : "succeeds"}`, async () => {
+          const field = await openAsync();
+          const failure = new Error("The disk is full.");
+          let finish = (): void => undefined;
+          settings.held = new Promise<void>((resolve, reject) => {
+            finish = () => fails ? reject(failure) : resolve();
+          });
+          await userEvent.keyboard(accepted + "{Enter}");
+          await vi.waitFor(() => expect(settings.calls).toHaveLength(1));
+          await userEvent.keyboard("{End}{Backspace}" + accepted.slice(-1) + `{${key}}`);
+          finish();
+          if (fails)
+            await vi.waitFor(() => expect(errors).toEqual([failure]));
+          else {
+            await vi.waitFor(() => expect(String(settings.values().get(name))).toBe(accepted));
+            settings.values.update(t => new Map([...t, [name, external]]));
+          }
+          fixture.detectChanges();
+
+          expect([field.value, field.getAttribute("aria-invalid"), settings.calls.length]).toEqual(
+            [fails ? accepted : String(external), fails ? "true" : null, 1]);
+        });
+      }
+    }
+
+    it(`shows later changes after typing back the stored ${name}`, async () => {
+      const field = await openAsync();
+      expect(field.value).toBe(stored);
+      await userEvent.keyboard(accepted);
+      field.select();
+      await userEvent.keyboard(stored + "{Tab}");
+      fixture.detectChanges();
+      settings.values.update(t => new Map([...t, [name, external]]));
+      fixture.detectChanges();
+
+      expect(field.value).toBe(String(external));
+    });
   }
 
   it("keeps the draft and its save error until a retry succeeds", async () => {
@@ -1062,6 +1163,22 @@ describe("SettingsComponent", () => {
     expect(waiting).toBe("90");
     expect(settings.calls).toEqual(["set desktop.windowOpacity 95", "set desktop.windowOpacity 90", "set desktop.windowOpacity 85"]);
     expect(thumb.getAttribute("aria-valuenow")).toBe("85");
+  });
+
+  it("clears an unfinished number when choosing Unlimited", async () => {
+    settings.definitions.set([SettingsFixture.define("chat.depth", "Depth", "How deep work goes.", SettingType.number(2, 100, 1, false, true), 3, "Chat", "Replies")]);
+    const host = render();
+    await page.getByRole("treeitem", { name: "Chat", exact: true }).click();
+    const field = DomFixture.oneOf(host, "[data-setting='chat.depth'] input[type=number]", HTMLInputElement);
+    field.focus();
+    field.select();
+    await userEvent.keyboard("14e");
+    expect(field.validity.badInput).toBe(true);
+    settings.held = Promise.resolve();
+    await page.getByRole("checkbox", { name: "Unlimited Depth" }).click();
+    fixture.detectChanges();
+
+    expect([field.disabled, field.value, field.validity.badInput]).toEqual([true, String.empty, false]);
   });
 
   it("shows Unlimited while saving null and restores the saved number when the save fails", async () => {

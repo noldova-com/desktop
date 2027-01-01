@@ -150,7 +150,8 @@ export class BackupChecks {
   private async checkAsync(backup: UncheckedBackup): Promise<void> {
     const file = path.join(this.folder, backup.name);
     const status = await lstat(file, { bigint: true });
-    const result = await BackupRecord.matchesAsync(file, status) ? Resources.integrityOk : await this.readResultAsync(file, Resources.formatBackupCheckUnfinished);
+    const record = await BackupRecord.readAsync(file);
+    const result = record.matches(status) ? Resources.integrityOk : await this.readResultAsync(file, Resources.formatBackupCheckUnfinished);
     if (!Object.isNull(result))
       await this.takeTurnAsync(() => this.finishAsync(backup, file, status, result));
   }
@@ -191,11 +192,21 @@ export class BackupChecks {
   }
 
   private async recordAsync(file: string, status: BigIntStats): Promise<boolean> {
-    if (await BackupRecord.matchesAsync(file, status))
+    const existing = await BackupRecord.readAsync(file);
+    if (existing.isUnreadable) {
+      existing.tellProblem(this.diagnostics);
+      return false;
+    }
+    if (existing.matches(status))
       return true;
     await BackupRecord.writeAsync(file, this.diagnostics, status);
     const current = await lstat(file, { bigint: true });
-    if (await BackupRecord.matchesAsync(file, current))
+    const written = await BackupRecord.readAsync(file);
+    if (written.isUnreadable) {
+      written.tellProblem(this.diagnostics);
+      return false;
+    }
+    if (written.matches(current))
       return true;
     if (!BackupRecord.areSame(status, current))
       this.diagnostics.write(Resources.formatBackupChangedDuringCheck(file));

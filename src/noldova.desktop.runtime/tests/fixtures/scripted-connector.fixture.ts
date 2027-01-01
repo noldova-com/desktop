@@ -16,6 +16,8 @@ export class ScriptedConnectorFixture implements ITerminalHostConnector {
   private readonly connect: (listener: IRuntimeClientListener) => Promise<RuntimeClient>;
   private readonly find: (listener: IRuntimeClientListener) => Promise<RuntimeClient | null>;
 
+  public hasOtherHostsAsync?: () => Promise<boolean> = () => Promise.resolve(false);
+
   public constructor(connect: (listener: IRuntimeClientListener) => Promise<RuntimeClient>, find: (listener: IRuntimeClientListener) => Promise<RuntimeClient | null>) {
     this.connect = connect;
     this.find = find;

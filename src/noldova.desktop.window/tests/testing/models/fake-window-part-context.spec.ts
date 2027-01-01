@@ -66,6 +66,7 @@ const MEMBERS: Readonly<Record<keyof IWindowPartContext, FakeMember<IWindowPartC
     NotificationSeverity.Info, null, [], null))),
   openDocument: FakeMember.told(t => t.openDocument("notes.note", "1", "Plan")),
   keepDocument: FakeMember.told(t => t.keepDocument("notes.note", "1")),
+  prepareDocument: FakeMember.told(t => t.prepareDocument("notes.note", "1")),
   closeDocument: FakeMember.told(t => t.closeDocument("notes.note", "1")),
   forgetDocument: FakeMember.told(t => t.forgetDocument("notes.note", "1")),
   updateDocument: FakeMember.told(t => t.updateDocument("notes.note", "1", { title: "Plan" })),
