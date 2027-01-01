@@ -62,7 +62,7 @@ test.describe("a dock with Auto-hide", () => {
     await window.evaluate(RECORD_EDGE);
     for (const isOn of [true, false, true]) {
       if (isOn)
-        await dock.getByRole("button", { name: "Panel actions" }).click();
+        await dock.getByRole("tab").first().click({ button: "right" });
       else
         await strip.click({ button: "right" });
       await window.evaluate("void globalThis.edges.splice(0)");
@@ -127,7 +127,7 @@ test.describe("a dock with Auto-hide", () => {
     const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first();
     await using menus = await WebViewMenuFixture.openAsync(mainProcess, "Open the inspecting page");
     expect(await menus.readAsync("document.title")).toBe("Menus");
-    await dock.getByRole("button", { name: "Panel actions" }).click();
+    await dock.getByRole("tab").first().click({ button: "right" });
     await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
     await expect(dock).toHaveCount(0);
     const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
