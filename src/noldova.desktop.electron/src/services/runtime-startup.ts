@@ -16,6 +16,7 @@ import {
   ConnectionException,
   EndpointRefusedException,
   type IRuntimeClientListener,
+  KeyFolderNotPrivateException,
   LaunchException,
   LaunchLimitReachedException,
   type LeftoverRuntime,
@@ -44,8 +45,10 @@ export class RuntimeStartup {
   private readonly now: () => number;
   private readonly wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly updates: IUpdateHost;
+  private readonly showFolder: (folder: string) => void;
   private readonly closing: AbortController = new AbortController();
   private state: StartupState = StartupState.connecting();
+  private updateAttempt: number = 0;
   private beforeUpdate: StartupState = StartupState.ready();
   private connectionValue: IRuntimeConnection | null = null;
   private listener: IRuntimeClientListener | null = null;
@@ -67,7 +70,8 @@ export class RuntimeStartup {
     log: (message: string) => void,
     now: () => number,
     wait: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    updates: IUpdateHost) {
+    updates: IUpdateHost,
+    showFolder: (folder: string) => void = () => undefined) {
     this.launcher = launcher;
     this.publish = publish;
     this.handOver = handOver;
@@ -77,6 +81,7 @@ export class RuntimeStartup {
     this.now = now;
     this.wait = wait;
     this.updates = updates;
+    this.showFolder = showFolder;
   }
 
   public get current(): StartupState {
@@ -103,6 +108,8 @@ export class RuntimeStartup {
       await this.endLeftoverAsync(this.leftover);
     else if (action === Resources.cancelAction && kind === StartupStateKind.LeftoverRuntime)
       this.updates.quit();
+    else if (action === Resources.showFolderAction && (kind === StartupStateKind.KeyFolderNotPrivate || kind === StartupStateKind.KeyFolderOfAnotherAccount))
+      this.state.details.forEach(t => this.showFolder(t));
     else if (action === Resources.retryAction && kind === StartupStateKind.Failed) {
       this.unstableEnds = 0;
       await this.attachAsync(StopPolicy.IfIdle);
@@ -289,6 +296,10 @@ export class RuntimeStartup {
       this.log(Resources.formatRuntimeNotStarted(error.message));
       this.showLeftover(error.leftover);
     }
+    else if (error instanceof KeyFolderNotPrivateException) {
+      this.log(Resources.formatKeyFolderRefused(error.message, error.reason));
+      this.update(StartupState.keyFolderNotPrivate(error.folder, error.isOfAnotherAccount));
+    }
     else if (error instanceof LaunchException || error instanceof ConnectionException || error instanceof EndpointRefusedException || error instanceof PeerAccountException) {
       this.log(Resources.formatRuntimeNotStarted(error.message));
       this.update(StartupState.failed(error.message));
@@ -328,6 +339,8 @@ export class RuntimeStartup {
   }
 
   private receive(event: Event): void {
+    if (event.name.equals(ShellEvents.updating) || event.name.equals(ShellEvents.updateEnded))
+      this.updateAttempt++;
     if (event.name.equals(ShellEvents.updating))
       void this.freezeAsync(this.connectionValue);
     else if (event.name.equals(ShellEvents.updateEnded) && this.state.kind === StartupStateKind.Updating && !Object.isNull(this.connectionValue))
@@ -338,15 +351,18 @@ export class RuntimeStartup {
   private async freezeAsync(connection: IRuntimeConnection | null): Promise<void> {
     if (Object.isNull(connection))
       return;
+    const attempt = this.updateAttempt;
     if (this.state.kind !== StartupStateKind.Updating)
       this.beforeUpdate = this.state;
     this.update(StartupState.updating(String.empty));
     const barrier = await this.updates.readBarrierAsync().catch(() => null);
-    if (this.state.kind !== StartupStateKind.Updating)
+    if (this.state.kind !== StartupStateKind.Updating || attempt !== this.updateAttempt)
       return;
     if (!Object.isNull(barrier))
       this.update(StartupState.updating(barrier.version));
     const saved = new UpdateSaved(this.updates.processId, await this.updates.saveAsync());
+    if (attempt !== this.updateAttempt)
+      return this.log(Resources.updateEndedBeforeSaved);
     await connection.callAsync(ShellMethods.updateSaved, saved.toJson())
       .catch((error: unknown) => this.log(Resources.formatUpdateSavedUnsent(String(error))));
   }

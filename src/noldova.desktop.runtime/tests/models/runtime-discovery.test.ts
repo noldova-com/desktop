@@ -42,6 +42,18 @@ export class RuntimeDiscoveryTests {
   }
 
   @TestMethod
+  public namesThePlaceOfATerminalHostAndTakesNoBlankOne(): void {
+    const discovery = new RuntimeDiscovery("tcp://127.0.0.1:1", "token", 12, "/usr/bin/node", "0.0.1", 3, "build", "/data/discovery/terminal-host.sock");
+    const json = discovery.toJson();
+
+    Assert.areEqual("/data/discovery/terminal-host.sock", json.place);
+    Assert.areEqual("/data/discovery/terminal-host.sock", RuntimeDiscovery.fromJson(json).place);
+    Assert.isNull(RuntimeDiscovery.fromJson(JSON.parse(JSON.stringify({ ...json, place: undefined }))).place);
+    Assert.areEqual("place", Assert.throws(() => RuntimeDiscovery.fromJson({ ...json, place: 1 }), DiscoveryFieldInvalidException).field);
+    Assert.throws(() => new RuntimeDiscovery("endpoint", "token", 1, "node", "0.0.1", 1, "build", " "), ArgumentException);
+  }
+
+  @TestMethod
   public readsItsOwnJsonBack(): void {
     const discovery = new RuntimeDiscovery("/tmp/noldova-desktop.sock", "token", 12, "/usr/bin/node", "0.0.1", 3, "build");
 

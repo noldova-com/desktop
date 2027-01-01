@@ -2420,6 +2420,120 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async opensAPageWhoseCertificateIsNotTrustedForThePersonInAnAppWithoutAgentsUntilTheChoicesAreCleared(): Promise<void> {
+    const [electron, launcher, connection] = await this.startWithoutAgentsAsync(false);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const openAsync = (module: string, view: string, question: unknown): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewUntrustedOpen", MainProcessStartFixture.trustedEvent("linux"), module, view, question));
+    const meetAsync = (): Promise<boolean> => WebViewHostTests.meetCertificateAsync(contents);
+
+    const first = await meetAsync();
+    const refused = [await openAsync("notes", "1", "1"), await openAsync("browser", "9", "1"), await openAsync("browser", "1", "7")];
+    const isTaken = await openAsync("browser", "1", "1");
+    const second = await meetAsync();
+    await this.commandAsync(launcher, connection, WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["SiteData"] });
+    const afterSites = await meetAsync();
+    await this.commandAsync(launcher, connection, WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["Permissions"] });
+    const afterPermissions = await meetAsync();
+
+    Assert.areEqual("false,false,false,false,true,true,true,false", [first, ...refused, isTaken, second, afterSites, afterPermissions].join(","));
+  }
+
+  @TestMethod
+  @TestData("the profile's permissions", "all")
+  @TestData("the module's choices for every site", "every site")
+  @TestData("the module's choices for the site", "site")
+  public async keepsTheOpenedSitesOfEachProfileApartAndClosesTheConnectionsOfTheClearedOne(_name: string, way: string): Promise<void> {
+    const [electron, launcher, connection] = await this.startWithoutAgentsAsync(false, new FakeRuntimeConnection(), WebViewDeclaration.fromJson({ permissions: ["Camera"] }));
+    await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, "workspace-2");
+    const [first, second] = [WebViewHostTests.view(electron, 0).contents, WebViewHostTests.view(electron, 1).contents];
+    const sessions = ["workspace-1", "workspace-2"].map(t => electron.webViews.session(`persist:browser.${t}`));
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const openAsync = (view: string): Promise<unknown> => Promise.resolve(electron.ipcMain.invoke("desktop:webViewUntrustedOpen", event, "browser", view, "1"));
+    const clearAsync = async (origin: string | null): Promise<unknown> => electron.ipcMain.invoke("desktop:webViewPermissionsClear", event, "browser", "workspace-1", origin);
+    const meetBothAsync = async (): Promise<string> => [await WebViewHostTests.meetCertificateAsync(first), await WebViewHostTests.meetCertificateAsync(second)].join(",");
+    const readCloses = (): string => sessions.map(t => t.connectionCloses).join(",");
+
+    await clearAsync(null);
+    const before = [await WebViewHostTests.meetCertificateAsync(first), await openAsync("1"), await meetBothAsync(), await openAsync("2"), await meetBothAsync()].join(" ");
+    await clearAsync("https://other.example");
+    const kept = `${await meetBothAsync()} ${readCloses()}`;
+    if (way === "all")
+      await this.commandAsync(launcher, connection, WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["Permissions"] });
+    else
+      await clearAsync(way === "site" ? "https://printer.example" : null);
+
+    Assert.areEqual("false true true,false true true,true", before);
+    Assert.areEqual("true,true 0,0", kept);
+    Assert.areEqual("false,true 1,0", `${await meetBothAsync()} ${readCloses()}`);
+  }
+
+  @TestMethod
+  public async saysThatAClearIsNotDoneWhenTheConnectionsToAnOpenedSiteStayOpenAndClosesThemTheNextTime(): Promise<void> {
+    const [electron] = await this.startWithoutAgentsAsync(false, new FakeRuntimeConnection(), WebViewDeclaration.fromJson({ permissions: ["Camera"] }));
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    const clearAsync = async (): Promise<unknown> => electron.ipcMain.invoke("desktop:webViewPermissionsClear", event, "browser", "workspace-1", null);
+    await WebViewHostTests.meetCertificateAsync(contents);
+    await electron.ipcMain.invoke("desktop:webViewUntrustedOpen", event, "browser", "1", "1");
+    const held = Promise.withResolvers<void>();
+    session.clearHold = held.promise;
+
+    let isAnswered = false;
+    const clearing = clearAsync().finally(() => {
+      isAnswered = true;
+    });
+    await Condition.waitAsync(() => session.connectionCloses === 1);
+    await setImmediate();
+    const isEarly = isAnswered;
+    held.resolve();
+    const isDone = await clearing;
+    session.clearFailure = new ProfileNotClearedException();
+    const isFailed = await clearAsync();
+    session.clearFailure = null;
+
+    Assert.areEqual("false,true,false,true", [isEarly, isDone, isFailed, await clearAsync()].join(","));
+    Assert.areEqual(3, session.connectionCloses);
+  }
+
+  @TestMethod
+  public async refusesARequestOfAnotherSiteToASiteThePersonOpenedThoughItsCertificateIsNotTrusted(): Promise<void> {
+    const [electron] = await this.startWithoutAgentsAsync(false);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("printer.example", ["93.184.216.34"]);
+    const askAsync = async (page: string): Promise<boolean> => session.requestAsync({ id: 1, url: "https://printer.example/a.svg", webContentsId: contents.id, resourceType: "image",
+      frame: new FakeWebViewFrame(1, String.empty, null, page) });
+
+    const before = await askAsync("https://other.example/");
+    await WebViewHostTests.meetCertificateAsync(contents);
+    await electron.ipcMain.invoke("desktop:webViewUntrustedOpen", MainProcessStartFixture.trustedEvent("linux"), "browser", "1", "1");
+
+    Assert.areEqual("true,false,true", [before, await askAsync("https://other.example/"), await askAsync("https://printer.example/panel")].join(","));
+  }
+
+  @TestMethod
+  @TestData("another site's page", "https://other.example/", "false,false")
+  @TestData("the site's own page", "https://printer.example/panel", "true,true")
+  public async asksTheCertificateRuleAgainBeforeARequestThatWaitedIsSent(_name: string, page: string, expected: string): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const read = Promise.withResolvers<Response>();
+    connection.deferred.set("desktop.readWebViewBlockedPorts", () => read.promise);
+    const [electron] = await this.startWithoutAgentsAsync(false, connection);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const request = { id: 1, url: "https://printer.example/a.svg", webContentsId: contents.id, resourceType: "image", frame: new FakeWebViewFrame(1, String.empty, null, page) };
+
+    const asking = session.requestAsync(request);
+    await WebViewHostTests.meetCertificateAsync(contents);
+    await electron.ipcMain.invoke("desktop:webViewUntrustedOpen", MainProcessStartFixture.trustedEvent("linux"), "browser", "1", "1");
+    read.resolve(Response.success("r", { serial: 1, ports: [4600] }));
+
+    Assert.areEqual(expected, [await asking, await session.sendHeadersAsync(request)].join(","));
+  }
+
+  @TestMethod
   public async holdsNamesAndThisComputersAddressesInAnAppWithoutAgentsUntilTheRuntimeSaysItsPorts(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const read = Promise.withResolvers<Response>();
@@ -6917,10 +7031,22 @@ export class WebViewHostTests {
     return [electron, launcher, connection, process];
   }
 
-  private async startWithoutAgentsAsync(hasAgents: boolean | null, connection: FakeRuntimeConnection = new FakeRuntimeConnection()): Promise<[FakeElectron, FakeRuntimeLauncher, FakeRuntimeConnection]> {
+  private static async meetCertificateAsync(contents: FakeWebViewContents): Promise<boolean> {
+    const answer = Promise.withResolvers<boolean>();
+    contents.prevent("certificate-error", "https://printer.example/", "net::ERR_CERT_AUTHORITY_INVALID", { fingerprint: "A" }, answer.resolve, true);
+    const isTrusted = await answer.promise;
+    if (!isTrusted) {
+      contents.showError("https://printer.example/");
+      contents.emit("did-fail-load", {}, -202, "ERR_CERT_AUTHORITY_INVALID", "https://printer.example/", true, 1, 1);
+    }
+    return isTrusted;
+  }
+
+  private async startWithoutAgentsAsync(hasAgents: boolean | null, connection: FakeRuntimeConnection = new FakeRuntimeConnection(),
+    declaration: WebViewDeclaration = WebViewHostTests.DECLARATION): Promise<[FakeElectron, FakeRuntimeLauncher, FakeRuntimeConnection]> {
     const launcher = new FakeRuntimeLauncher(connection);
     const process = new FakeMainProcessEnvironment("linux");
-    process.webViews = new Map([["browser", WebViewHostTests.DECLARATION]]);
+    process.webViews = new Map([["browser", declaration]]);
     if (Object.isNull(hasAgents))
       Reflect.set(process, "hasAgents", undefined);
     else

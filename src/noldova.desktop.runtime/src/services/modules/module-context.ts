@@ -51,6 +51,7 @@ import type { OwnedProcess } from "../../models/owned-process.js";
 import type { ProcessRequest } from "../../models/process-request.js";
 import type { AttachedPseudoTerminal } from "../../models/attached-pseudo-terminal.js";
 import type { LastingPseudoTerminalHost } from "../../models/lasting-pseudo-terminal-host.js";
+import type { LastingPseudoTerminals } from "../../models/lasting-pseudo-terminals.js";
 import type { LastingPseudoTerminalRecord } from "../../models/lasting-pseudo-terminal-record.js";
 import type { PseudoTerminal } from "../../models/pseudo-terminal.js";
 import type { PseudoTerminalRequest } from "../../models/pseudo-terminal-request.js";
@@ -280,22 +281,28 @@ export class ModuleContext implements IRuntimePartContext, Disposable {
     return this.processes.listLastingPseudoTerminalsAsync(this.declaration.id);
   }
 
+  public readLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminals> {
+    if (this.stopping.signal.aborted)
+      return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
+    return this.processes.readLastingPseudoTerminalsAsync(this.declaration.id);
+  }
+
   public readLastingPseudoTerminalHostAsync(): Promise<LastingPseudoTerminalHost | null> {
     if (this.stopping.signal.aborted)
       return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
     return this.processes.readLastingPseudoTerminalHostAsync();
   }
 
-  public attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal> {
+  public attachPseudoTerminalAsync(key: string, hostId: string | null = null): Promise<AttachedPseudoTerminal> {
     if (this.stopping.signal.aborted)
       return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
-    return this.processes.attachPseudoTerminalAsync(this.declaration.id, key);
+    return this.processes.attachPseudoTerminalAsync(this.declaration.id, key, hostId);
   }
 
-  public forgetPseudoTerminalAsync(key: string): Promise<void> {
+  public forgetPseudoTerminalAsync(key: string, hostId: string | null = null): Promise<void> {
     if (this.stopping.signal.aborted)
       return Promise.reject(new ModuleDeactivatedException(this.declaration.id));
-    return this.processes.forgetPseudoTerminalAsync(this.declaration.id, key);
+    return this.processes.forgetPseudoTerminalAsync(this.declaration.id, key, hostId);
   }
 
   public registerMethod(name: string, handler: IMethodHandler): void {

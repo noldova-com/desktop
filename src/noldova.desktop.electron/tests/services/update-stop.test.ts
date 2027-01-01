@@ -101,6 +101,32 @@ export class UpdateStopTests {
   }
 
   @TestMethod
+  public stopsNothingWhenATerminalHostRunsThatItWouldNotWaitFor(): Promise<void> {
+    return this.runAsync(async (installation, folder) => {
+      const first = await this.recordAsync(installation, folder, "first");
+      const unused = await this.recordAsync(installation, folder, "unused");
+      this.ready(first, [new UpdateProcess(7001, 1500, 1501, "terminal host")]);
+      const asked: string[] = [];
+      let isHandedOff = false;
+      const stop = this.create(installation, t => t === unused, null, undefined, undefined, async (t, processes) => {
+        asked.push(`${t} ${processes.map(u => u.processId).join()}`);
+        if (t === unused)
+          throw new UpdateRefusedException(t, new Failure(FailureCode.Conflict, "A terminal opened."));
+      });
+
+      await Assert.throwsAsync(() => stop.runAsync("0.3.0", async () => {
+        isHandedOff = true;
+        return null;
+      }), UpdateRefusedException);
+
+      Assert.areEqual([`${first} 7001`, `${unused} 7001`].sort().join("|"), asked.sort().join("|"));
+      Assert.areEqual("desktop.work|desktop.update", this.connection(first).calls.join("|"));
+      Assert.isFalse(isHandedOff);
+      Assert.isFalse(existsSync(installation.barrierFile));
+    });
+  }
+
+  @TestMethod
   public cancelsWithNothingChangedWhenThePersonKeepsTheWork(): Promise<void> {
     return this.runAsync(async (installation, folder) => {
       const first = await this.recordAsync(installation, folder, "first");
@@ -1085,7 +1111,8 @@ export class UpdateStopTests {
     isUnused: (dataDirectory: string) => boolean = () => false,
     restart: AppImageRestart | null = null,
     backUpAsync?: (dataDirectory: string) => Promise<unknown>,
-    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>): UpdateStop {
+    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>,
+    requireListedAsync?: (dataDirectory: string, processes: readonly UpdateProcess[]) => Promise<void>): UpdateStop {
     return new UpdateStop(
       installation,
       this.presence,
@@ -1107,7 +1134,8 @@ export class UpdateStopTests {
       restart,
       t => this.lines.push(t),
       backUpAsync,
-      requireSpaceAsync);
+      requireSpaceAsync,
+      requireListedAsync);
   }
 
   private dropAt(method: string, dataDirectory: string, onDrop: () => void = () => undefined): void {

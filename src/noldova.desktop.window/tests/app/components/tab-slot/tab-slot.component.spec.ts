@@ -16,9 +16,12 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { TabSlotComponent } from "../../../../src/app/components/tab-slot/tab-slot.component";
 import { ContentPadding } from "../../../../src/app/enums/content-padding";
+import { PanelEdge } from "../../../../src/app/enums/panel-edge";
 import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { ContributionMatch } from "../../../../src/app/models/contribution-match";
+import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import { Layout } from "../../../../src/app/models/layout/layout";
+import { SplitDropTarget } from "../../../../src/app/models/layout/split-drop-target";
 import type { Tab } from "../../../../src/app/models/layout/tab";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
@@ -123,6 +126,64 @@ describe("TabSlotComponent", () => {
     expect(whileOther).toEqual([slotElement(), true, false, slotElement(), false]);
     expect(fixture.componentInstance.slot()?.content()).toBe(planned);
     expect([planned?.element.inert, other?.element.inert, other?.element.parentElement, field.value, document.activeElement]).toEqual([false, true, slotElement(), "draft", field]);
+  });
+
+  it("makes the asked view of a tab behind the shown one in its slot and leaves the focus where it is, and none for a tab of another group or once its own tab closes", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const views = TestBed.inject(LiveViewService);
+    const other = new DocumentTab("notes.note", "other");
+    const planned = DomFixture.present(fixture.componentInstance.slot()?.content());
+    const field = DomFixture.oneOf(planned.element, "textarea", HTMLTextAreaElement);
+    field.focus();
+    layout.openDocument(other, false, null, false);
+    layout.place(other, new SplitDropTarget(layout.layout().documents.id, PanelEdge.Right));
+
+    views.request(todo);
+    views.request(other);
+    await fixture.whenStable();
+    const keysOf = (): readonly (string | null)[] => [...DomFixture.present(slotElement()).querySelectorAll("[data-tab-content]")].map(t => t.getAttribute("data-tab-content"));
+    const made = [keysOf(), document.activeElement === field, fixture.componentInstance.slot()?.content() === planned, views.requestedTabs()];
+    layout.close(plan);
+    await fixture.whenStable();
+
+    expect(made).toEqual([[plan.key, todo.key], true, true, [other]]);
+    expect(views.requestedTabs()).toEqual([other]);
+  });
+
+  it.each([["shown", true], ["shown", false], ["hidden", true], ["hidden", false]])("never shows the old page of a tab that was %s, closed and opened again behind another at once; asked for: %s", async (place, isAsked) => {
+    const layout = TestBed.inject(LayoutService);
+    const views = TestBed.inject(LiveViewService);
+    const old = DomFixture.present(fixture.componentInstance.slot()?.content());
+    if (place === "hidden") {
+      fixture.componentInstance.tab.set(todo);
+      await fixture.whenStable();
+    }
+
+    layout.close(plan);
+    layout.openDocument(plan, false, null, false);
+    if (isAsked)
+      views.request(plan);
+    fixture.componentInstance.tab.set(todo);
+    await fixture.whenStable();
+    const made = [...DomFixture.present(slotElement()).querySelectorAll(`[data-tab-content="${plan.key}"]`)];
+    fixture.componentInstance.tab.set(plan);
+    await fixture.whenStable();
+    const shown = DomFixture.present(fixture.componentInstance.slot()?.content());
+
+    expect([made.length, made.includes(old.element), old.element.isConnected]).toEqual([isAsked ? 1 : 0, false, false]);
+    expect([shown === old, made.includes(shown.element), shown.isShown(), views.requestedTabs()]).toEqual([false, isAsked, true, []]);
+  });
+
+  it("gives a tab in front that closed and opened again at once a new page", async () => {
+    const layout = TestBed.inject(LayoutService);
+    const old = DomFixture.present(fixture.componentInstance.slot()?.content());
+
+    layout.close(plan);
+    layout.openDocument(plan);
+    await fixture.whenStable();
+    const shown = DomFixture.present(fixture.componentInstance.slot()?.content());
+
+    expect([shown === old, old.element.isConnected, shown.element.parentElement === slotElement(), shown.isShown()]).toEqual([false, false, true, true]);
   });
 
   it("lays the hidden view over the shown one in the same box, out of sight with its checked marks too, taking no pointer and no focus", async () => {

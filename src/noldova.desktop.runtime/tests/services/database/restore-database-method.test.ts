@@ -35,11 +35,18 @@ export class RestoreDatabaseMethodTests {
   private static readonly MADE_AT: string = "2026-10-01T08:00:00.000Z";
 
   @TestMethod
-  public restoresAtTheNextStartWhatAWindowAskedFor(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public restoresAtTheNextStartWhatAWindowAskedForAlsoBesideABackupWhoseRecordCannotBeRead(hasUnreadable: boolean): Promise<void> {
     return RuntimeHostFixture.runAsync(async fixture => {
       const directory = fixture.dataDirectory;
       const declarations = await fixture.writeModulesAsync([new ModuleSourceFixture("notes", RestoreDatabaseMethodTests.createPart(true))]);
       await RestoreDatabaseMethodTests.damageAsync(directory);
+      const unreadable = path.join(directory.backupsFolder, "notes-before-update-20260901T080000Z.sqlite");
+      if (hasUnreadable) {
+        await writeFile(unreadable, "kept");
+        await mkdir(`${unreadable}-record`);
+      }
       const first = await fixture.startAsync(30_000, declarations);
       const failed = first.modules.report.modules.map(t => `${t.state} ${String(t.restorableFrom)}`).join();
       const offered = RestoreDatabaseMethodTests.describeActions(first);
@@ -61,6 +68,7 @@ export class RestoreDatabaseMethodTests {
       Assert.areEqual("restore", reason);
       Assert.areEqual(`${ModuleState.Active} null`, restored);
       Assert.isTrue(existsSync(path.join(directory.backupsFolder, RestoreDatabaseMethodTests.BACKUP)));
+      Assert.areEqual(hasUnreadable, existsSync(unreadable));
     });
   }
 

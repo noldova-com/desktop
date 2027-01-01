@@ -43,7 +43,7 @@ export class PreloadTests {
       "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "attachWebView",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "openUntrustedWebView", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "showDeveloperToolsPart", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "placeMicrophone", "stopMicrophone", "readMicrophone", "onMicrophoneState", "onMicrophoneLevel", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
@@ -354,6 +354,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["setWebViewPermission"], "browser", "one", { origin: "https://example.com", permission: "Camera", setting: "Ask" }),
       PreloadTests.invoke(api["clearWebViewPermissions"], "browser", "one", null),
       PreloadTests.invoke(api["answerWebViewAppLink"], "browser", "1", "2", true),
+      PreloadTests.invoke(api["openUntrustedWebView"], "browser", "1", "2"),
       PreloadTests.invoke(api["listWebViewDownloads"], "browser"),
       PreloadTests.invoke(api["actOnWebViewDownload"], "browser", "1", "Pause"),
       PreloadTests.invoke(api["attachWebView"], "browser", "1", 7),
@@ -438,6 +439,7 @@ export class PreloadTests {
       ["desktop:webViewPermissionSet", "browser", "one", { origin: "https://example.com", permission: "Camera", setting: "Ask" }],
       ["desktop:webViewPermissionsClear", "browser", "one", null],
       ["desktop:webViewAppLinkAnswer", "browser", "1", "2", true],
+      ["desktop:webViewUntrustedOpen", "browser", "1", "2"],
       ["desktop:webViewDownloads", "browser"],
       ["desktop:webViewDownloadAct", "browser", "1", "Pause"],
       ["desktop:webViewAttach", "browser", "1", 7],

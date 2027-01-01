@@ -7,15 +7,12 @@
  */
 
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 
 import "@noldova/context.core";
-import { type BuildIdentity, FailureCode, NotificationPost, NotificationSeverity, ShellNotifications } from "@noldova/desktop.protocol";
+import { type BuildIdentity, FailureCode } from "@noldova/desktop.protocol";
 
-import { ConnectionException } from "../../exceptions/connection.exception.js";
+import { TerminalHostPlaceState } from "../../enums/terminal-host-place-state.js";
 import { ConnectionRefusedException } from "../../exceptions/connection-refused.exception.js";
-import { EndpointRefusedException } from "../../exceptions/endpoint-refused.exception.js";
-import { RuntimeUnreachableException } from "../../exceptions/runtime-unreachable.exception.js";
 import { TerminalHostUnreachedException } from "../../exceptions/terminal-host-unreached.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
@@ -24,25 +21,24 @@ import { AppImageSource } from "../../models/app-image-source.js";
 import type { ClientSettings } from "../../models/client-settings.js";
 import type { RuntimeDiscovery } from "../../models/runtime-discovery.js";
 import { TerminalHostOptions } from "../../models/terminal-host-options.js";
+import type { TerminalHostPlace } from "../../models/terminal-host-place.js";
 import { Resources } from "../../resources.js";
 import { OwnEndpoint } from "../client/own-endpoint.js";
 import { RuntimeClient } from "../client/runtime-client.js";
-import { DataDirectory } from "../data-directory/data-directory.js";
-import { DiscoveryReader } from "../discovery/discovery.reader.js";
+import type { DataDirectory } from "../data-directory/data-directory.js";
+import { KeyFolder } from "../discovery/key-folder.js";
 import { FolderWatch } from "../files/folder-watch.js";
-import { Installation } from "../installation/installation.js";
-import { OwnershipLock } from "../ownership/ownership-lock.js";
-import { ProcessSignals } from "../process/process-signals.js";
 import { TerminalHostEntry } from "./terminal-host-entry.js";
+import { TerminalHostNames } from "./terminal-host-names.js";
+import { TerminalHostNotices } from "./terminal-host-notices.js";
+import { TerminalHostPlaces } from "./terminal-host-places.js";
 
 export class TerminalHostConnector implements ITerminalHostConnector {
-  public notify: ((post: NotificationPost) => void) | null = null;
+  public readonly notices: TerminalHostNotices;
 
   private readonly clientName: string = Resources.formatTerminalHostClient(randomUUID());
-  private readonly separate: TerminalHostOptions;
-  private readonly primary: TerminalHostOptions;
-  private connected: readonly [RuntimeClient, number] | null = null;
-  private warned: boolean = false;
+  private readonly places: TerminalHostPlaces;
+  private connected: { readonly client: RuntimeClient; readonly record: RuntimeDiscovery; readonly options: TerminalHostOptions } | null = null;
   private readonly dataDirectory: DataDirectory;
   private readonly platform: string;
   private readonly environment: NodeJS.ProcessEnv;
@@ -68,85 +64,110 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     this.executable = executable;
     this.entryPath = entryPath;
     this.program = AppImageSource.locateProgram(environment, executable);
-    const instance = path.basename(Installation.locate(dataDirectory.root, this.program, platform));
-    this.primary = new TerminalHostOptions(dataDirectory, idleGraceMilliseconds);
-    this.separate = new TerminalHostOptions(dataDirectory, idleGraceMilliseconds, undefined, instance);
+    this.places = new TerminalHostPlaces(dataDirectory, this.program, platform, identity, idleGraceMilliseconds, log);
+    this.notices = new TerminalHostNotices(this.places, log);
     this.launchTimeoutMilliseconds = launchTimeoutMilliseconds;
   }
 
-  public async connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient> {
-    const found = await this.locateAsync(listener);
-    return found instanceof TerminalHostOptions ? this.startAsync(listener, found) : found;
+  public connectAsync(listener: IRuntimeClientListener): Promise<RuntimeClient> {
+    return this.tryAsync(true, async () => {
+      const found = await this.locateAsync(listener, this.launchTimeoutMilliseconds);
+      return found instanceof TerminalHostOptions ? this.startAsync(listener, await this.choosePlaceAsync(found)) : found;
+    });
   }
 
-  public async findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
-    const found = await this.locateAsync(listener, true);
-    return found instanceof TerminalHostOptions ? null : found;
+  public findAsync(listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+    return this.tryAsync(false, async () => {
+      const found = await this.locateAsync(listener);
+      return found instanceof TerminalHostOptions ? null : found;
+    });
   }
 
   public async readProcessIdAsync(): Promise<number | null> {
-    if (!Object.isNull(this.connected) && this.connected[0].isConnected)
-      return this.connected[1];
-    const own = await this.readSeparateAsync();
-    if (own?.executablePath === this.program && ProcessSignals.isRunning(own.processId))
-      return own.processId;
-    const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform);
-    return running?.executablePath === this.program ? running.processId : null;
-  }
-
-  private async readSeparateAsync(): Promise<RuntimeDiscovery | null> {
-    if (!TerminalHostConnector.isHeld(this.separate))
-      return null;
-    return DiscoveryReader.readFileAsync(this.separate.discoveryFile, this.platform);
-  }
-
-  private async locateAsync(listener: IRuntimeClientListener, onlyFinds: boolean = false): Promise<RuntimeClient | TerminalHostOptions> {
-    const own = await this.readSeparateAsync();
-    if (!Object.isNull(own)) {
-      const client = await this.tryConnectAsync(own, this.separate, listener, onlyFinds);
-      if (!Object.isNull(client)) {
-        const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform).catch(() => {
-          this.log(Resources.primaryHostUnreadable);
-          return null;
-        });
-        if (!Object.isNull(running) && ProcessSignals.isRunning(running.processId))
-          this.warn();
-        return client;
-      }
+    if (!Object.isNull(this.connected) && this.connected.client.isConnected)
+      return this.connected.record.processId;
+    for (const options of [this.places.own, this.places.moved, this.places.first]) {
+      const { state, record } = await this.places.readAsync(options);
+      if (state === TerminalHostPlaceState.Own && record?.executablePath === this.program)
+        return record.processId;
     }
-    const running = await DiscoveryReader.readFileAsync(this.primary.discoveryFile, this.platform);
-    if (Object.isNull(running))
-      return this.primary;
+    return null;
+  }
+
+  public async hasOtherHostsAsync(): Promise<boolean> {
+    const used = !Object.isNull(this.connected) && this.connected.client.isConnected ? this.connected.options.discoveryFile : null;
+    return (await this.places.listHeldAsync()).some(t => t.options.discoveryFile !== used);
+  }
+
+  private async tryAsync<T>(isStart: boolean, open: () => Promise<T>): Promise<T> {
+    this.notices.begin();
+    let opened: T;
     try {
-      return await this.tryConnectAsync(running, this.primary, listener, onlyFinds) ?? this.primary;
+      await KeyFolder.requirePrivateAsync(this.dataDirectory, isStart, this.platform, this.dataDirectory.terminalHostFolder);
+      opened = await open();
     }
     catch (error) {
-      if (!(error instanceof ConnectionRefusedException) || error.failure?.code !== FailureCode.Unauthorized
-        || error.message !== Resources.runtimeRefused || running.executablePath === this.program)
+      this.notices.fail(error, isStart);
+      throw error;
+    }
+    this.notices.succeed(!Object.isNull(opened));
+    await this.notices.tellHeldAsync(Object.isNull(opened) ? null : this.connected);
+    return opened;
+  }
+
+  private async locateAsync(listener: IRuntimeClientListener, timeout?: number): Promise<RuntimeClient | TerminalHostOptions> {
+    const own = await this.places.settleAsync(this.places.own, timeout);
+    if (own.state === TerminalHostPlaceState.Unknown || own.state === TerminalHostPlaceState.Other)
+      throw new TerminalHostUnreachedException();
+    const client = await this.reachAsync(own, listener) ?? await this.reachAsync(await this.places.readAsync(this.places.moved), listener);
+    if (!Object.isNull(client))
+      return client;
+    const first = await this.places.settleAsync(this.places.first);
+    if (first.state === TerminalHostPlaceState.Free)
+      return first.options;
+    try {
+      return await this.reachAsync(first, listener) ?? (first.state === TerminalHostPlaceState.Own ? first : own).options;
+    }
+    catch (error) {
+      if (!this.isOfMovedApp(error, first))
         throw error;
-      this.warn();
-      return this.separate;
+      return own.options;
     }
   }
 
-  private warn(): void {
-    if (!this.warned) {
-      this.warned = true;
-      this.notify?.(new NotificationPost(ShellNotifications.otherTerminals, Resources.terminalHostClientName, Resources.otherTerminalsTitle,
-        Resources.otherTerminalsText, NotificationSeverity.Warning, null, [], null));
+  private async choosePlaceAsync(options: TerminalHostOptions): Promise<TerminalHostOptions> {
+    return options === this.places.first && await TerminalHostNames.holdsForeignRecordAsync(options) ? this.places.own : options;
+  }
+
+  private isOfMovedApp(error: unknown, place: TerminalHostPlace): boolean {
+    return error instanceof ConnectionRefusedException && error.failure?.code === FailureCode.Unauthorized && error.message === Resources.runtimeRefused
+      && place.record?.executablePath !== this.program;
+  }
+
+  private async reachAsync(place: TerminalHostPlace, listener: IRuntimeClientListener): Promise<RuntimeClient | null> {
+    if (place.state !== TerminalHostPlaceState.Own || Object.isNull(place.record))
+      return null;
+    try {
+      return await this.openAsync(place.record, place.options, listener);
+    }
+    catch (error) {
+      if ((await this.places.settleAsync(place.options)).state === TerminalHostPlaceState.Free)
+        return null;
+      throw error;
     }
   }
 
   private async startAsync(listener: IRuntimeClientListener, options: TerminalHostOptions): Promise<RuntimeClient> {
+    await TerminalHostNames.requireUsableAsync(options);
     const watch = FolderWatch.open(this.dataDirectory.discoveryFolder, this.log);
     try {
       const processId = await this.starter.startAsync(this.executable, [this.entryPath, ...options.toArguments()], this.environment, this.dataDirectory.terminalHostLog);
       const deadline = Date.now() + this.launchTimeoutMilliseconds;
       let isLastRead = false;
       for (;;) {
-        const discovery = options === this.separate ? await this.readSeparateAsync() : await DiscoveryReader.readFileAsync(options.discoveryFile, this.platform);
-        if (discovery?.processId === processId)
-          return await this.openAsync(discovery, options, listener);
+        const { record } = await this.places.readAsync(options);
+        if (record?.processId === processId)
+          return await this.openAsync(record, options, listener);
         if (isLastRead)
           throw new TerminalHostUnreachedException();
         await watch.waitAsync(deadline - Date.now(), () => false);
@@ -158,35 +179,10 @@ export class TerminalHostConnector implements ITerminalHostConnector {
     }
   }
 
-  private static isHeld(options: TerminalHostOptions): boolean {
-    return OwnershipLock.isOwned(new DataDirectory(path.dirname(options.libraryFolder)));
-  }
-
-  private async openAsync(discovery: RuntimeDiscovery, options: TerminalHostOptions, listener: IRuntimeClientListener): Promise<RuntimeClient> {
-    const endpoint = await OwnEndpoint.resolveAsync(discovery.endpoint, options.socket);
-    const client = await RuntimeClient.connectAsync(endpoint, discovery.token, this.identity, this.clientName, listener, this.settings);
-    this.connected = [client, discovery.processId];
+  private async openAsync(record: RuntimeDiscovery, options: TerminalHostOptions, listener: IRuntimeClientListener): Promise<RuntimeClient> {
+    const endpoint = await OwnEndpoint.resolveAsync(record.endpoint, options.socket);
+    const client = await RuntimeClient.connectAsync(endpoint, record.token, this.identity, this.clientName, listener, this.settings);
+    this.connected = { client, record, options };
     return client;
-  }
-
-  private async tryConnectAsync(discovery: RuntimeDiscovery, options: TerminalHostOptions, listener: IRuntimeClientListener, onlyFinds: boolean): Promise<RuntimeClient | null> {
-    try {
-      return await this.openAsync(discovery, options, listener);
-    }
-    catch (error) {
-      const isRunning = ProcessSignals.isRunning(discovery.processId);
-      const isUnreachable = error instanceof RuntimeUnreachableException;
-      const mayHoldNoLock = isUnreachable && isRunning && discovery.build !== this.identity.fingerprint;
-      if (onlyFinds && (mayHoldNoLock || TerminalHostConnector.isHeld(options)))
-        throw error;
-      if (isUnreachable) {
-        if (isRunning)
-          this.log(Resources.formatTerminalHostUnreachable(discovery.processId, String(error)));
-        return null;
-      }
-      if ((error instanceof EndpointRefusedException || error instanceof ConnectionException && Object.isNull(error.failure)) && !isRunning)
-        return null;
-      throw error;
-    }
   }
 }

@@ -26,6 +26,7 @@ import {
   Installation,
   LaunchSettings,
   type ProductTrayItem,
+  RunningTerminalHost,
   RuntimeBuild,
   RuntimeEntry,
   ShellCommands,
@@ -188,7 +189,8 @@ export class MainProcess {
     const notifications = new SentNotificationHost(electron.notifications, () => void this.notificationBlock.noteSentAsync());
     this.notifier = new SystemNotifier(notifications, log, () => options.icons.notification, () => this.windows.isAnyFocused, t => this.openNotification(t));
     const updateHost = new MainProcessUpdateHost(process.processId, installation, () => this.updates, () => this.saveForUpdateAsync(), () => this.exitNow());
-    this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost);
+    this.startup = new RuntimeStartup(options.launcher, t => this.publish(t), t => this.handOver(t), Resources.workWaitInterval, t => this.forward(t), t => log.write(t), Date.now, (t, signal) => delay(t, undefined, { signal }), updateHost,
+      t => electron.shell.showItemInFolder(t));
     this.runtime = new RuntimeCaller(() => this.startup.connection);
     const createWindowState = (window: string): LocalWindowStateStore =>
       new LocalWindowStateStore(
@@ -457,10 +459,11 @@ export class MainProcess {
     const taskbar = await TaskbarIdentity.createAsync(isPackaged, process.execPath, icons.window, fileURLToPath(moduleUrl), argv, process.workingDirectory);
     if (handedOver.length > 0)
       log.writeKept(Resources.formatRestartArgumentsTaken(handedOver));
+    const writeLog = (text: string): void => log.write(text);
     const connector = new UpdateTargetConnector(installation.folder, t => Installation.locate(deviceFolder, t, process.platform),
-      root => createLauncher(new LaunchSettings(root, launchSettings.executablePath, launchSettings.entryPath, launchSettings.environment, process.platform), installation, t => log.write(t)),
+      root => createLauncher(new LaunchSettings(root, launchSettings.executablePath, launchSettings.entryPath, launchSettings.environment, process.platform), installation, writeLog),
       presence,
-      Date.now, delay);
+      Date.now, delay, t => RunningTerminalHost.listAsync(t, writeLog), process.platform);
     const languages = process.platform === Resources.macPlatform
       ? []
       : await SpellingDictionaries.installAsync(join(moduleDirectory, ...Resources.repositoryRootSegments, ...Resources.dictionaryFolderSegments), profileFolder, t => log.write(t));
@@ -1141,7 +1144,7 @@ export class MainProcess {
       await this.placement.holdAsync(t);
       return saved;
     }));
-    return problems.flat();
+    return [...problems.flat(), ...await this.layout.confirmAllAsync()];
   }
 
   private comeForward(wanted: OpenWindow | null = null): OpenWindow | null {

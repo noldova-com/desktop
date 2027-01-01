@@ -27,6 +27,7 @@ describe("ClosingService", () => {
   let errors: unknown[];
   let saves: Map<string, (() => Promise<void>)[]>;
   let saveLayoutAsync: () => Promise<void>;
+  let saveLayoutForUpdateAsync: () => Promise<boolean>;
 
   const posts = (): unknown[] => bridge.requests.filter(t => t[0] === "desktop.postNotification").map(t => t[1]);
   const changes = (): unknown[] => bridge.requests.filter(t => t[0] === "desktop.setSetting").map(t => t[1]);
@@ -38,11 +39,12 @@ describe("ClosingService", () => {
     errors = [];
     saves = new Map();
     saveLayoutAsync = () => Promise.resolve();
+    saveLayoutForUpdateAsync = () => Promise.resolve(true);
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         { provide: WindowPartHostService, useValue: { listSaves: () => saves } },
-        { provide: LayoutService, useValue: { saveToCloseAsync: () => saveLayoutAsync() } },
+        { provide: LayoutService, useValue: { saveToCloseAsync: () => saveLayoutAsync(), saveAsync: () => saveLayoutForUpdateAsync() } },
         { provide: ModuleStatusService, useValue: { modules: () => [], nameOf: (owner: string) => `${owner[0]?.toUpperCase()}${owner.slice(1)}` } }
       ]
     });
@@ -237,6 +239,26 @@ describe("ClosingService", () => {
     saves.set("notes", [() => Promise.resolve()]);
 
     expect(await TestBed.inject(ClosingService).saveForUpdateAsync()).toEqual([]);
+  });
+
+  it("waits before an update for a layout that a move of tabs still holds", async () => {
+    const order: string[] = [];
+    let decide: () => void = () => undefined;
+    saveLayoutForUpdateAsync = async () => {
+      order.push("asked");
+      await new Promise<void>(resolve => {
+        decide = resolve;
+      });
+      order.push("saved");
+      return true;
+    };
+
+    const saving = TestBed.inject(ClosingService).saveForUpdateAsync().finally(() => order.push("answered"));
+    await vi.waitFor(() => expect(order).toEqual(["asked"]));
+    decide();
+
+    expect(await saving).toEqual([]);
+    expect(order).toEqual(["asked", "saved", "answered"]);
   });
 
   it("saves only the named modules' parts, without the layout, and says whether none of their saves failed", async () => {

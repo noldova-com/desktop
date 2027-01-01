@@ -30,4 +30,8 @@ export class FailingConnectorFixture implements ITerminalHostConnector {
   public readProcessIdAsync(): Promise<number | null> {
     return Promise.resolve(null);
   }
+
+  public hasOtherHostsAsync(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
 }

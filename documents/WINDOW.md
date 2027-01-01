@@ -171,7 +171,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A press on a view in the strip, the dock's toggle or anything else that shows a view then opens the dock over the document area, beside its strip, so nothing else changes its size or place.
   The dock slides out and back, at once for a person who asks for less motion, and lies above a web page too, which gets no pointer or key where the dock covers it.
   It closes on a press or the focus outside it, a press in a web page included, on Escape from inside it that nothing there handled, never on one from a page or a field outside it that kept the focus while the pointer opened the dock, on a second press on the view it shows, and on the dock's toggle, and gives the focus back to where it was.
-  A press or the focus on a button in the window's row, the status bar or a toolbar that runs the dock's toggle doesn't close it by itself: the toggle does, once the button is released.
+  A press or the focus on a button in the window's row, the status bar or a toolbar that runs the dock's toggle doesn't close it by itself: the toggle does, once the button is released, and it does what the button said when the press began, however long it is held.
   It stays open while the press or the focus is in a menu or a dialog, and while the focus only moved without the person's press or key.
   Its edge resizes it as any dock's, and the window's layout keeps which docks have it.
   Turning it on slides an open dock shut once, from where it stands, with the documents at their full size under it from the start; turning it off slides the dock open from its strip, or keeps an open one, at the same size, and the documents follow under its edge.
@@ -183,11 +183,18 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A window part reads whether any document's tab is open in its window from its context's `hasDocuments`, a signal that a view moved into the middle leaves as it is, and closes the window as its close button does with `closeWindowAsync`, so a document's close check and text that isn't saved can still keep it open, and what the app does without a window is its own.
   It names no other window, and a call while the window closes does nothing.
   A part may call it as it hears that its last document closed.
-- Each open tab has one live view, made the first time the tab shows and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.
+- Each open tab has one live view, made the first time the tab shows, or before that when the part asks with `prepareDocument`, and kept until the tab closes or its window part deactivates, so typed text, a selection or a scroll position stays when the person switches tabs, moves a tab or collapses its dock.
   A view behind another tab of its group stays in the page, hidden by `visibility` and `opacity` and inert, so it takes no pointer or focus and a module's web view keeps its page; a view with a web view whose tab moves to another group or a dock never leaves the page, so its web view keeps its page there too; any other view that moves, and one that goes into a dialog or whose dock collapses, leaves the page until it shows in its new place, where a web view gets a new page, which after a dialog restores its form fields and scroll but not its script's state, as [WEB-VIEWS.md](WEB-VIEWS.md#the-window-bridge) says, and after a collapse loads its address again.
+  `prepareDocument` makes the page of one of the part's open documents while its tab stays behind, such as a web page the person opened in a tab behind.
+  The page lies in its place at its full size, as hidden and inert as one the person has left, so a web view in it loads, and the tab in front keeps the focus; showing the tab shows the same page.
+  Until then the page goes on rendering its changes, unlike one the person has left, since it may still be making its content.
+  While a dock is maximized the documents have no place, so the page is made once they show again.
+  Closing the tab ends the call, so a tab opened again needs a new one.
+  Without the call nothing is made before the tab shows, and tabs restored from last time are no exception.
   A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
   A module can give `DocumentContribution` a `whenReady` function in its options to read a document's initial data.
   The window calls it on the first showing of each tab, including a restored tab, with the document's instance or `undefined` for a document without one.
+  For a page made with `prepareDocument` it calls it as the page is made instead, and going to the tab later neither calls it again nor waits for its data.
   Return immediately if the data is ready, or return a promise that settles when the data arrives.
   The new tab and its title show at once while the previous page stays in view for up to one second in total for the component and the data.
   A throw or rejection ends the data wait and the window reports the error with the module's name and the original cause.
@@ -578,7 +585,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Beside each format's field, a note shows the time Settings opened at using the text in the field.
   A blank format goes back to its default.
   Settings keeps a typed number or text with its error across page changes and searches until that edit is saved or the person takes it back.
-  Escape returns to the latest setting.
+  Enter and leaving the field check an edit even when the person typed the same value again.
+  Enter retries a failed save.
+  Pressing Enter again or leaving the field while the save is pending keeps the draft without sending it twice.
+  Retyping the pending text keeps it with its error if the save fails.
+  With no save pending, returning to the stored value drops the draft so later changes from another window appear.
   An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
   A setting's note stands on a line of its own under its control, the kit's `--nol-settings-item-control-gap` below it, or `--nol-space-1` below a checkbox's text.
@@ -667,6 +678,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 
 ## When the runtime starts again
 
+- When the folder with the runtime's key can't be made private, nothing starts, and the startup card says so with the folder's full path, what the person can do, and one button, Show folder, that shows it in the system's file manager.
+  It names the data directory, or, when the data directory or its `discovery` folder belongs to another account, that folder, with a text of its own; an owner that can't be read isn't taken for another account, and on a disk under Linux whose owner is set when it's mounted, such as a FAT, exFAT or FUSE one, the card asks for another place instead.
 - While the runtime copies data, checks the copy or applies a migration, the startup card names the operation, shows its elapsed time and says it can take several minutes.
   If the app sets `desktop.product.updateExplanation`, the card reserves space for it as soon as a migration starts and shows it in place of “This can take several minutes.” after three seconds of updating.
   Other operations and apps without that text keep the standard message.
@@ -1098,3 +1111,7 @@ A web view needs no layer: it is a part of the page.
   It lifts Chromium's limit on GPU crashes, `disable-gpu-process-crash-limit`, from the first of those failures, and puts it back after a second when the process starts again.
   The GPU process stays a process of its own, in its sandbox.
 - An update never outweighs an unsaved change: a save that fails or doesn't settle stops the update, as [BUILD.md](BUILD.md#stopping-for-an-update) says.
+  The same holds for each window's layout: once the windows have saved, the main process writes the newest layout of each once more, through `writeWindowLayouts`, which answers only once it is on the disk, and tries a second time when that fails; a layout that comes meanwhile, of any window, is confirmed the same way before the update goes on.
+  A window whose tabs are moving to another one answers once the move is decided.
+  A window that wrote no layout since the last one known to be on the disk, or whose device has no identity and so never keeps one, has nothing to save.
+  A plain quit asks for none of this: it closes also when the layout couldn't be saved, and logs why.

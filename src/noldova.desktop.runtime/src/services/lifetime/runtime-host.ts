@@ -72,6 +72,7 @@ import { ShellMigrations } from "../database/shell-migrations.js";
 import type { UncheckedBackup } from "../database/unchecked-backup.js";
 import { DiscoveryPublisher } from "../discovery/discovery-publisher.js";
 import { FolderProtectorFactory } from "../discovery/folder-protector-factory.js";
+import { KeyFolder } from "../discovery/key-folder.js";
 import { DiscardFileGrantsMethod } from "../files/discard-file-grants-method.js";
 import { EndFileGrantsMethod } from "../files/end-file-grants-method.js";
 import { FileFlush } from "../files/file-flush.js";
@@ -139,6 +140,7 @@ import { AgentControl } from "../tools/agent-control.js";
 import { ReadWebViewBlockedPortsMethod } from "../web-views/read-web-view-blocked-ports-method.js";
 import { WebViewAnsweredMethod } from "../web-views/web-view-answered-method.js";
 import { TerminalHostConnector } from "../terminal-host/terminal-host-connector.js";
+import type { TerminalHostNotices } from "../terminal-host/terminal-host-notices.js";
 import { WebViewCenter } from "../web-views/web-view-center.js";
 import { WebViewEventsMethod } from "../web-views/web-view-events-method.js";
 import { WebViewFilterAnswerMethod } from "../web-views/web-view-filter-answer-method.js";
@@ -193,6 +195,7 @@ export class RuntimeHost implements IIdleParticipant {
   private database: ShellDatabase | null;
   private settings: SettingsService | null = null;
   private unsaved: UnsavedSettingsRecord | null = null;
+  private terminalNotices: TerminalHostNotices | null = null;
   private windowStates: WindowStateStore | null = null;
   private recentCommands: RecentCommandsStore | null = null;
   private processes: ProcessSupervisor | null = null;
@@ -392,6 +395,7 @@ export class RuntimeHost implements IIdleParticipant {
       log = opened;
       for (const line of [unclosed, unrecorded].filter(t => !Object.isNull(t)))
         opened.writeLine(line);
+      await KeyFolder.requirePrivateAsync(lock.dataDirectory, true, platform);
       progress = new StartProgress(lock.dataDirectory.startProgressFile, opened.diagnostics);
       await progress.clearAsync();
       timeline.attach(t => opened.writeLine(t));
@@ -483,9 +487,11 @@ export class RuntimeHost implements IIdleParticipant {
     this.learnDevice();
   }
 
-  private tellUnsaved(): void {
-    if (!this.isStopping)
+  private openWindow(): void {
+    if (!this.isStopping) {
       void this.unsaved?.tellAsync();
+      this.terminalNotices?.openWindow();
+    }
   }
 
   private get keepsTerminalsOnQuit(): boolean {
@@ -641,13 +647,15 @@ export class RuntimeHost implements IIdleParticipant {
     const folder = this.lock.dataDirectory.backupsFolder;
     let checkedFile: string | null = null;
     let checked: string | null = null;
-    let text = Resources.damagedDatabaseText;
+    let text: string;
     try {
+      await BackupRetention.tellUnreadableAsync(folder, owner, this.log.diagnostics);
       checkedFile = await BackupRetention.findNewestAsync(folder, owner);
       checked = Resources.formatCheckedBackup(checkedFile);
       text = Resources.formatDatabaseDamagedText(checkedFile);
     }
     catch (error) {
+      text = Resources.damagedDatabaseWithoutFolderText;
       this.log.diagnostics.write(Resources.formatBackupsNotListed(folder, String(error)));
     }
     this.log.diagnostics.write(Resources.formatDatabaseDamageMet(damage.file, damage.errstr, damage.errcode, checked));
@@ -715,7 +723,8 @@ export class RuntimeHost implements IIdleParticipant {
     const diagnostics = this.log.diagnostics;
     const terminalHost = new TerminalHostConnector(this.lock.dataDirectory, this.platform, this.environment, ChildProcessStarter.create(this.platform), this.identity,
       new ClientSettings(), diagnostics.write.bind(diagnostics));
-    terminalHost.notify = this.notifications.post.bind(this.notifications);
+    terminalHost.notices.center = this.notifications;
+    this.terminalNotices = terminalHost.notices;
     const processes = ProcessSupervisor.create(database, this.platform, this.environment, diagnostics, new ProcessSettings(),
       ProcessClock.create(process.platform), terminalHost);
     this.processes = processes;
@@ -849,7 +858,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.writeWindowLayout, new WindowStateWriteMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.writeWindowLayouts, new WindowStateWriteTogetherMethod(store, WindowStateKind.Layout));
     this.methods.register(ShellMethods.forgetWindowState, new WindowStateForgetMethod(store));
-    this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings, () => this.tellUnsaved()));
+    this.methods.register(ShellMethods.notifications, new NotificationsMethod(this.notifications, this.notificationSettings, () => this.openWindow()));
     this.methods.register(ShellMethods.postNotification, new PostNotificationMethod(this.notifications, this.modules.notificationPolicy));
     this.methods.register(ShellMethods.dismissNotification, new DismissNotificationMethod(this.notifications));
     this.methods.register(ShellMethods.markNotificationsRead, new MarkNotificationsReadMethod(this.notifications));

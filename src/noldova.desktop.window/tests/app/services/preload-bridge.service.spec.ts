@@ -133,6 +133,7 @@ describe("PreloadBridgeService", () => {
     setWebViewPermission: (): Promise<boolean> => Promise.resolve(false),
     clearWebViewPermissions: (): Promise<boolean> => Promise.resolve(false),
     answerWebViewAppLink: (): Promise<boolean> => Promise.resolve(false),
+    openUntrustedWebView: (): Promise<boolean> => Promise.resolve(false),
     attachWebView: (): Promise<unknown> => Promise.resolve(null),
     navigateWebView: (): Promise<unknown> => Promise.resolve(null),
     actOnWebView: (): Promise<unknown> => Promise.resolve(null),
@@ -275,6 +276,7 @@ describe("PreloadBridgeService", () => {
     ["no setWebViewPermission", { ...complete, setWebViewPermission: null }],
     ["no clearWebViewPermissions", { ...complete, clearWebViewPermissions: null }],
     ["no answerWebViewAppLink", { ...complete, answerWebViewAppLink: null }],
+    ["no openUntrustedWebView", { ...complete, openUntrustedWebView: null }],
     ["no attachWebView", { ...complete, attachWebView: null }],
     ["no navigateWebView", { ...complete, navigateWebView: null }],
     ["no actOnWebView", { ...complete, actOnWebView: null }],
@@ -1005,6 +1007,16 @@ describe("PreloadBridgeService", () => {
 
     expect(isTaken).toBe(true);
     expect(bridge.webViewCalls).toEqual(["app-link notes 1 2 true"]);
+  });
+
+  it("opens a page whose certificate isn't trusted", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+
+    const isTaken = await service.openUntrustedWebViewAsync("notes", "1", "2");
+
+    expect(isTaken).toBe(true);
+    expect(bridge.webViewCalls).toEqual(["untrusted notes 1 2"]);
   });
 
   it("opens, attaches and drives web views through the main process, reading only its answers' and events' wire forms", async () => {

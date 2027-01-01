@@ -74,6 +74,7 @@ export { HandshakeIdentityMismatchException } from "../exceptions/handshake-iden
 export { HandshakeTimedOutException } from "../exceptions/handshake-timed-out.exception.js";
 export { JobAssignmentFailedException } from "../exceptions/job-assignment-failed.exception.js";
 export { JobClosedBeforeExitException } from "../exceptions/job-closed-before-exit.exception.js";
+export { KeyFolderNotPrivateException } from "../exceptions/key-folder-not-private.exception.js";
 export { LaunchDescriptorsUnavailableException } from "../exceptions/launch-descriptors-unavailable.exception.js";
 export { LaunchException } from "../exceptions/launch.exception.js";
 export { LaunchLimitReachedException } from "../exceptions/launch-limit-reached.exception.js";
@@ -118,6 +119,7 @@ export { PseudoTerminalBatchRefusedException } from "../exceptions/pseudo-termin
 export { PseudoTerminalCommandLineBatchRefusedException } from "../exceptions/pseudo-terminal-command-line-batch-refused.exception.js";
 export { PseudoTerminalCommandLineRefusedException } from "../exceptions/pseudo-terminal-command-line-refused.exception.js";
 export { PseudoTerminalCommandLineWithArgumentsException } from "../exceptions/pseudo-terminal-command-line-with-arguments.exception.js";
+export { PseudoTerminalHostChangedException } from "../exceptions/pseudo-terminal-host-changed.exception.js";
 export { PseudoTerminalKeyTakenException } from "../exceptions/pseudo-terminal-key-taken.exception.js";
 export { PseudoTerminalNotFoundException } from "../exceptions/pseudo-terminal-not-found.exception.js";
 export { PseudoTerminalsUndeclaredException } from "../exceptions/pseudo-terminals-undeclared.exception.js";
@@ -251,6 +253,8 @@ export { PermissionQuestion } from "../models/permission-question.js";
 export { PermissionRecord } from "../models/permission-record.js";
 export { PermissionRevocation } from "../models/permission-revocation.js";
 export { LastingPseudoTerminalOptions } from "../models/lasting-pseudo-terminal-options.js";
+export { RunningTerminalHost } from "../models/running-terminal-host.js";
+export { LastingPseudoTerminals } from "../models/lasting-pseudo-terminals.js";
 export { LastingPseudoTerminalHost } from "../models/lasting-pseudo-terminal-host.js";
 export { LastingPseudoTerminalRecord } from "../models/lasting-pseudo-terminal-record.js";
 export { LaunchSettings } from "../models/launch-settings.js";

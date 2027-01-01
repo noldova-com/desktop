@@ -12,6 +12,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { BackupSpaceException } from "../../exceptions/backup-space.exception.js";
+import { BackupsFolderException } from "../../exceptions/backups-folder.exception.js";
 import { Resources } from "../../resources.js";
 import type { DataDirectory } from "../data-directory/data-directory.js";
 import { FilePresence } from "../files/file-presence.js";
@@ -133,13 +134,12 @@ export class DailyBackups {
         return;
       }
       this.diagnostics.write(Resources.formatDailyBackupNotMade(file, String(error)));
-      entry.settle(moment, error instanceof BackupSpaceException
-        ? Resources.formatDailyBackupSpace(error.folder, error.neededBytes, error.freeBytes)
-        : Resources.dailyBackupFailed);
+      entry.settle(moment, DailyBackups.describe(error));
     }
   }
 
   private async makeAsync(entry: ModuleDailyBackup, file: string, moment: Date, checks: BackupChecks, signal: AbortSignal): Promise<void> {
+    await BackupRetention.tellUnreadableAsync(this.directory.backupsFolder, entry.owner, this.diagnostics);
     const judgement = this.createJudgement(entry, checks, signal);
     const copy = new DailyCopy(file, this.directory.backupsFolder, entry.owner, Resources.formatTimestamp(moment), signal, this.diagnostics);
     try {
@@ -205,5 +205,11 @@ export class DailyBackups {
   private settleDamaged(entry: ModuleDailyBackup, file: string, moment: Date, problem: string): void {
     this.meetDamage(entry.owner, file, problem);
     entry.settle(moment, Resources.dailyBackupDatabaseDamaged, true);
+  }
+
+  private static describe(error: unknown): string {
+    if (error instanceof BackupSpaceException)
+      return Resources.formatDailyBackupSpace(error.folder, error.neededBytes, error.freeBytes);
+    return error instanceof BackupsFolderException ? Resources.backupsFolderUnreadable : Resources.dailyBackupFailed;
   }
 }

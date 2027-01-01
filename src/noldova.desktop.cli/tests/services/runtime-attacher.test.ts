@@ -7,22 +7,23 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CliContext } from "@noldova/desktop.cli";
 import { ShellClients, ShellEvents, ShellMethods, UpdateReady, UpdateRequest } from "@noldova/desktop.protocol";
 import {
-  AttachOptions, DataDirectory, Installation, LaunchSettings, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeLauncher, UpdateBarrier, UpdateBarrierState,
+  AttachOptions, ChildProcessStarter, DataDirectory, Installation, LaunchSettings, ProcessPresence, RuntimeBuild, RuntimeEntry, RuntimeLauncher, UpdateBarrier, UpdateBarrierState,
   UpdateBarrierStatus, UpdateInProgressException
 } from "@noldova/desktop.runtime";
 
 import { RuntimeAttacher } from "../../src/services/runtime-attacher.js";
 import { CliFixture } from "../fixtures/cli.fixture.js";
+import { PlatformFixture } from "../fixtures/platform.fixture.js";
 import { ProbeBuildFixture } from "../fixtures/probe-build.fixture.js";
 import { WatchLimitFixture } from "../fixtures/watch-limit.fixture.js";
 
@@ -41,6 +42,26 @@ export class RuntimeAttacherTests {
     Assert.areEqual(8, waited.code);
     Assert.areEqual(JSON.stringify({ code: "Updating", message: "Noldova Desktop Sample is installing an update." }), waited.error.trim());
     Assert.isFalse(existsSync(new DataDirectory(fixture.dataDirectory).logsFolder), "no runtime was started");
+  }
+
+  @TestMethod
+  @PlatformFixture.posixOnly()
+  @TestData(["commands", "--json"])
+  @TestData(["commands"])
+  public async endsWithTheRefusalOfAStartedRuntimeWhoseOwnCheckOfTheKeyFolderFails(commandLine: readonly string[]): Promise<void> {
+    await using fixture = await CliFixture.createAsync();
+    const directory = new DataDirectory(fixture.dataDirectory);
+
+    const refused = await fixture.runAsync(fixture.withDataDirectory(commandLine), null, fixture.environment, String.empty, {
+      startAsync: async (executable, launchArguments, environment, errorFile) => {
+        await rename(directory.discoveryFolder, `${directory.discoveryFolder}-moved`);
+        await symlink(`${directory.discoveryFolder}-moved`, directory.discoveryFolder);
+        return await new ChildProcessStarter().startAsync(executable, launchArguments, environment, errorFile);
+      }
+    });
+
+    Assert.areEqual(5, refused.code);
+    Assert.isTrue(refused.error.includes(`Noldova Desktop Sample can't keep the folder ${directory.root} private.`), refused.error);
   }
 
   @TestMethod

@@ -35,6 +35,7 @@ import { WebViewBoxOutcome } from "../../src/enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { SiteGate } from "../../src/services/site-gate.js";
+import { WebViewCertificateBook } from "../../src/services/web-view-certificate-book.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import type { WindowOpenAnswer } from "../../src/models/window-open-answer.js";
@@ -147,7 +148,7 @@ class OpenWebViewHarness {
 
   public constructor(declaration: WebViewDeclaration, platform: string = "linux", saved: WebViewSavedSession | null = null, reportsRequestEnds: boolean = true,
     isKept: boolean = !Object.isNull(saved), sites: SiteGate = new SiteGate(), offersLocal: boolean = false, waitForPortsAsync: (() => Promise<void>) | null = null,
-    takesLogins: boolean = !Object.isNull(waitForPortsAsync)) {
+    takesLogins: boolean = !Object.isNull(waitForPortsAsync), certificateBook: WebViewCertificateBook | null = null) {
     this.session = new FakeWebViewSession(true, reportsRequestEnds);
     this.lost = new Promise(resolve => {
       this.markLost = () => {
@@ -182,7 +183,7 @@ class OpenWebViewHarness {
           this.openedApps.push(t);
           return Promise.resolve(true);
         }
-      });
+      }, certificateBook);
   }
 
   public get contents(): FakeWebView["contents"] {
@@ -14612,5 +14613,163 @@ export class OpenWebViewTests {
 
   private static countEvents(harness: OpenWebViewHarness, kind: string): number {
     return harness.events.filter(t => t.kind === kind).length;
+  }
+
+  @TestMethod
+  public async opensAPageWhoseCertificateIsNotTrustedOnceThePersonChoseTo(): Promise<void> {
+    const book = new WebViewCertificateBook();
+    const harness = await OpenWebViewTests.openWithCertificatesAsync(book);
+    const { contents, open } = harness;
+
+    const first = await OpenWebViewTests.meetCertificateAsync(harness, "https://printer.example/a", "A");
+    const failure = harness.describe();
+    harness.events.length = 0;
+    const isUnknownTaken = open.openUntrusted("2");
+    const isTaken = open.openUntrusted("1");
+    const isTakenAgain = open.openUntrusted("1");
+    await OpenWebViewTests.drainAsync();
+    const second = await OpenWebViewTests.meetCertificateAsync(harness, "https://printer.example/a", "A");
+
+    Assert.areEqual("false,false,true,false,true", [first, isUnknownTaken, isTaken, isTakenAgain, second].join(","));
+    Assert.isTrue(failure.includes("LoadFailed {\"address\":\"https://printer.example/a\",\"code\":-202,\"description\":\"ERR_CERT_AUTHORITY_INVALID\",\"certificate\":\"Untrusted\",\"id\":\"1\"}"), failure);
+    Assert.isTrue(failure.includes("RequestRefused {\"request\":\"certificate\""), failure);
+    Assert.isFalse(failure.includes("isUntrusted"), failure);
+    Assert.areEqual(1, contents.calls.filter(t => t === "reload").length);
+    Assert.areEqual("printer.example,printer.example", harness.session.strictChecks.join(","));
+    Assert.isTrue(harness.events.at(-1)?.details["isUntrusted"] === true, harness.describe());
+    Assert.isFalse(harness.describe().includes("LoadFailed"), harness.describe());
+    book.clear(null);
+    contents.showInPage("https://printer.example/a#b");
+    Assert.isTrue(harness.events.at(-1)?.details["isUntrusted"] === true, harness.describe());
+    contents.show("https://example.com/");
+    Assert.isUndefined(harness.events.at(-1)?.details["isUntrusted"]);
+  }
+
+  @TestMethod
+  @TestData("another certificate")
+  @TestData("another port")
+  @TestData("another site")
+  @TestData("a site that turned strict")
+  @TestData("an answer that was cleared")
+  @TestData("a certificate withdrawn")
+  public async refusesAPageAgainFor(way: string): Promise<void> {
+    const book = new WebViewCertificateBook();
+    const harness = await OpenWebViewTests.openWithCertificatesAsync(book);
+    await OpenWebViewTests.meetCertificateAsync(harness, "https://printer.example/", "A");
+    Assert.isTrue(harness.open.openUntrusted("1"));
+    if (way === "a site that turned strict")
+      harness.session.strictHosts.add("printer.example");
+    if (way === "an answer that was cleared")
+      book.clear(null);
+    harness.events.length = 0;
+
+    const address = way === "another port" ? "https://printer.example:8443/" : way === "another site" ? "https://nas.example/" : "https://printer.example/";
+    const isTrusted = await OpenWebViewTests.meetCertificateAsync(harness, address, way === "another certificate" ? "B" : "A", way === "a certificate withdrawn" ? "ERR_CERT_REVOKED" : undefined);
+
+    const failure = harness.events.find(t => t.kind === WebViewEventKind.LoadFailed);
+    const mayOpen = way !== "a site that turned strict" && way !== "a certificate withdrawn";
+    Assert.areEqual(false, isTrusted);
+    Assert.areEqual(mayOpen ? "2" : undefined, failure?.details["id"]);
+    Assert.areEqual(way === "a site that turned strict" ? true : undefined, failure?.details["isStrict"]);
+    Assert.areEqual(mayOpen, harness.open.openUntrusted("2"));
+  }
+
+  @TestMethod
+  @TestData("a new load", "https://printer.example/")
+  @TestData("an agent's control", "https://printer.example/")
+  @TestData("a failure that isn't shown", "https://example.com/")
+  public async takesNoChoiceOnceThePageThatAskedIsGoneAfter(way: string, address: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithCertificatesAsync(new WebViewCertificateBook());
+    await OpenWebViewTests.meetCertificateAsync(harness, "https://printer.example/", "A", undefined, address);
+
+    if (way === "a new load")
+      harness.contents.emit("did-start-navigation", { url: "https://example.com/", isMainFrame: true, isSameDocument: false });
+    if (way === "an agent's control")
+      await harness.open.setControlledAsync(true);
+
+    Assert.isFalse(harness.open.openUntrusted("1"));
+    Assert.isFalse(harness.contents.calls.includes("reload"));
+  }
+
+  @TestMethod
+  public async refusesACertificateWhoseLoadWasLeftWhileTheSiteWasChecked(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithCertificatesAsync(new WebViewCertificateBook());
+    const hold = Promise.withResolvers<void>();
+    harness.session.strictHold = hold.promise;
+    const answered = OpenWebViewTests.askCertificateAsync(harness, "https://printer.example/", "A", true);
+    await OpenWebViewTests.drainAsync();
+
+    harness.contents.emit("did-start-navigation", { url: "https://example.com/", isMainFrame: true, isSameDocument: false });
+    hold.resolve();
+
+    Assert.areEqual(false, await answered);
+    harness.contents.emit("did-fail-load", {}, -202, "ERR_CERT_AUTHORITY_INVALID", "https://printer.example/", true, 1, 1);
+    Assert.isFalse(harness.describe().includes("\"certificate\":"), harness.describe());
+  }
+
+  @TestMethod
+  public async countsASiteTheEngineCannotTellOfAsStrict(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithCertificatesAsync(new WebViewCertificateBook());
+    harness.session.strictHold = Promise.reject(new Error("The session is gone."));
+
+    await OpenWebViewTests.meetCertificateAsync(harness, "https://printer.example/", "A");
+
+    const failure = harness.events.find(t => t.kind === WebViewEventKind.LoadFailed);
+    Assert.areEqual("true,", [failure?.details["isStrict"], failure?.details["id"]].join(","));
+  }
+
+  @TestMethod
+  public async letsAPagesOtherRequestsThroughOnlyToItsOwnSiteThePersonOpened(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithCertificatesAsync(new WebViewCertificateBook());
+    for (const [index, site] of ["https://printer.example/", "https://nas.example/"].entries()) {
+      await OpenWebViewTests.meetCertificateAsync(harness, site, "A");
+      Assert.isTrue(harness.open.openUntrusted(String(index + 1)));
+    }
+    const askAsync = (address: string, fingerprint: string = "A"): Promise<boolean | null> => OpenWebViewTests.askCertificateAsync(harness, address, fingerprint, false);
+
+    harness.contents.show("https://printer.example/");
+    const own = [await askAsync("https://printer.example/a.png"), await askAsync("https://printer.example/a.png", "B"), await askAsync("https://nas.example/a.png"), await askAsync("wss://printer.example/")];
+    harness.contents.show("https://example.com/");
+    const others = await askAsync("https://printer.example/a.png");
+
+    Assert.areEqual("true,,,,", [...own, others].join(","));
+  }
+
+  @TestMethod
+  public async leavesEveryCertificateToTheEngineInAnAppWithAgents(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithCertificatesAsync(null);
+
+    const answer = await OpenWebViewTests.askCertificateAsync(harness, "https://printer.example/", "A", true);
+    harness.contents.emit("did-fail-load", {}, -202, "ERR_CERT_AUTHORITY_INVALID", "https://printer.example/", true, 1, 1);
+
+    Assert.isNull(answer);
+    Assert.areEqual("RequestRefused {\"request\":\"certificate\",\"origin\":\"null\"}|LoadFailed {\"address\":\"https://printer.example/\",\"code\":-202,\"description\":\"ERR_CERT_AUTHORITY_INVALID\"}", harness.describe());
+    Assert.isFalse(harness.open.openUntrusted("1"));
+  }
+
+  private static async openWithCertificatesAsync(book: WebViewCertificateBook | null): Promise<OpenWebViewHarness> {
+    const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(), true, () => Promise.resolve(), true, book).startAsync();
+    harness.open.setAllowedOrigins([], true);
+    return harness;
+  }
+
+  private static async askCertificateAsync(harness: OpenWebViewHarness, address: string, fingerprint: string, isMainFrame: boolean, error: string = "ERR_CERT_AUTHORITY_INVALID"): Promise<boolean | null> {
+    const event = new FakePreventableEvent();
+    const answer = Promise.withResolvers<boolean>();
+    harness.contents.emit("certificate-error", event, address, `net::${error}`, { fingerprint }, answer.resolve, isMainFrame);
+    return event.isPrevented ? await answer.promise : null;
+  }
+
+  private static async meetCertificateAsync(harness: OpenWebViewHarness, address: string, fingerprint: string, error: string = "ERR_CERT_AUTHORITY_INVALID", shown: string = address): Promise<boolean | null> {
+    const { contents } = harness;
+    contents.emit("did-start-navigation", { url: address, isMainFrame: true, isSameDocument: false });
+    const isTrusted = await OpenWebViewTests.askCertificateAsync(harness, address, fingerprint, true, error);
+    if (isTrusted === true)
+      contents.show(address);
+    else {
+      contents.showError(shown);
+      contents.emit("did-fail-load", {}, -202, error, address, true, 1, 1);
+    }
+    return isTrusted;
   }
 }

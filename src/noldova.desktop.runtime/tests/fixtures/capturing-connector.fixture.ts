@@ -40,4 +40,8 @@ export class CapturingConnector implements ITerminalHostConnector {
   public readProcessIdAsync(): Promise<number | null> {
     return this.connector.readProcessIdAsync();
   }
+
+  public hasOtherHostsAsync(): Promise<boolean> {
+    return this.connector.hasOtherHostsAsync?.() ?? Promise.resolve(true);
+  }
 }

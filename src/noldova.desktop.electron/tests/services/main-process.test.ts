@@ -17,7 +17,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { BuildIdentity, Event, Failure, FailureCode, PreShellData, Response, RuntimeHandover, ShellEvents, UpdateProcess, UpdateSaved } from "@noldova/desktop.protocol";
-import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, FolderCreation, Installation, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
+import { CallUnansweredException, ConnectionClosedException, DataDirectory, DataDirectoryLocator, DeviceFolder, FolderCreation, Installation, KeyFolderNotPrivateException, PreShellDataFoundException, ProcessPresence, ProductInfo, RuntimeBuild, RuntimeEntry, RuntimeHandoverException, UpdateBarrier, UpdateBarrierState, UpdateBarrierStatus, UpdateInProgressException } from "@noldova/desktop.runtime";
 import { type IIpcEvent, UnusableFolderException } from "@noldova/desktop.electron";
 
 import { CodedError } from "../fixtures/coded-error.fixture.js";
@@ -1865,7 +1865,8 @@ export class MainProcessTests {
   public async savesAWindowsBoundsAgainWhenTheUpdateEndsBeforeTheWindowAnswersItsSaveRequest(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
-    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher);
+    const mainProcess = new FakeMainProcessEnvironment("darwin");
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher, new FakeElectron(), new FakeDeviceIdentity(), mainProcess);
     const window = MainProcessStartFixture.firstWindow(electron);
     await Condition.waitAsync(() => connection.calls.includes("desktop.readWindowBounds"));
     launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
@@ -1874,7 +1875,7 @@ export class MainProcessTests {
     const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
 
     await electron.ipcMain.invoke("desktop:updateSaveAnswer", MainProcessStartFixture.trustedEvent("darwin"), request?.[1], []);
-    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(mainProcess, "An update ended before").length === 1);
     const before = MainProcessTests.countWrites(connection);
     window.bounds = { x: 40, y: 60, width: 900, height: 640 };
     window.change("move");
@@ -1902,7 +1903,7 @@ export class MainProcessTests {
     const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
 
     await electron.ipcMain.invoke("desktop:updateSaveAnswer", MainProcessStartFixture.trustedEvent("darwin"), request?.[1], []);
-    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(mainProcess, "An update ended before").length === 1);
 
     const refused = "The window's bounds could not be saved: WindowStateRefusedException: The runtime refused desktop.writeWindowBounds: The database is busy.";
     Assert.areEqual(before + 2, MainProcessTests.countWrites(connection));
@@ -1910,10 +1911,37 @@ export class MainProcessTests {
   }
 
   @TestMethod
-  public async savesAWindowsBoundsAgainWhenTheUpdateEndsWhileTheWindowsHoldSavesThem(): Promise<void> {
+  @TestData(true, "")
+  @TestData(false, "The open tabs of a window couldn't be saved.")
+  public async saysBeforeAnUpdateWhetherTheWindowsLayoutIsOnTheDisk(isSaved: boolean, problems: string): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
     const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const event = MainProcessStartFixture.trustedEvent("darwin");
+    const full = Response.failure("r", new Failure(FailureCode.Internal, "The disk is full."));
+    connection.answers.set("desktop.writeWindowLayout", full);
+    if (!isSaved)
+      connection.answers.set("desktop.writeWindowLayouts", full);
+    launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
+    await Condition.waitAsync(() => window.webContents.sent.some(t => t[0] === "desktop:updateSaveRequest"));
+    const request = window.webContents.sent.find(t => t[0] === "desktop:updateSaveRequest");
+
+    await electron.ipcMain.invoke("desktop:writeLayout", event, { version: 1 });
+    await electron.ipcMain.invoke("desktop:updateSaveAnswer", event, request?.[1], []);
+    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+
+    const saved = UpdateSaved.fromJson(connection.payloads[connection.calls.indexOf("desktop.updateSaved")]);
+    Assert.areEqual(problems, saved.problems.join());
+    Assert.areEqual(isSaved, connection.states.has(`writeWindowLayout:${FakeDeviceIdentity.ID}:main`));
+  }
+
+  @TestMethod
+  public async savesAWindowsBoundsAgainWhenTheUpdateEndsWhileTheWindowsHoldSavesThem(): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const mainProcess = new FakeMainProcessEnvironment("darwin");
+    const electron = await MainProcessStartFixture.startReadyAsync("darwin", launcher, new FakeElectron(), new FakeDeviceIdentity(), mainProcess);
     const window = MainProcessStartFixture.firstWindow(electron);
     await Condition.waitAsync(() => connection.calls.includes("desktop.readWindowBounds"));
     launcher.listener?.onEvent(new Event(ShellEvents.updating, null));
@@ -1932,7 +1960,7 @@ export class MainProcessTests {
     connection.deferred.delete("desktop.writeWindowBounds");
     writes.resolve(Response.success("r", null));
     await answered;
-    await Condition.waitAsync(() => connection.calls.includes("desktop.updateSaved"));
+    await Condition.waitAsync(() => MainProcessStartFixture.readErrors(mainProcess, "An update ended before").length === 1);
     window.bounds = { x: 80, y: 90, width: 900, height: 640 };
     window.change("move");
     await Condition.waitAsync(() => MainProcessTests.countWrites(connection) === before + 3);
@@ -3002,6 +3030,15 @@ export class MainProcessTests {
     await Condition.waitAsync(() => window.calls.includes("maximize"));
 
     Assert.areEqual(JSON.stringify(["show", "setBounds {\"x\":200,\"y\":100,\"width\":1000,\"height\":700}", "maximize"]), JSON.stringify(window.calls));
+  }
+
+  @TestMethod
+  public async showsTheFolderThatCannotBeKeptPrivateInTheSystemsFileManager(): Promise<void> {
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new KeyFolderNotPrivateException("/data", "its rights stayed 777", false)));
+
+    await electron.ipcMain.invoke("desktop:startupAction", MainProcessStartFixture.trustedEvent("linux"), "showFolder");
+
+    Assert.areEqual("/data", electron.shell.shownFiles.join());
   }
 
   @TestMethod

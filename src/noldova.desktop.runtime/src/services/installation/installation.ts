@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { link, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -25,6 +25,7 @@ import { Resources } from "../../resources.js";
 import { FilePresence } from "../files/file-presence.js";
 import { FileRenamer } from "../files/file-renamer.js";
 import { StaleFileRemoval } from "../files/stale-file-removal.js";
+import { NameDigest } from "./name-digest.js";
 import { ProcessPresence } from "./process-presence.js";
 
 export class Installation {
@@ -49,7 +50,7 @@ export class Installation {
 
   public static locate(deviceFolder: string, programPath: string, platform: string): string {
     const canonical = Installation.canonicalize(programPath);
-    return path.join(deviceFolder, Resources.installationsFolderName, Installation.digest(platform === Resources.windowsPlatform ? canonical.toLowerCase() : canonical));
+    return path.join(deviceFolder, Resources.installationsFolderName, NameDigest.compute(platform === Resources.windowsPlatform ? canonical.toLowerCase() : canonical));
   }
 
   private static canonicalize(file: string): string {
@@ -63,13 +64,9 @@ export class Installation {
     }
   }
 
-  private static digest(text: string): string {
-    return createHash(Resources.tokenDigestAlgorithm).update(text).digest(Resources.hexEncoding).slice(0, Resources.installationIdLength);
-  }
-
   public async recordAsync(dataDirectory: string): Promise<void> {
     const root = path.resolve(dataDirectory);
-    const file = path.join(this.recordFolder, `${Installation.digest(root)}${Resources.jsonExtension}`);
+    const file = path.join(this.recordFolder, `${NameDigest.compute(root)}${Resources.jsonExtension}`);
     const temporary = path.join(this.recordFolder, Resources.formatTemporaryName(path.basename(file), randomUUID()));
     await FolderCreation.createAsync(this.recordFolder);
     await writeFile(temporary, JSON.stringify({ [Resources.dataDirectoryField]: root }));

@@ -12,12 +12,13 @@ import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Failure, FailureCode, Response } from "@noldova/desktop.protocol";
+import { Event, Failure, FailureCode, Response } from "@noldova/desktop.protocol";
 
 import { PseudoTerminalStopOutcome } from "../../../src/enums/pseudo-terminal-stop-outcome.js";
 import { CallUnansweredException } from "../../../src/exceptions/call-unanswered.exception.js";
 import { ConnectionClosedException } from "../../../src/exceptions/connection-closed.exception.js";
 import { MethodFailureException } from "../../../src/exceptions/method-failure.exception.js";
+import { PseudoTerminalHostChangedException } from "../../../src/exceptions/pseudo-terminal-host-changed.exception.js";
 import { PseudoTerminalKeyTakenException } from "../../../src/exceptions/pseudo-terminal-key-taken.exception.js";
 import { PseudoTerminalNotFoundException } from "../../../src/exceptions/pseudo-terminal-not-found.exception.js";
 import { TerminalHostUnreachableException } from "../../../src/exceptions/terminal-host-unreachable.exception.js";
@@ -25,8 +26,13 @@ import { TerminalHostUnreachedException } from "../../../src/exceptions/terminal
 import type { IPseudoTerminalExit } from "../../../src/interfaces/i-pseudo-terminal-exit.js";
 import { ClientSettings } from "../../../src/models/client-settings.js";
 import { Endpoint } from "../../../src/models/endpoint.js";
+import { HeldTerminalAttachment } from "../../../src/models/held-terminal-attachment.js";
+import { HeldTerminalMethods } from "../../../src/models/held-terminal-methods.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
+import { HeldTerminalRecord } from "../../../src/models/held-terminal-record.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
+import { HeldTerminalStarted } from "../../../src/models/held-terminal-started.js";
+import { OutputReplay } from "../../../src/models/output-replay.js";
 import { RuntimeClient } from "../../../src/services/client/runtime-client.js";
 import { HeldTerminalLink } from "../../../src/services/terminal-host/held-terminal-link.js";
 import type { RemoteTerminalHandle } from "../../../src/services/terminal-host/remote-terminal-handle.js";
@@ -138,6 +144,87 @@ export class HeldTerminalLinkTests {
     Assert.isFalse(isStartedOpen);
     Assert.isTrue(isTakenOpen);
     Assert.isFalse(handle.isOpen);
+  }
+
+  @TestMethod
+  public async keepsTheEarlierAttachmentWithItsOutputWhenAnAttachThatNamesAnotherHostIsRefused(): Promise<void> {
+    await using fixture = await HeldTerminalLinkFixture.createAsync();
+    const link = new HeldTerminalLink(fixture.connector, new PassThrough());
+    const name = new HeldTerminalName("notes", "shell-1");
+    const started = await link.startAsync(fixture.createStart(name));
+    const output = new OutputCollectorFixture(t => started.onData(t));
+
+    const attaching = Assert.throwsAsync(() => link.attachAsync(name, "another-host"), PseudoTerminalHostChangedException);
+    started.write("during ");
+    const refused = await attaching;
+    await Assert.throwsAsync(() => link.forgetAsync(name, "another-host"), PseudoTerminalHostChangedException);
+    started.write("after");
+    await output.waitForAsync("during after");
+    const isOpen = started.isOpen;
+    const { handle } = await link.attachAsync(name, started.hostId);
+    await started.detached;
+    await link.forgetAsync(name);
+    await HeldTerminalLinkTests.waitForExitAsync(handle);
+    await link.closeAsync();
+
+    Assert.areEqual("shell-1", refused.key);
+    Assert.isTrue(isOpen);
+  }
+
+  @TestMethod
+  public async namesNoKeyGoneAndGivesNoEmptyListWhileAnotherHostMayHoldIt(): Promise<void> {
+    const connector = new ScriptedConnectorFixture(() => Promise.reject(new Error("The terminal host was started.")), () => Promise.resolve(null));
+    const diagnostics = new PassThrough({ encoding: "utf8" });
+    const link = new HeldTerminalLink(connector, diagnostics);
+    const name = new HeldTerminalName("notes", "shell-1");
+    for (const look of [null, (): Promise<boolean> => Promise.resolve(true), (): Promise<boolean> => Promise.reject(new Error("no look"))]) {
+      if (Object.isNull(look))
+        delete connector.hasOtherHostsAsync;
+      else
+        connector.hasOtherHostsAsync = look;
+      const failures = [await Assert.throwsAsync(() => link.attachAsync(name), TerminalHostUnreachableException),
+        await Assert.throwsAsync(() => link.forgetAsync(name), TerminalHostUnreachableException)];
+      await Assert.throwsAsync(() => link.listAsync("notes"), TerminalHostUnreachableException);
+
+      Assert.isTrue(failures.every(t => t.cause instanceof PseudoTerminalNotFoundException && t.cause.key === "shell-1"));
+      Assert.isTrue(await link.mayOthersRunAsync());
+      Assert.isNull(await link.readHeldAsync("notes"));
+      await Assert.throwsAsync(() => link.attachAsync(name, "a-host"), PseudoTerminalHostChangedException);
+    }
+    connector.hasOtherHostsAsync = () => Promise.resolve(false);
+
+    await Assert.throwsAsync(() => link.attachAsync(name), PseudoTerminalNotFoundException);
+    await Assert.throwsAsync(() => link.forgetAsync(name), PseudoTerminalNotFoundException);
+    Assert.areEqual(0, (await link.listAsync("notes")).length);
+    Assert.isFalse(await link.mayOthersRunAsync());
+    Assert.isTrue(String(diagnostics.read()).includes("no look"));
+  }
+
+  @TestMethod
+  public leavesAKeyFreeWhenItsTerminalIsTakenOverBeforeTheAttachIsAnswered(): Promise<void> {
+    const name = new HeldTerminalName("notes", "shell-1");
+    const attachment = new HeldTerminalAttachment(new HeldTerminalRecord(name.key, "/bin/sh", 7, new Date(0), 80, 24, null, false), new OutputReplay("", false), 0, "a-host");
+    return RuntimeClientFixture.runRawAsync(
+      (frame, index) => index === 0 ? [RuntimeClientFixture.AUTHENTICATED]
+        : index < 3 ? [new Event(HeldTerminalMethods.detached, name.toJson()).toText(), Response.success(RawServerFixture.readId(frame), attachment.toJson()).toText()]
+          : [Response.success(RawServerFixture.readId(frame), new HeldTerminalStarted(8, "a-host").toJson()).toText()],
+      async (server, listener) => {
+        let link: HeldTerminalLink | null = null;
+        listener.onEvent = t => link?.onEvent(t);
+        const client = await RuntimeClient.connectAsync(Endpoint.parse(server.endpoint.toString()), "token", RuntimeServerFixture.IDENTITY, "main", listener, new ClientSettings());
+        link = new HeldTerminalLink(new ScriptedConnectorFixture(() => Promise.resolve(client), () => Promise.resolve(client)), new PassThrough());
+
+        const first = await link.attachAsync(name);
+        const second = await link.attachAsync(name);
+        const areOpen = [first.handle.isOpen, second.handle.isOpen];
+        const started = await link.startAsync(new HeldTerminalStart(name, "file:///pty/index.js", "/bin/sh", [], null, 80, 24, "/", {}, false));
+        const isStartedOpen = started.isOpen;
+        await link.closeAsync();
+
+        Assert.areEqual("false,false", areOpen.join());
+        Assert.isTrue(isStartedOpen);
+        Assert.areEqual(8, started.pid);
+      });
   }
 
   @TestMethod

@@ -25,6 +25,8 @@ export class StartupStateTests {
       StartupState.failed("The runtime could not start."),
       StartupState.leftoverRuntime(new LeftoverRuntime(new UpdateProcess(4100, 1, 2, "runtime"), "/opt/app")),
       StartupState.leftoverRuntime(null),
+      StartupState.keyFolderNotPrivate("/data", false),
+      StartupState.keyFolderNotPrivate("/data/discovery", true),
       StartupState.updating("0.3.0"),
       StartupState.ready()
     ];
@@ -40,6 +42,8 @@ export class StartupStateTests {
         { kind: StartupStateKind.Failed, details: ["The runtime could not start."] },
         { kind: StartupStateKind.LeftoverRuntime, details: ["Process 4100 (app)", "/opt/app"] },
         { kind: StartupStateKind.LeftoverRuntime, details: [] },
+        { kind: StartupStateKind.KeyFolderNotPrivate, details: ["/data"] },
+        { kind: StartupStateKind.KeyFolderOfAnotherAccount, details: ["/data/discovery"] },
         { kind: StartupStateKind.Updating, details: ["0.3.0"] },
         { kind: StartupStateKind.Ready, details: [] }
       ]),

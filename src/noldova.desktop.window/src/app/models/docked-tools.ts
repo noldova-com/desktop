@@ -138,7 +138,8 @@ export class DockedTools {
     await this.tellAsync(place, isCovered);
     if (!Object.isNull(part))
       await this.showPartAsync(part);
-    else if (isCovered && size !== this.pictured && !this.hasEnded)
+    const isPartShown = !Object.isNull(part) && this.part !== String.empty;
+    if (isCovered && size !== this.pictured && !isPartShown && !this.hasEnded)
       this.again = setTimeout(() => this.update(), Resources.toolsPictureWait);
     if (isCovered || this.picture.hidden)
       return;

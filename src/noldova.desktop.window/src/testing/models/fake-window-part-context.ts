@@ -74,6 +74,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly showMomentaryNotification: IWindowPartContext["showMomentaryNotification"] = (...args) => this.track("showMomentaryNotification", args);
   public readonly openDocument: IWindowPartContext["openDocument"] = (...args) => this.tell("openDocument", args, this.answers.openDocument);
   public readonly keepDocument: IWindowPartContext["keepDocument"] = (...args) => this.tell("keepDocument", args, this.answers.keepDocument);
+  public readonly prepareDocument: IWindowPartContext["prepareDocument"] = (...args) => this.tell("prepareDocument", args, this.answers.prepareDocument);
   public readonly closeDocument: IWindowPartContext["closeDocument"] = (...args) => this.tell("closeDocument", args, this.answers.closeDocument);
   public readonly forgetDocument: IWindowPartContext["forgetDocument"] = (...args) => this.tell("forgetDocument", args, this.answers.forgetDocument);
   public readonly updateDocument: IWindowPartContext["updateDocument"] = (...args) => this.tell("updateDocument", args, this.answers.updateDocument);

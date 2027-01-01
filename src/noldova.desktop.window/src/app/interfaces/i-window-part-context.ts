@@ -107,6 +107,7 @@ export interface IWindowPartContext {
   showMomentaryNotification(post: NotificationPost): () => void;
   openDocument(name: string, instance: string, title: string, options?: IDocumentOptions): void;
   keepDocument(name: string, instance: string): void;
+  prepareDocument(name: string, instance: string): void;
   closeDocument(name: string, instance: string): void;
   forgetDocument(name: string, instance: string): void;
   updateDocument(name: string, instance: string, update: IDocumentUpdate): void;

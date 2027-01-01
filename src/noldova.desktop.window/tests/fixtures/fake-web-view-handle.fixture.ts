@@ -35,6 +35,7 @@ export class FakeWebViewHandle extends Fake<IWebViewHandle> implements IWebViewH
   public readonly answerPermissionAsync: IWebViewHandle["answerPermissionAsync"] =
     (...args) => this.respondAsync("answerPermissionAsync", args, this.answers.answerPermissionAsync);
   public readonly answerAppLinkAsync: NonNullable<IWebViewHandle["answerAppLinkAsync"]> = (...args) => this.respondAsync("answerAppLinkAsync", args, this.answers.answerAppLinkAsync);
+  public readonly openUntrustedAsync: NonNullable<IWebViewHandle["openUntrustedAsync"]> = (...args) => this.respondAsync("openUntrustedAsync", args, this.answers.openUntrustedAsync);
   public readonly answerSecurityKeyAsync: IWebViewHandle["answerSecurityKeyAsync"] =
     (...args) => this.respondAsync("answerSecurityKeyAsync", args, this.answers.answerSecurityKeyAsync);
   public readonly getZoomAsync: IWebViewHandle["getZoomAsync"] = (...args) => this.respondAsync("getZoomAsync", args, this.answers.getZoomAsync);

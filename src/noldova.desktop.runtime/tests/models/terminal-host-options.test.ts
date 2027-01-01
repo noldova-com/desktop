@@ -37,7 +37,8 @@ export class TerminalHostOptionsTests {
     const parsed = TerminalHostOptions.parse(other.toArguments());
     Assert.isTrue(parsed.socket !== primary.socket && parsed.socket.length <= primary.socket.length);
     Assert.isTrue(parsed.discoveryFile !== primary.discoveryFile);
-    Assert.isTrue(parsed.libraryFolder !== primary.libraryFolder);
+    Assert.isTrue(parsed.lockDirectory.root !== primary.lockDirectory.root);
+    Assert.areEqual(primary.copiesFolder, parsed.copiesFolder);
     Assert.areEqual(other.discoveryFile, parsed.discoveryFile);
   }
 

@@ -22,6 +22,7 @@ import { BuildMismatchException } from "../../exceptions/build-mismatch.exceptio
 import { ConnectionException } from "../../exceptions/connection.exception.js";
 import { EndpointRefusedException } from "../../exceptions/endpoint-refused.exception.js";
 import { HandshakeClosedException } from "../../exceptions/handshake-closed.exception.js";
+import type { KeyFolderNotPrivateException } from "../../exceptions/key-folder-not-private.exception.js";
 import { LaunchLimitReachedException } from "../../exceptions/launch-limit-reached.exception.js";
 import { LaunchSpaceException } from "../../exceptions/launch-space.exception.js";
 import { LaunchTimedOutException } from "../../exceptions/launch-timed-out.exception.js";
@@ -41,6 +42,7 @@ import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IRuntimeClientListener } from "../../interfaces/i-runtime-client-listener.js";
 import { AppImageSource } from "../../models/app-image-source.js";
 import { AttachOptions } from "../../models/attach-options.js";
+import { KeyFolderRefusal } from "../../models/key-folder-refusal.js";
 import type { LaunchSettings } from "../../models/launch-settings.js";
 import type { LeftoverRuntime } from "../../models/leftover-runtime.js";
 import { ProductInfo } from "../../models/product-info.js";
@@ -54,6 +56,7 @@ import { Resources } from "../../resources.js";
 import { DiagnosticRedactor } from "../diagnostics/diagnostic-redactor.js";
 import { StandardErrorCap } from "../diagnostics/standard-error-cap.js";
 import { DiscoveryReader } from "../discovery/discovery.reader.js";
+import { KeyFolder } from "../discovery/key-folder.js";
 import { FolderWatch } from "../files/folder-watch.js";
 import { FullDisk } from "../files/full-disk.js";
 import type { Installation } from "../installation/installation.js";
@@ -163,6 +166,7 @@ export class RuntimeLauncher {
 
   private async connectAsync(clientName: string, listener: IRuntimeClientListener, policy: StopPolicy, options: AttachOptions): Promise<RuntimeClient> {
     DataFolder.close(this.settings.dataDirectory.root, this.settings.platform, options.start);
+    await this.closeKeyFolderAsync(options.start);
     const waiting: string[] = [];
     let isTaken = false;
     const watch = FolderWatch.open(this.settings.dataDirectory.discoveryFolder, this.log, Resources.launchCheckInterval, this.settings.platform);
@@ -328,6 +332,15 @@ export class RuntimeLauncher {
       await RuntimeLauncher.removeAsync(waiting);
   }
 
+  private async closeKeyFolderAsync(isMade: boolean): Promise<void> {
+    try {
+      await KeyFolder.requirePrivateAsync(this.settings.dataDirectory, isMade);
+    }
+    catch (error) {
+      throw await this.explainSpaceAsync(error);
+    }
+  }
+
   private async explainSpaceAsync(error: unknown): Promise<unknown> {
     if (!(error instanceof RuntimeExitedException || error instanceof RuntimeExitedWithoutReasonException || FullDisk.isSuspectedFrom(error)))
       return error;
@@ -446,13 +459,16 @@ export class RuntimeLauncher {
     }
   }
 
-  private async describeExitAsync(started: StartedRuntime): Promise<LaunchException> {
+  private async describeExitAsync(started: StartedRuntime): Promise<LaunchException | KeyFolderNotPrivateException> {
     const text = await readFile(started.startLog, Resources.utf8Encoding);
     await rm(started.startLog, { force: true });
     await this.requireNoUpdateAsync().catch((error: unknown) => {
       if (error instanceof UpdateInProgressException)
         throw error;
     });
+    const refusal = KeyFolderRefusal.find(text);
+    if (!Object.isNull(refusal))
+      return refusal;
     const reason = new DiagnosticRedactor(homedir(), [ProductInfo.current.name]).redact(text.slice(-Resources.startLogTailLength).trim());
     return String.isNullOrWhitespace(reason) ? new RuntimeExitedWithoutReasonException() : new RuntimeExitedException(reason);
   }

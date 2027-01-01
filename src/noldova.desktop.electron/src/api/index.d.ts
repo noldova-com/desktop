@@ -26,7 +26,7 @@ import type { CommandRun, Event, Failure, FileGrant, KeptText, LauncherEntry, No
 import {
   type AttachOptions, type BackupSpaceException, type ConnectionException, type DataDirectory, type DiagnosticRedactor, type Installation, type IProcessStarter,
   type IRuntimeClientListener, type IWindowsProcessApi,
-  LaunchException, type LaunchSettings, type LeftoverRuntime, type ProcessPresence, type ProductTrayItem, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
+  LaunchException, type LaunchSettings, type LeftoverRuntime, type ProcessPresence, type ProductTrayItem, type RunningTerminalHost, type StartExplanation, type SystemCommand, type UpdateBarrier, type UpdateBarrierStatus
 } from "@noldova/desktop.runtime";
 
 export { LinkPolicy } from "@noldova/desktop.protocol";
@@ -69,6 +69,16 @@ export declare enum StartupStateKind {
    * A runtime that doesn't answer holds the data directory; the person may end it when it could be confirmed.
    */
   LeftoverRuntime = "LeftoverRuntime",
+
+  /**
+   * The folder with the runtime's key can't be made private to the person's account, so nothing started; the person may show the data directory.
+   */
+  KeyFolderNotPrivate = "KeyFolderNotPrivate",
+
+  /**
+   * The folder with the runtime's key, or the data directory around it, belongs to another account, so nothing started; the person may show that folder.
+   */
+  KeyFolderOfAnotherAccount = "KeyFolderOfAnotherAccount",
 
   /**
    * The runtime could not be started or reached; the person may try again.
@@ -1126,6 +1136,8 @@ export declare class UpdateStop {
    * `UpdateBackup.createAsync` of `@noldova/desktop.runtime` by default.
    * @param requireSpaceAsync Checks, before the first copy, that each drive has the space for all the databases it gets a
    * copy of; `UpdateBackup.requireSpaceAsync` of `@noldova/desktop.runtime` by default.
+   * @param requireListedAsync Checks, before anything stops, that the update waits for every terminal host it has to in a
+   * recorded data directory, as `UpdateTargetConnector.requireListedAsync` does; checks nothing by default.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -1153,7 +1165,8 @@ export declare class UpdateStop {
     restart: AppImageRestart | null,
     log: (text: string) => void,
     backUpAsync?: (dataDirectory: string) => Promise<unknown>,
-    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>);
+    requireSpaceAsync?: (dataDirectories: readonly string[]) => Promise<void>,
+    requireListedAsync?: (dataDirectory: string, processes: readonly UpdateProcess[]) => Promise<void>);
 
   /**
    * Stops the installation for an update and calls the handoff. It asks about work in progress, holds the launch barrier
@@ -1257,6 +1270,9 @@ export declare class UpdateTargetConnector {
    * @param presence Identifies the runtime's process.
    * @param now Reads the current time, in milliseconds.
    * @param wait Resolves after the given number of milliseconds.
+   * @param listHostsAsync Lists the terminal hosts that run in a data directory; `RunningTerminalHost.listAsync` of
+   * `@noldova/desktop.runtime` by default.
+   * @param platform The platform, as `process.platform` names it, the running one by default.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -1276,7 +1292,9 @@ export declare class UpdateTargetConnector {
     createLauncher: (dataDirectory: DataDirectory) => IRuntimeLauncher,
     presence: Pick<ProcessPresence, "stampAsync">,
     now: () => number,
-    wait: (milliseconds: number) => Promise<void>);
+    wait: (milliseconds: number) => Promise<void>,
+    listHostsAsync?: (dataDirectory: DataDirectory) => Promise<readonly RunningTerminalHost[]>,
+    platform?: string);
 
   /**
    * Connects to the data directory's runtime; where none runs but the
@@ -1300,6 +1318,25 @@ export declare class UpdateTargetConnector {
    * ```
    */
   public connectAsync(root: string, onChange: () => void, onResumed: () => void): Promise<IUpdateTarget | null>;
+
+  /**
+   * Requires that every terminal host of this build that the installation runs in the data directory is among the processes the
+   * update waits for, and on Windows that none of another version runs there.
+   *
+   * @param root The data directory's root.
+   * @param processes The processes the update waits for.
+   * @returns A promise that resolves when it is so.
+   * @throws {UpdateStopException} Rejected with a readable reason when it isn't, or can't be known.
+   * @example
+   * ```ts
+   * import type { UpdateTargetConnector } from "@noldova/desktop.electron";
+   *
+   * export function requireAsync(connector: UpdateTargetConnector): Promise<void> {
+   *   return connector.requireListedAsync("/home/person/.noldova-desktop", []);
+   * }
+   * ```
+   */
+  public requireListedAsync(root: string, processes: readonly UpdateProcess[]): Promise<void>;
 }
 
 /**
@@ -6681,10 +6718,11 @@ export interface IWebViewContents {
    * Listens for a certificate the engine doesn't trust, which the listener answers.
    *
    * @param event The event's name.
-   * @param listener Receives the cancellable event, the address, the error, the certificate and the callback that answers whether to trust it.
+   * @param listener Receives the cancellable event, the address, the error, the certificate, the callback that answers whether to trust it, and
+   * whether the request is for the page itself; without that it counts as another request, which can't bring up the choice to open it.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "certificate-error", listener: (event: IPreventableEvent, url: string, error: string, certificate: unknown, callback: (isTrusted: boolean) => void) => void): unknown;
+  on(event: "certificate-error", listener: (event: IPreventableEvent, url: string, error: string, certificate: unknown, callback: (isTrusted: boolean) => void, isMainFrame?: boolean) => void): unknown;
 
   /**
    * Listens for a site asking for a client certificate, which the listener answers.
@@ -7323,6 +7361,27 @@ export interface IWebViewSession extends ISpellCheckHost {
    * ```
    */
   resolveHostAsync(host: string, isFresh?: boolean): Promise<readonly string[]>;
+
+  /**
+   * Finds whether a site told browsers never to open it when its certificate isn't trusted (HSTS), without sending anything.
+   *
+   * Without it, an app without agents refuses every page whose certificate isn't trusted, as an app with agents does.
+   *
+   * @param host The site's host name or IP address.
+   * @returns Whether the site forbids it, and `true` too when the session can't tell.
+   */
+  refusesUntrustedAsync?(host: string): Promise<boolean>;
+
+  /**
+   * Closes every connection of the session, and ends the requests that use one.
+   *
+   * The host calls it when the person's choices to open sites whose certificate isn't trusted are cleared; a session that has
+   * `refusesUntrustedAsync` has it too.
+   *
+   * @returns A promise that settles once they are closed.
+   * @throws ProfileNotClearedException asynchronously when the engine can't close them; the clear then says that it isn't done.
+   */
+  closeConnectionsAsync?(): Promise<void>;
 
   /**
    * Finds how the session reaches an address: `DIRECT`, or the proxies it goes through, as Electron's `resolveProxy` writes them.
@@ -11019,6 +11078,21 @@ export declare class StartupState {
   public static leftoverRuntime(leftover: LeftoverRuntime | null): StartupState;
 
   /**
+   * The state when the folder with the runtime's key can't be made private to the person's account. Its detail is the folder's full path.
+   *
+   * @param folder The folder's full path.
+   * @param isOfAnotherAccount Whether the folder belongs to another account.
+   * @returns The state.
+   * @example
+   * ```ts
+   * import { StartupState } from "@noldova/desktop.electron";
+   *
+   * export const state: StartupState = StartupState.keyFolderNotPrivate("/Volumes/Shared/data", false);
+   * ```
+   */
+  public static keyFolderNotPrivate(folder: string, isOfAnotherAccount: boolean): StartupState;
+
+  /**
    * The state when the runtime could not be started or reached.
    *
    * @param message Why.
@@ -13173,6 +13247,7 @@ export declare class RuntimeStartup {
    * @param now Reads the current time, in milliseconds.
    * @param wait Resolves after the given number of milliseconds, or rejects once the signal aborts.
    * @param updates Reads the launch barrier, saves the windows and quits, while it follows an update.
+   * @param showFolder Shows a folder in the system's file manager. Defaults to showing nothing.
    * @example
    * ```ts
    * import { setTimeout as delay } from "node:timers/promises";
@@ -13195,7 +13270,8 @@ export declare class RuntimeStartup {
     log: (message: string) => void,
     now: () => number,
     wait: (milliseconds: number, signal: AbortSignal) => Promise<void>,
-    updates: IUpdateHost);
+    updates: IUpdateHost,
+    showFolder?: (folder: string) => void);
 
   /**
    * The latest state.
@@ -17015,6 +17091,7 @@ export declare class UpdateRefusedException extends UpdateStopException {
    *
    * @param dataDirectory The data folder.
    * @param failure The runtime's answer.
+   * @param options What led to it, as the cause, if anything.
    * @example
    * ```ts
    * import { Failure, FailureCode } from "@noldova/desktop.protocol";
@@ -17023,7 +17100,7 @@ export declare class UpdateRefusedException extends UpdateStopException {
    * export const failure: UpdateRefusedException = new UpdateRefusedException("/home/person/data", new Failure(FailureCode.Conflict, "Work is running."));
    * ```
    */
-  public constructor(dataDirectory: string, failure: Failure);
+  public constructor(dataDirectory: string, failure: Failure, options?: ExceptionOptions);
 }
 
 /**

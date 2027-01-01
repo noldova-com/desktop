@@ -16,7 +16,6 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { HeldTerminalMethods } from "../../../src/models/held-terminal-methods.js";
 import { HeldTerminalName } from "../../../src/models/held-terminal-name.js";
 import { HeldTerminalStart } from "../../../src/models/held-terminal-start.js";
-import { LibraryCopy } from "../../../src/models/library-copy.js";
 import { ProcessSettings } from "../../../src/models/process-settings.js";
 import { RequestContext } from "../../../src/models/request-context.js";
 import { MethodRegistry } from "../../../src/services/registry/method-registry.js";
@@ -47,7 +46,7 @@ export class HeldTerminalProgramsTests {
     await writeFile(path.join(folder.path, "outlive.cjs"), HeldTerminalProgramsTests.OUTLIVE);
     await writeFile(path.join(folder.path, "launcher.cjs"), HeldTerminalProgramsTests.LAUNCHER);
     const diagnostics = new TextOutputFixture();
-    const terminals = new HeldTerminals({ acquireAsync: () => Promise.resolve(new LibraryCopy(folder.path, pty)), releaseAsync: () => Promise.resolve() },
+    const terminals = new HeldTerminals({ loadAsync: () => Promise.resolve(pty) },
       process.platform, () => true, () => undefined, HeldTerminalEnder.create(process.platform, HeldTerminalProgramsTests.LIMITS, diagnostics));
     const registry = new MethodRegistry();
     terminals.register(registry);

@@ -10,7 +10,7 @@ import type { RmOptions } from "node:fs";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
+import { FailureCode, type IKeyStroke, ShellClients, ShellMethods, WebViewAction, WebViewCertificateProblem, WebViewResourceType, WebViewToolsDock, type WorkCount } from "@noldova/desktop.protocol";
 import { ProductInfo, ProductTrayItem } from "@noldova/desktop.runtime";
 import type { KeyboardInputEvent, MouseInputEvent, WebPreferences } from "electron";
 
@@ -27,6 +27,8 @@ import { WebViewKeyModifier } from "./models/web-view-key-modifier.js";
 
 export class Resources {
   public static readonly otherCopyHoldsDirectory: string = "Another copy of the app is using this folder. Close it before updating so this copy can stop its terminals.";
+  public static readonly olderTerminalsHoldUpdate: string = "Terminals of an earlier version may still be running. Restart the computer, then update.";
+  public static readonly terminalsOpenedMeanwhile: string = "A terminal was opened while the update was getting ready. Try again.";
   public static readonly preventAppSuspension: "prevent-app-suspension" = "prevent-app-suspension";
   public static readonly folderSeparator: string = "/";
   public static readonly restartErrorFile: string = "update-restart.log";
@@ -135,6 +137,7 @@ export class Resources {
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
+  public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
@@ -1123,6 +1126,18 @@ export class Resources {
   public static readonly canGoBackField: string = "canGoBack";
   public static readonly canGoForwardField: string = "canGoForward";
   public static readonly isPdfHiddenField: string = "isPdfHidden";
+  public static readonly isUntrustedField: string = "isUntrusted";
+  public static readonly certificateField: string = "certificate";
+  public static readonly isStrictField: string = "isStrict";
+  public static readonly fingerprintField: string = "fingerprint";
+  public static readonly engineErrorPrefix: RegExp = /^net::/;
+  public static readonly certificateProblems: ReadonlyMap<string, WebViewCertificateProblem> = new Map([
+    ["ERR_CERT_AUTHORITY_INVALID", WebViewCertificateProblem.Untrusted],
+    ["ERR_CERT_DATE_INVALID", WebViewCertificateProblem.Expired],
+    ["ERR_CERT_COMMON_NAME_INVALID", WebViewCertificateProblem.WrongName]
+  ]);
+  public static readonly openableCertificateErrors: readonly string[] = [...Resources.certificateProblems.keys(),
+    "ERR_CERT_WEAK_SIGNATURE_ALGORITHM", "ERR_CERT_WEAK_KEY", "ERR_CERT_VALIDITY_TOO_LONG", "ERR_CERTIFICATE_TRANSPARENCY_REQUIRED"];
   public static readonly requestField: string = "request";
   public static readonly isRedirectField: string = "isRedirect";
   public static readonly frameIdField: string = "frameId";
@@ -1815,6 +1830,7 @@ export class Resources {
   public static readonly waitAction: string = "wait";
   public static readonly retryAction: string = "retry";
   public static readonly endLeftoverAction: string = "endLeftover";
+  public static readonly showFolderAction: string = "showFolder";
   public static readonly programFolderPattern: RegExp = /^.*[/\\]/u;
   public static readonly programSuffixPattern: RegExp = /\.(?:exe|appimage)$/iu;
   public static readonly nameSeparatorsPattern: RegExp = /[^\p{L}\p{N}]/gu;
@@ -2288,6 +2304,7 @@ export class Resources {
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
     webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
+    webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,
@@ -2749,6 +2766,9 @@ export class Resources {
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
   public static readonly layoutAskPause: number = 500;
+  public static readonly layoutConfirmAttempts: number = 2;
+  public static readonly updateEndedBeforeSaved: string = "An update ended before the windows had saved for it, so their answer was left out.";
+  public static readonly layoutNotSavedForUpdate: string = "The open tabs of a window couldn't be saved.";
   public static readonly unansweredCodes: readonly FailureCode[] = [FailureCode.Unavailable, FailureCode.Disconnected, FailureCode.DeadlineExceeded, FailureCode.Cancelled];
   public static readonly notificationsRetryDelay: number = 1000;
   public static readonly settingAnswerTimeout: number = 5000;
@@ -4213,6 +4233,10 @@ export class Resources {
     return `The tabs stayed in their window, since the two windows' layouts could not be saved together: ${reason}`;
   }
 
+  public static formatLayoutNotSavedForUpdate(reason: string): string {
+    return `The layout of a window could not be saved before an update: ${reason}`;
+  }
+
   public static formatWindowStateNotForgotten(reason: string): string {
     return `The bounds and layout of a window that closed could not be forgotten: ${reason}`;
   }
@@ -4347,6 +4371,10 @@ export class Resources {
 
   public static formatUpdateSavedUnsent(message: string): string {
     return `The runtime was not told that the windows had saved for the update: ${message}`;
+  }
+
+  public static formatKeyFolderRefused(message: string, reason: string): string {
+    return `${message} What the check found: ${reason}`;
   }
 
   public static formatRuntimeNotStarted(reason: string): string {
@@ -5745,6 +5773,10 @@ export class Resources {
 
   public static formatHostPage(host: string): string {
     return `http://${host}/`;
+  }
+
+  public static formatStrictCheck(host: string, id: string): string {
+    return `http://${host}/${id}`;
   }
 
   public static formatSubdomainSuffix(hostname: string): string {

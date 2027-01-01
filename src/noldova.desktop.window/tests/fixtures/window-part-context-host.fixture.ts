@@ -129,6 +129,10 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     this.calls.push(`keep ${moduleId} ${name} ${instance}`);
   }
 
+  public prepareDocument(moduleId: string, name: string, instance: string): void {
+    this.calls.push(`prepare ${moduleId} ${name} ${instance}`);
+  }
+
   public closeDocument(moduleId: string, name: string, instance: string): void {
     this.calls.push(`close ${moduleId} ${name} ${instance}`);
   }

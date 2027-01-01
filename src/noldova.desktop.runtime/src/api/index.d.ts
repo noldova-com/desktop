@@ -1267,6 +1267,13 @@ export interface IRuntimeDiscoveryJson {
    * The fingerprint of the runtime's build.
    */
   readonly build: string;
+
+  /**
+   * The place a terminal host publishes its metadata for, the path of the
+   * socket that belongs to it on every platform. Metadata of a runtime, and
+   * that of a terminal host of an earlier version, has none.
+   */
+  readonly place?: string;
 }
 
 /**
@@ -1422,6 +1429,12 @@ export declare class RuntimeDiscovery {
   public readonly build: string;
 
   /**
+   * The place a terminal host publishes the metadata for, the path of the
+   * socket that belongs to it on every platform, or null when it names none.
+   */
+  public readonly place: string | null;
+
+  /**
    * Creates the metadata.
    *
    * @param endpoint The local endpoint; not empty or whitespace.
@@ -1432,6 +1445,8 @@ export declare class RuntimeDiscovery {
    * @param productVersion The product version; not empty or whitespace.
    * @param protocolVersion The protocol version; a positive integer.
    * @param build The build fingerprint; not empty or whitespace.
+   * @param place The place a terminal host publishes the metadata for; not
+   * empty or whitespace. None by default.
    * @throws {ArgumentException} When a text value is empty or whitespace.
    * @throws {ArgumentOutOfRangeException} When the process id or the protocol
    * version is not a positive integer.
@@ -1449,7 +1464,8 @@ export declare class RuntimeDiscovery {
     executablePath: string,
     productVersion: string,
     protocolVersion: number,
-    build: string);
+    build: string,
+    place?: string | null);
 
   /**
    * Reads metadata from its plain JSON form.
@@ -4092,6 +4108,45 @@ export declare class RuntimeUnreachableException extends ConnectionException {
 }
 
 /**
+ * The exception thrown on macOS and Linux when the folder with the runtime's key can't be made private to the person's account, or that can't be told.
+ * Nothing was started or connected to. Its message says what the person can do.
+ */
+export declare class KeyFolderNotPrivateException extends RuntimeException {
+  /**
+   * The folder's full path: the one that belongs to another account, the data directory or its `discovery` folder, and the data directory otherwise.
+   */
+  public readonly folder: string;
+
+  /**
+   * What the check found.
+   */
+  public readonly reason: string;
+
+  /**
+   * Whether the folder belongs to another account for certain and its owner can be changed. It is `false` when its owner can't be read, and on a disk that lets nobody change one.
+   */
+  public readonly isOfAnotherAccount: boolean;
+
+  /**
+   * Creates the exception.
+   *
+   * @param folder The folder's full path.
+   * @param reason What the check found.
+   * @param isOfAnotherAccount Whether the folder belongs to another account for certain.
+   * @param options The error that stopped the check, when there was one.
+   * @example
+   * ```ts
+   * import { KeyFolderNotPrivateException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new KeyFolderNotPrivateException("/Volumes/Shared/data", "it belongs to another user", true);
+   * }
+   * ```
+   */
+  public constructor(folder: string, reason: string, isOfAnotherAccount: boolean, options?: ExceptionOptions);
+}
+
+/**
  * The exception thrown on macOS and Linux when the discovery file names another address than the socket in the client's own data directory, or that
  * socket is a link. Nothing was connected to.
  */
@@ -5012,6 +5067,33 @@ export declare class PseudoTerminalKeyTakenException extends ProcessStartExcepti
    *
    * export function fail(): never {
    *   throw new PseudoTerminalKeyTakenException("shell-1");
+   * }
+   * ```
+   */
+  public constructor(key: string);
+}
+
+/**
+ * The exception thrown when a module attaches to or forgets a lasting
+ * pseudo-terminal in a terminal host that isn't the one that answers now.
+ * Nothing was done; the module lists its pseudo-terminals again.
+ */
+export declare class PseudoTerminalHostChangedException extends RuntimeException {
+  /**
+   * The key the module asked for.
+   */
+  public readonly key: string;
+
+  /**
+   * Creates the exception.
+   *
+   * @param key The key the module asked for.
+   * @example
+   * ```ts
+   * import { PseudoTerminalHostChangedException } from "@noldova/desktop.runtime";
+   *
+   * export function fail(): never {
+   *   throw new PseudoTerminalHostChangedException("shell-1");
    * }
    * ```
    */
@@ -7497,6 +7579,61 @@ export declare class NoRuntimeException extends RuntimeException {
 }
 
 /**
+ * A terminal host that runs in a data directory, as an update sees it.
+ */
+export declare class RunningTerminalHost {
+  /**
+   * The program it was started from, or `null` when its record can't tell.
+   */
+  public readonly program: string | null;
+
+  /**
+   * Its process id, or `null` when its record can't tell.
+   */
+  public readonly processId: number | null;
+
+  /**
+   * Whether it is of this build, so that this build's runtime can use it and end it.
+   */
+  public readonly isOfThisBuild: boolean;
+
+  /**
+   * Creates the terminal host.
+   *
+   * @param program The program it was started from, or `null`.
+   * @param processId Its process id, or `null`.
+   * @param isOfThisBuild Whether it is of this build.
+   * @example
+   * ```ts
+   * import { RunningTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export const unknown = new RunningTerminalHost(null, null, false);
+   * ```
+   */
+  public constructor(program: string | null, processId: number | null, isOfThisBuild: boolean);
+
+  /**
+   * Lists every terminal host that runs in the data directory, of any version and any copy of the app.
+   *
+   * @param dataDirectory The data directory.
+   * @param log Records a folder that can't be watched.
+   * @param identity This build's identity, {@link RuntimeBuild.identity} by default.
+   * @param platform The platform, as `process.platform` names it, the running one by default.
+   * @returns A promise of the terminal hosts, empty when none runs.
+   * @throws {KeyFolderNotPrivateException} Rejected when the folder of the terminal hosts can't be kept private.
+   * @example
+   * ```ts
+   * import { type DataDirectory, RunningTerminalHost } from "@noldova/desktop.runtime";
+   *
+   * export async function isAnyRunningAsync(dataDirectory: DataDirectory): Promise<boolean> {
+   *   return (await RunningTerminalHost.listAsync(dataDirectory, console.error)).length > 0;
+   * }
+   * ```
+   */
+  public static listAsync(dataDirectory: DataDirectory, log: (text: string) => void, identity?: BuildIdentity, platform?: string): Promise<readonly RunningTerminalHost[]>;
+}
+
+/**
  * The exception thrown when a newer build's runtime owns the data directory, so this older build hands the person over to it.
  */
 export declare class RuntimeHandoverException extends RuntimeException {
@@ -8181,6 +8318,23 @@ export interface ITerminalHostConnector {
    * ```
    */
   readProcessIdAsync(): Promise<number | null>;
+
+  /**
+   * Tells whether a terminal host runs that this connector isn't connected
+   * to, such as one an earlier version left running. Without the method, one
+   * may run.
+   *
+   * @returns A promise of whether one runs.
+   * @example
+   * ```ts
+   * import type { ITerminalHostConnector } from "@noldova/desktop.runtime";
+   *
+   * export async function mayOthersRunAsync(connector: ITerminalHostConnector): Promise<boolean> {
+   *   return await connector.hasOtherHostsAsync?.() ?? true;
+   * }
+   * ```
+   */
+  hasOtherHostsAsync?(): Promise<boolean>;
 }
 
 /**
@@ -11088,7 +11242,8 @@ export interface IRuntimePartContext {
    * @returns A promise of the records, empty while no terminal host runs;
    * it starts none.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and while none of this
+   * version runs but another one may.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -11101,6 +11256,30 @@ export interface IRuntimePartContext {
    * ```
    */
   listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * Lists the module's lasting pseudo-terminals together with the terminal
+   * host that holds them. After an update an earlier version's terminal host
+   * may run beside this one's, and both can hold a pseudo-terminal under the
+   * same key, so a module saves the host's id with each key and gives it to
+   * {@link IRuntimePartContext.attachPseudoTerminalAsync} and
+   * {@link IRuntimePartContext.forgetPseudoTerminalAsync}.
+   *
+   * @returns A promise of the list; it starts no terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { IRuntimePartContext, LastingPseudoTerminals } from "@noldova/desktop.runtime";
+   *
+   * export function readShellsAsync(context: IRuntimePartContext): Promise<LastingPseudoTerminals> {
+   *   return context.readLastingPseudoTerminalsAsync();
+   * }
+   * ```
+   */
+  readLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminals>;
 
   /**
    * Reads which terminal host holds the lasting pseudo-terminals and how many
@@ -11136,11 +11315,16 @@ export interface IRuntimePartContext {
    * queries.
    *
    * @param key The key the pseudo-terminal was started with.
+   * @param hostId The id of the terminal host it was started in; without it,
+   * whichever terminal host answers.
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {PseudoTerminalHostChangedException} Rejected, with nothing done,
+   * when another terminal host than the one with the id answers, or none runs.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and without `hostId` also
+   * when the key isn't found while another terminal host may hold it.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -11152,7 +11336,7 @@ export interface IRuntimePartContext {
    * }
    * ```
    */
-  attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
+  attachPseudoTerminalAsync(key: string, hostId?: string | null): Promise<AttachedPseudoTerminal>;
 
   /**
    * Forgets the module's lasting pseudo-terminal with the key: the terminal
@@ -11160,12 +11344,17 @@ export interface IRuntimePartContext {
    * {@link PseudoTerminal.stopAsync} on a lasting pseudo-terminal forgets it.
    *
    * @param key The key the pseudo-terminal was started with.
+   * @param hostId The id of the terminal host it was started in; without it,
+   * whichever terminal host answers.
    * @returns A promise that resolves once the program has exited and the
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {PseudoTerminalHostChangedException} Rejected, with nothing done,
+   * when another terminal host than the one with the id answers, or none runs.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and without `hostId` also
+   * when the key isn't found while another terminal host may hold it.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -11177,7 +11366,7 @@ export interface IRuntimePartContext {
    * }
    * ```
    */
-  forgetPseudoTerminalAsync(key: string): Promise<void>;
+  forgetPseudoTerminalAsync(key: string, hostId?: string | null): Promise<void>;
 
   /**
    * Registers a handler for one of the methods the module's declaration
@@ -14355,6 +14544,46 @@ export declare class LastingPseudoTerminalHost {
 }
 
 /**
+ * A module's lasting pseudo-terminals and the terminal host that holds them,
+ * from one answer of that terminal host.
+ */
+export declare class LastingPseudoTerminals {
+  /**
+   * The terminal host, or `null` while the runtime can use none.
+   */
+  public readonly host: LastingPseudoTerminalHost | null;
+
+  /**
+   * The module's lasting pseudo-terminals in that terminal host. One the
+   * module has nothing saved for isn't one the person closed: another version
+   * may have started it.
+   */
+  public readonly records: readonly LastingPseudoTerminalRecord[];
+
+  /**
+   * Whether another terminal host runs, or that can't be ruled out, such as
+   * one an earlier version left running. The module's programs may still run
+   * there, though the runtime can't reach them.
+   */
+  public readonly mayOthersRun: boolean;
+
+  /**
+   * Creates the list.
+   *
+   * @param host The terminal host, or `null`.
+   * @param records The module's lasting pseudo-terminals in it.
+   * @param mayOthersRun Whether another terminal host may run.
+   * @example
+   * ```ts
+   * import { LastingPseudoTerminals } from "@noldova/desktop.runtime";
+   *
+   * export const none = new LastingPseudoTerminals(null, [], false);
+   * ```
+   */
+  public constructor(host: LastingPseudoTerminalHost | null, records: readonly LastingPseudoTerminalRecord[], mayOthersRun: boolean);
+}
+
+/**
  * A lasting pseudo-terminal the terminal host holds for a module.
  */
 export declare class LastingPseudoTerminalRecord {
@@ -16429,7 +16658,8 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    *
    * @returns A promise of the module's lasting pseudo-terminals.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and while none of this
+   * version runs but another one may.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16442,6 +16672,25 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * ```
    */
   public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * See {@link IRuntimePartContext.readLastingPseudoTerminalsAsync}.
+   *
+   * @returns A promise of the module's lasting pseudo-terminals and their terminal host.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @throws {ModuleDeactivatedException} Rejected once the part has
+   * deactivated.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminals, ModuleContext } from "@noldova/desktop.runtime";
+   *
+   * export function readShellsAsync(context: ModuleContext): Promise<LastingPseudoTerminals> {
+   *   return context.readLastingPseudoTerminalsAsync();
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminals>;
 
   /**
    * See {@link IRuntimePartContext.readLastingPseudoTerminalHostAsync}.
@@ -16466,11 +16715,16 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * See {@link IRuntimePartContext.attachPseudoTerminalAsync}.
    *
    * @param key The key the pseudo-terminal was started with.
+   * @param hostId The id of the terminal host it was started in; without it,
+   * whichever terminal host answers.
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {PseudoTerminalHostChangedException} Rejected, with nothing done,
+   * when another terminal host than the one with the id answers, or none runs.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and without `hostId` also
+   * when the key isn't found while another terminal host may hold it.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16482,18 +16736,23 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * }
    * ```
    */
-  public attachPseudoTerminalAsync(key: string): Promise<AttachedPseudoTerminal>;
+  public attachPseudoTerminalAsync(key: string, hostId?: string | null): Promise<AttachedPseudoTerminal>;
 
   /**
    * See {@link IRuntimePartContext.forgetPseudoTerminalAsync}.
    *
    * @param key The key the pseudo-terminal was started with.
+   * @param hostId The id of the terminal host it was started in; without it,
+   * whichever terminal host answers.
    * @returns A promise that resolves once the program has exited and the
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key.
+   * @throws {PseudoTerminalHostChangedException} Rejected, with nothing done,
+   * when another terminal host than the one with the id answers, or none runs.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and without `hostId` also
+   * when the key isn't found while another terminal host may hold it.
    * @throws {ModuleDeactivatedException} Rejected once the part has
    * deactivated.
    * @example
@@ -16505,7 +16764,7 @@ export declare class ModuleContext implements IRuntimePartContext, Disposable {
    * }
    * ```
    */
-  public forgetPseudoTerminalAsync(key: string): Promise<void>;
+  public forgetPseudoTerminalAsync(key: string, hostId?: string | null): Promise<void>;
 
   /**
    * See {@link IRuntimePartContext.registerMethod}.
@@ -19035,7 +19294,8 @@ export declare class ProcessSupervisor {
    * @param moduleId The module.
    * @returns A promise of the records, empty without a terminal host.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and while none of this
+   * version runs but another one may.
    * @example
    * ```ts
    * import type { LastingPseudoTerminalRecord, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -19046,6 +19306,25 @@ export declare class ProcessSupervisor {
    * ```
    */
   public listLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminalRecord[]>;
+
+  /**
+   * Lists a module's lasting pseudo-terminals together with their terminal
+   * host; see {@link IRuntimePartContext.readLastingPseudoTerminalsAsync}.
+   *
+   * @param moduleId The module.
+   * @returns A promise of the list.
+   * @throws {TerminalHostUnreachableException} Rejected while a terminal host
+   * runs that can't be reached or gives no answer.
+   * @example
+   * ```ts
+   * import type { LastingPseudoTerminals, ProcessSupervisor } from "@noldova/desktop.runtime";
+   *
+   * export function readShellsAsync(processes: ProcessSupervisor): Promise<LastingPseudoTerminals> {
+   *   return processes.readLastingPseudoTerminalsAsync("terminal");
+   * }
+   * ```
+   */
+  public readLastingPseudoTerminalsAsync(moduleId: string): Promise<LastingPseudoTerminals>;
 
   /**
    * Reads which terminal host holds the lasting pseudo-terminals; see
@@ -19071,11 +19350,16 @@ export declare class ProcessSupervisor {
    *
    * @param moduleId The module.
    * @param key The key the pseudo-terminal was started with.
+   * @param hostId The id of the terminal host it was started in; without it,
+   * whichever terminal host answers.
    * @returns A promise of the attachment.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {PseudoTerminalHostChangedException} Rejected, with nothing done,
+   * when another terminal host than the one with the id answers, or none runs.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and without `hostId` also
+   * when the key isn't found while another terminal host may hold it.
    * @example
    * ```ts
    * import type { AttachedPseudoTerminal, ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -19085,7 +19369,7 @@ export declare class ProcessSupervisor {
    * }
    * ```
    */
-  public attachPseudoTerminalAsync(moduleId: string, key: string): Promise<AttachedPseudoTerminal>;
+  public attachPseudoTerminalAsync(moduleId: string, key: string, hostId?: string | null): Promise<AttachedPseudoTerminal>;
 
   /**
    * Forgets a module's lasting pseudo-terminal; see
@@ -19093,12 +19377,17 @@ export declare class ProcessSupervisor {
    *
    * @param moduleId The module.
    * @param key The key the pseudo-terminal was started with.
+   * @param hostId The id of the terminal host it was started in; without it,
+   * whichever terminal host answers.
    * @returns A promise that resolves once the program has exited and the
    * terminal host has dropped the pseudo-terminal.
    * @throws {PseudoTerminalNotFoundException} Rejected when the module holds
    * no lasting pseudo-terminal with the key, or there is no terminal host.
+   * @throws {PseudoTerminalHostChangedException} Rejected, with nothing done,
+   * when another terminal host than the one with the id answers, or none runs.
    * @throws {TerminalHostUnreachableException} Rejected while a terminal host
-   * runs that can't be reached or gives no answer.
+   * runs that can't be reached or gives no answer, and without `hostId` also
+   * when the key isn't found while another terminal host may hold it.
    * @example
    * ```ts
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -19108,7 +19397,7 @@ export declare class ProcessSupervisor {
    * }
    * ```
    */
-  public forgetPseudoTerminalAsync(moduleId: string, key: string): Promise<void>;
+  public forgetPseudoTerminalAsync(moduleId: string, key: string, hostId?: string | null): Promise<void>;
 
   /**
    * Ends every lasting pseudo-terminal the terminal host holds for a module,
