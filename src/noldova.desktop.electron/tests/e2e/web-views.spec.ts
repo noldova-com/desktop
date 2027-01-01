@@ -250,7 +250,7 @@ function inputPastTheWindowAsync(mainProcess: MainProcessFixture, windowX: numbe
     const bounds = window?.getContentBounds();
     if (shell === undefined || guest === undefined || bounds === undefined)
       throw new Error("The window has no page or no view.");
-    void shell.executeJavaScript(`(() => { const until = performance.now() + 300; while (performance.now() < until) continue; Object.assign(document.querySelector("webview").style, { position: "relative", left: "${String(shift)}px" }); })()`);
+    shell.executeJavaScript(`(() => { const until = performance.now() + 300; while (performance.now() < until) continue; Object.assign(document.querySelector("webview").style, { position: "relative", left: "${String(shift)}px" }); })()`).catch((error: unknown) => console.error(error));
     for (const input of sent) {
       const { type, button, clickCount } = input;
       const at = { type, button, clickCount, globalX: bounds.x + left + input.x, globalY: bounds.y + top + input.y };
