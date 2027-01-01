@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { type Locator, expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
+import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 
 export interface ISoundState {
   readonly outcome: unknown;
@@ -34,6 +35,14 @@ export class SoundingTabFixture {
     return this.content.locator("[data-fixture-content=pages-permission]");
   }
 
+  public get address(): Locator {
+    return this.content.locator("[data-fixture-content=pages-address]");
+  }
+
+  private get page(): Locator {
+    return this.content.locator("webview").first();
+  }
+
   private get view(): Locator {
     return this.content.locator("[data-fixture-content=pages-view-0]");
   }
@@ -54,9 +63,28 @@ export class SoundingTabFixture {
   }
 
   public async typeAsync(address: string): Promise<void> {
-    const field = this.content.locator("[data-fixture-content=pages-address]");
-    await field.fill(address);
-    await field.press("Enter");
+    await this.address.fill(address);
+    await this.address.press("Enter");
+  }
+
+  public async goAsync(address: string): Promise<void> {
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [view, url]) => t.navigateWebView("pages", view, url, false), [await this.readViewAsync(), address] as const);
+  }
+
+  public async focusPageAsync(): Promise<void> {
+    await this.page.evaluate((t: HTMLElement) => t.focus());
+  }
+
+  public async hasKeyboardAsync(): Promise<boolean> {
+    return await this.page.evaluate(t => document.activeElement === t) && await this.runAsync("document.hasFocus()") === true;
+  }
+
+  public async readConnectedAsync(): Promise<string | null> {
+    const id = await this.readIdAsync();
+    return await this.mainProcess.application.evaluate(({ webContents }, id) => {
+      const contents = webContents.fromId(id);
+      return contents === undefined || contents.isLoading() ? null : contents.getURL();
+    }, id);
   }
 
   public async showAsync(address: string): Promise<void> {
@@ -87,7 +115,7 @@ export class SoundingTabFixture {
   public async pressAsync(): Promise<void> {
     const before = Number(await this.runAsync("presses"));
     await expect(async () => {
-      await this.content.locator("webview").first().click({ position: { x: 50, y: 20 } });
+      await this.page.click({ position: { x: 50, y: 20 } });
       expect(await this.runAsync("presses")).toBeGreaterThan(before);
     }).toPass({ timeout: 20_000 });
   }
@@ -115,6 +143,6 @@ export class SoundingTabFixture {
   }
 
   private readIdAsync(): Promise<number> {
-    return this.content.locator("webview").first().evaluate(element => "getWebContentsId" in element && typeof element.getWebContentsId === "function" ? Number(element.getWebContentsId()) : 0);
+    return this.page.evaluate(element => "getWebContentsId" in element && typeof element.getWebContentsId === "function" ? Number(element.getWebContentsId()) : 0);
   }
 }
