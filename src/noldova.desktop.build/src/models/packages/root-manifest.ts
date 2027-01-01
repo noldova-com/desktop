@@ -16,6 +16,7 @@ import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { FileErrors } from "../../services/files/file-errors.ts";
 import { Resources } from "../../resources.ts";
+import { NamedEngine } from "./named-engine.ts";
 
 export class RootManifest {
   public readonly productVersion: string;
@@ -61,6 +62,24 @@ export class RootManifest {
     if (!Object.isString(prefix) || !Resources.modulesPrefixPattern.test(prefix))
       throw new BuildException(Resources.rootModulesPrefixInvalid);
     return prefix;
+  }
+
+  public static async readNamedEngineAsync(root: string): Promise<NamedEngine | null> {
+    let text: string;
+    try {
+      text = await readFile(path.join(root, Resources.packageManifestFileName), Resources.textEncoding);
+    }
+    catch (error) {
+      if (!FileErrors.isMissing(error))
+        throw error;
+      return null;
+    }
+    const desktop = RootManifest.readDesktop(JsonReader.parse(text));
+    if (Object.isNull(desktop) || !desktop.hasField(Resources.engineField))
+      return null;
+    if (!Object.isPlainObject(desktop.readValue(Resources.engineField)))
+      throw new BuildException(Resources.engineEntryInvalid);
+    return NamedEngine.read(desktop.readObject(Resources.engineField));
   }
 
   public static async readSettingDefaultsAsync(root: string): Promise<ReadonlyMap<string, JsonValue>> {

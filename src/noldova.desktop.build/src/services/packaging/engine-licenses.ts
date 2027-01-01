@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { Resources } from "../../resources.ts";
+import { ContentHash } from "../packages/content-hash.ts";
 
 export class EngineLicenses {
   public static async verifySourceAsync(distribution: string): Promise<void> {
@@ -20,9 +21,20 @@ export class EngineLicenses {
       await EngineLicenses.requireAsync(path.join(distribution, name));
   }
 
-  public static async verifyPackagedAsync(resources: string): Promise<string> {
-    for (const name of Resources.engineLicenses.values())
-      await EngineLicenses.requireAsync(path.join(resources, Resources.packagedLicensesFolder, name));
+  public static async readChecksumsAsync(distribution: string): Promise<ReadonlyMap<string, string>> {
+    const checksums = new Map<string, string>();
+    for (const [source, name] of Resources.engineLicenses)
+      checksums.set(name, await ContentHash.ofFileAsync(path.join(distribution, source)));
+    return checksums;
+  }
+
+  public static async verifyPackagedAsync(resources: string, checksums: ReadonlyMap<string, string>): Promise<string> {
+    for (const name of Resources.engineLicenses.values()) {
+      const file = path.join(resources, Resources.packagedLicensesFolder, name);
+      await EngineLicenses.requireAsync(file);
+      if (await ContentHash.ofFileAsync(file) !== checksums.get(name))
+        throw new BuildException(Resources.formatEngineLicenseDiffers(file));
+    }
     return Resources.engineLicensesVerified;
   }
 

@@ -72,6 +72,7 @@ import { ApplicationMenu } from "./application-menu.js";
 import { DesktopTheme } from "./desktop-theme.js";
 import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
+import { EngineComponents } from "./engine-components.js";
 import { FileOriginStorage } from "./file-origin-storage.js";
 import { GraphicsStarts } from "./graphics-starts.js";
 import { InstallFolderMove } from "./install-folder-move.js";
@@ -628,6 +629,9 @@ export class MainProcess {
   private ready(barrier: Promise<boolean>): void {
     const { electron, log } = this.options;
     this.options.timeline.mark(Resources.startupElectronReady);
+    if (!Object.isUndefined(electron.engineVersion))
+      log.writeKept(Resources.formatEngineStarted(electron.engineVersion));
+    void EngineComponents.watchAsync(electron.components, t => log.writeKept(t));
     PageLanguages.name(electron.app, this.options.settings.platform, this.options.process.env);
     this.options.spelling.start();
     this.webViews.host.hearScrollPhases();

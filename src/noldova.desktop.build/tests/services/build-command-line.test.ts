@@ -18,7 +18,7 @@ import { ProgramRunFixture } from "../fixtures/program-run.fixture.js";
 
 @TestClass
 export class BuildCommandLineTests {
-  private static readonly USAGE: string = "Usage: noldova-desktop-build <command> [<argument>...], where the command is one of install, build, start, desktop-tools, bundle, package, "
+  private static readonly USAGE: string = "Usage: noldova-desktop-build <command> [<argument>...], where the command is one of install, install-electron, build, start, desktop-tools, bundle, package, "
     + "package-smoke, list-targets, release-check, release-assets, release-publish.\n";
 
   @TestMethod

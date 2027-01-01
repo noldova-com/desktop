@@ -17,6 +17,7 @@ import { PackageContents } from "../../../src/models/packaging/package-contents.
 import { PackedModule } from "../../../src/models/packaging/packed-module.js";
 import { Resources } from "../../../src/resources.js";
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
+import { PackedEngineFixture } from "../../fixtures/packed-engine.fixture.js";
 
 @TestClass
 export class PackageContentsTests {
@@ -26,13 +27,16 @@ export class PackageContentsTests {
       const contents = new PackageContents("1.2.3-internal.7", ["**/*.node"], [
         PackedModule.fromDeclaration({ id: "notes", platforms: null, dependencies: [], switchSetting: null }),
         PackedModule.fromDeclaration({ id: "screen", platforms: ["macos"], dependencies: ["notes"], switchSetting: "screen.enabled" })
-      ], true);
+      ], true, PackedEngineFixture.create("44.9.1+sample.2"));
 
       await contents.writeAsync(file);
       const read = await PackageContents.readAsync(file);
 
       Assert.areEqual(JSON.stringify(contents), JSON.stringify(read));
       Assert.isTrue(read.hasWebViews);
+      Assert.areEqual("44.9.1+sample.2", read.engine.version);
+      Assert.areEqual("44.9.1", read.engine.startedVersion);
+      Assert.areEqual(2, read.engine.licenses.size);
     });
   }
 

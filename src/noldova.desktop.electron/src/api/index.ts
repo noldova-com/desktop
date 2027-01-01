@@ -25,6 +25,7 @@ export type { ICommandLineHost } from "../interfaces/i-command-line-host.js";
 export type { IDeviceChooserContents } from "../interfaces/i-device-chooser-contents.js";
 export type { IDockHost } from "../interfaces/i-dock-host.js";
 export type { IElectron } from "../interfaces/i-electron.js";
+export type { IEngineComponents } from "../interfaces/i-engine-components.js";
 export type { IFeedResponse } from "../interfaces/i-feed-response.js";
 export type { IFeedRuntimeOptions } from "../interfaces/i-feed-runtime-options.js";
 export type { IFeedNetSession } from "../interfaces/i-feed-net-session.js";

@@ -14,6 +14,7 @@ import type { IClipboardHost } from "./i-clipboard-host.js";
 import type { IMainProcessWindow } from "./i-main-process-window.js";
 import type { IDialogHost } from "./i-dialog-host.js";
 import type { IDisplayHost } from "./i-display-host.js";
+import type { IEngineComponents } from "./i-engine-components.js";
 import type { IIpcHost } from "./i-ipc-host.js";
 import type { IMenuHost } from "./i-menu-host.js";
 import type { IMicrophoneHost } from "./i-microphone-host.js";
@@ -36,6 +37,10 @@ export interface IElectron {
   readonly browser?: IBrowserHost;
 
   readonly microphone?: IMicrophoneHost;
+
+  readonly engineVersion?: string | undefined;
+
+  readonly components?: IEngineComponents | undefined;
 
   readonly app: IApplicationHost;
   readonly ipcMain: IIpcHost;

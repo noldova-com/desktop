@@ -28,6 +28,7 @@ import { PackageSmoke } from "../../../src/services/commands/package-smoke.js";
 import { AppImageCopyRunnerFixture } from "../../fixtures/app-image-copy-runner.fixture.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
 import { InstalledAppFixture } from "../../fixtures/installed-app.fixture.js";
+import { PackedEngineFixture } from "../../fixtures/packed-engine.fixture.js";
 import { PausedClockFixture } from "../../fixtures/paused-clock.fixture.js";
 import { RecordingTemporaryFolderFixture } from "../../fixtures/recording-temporary-folder.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
@@ -258,6 +259,7 @@ export class PackageSmokeTests {
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentAfterStart, "1.2.3", result.data),
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
+      Resources.formatOutputLine(Resources.formatSmokeEngine("44.9.1")),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentPowerShell, "1.2.3", result.data),
       Resources.formatOutputLine(Resources.formatShortcutRestored(PackageSmokeTests.shortcutIn(parent.path))),
       Resources.smokeMainQuit,
@@ -442,6 +444,7 @@ export class PackageSmokeTests {
   public async updatesAWindowsAppThatNamesAFolderInPlaceAndLeavesAShortcutOfItsNameToAnotherProgramAsync(): Promise<void> {
     await using app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
     await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
+    await new PackageContents("1.2.3", [], [], false, PackedEngineFixture.create()).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
     await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
     await using parent = await PackageSmokeTests.createParentAsync();
     const runner = new SmokeRunnerFixture();
@@ -894,7 +897,7 @@ export class PackageSmokeTests {
     await using parent = await PackageSmokeTests.createParentAsync();
     const manifest = await readFile(path.join(app.path, "package.json"), "utf8");
     await app.writeAppFileAsync("package.json", manifest.replace("\"version\":\"1.2.3\"", "\"version\":\"0.9.0\""));
-    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)], false);
+    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)], false, PackedEngineFixture.create());
     const outputs: string[] = [];
     const exitCodes: number[] = [];
 
@@ -931,7 +934,7 @@ export class PackageSmokeTests {
       const runner = new SmokeRunnerFixture();
       runner.isCookieEncrypted = true;
       runner.modules = [{ id: "browser", state: "Active", cause: null }];
-      const contents = new PackageContents("1.2.3", [], [new PackedModule("browser", null, [], null)], hasWebViews);
+      const contents = new PackageContents("1.2.3", [], [new PackedModule("browser", null, [], null)], hasWebViews, PackedEngineFixture.create());
       const output = new PassThrough();
       const chunks: string[] = [];
       output.on("data", (t: Buffer) => chunks.push(t.toString()));
@@ -1027,6 +1030,7 @@ export class PackageSmokeTests {
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentAfterStart, "1.2.3", result.data),
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
+      Resources.formatOutputLine(Resources.formatSmokeEngine("44.9.1")),
       Resources.formatOutputLine(Resources.smokeFingersHeard),
       Resources.formatOutputLine(Resources.smokeNotificationsRead),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentLink, "1.2.3", result.data),
@@ -1038,6 +1042,40 @@ export class PackageSmokeTests {
     Assert.isTrue(runner.captured.includes(`screencapture -x ${screenshot}`), runner.captured.join("\n"));
     Assert.isTrue(existsSync(path.dirname(screenshot)));
     Assert.isTrue(runner.environments.some(t => t["ELECTRON_RUN_AS_NODE"] === "1"));
+  }
+
+  @TestMethod
+  @TestData("main started\nThe app runs on Electron 44.9.10.", "The app runs on Electron 44.9.10.")
+  @TestData("main started", null)
+  public async refusesAnAppThatRunsOnAnotherElectronAsync(log: string, line: string | null): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.log = log;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "linux", runner);
+
+    Assert.areEqual(1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(Resources.formatSmokeEngineDiffers("44.9.1", line)), result.output);
+  }
+
+  @TestMethod
+  @TestData("44.9.1+sample", true)
+  @TestData("44.9.1", true)
+  @TestData("44.9.1+other", false)
+  @TestData("44.9.1-beta.1", false)
+  @TestData("44.9.1-beta.1+sample", false)
+  public async takesAnElectronsVersionWithOrWithoutItsBuildMetadataAsync(version: string, isTaken: boolean): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    await new PackageContents("1.2.3", [], [], false, PackedEngineFixture.create("44.9.1+sample")).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
+    const runner = new SmokeRunnerFixture();
+    runner.log = `main started\nThe app runs on Electron ${version}.`;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner);
+
+    Assert.areEqual(isTaken ? 0 : 1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(isTaken ? Resources.formatSmokeEngine("44.9.1+sample") : Resources.formatSmokeEngineDiffers("44.9.1+sample", `The app runs on Electron ${version}.`)), result.output);
   }
 
   @TestMethod
@@ -1150,7 +1188,7 @@ export class PackageSmokeTests {
     const stayed = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", running);
     const ended = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", failed);
 
-    const tail = (folder: string): string => Resources.formatSmokeLogTail(path.join(folder, "main.log"), "main started");
+    const tail = (folder: string): string => Resources.formatSmokeLogTail(path.join(folder, "main.log"), SmokeRunnerFixture.LOG);
     Assert.areEqual("1 1 1", [answered.exitCode, stayed.exitCode, ended.exitCode].join(" "));
     Assert.isTrue(answered.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeQuitOutcomeWrong(SmokeRunnerFixture.SLUG, 0, "{\"outcome\":\"Busy\"}"))),
       answered.output);
@@ -1174,7 +1212,7 @@ export class PackageSmokeTests {
     const survived = await PausedClockFixture.withoutPausesAsync(() => PackageSmokeTests.smokeAsync(app, parent.path, "darwin", surviving), Resources.smokePollInterval);
 
     const outlived = (folder: string): string => Resources.formatOutputLine(Resources.formatSmokeRuntimeOutlived(SmokeRunnerFixture.RUNTIME,
-      Resources.formatSmokeLogTail(path.join(folder, "main.log"), "main started")));
+      Resources.formatSmokeLogTail(path.join(folder, "main.log"), SmokeRunnerFixture.LOG)));
     Assert.areEqual(1, stopped.exitCode);
     Assert.isTrue(stopped.output.endsWith(outlived(stopped.folder)), stopped.output);
     Assert.areEqual(String(SmokeRunnerFixture.RUNTIME), stopping.killed.join("|"));
@@ -1201,7 +1239,7 @@ export class PackageSmokeTests {
 
       const result = await PackageSmokeTests.smokeAsync(app, parent.path, "linux", runner, [], {}, new RecordingTemporaryFolderFixture(parent.path), processes);
 
-      const tail = Resources.formatSmokeLogTail(path.join(result.folder, "main.log"), "main started");
+      const tail = Resources.formatSmokeLogTail(path.join(result.folder, "main.log"), SmokeRunnerFixture.LOG);
       Assert.areEqual(1, result.exitCode);
       Assert.areEqual([
         Resources.formatSmokeCookieEncryption(false),
@@ -1314,6 +1352,7 @@ export class PackageSmokeTests {
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentAfterStart, "1.2.3", result.data),
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
+      Resources.formatOutputLine(Resources.formatSmokeEngine("44.9.1")),
       Resources.formatOutputLine(Resources.formatSandboxOff("renderer 0")),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentDebianCommand, "1.2.3", result.data),
       Resources.smokeMainQuit,
@@ -1591,7 +1630,7 @@ export class PackageSmokeTests {
 
     Assert.areEqual(1, result.exitCode);
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeMainEndedBeforeRuntime("exited with code 1",
-      Resources.formatSmokeLogTail(path.join(result.folder, "main.log"), "main started")))), result.output);
+      Resources.formatSmokeLogTail(path.join(result.folder, "main.log"), SmokeRunnerFixture.LOG)))), result.output);
   }
 
   @TestMethod
@@ -1606,7 +1645,7 @@ export class PackageSmokeTests {
 
     Assert.areEqual(1, result.exitCode);
     Assert.isTrue(result.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeRuntimeNoAnswer(SmokeRunnerFixture.SLUG, 3, "No runtime is running.",
-      Resources.formatSmokeLogTail(path.join(result.folder, "main.log"), "main started")))), result.output);
+      Resources.formatSmokeLogTail(path.join(result.folder, "main.log"), SmokeRunnerFixture.LOG)))), result.output);
     Assert.areEqual("SIGKILL", runner.main?.signals.join("|"));
     Assert.areEqual(0, runner.killed.length);
     Assert.areEqual(Resources.smokeStartPolls + 1, runner.captured.filter(t => t.split(" ").includes("status")).length - 1,
@@ -1678,6 +1717,7 @@ export class PackageSmokeTests {
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentAfterStart, "1.2.3", result.data),
       Resources.formatOutputLine(Resources.packagedModulesNone),
       Resources.formatOutputLine(Resources.formatWindowShown(SmokeRunnerFixture.PRODUCT_NAME)),
+      Resources.formatOutputLine(Resources.formatSmokeEngine("44.9.1")),
       Resources.formatOutputLine(Resources.formatSandboxOff("renderer 0")),
       Resources.formatSmokeStatusReported(SmokeRunnerFixture.SLUG, Resources.smokeMomentAppImageCommandLine, "1.2.3", result.data),
       Resources.formatSmokeExtraction(path.join(result.folder, "extraction"), AppImageCopyRunnerFixture.EXTRACTED_BYTES),
@@ -1805,7 +1845,7 @@ export class PackageSmokeTests {
     const ended = await PackageSmokeTests.smokeAppImageAsync(app, parent.path, ending, processes, false);
     const [kept, wasWaitingBeforeTheLimit] = await PackageSmokeTests.smokeUntilTheLaunchLimitAsync(app, parent.path, keeping, processes);
 
-    const tail = (folder: string): string => Resources.formatSmokeLogTail(path.join(folder, "main.log"), "main started");
+    const tail = (folder: string): string => Resources.formatSmokeLogTail(path.join(folder, "main.log"), SmokeRunnerFixture.LOG);
     Assert.areEqual(1, ended.exitCode);
     Assert.isTrue(ended.output.endsWith(Resources.formatOutputLine(Resources.formatSmokeMainEndedBeforeLauncher("exited with code 1", tail(ended.folder)))), ended.output);
     Assert.isTrue(wasWaitingBeforeTheLimit);
@@ -1912,7 +1952,7 @@ export class PackageSmokeTests {
     const output = PackageSmokeTests.withoutTimes(result.output);
     Assert.isTrue(output.includes(Resources.formatSmokeExtraction(path.join(result.folder, "extraction"), AppImageCopyRunnerFixture.EXTRACTED_BYTES)), result.output);
     Assert.isFalse(output.includes(Resources.formatSmokeMainEndedBeforeLauncher("exited with code 0", Resources.formatSmokeLogTail(path.join(result.folder, "main.log"),
-      "main started"))), result.output);
+      SmokeRunnerFixture.LOG))), result.output);
   }
 
   @TestMethod
@@ -2019,6 +2059,7 @@ export class PackageSmokeTests {
   private static async createAppAsync(): Promise<InstalledAppFixture> {
     const app = await InstalledAppFixture.createAsync();
     await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
+    await new PackageContents("1.2.3", [], [], false, PackedEngineFixture.create()).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
     await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
     await app.writeAppFileAsync(PackageSmokeTests.APP_IMAGE, "package");
     return app;

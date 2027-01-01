@@ -18,6 +18,7 @@ import { FolderFixture } from "./folder.fixture.js";
 import { SmokeProcessFixture } from "./smoke-process.fixture.js";
 
 export class SmokeRunnerFixture extends ProcessRunner {
+  public static readonly LOG: string = "main started\nThe app runs on Electron 44.9.1.";
   public static readonly MAIN: number = 4141;
   public static readonly RUNTIME: number = 4242;
   public static readonly HELD: number = 4343;
@@ -45,6 +46,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
   public reinstallEndsApp: boolean = true;
   public isElevated: boolean = false;
   public data: string | null = null;
+  public log: string = SmokeRunnerFixture.LOG;
   public dataLog: string | null = null;
   public userPath: string | null = SmokeRunnerFixture.PATH;
   public version: string | null = "1.2.3";
@@ -163,7 +165,7 @@ export class SmokeRunnerFixture extends ProcessRunner {
       this.held = new SmokeProcessFixture(SmokeRunnerFixture.HELD, null, () => undefined);
       return this.held;
     }
-    await writeFile(log, "main started\n");
+    await writeFile(log, `${this.log}\n`);
     const option = "--data-dir=";
     const requested = commandArguments.find(t => t.startsWith(option))?.slice(option.length) ?? String.empty;
     const data = this.isElevated ? `${requested}-elevated` : requested;

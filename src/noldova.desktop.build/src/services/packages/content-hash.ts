@@ -21,8 +21,12 @@ export class ContentHash {
     return hash.digest(Resources.hashEncoding);
   }
 
+  public static ofBytes(data: Uint8Array): string {
+    return createHash(Resources.hashAlgorithm).update(data).digest(Resources.hashEncoding);
+  }
+
   public static async ofFileAsync(file: string): Promise<string> {
-    return createHash(Resources.hashAlgorithm).update(await ByteFile.readAsync(file)).digest(Resources.hashEncoding);
+    return ContentHash.ofBytes(await ByteFile.readAsync(file));
   }
 
   public static async ofTreeAsync(directory: string): Promise<string> {

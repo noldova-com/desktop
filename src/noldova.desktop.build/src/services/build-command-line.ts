@@ -20,6 +20,7 @@ import { Build } from "./commands/build.ts";
 import { Bundle } from "./commands/bundle.ts";
 import { DesktopToolsCommand } from "./commands/desktop-tools-command.ts";
 import { Install } from "./commands/install.ts";
+import { InstallElectron } from "./commands/install-electron.ts";
 import { ListTargets } from "./commands/list-targets.ts";
 import { PackageSmoke } from "./commands/package-smoke.ts";
 import { Package } from "./commands/package.ts";
@@ -64,11 +65,13 @@ export class BuildCommandLine {
     switch (command) {
       case Resources.installCommand:
         return new Install(new AngularProject(this.folder, runner, new NpmCommand(runner, this.environment)), this.output, this.environment).runAsync(rest);
+      case Resources.installElectronCommand:
+        return new InstallElectron(new ElectronBinary(this.folder, runner, this.architecture, this.environment, this.platform), this.output).runAsync(rest);
       case Resources.buildCommand: {
         const root = this.folder;
         const angular = new AngularProject(root, runner, new NpmCommand(runner, this.environment));
         const build = new Build(new PackageBuild(root, runner, this.environment, this.platform, this.architecture), new ModuleCatalog(root), new ModuleArtifacts(root),
-          new ProductFile(root), new GalleryFile(root), angular, new ElectronBinary(root, runner, this.architecture, this.environment), this.output);
+          new ProductFile(root), new GalleryFile(root), angular, new ElectronBinary(root, runner, this.architecture, this.environment, this.platform), this.output);
         return build.runAsync(rest);
       }
       case Resources.startCommand: {

@@ -15,33 +15,12 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
+import { EngineSelection } from "../../../src/services/desktop/engine-selection.js";
 import { ElectronDistribution } from "../../../src/services/packaging/electron-distribution.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
 
 @TestClass
 export class ElectronDistributionTests {
-  @TestMethod
-  public async readsElectronsVersionFromItsManifest(): Promise<void> {
-    await using folder = await ElectronDistributionTests.createFolderAsync();
-    await ElectronDistributionTests.writeAsync(folder.path, "node_modules/electron/package.json", JSON.stringify({ name: "electron", version: "44.9.1" }));
-
-    const version = await new ElectronDistribution(folder.path, path.join(folder.path, "copy")).readVersionAsync();
-
-    Assert.areEqual("44.9.1", version);
-  }
-
-  @TestMethod
-  public async refusesAManifestWithoutAVersion(): Promise<void> {
-    await using folder = await ElectronDistributionTests.createFolderAsync();
-    await ElectronDistributionTests.writeAsync(folder.path, "node_modules/electron/package.json", JSON.stringify({ name: "electron" }));
-    const manifest = path.join(folder.path, "node_modules", "electron", "package.json");
-
-    const error = await Assert.throwsAsync(() => new ElectronDistribution(folder.path, path.join(folder.path, "copy")).readVersionAsync(), BuildException);
-
-    Assert.areEqual(`${manifest} has no version for Electron.`, error.message);
-    Assert.isDefined(error.cause);
-  }
-
   @TestMethod
   public async copiesTheDistributionWithoutItsVersionFileAndDefaultAppOverAnEarlierCopy(): Promise<void> {
     await using folder = await ElectronDistributionTests.createFolderAsync();
@@ -51,7 +30,7 @@ export class ElectronDistributionTests {
     await ElectronDistributionTests.writeAsync(folder.path, "node_modules/electron/dist/resources/locale.pak", "locale");
     await ElectronDistributionTests.writeAsync(folder.path, "copy/stale", "stale");
     await ElectronDistributionTests.writeLicensesAsync(folder.path);
-    const distribution = new ElectronDistribution(folder.path, path.join(folder.path, "copy"));
+    const distribution = new ElectronDistribution(await EngineSelection.readAsync(folder.path, "linux", "x64"), path.join(folder.path, "copy"));
 
     await distribution.copyAsync();
 
@@ -70,7 +49,7 @@ export class ElectronDistributionTests {
     const text = format("    <key>NSMicrophoneUsageDescription</key>\n    <string>This app needs access to the microphone</string>\n    <key>NSCameraUsageDescription</key>\n    <string>This app needs access to the camera</string>\n");
     await ElectronDistributionTests.writeAsync(folder.path, plist, text);
     await ElectronDistributionTests.writeLicensesAsync(folder.path);
-    const distribution = new ElectronDistribution(folder.path, path.join(folder.path, "copy"));
+    const distribution = new ElectronDistribution(await EngineSelection.readAsync(folder.path, "linux", "x64"), path.join(folder.path, "copy"));
     const copy = path.join(distribution.folder, "Electron.app", "Contents", "Info.plist");
 
     await distribution.copyAsync();
@@ -87,7 +66,7 @@ export class ElectronDistributionTests {
   @TestMethod
   public async refusesADistributionWithoutALicenseOrWithAnEmptyOneAndKeepsTheEarlierCopy(): Promise<void> {
     await using folder = await ElectronDistributionTests.createFolderAsync();
-    const distribution = new ElectronDistribution(folder.path, path.join(folder.path, "copy"));
+    const distribution = new ElectronDistribution(await EngineSelection.readAsync(folder.path, "linux", "x64"), path.join(folder.path, "copy"));
     await ElectronDistributionTests.writeAsync(folder.path, "copy/earlier", "earlier");
 
     for (const name of ["LICENSE", "LICENSES.chromium.html"]) {

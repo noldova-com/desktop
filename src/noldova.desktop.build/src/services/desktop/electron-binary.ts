@@ -10,11 +10,15 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
+import "@noldova/context.core";
+
 import { BuildException } from "../../exceptions/build.exception.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
 import { TextFile } from "../files/text-file.ts";
 import { Resources } from "../../resources.ts";
 import { RetriedDownload } from "../processes/retried-download.ts";
+import { EngineSelection } from "./engine-selection.ts";
+import { NamedEngineInstall } from "./named-engine-install.ts";
 
 export class ElectronBinary {
   private readonly directory: string;
@@ -22,13 +26,16 @@ export class ElectronBinary {
   private readonly runner: ProcessRunner;
   private readonly architecture: string;
   private readonly environment: NodeJS.ProcessEnv;
+  private readonly platform: string;
 
-  public constructor(root: string, runner: ProcessRunner, architecture: string = process.arch, environment: NodeJS.ProcessEnv = process.env) {
+  public constructor(root: string, runner: ProcessRunner, architecture: string = process.arch, environment: NodeJS.ProcessEnv = process.env,
+    platform: string = process.platform) {
     this.root = root;
     this.directory = path.join(root, ...Resources.electronPackageSegments);
     this.runner = runner;
     this.architecture = architecture;
     this.environment = environment;
+    this.platform = platform;
   }
 
   public async isInstalledAsync(): Promise<boolean> {
@@ -37,6 +44,12 @@ export class ElectronBinary {
   }
 
   public async installAsync(output: Writable): Promise<void> {
+    const selection = await EngineSelection.readAsync(this.root, this.platform, this.architecture);
+    if (!Object.isNull(selection.named)) {
+      await new NamedEngineInstall(selection).runAsync(output);
+      return;
+    }
+
     const installer = path.join(this.directory, Resources.electronInstallerFile);
     if (!existsSync(installer) || await this.isInstalledAsync())
       return;

@@ -36,6 +36,8 @@ import { FakeWindowSession } from "./fake-window-session.fixture.js";
 export class FakeElectron implements IElectron {
   public browser?: NonNullable<IElectron["browser"]>;
   public microphone?: NonNullable<IElectron["microphone"]>;
+  public engineVersion?: string;
+  public components?: NonNullable<IElectron["components"]>;
   public readonly app: FakeApplicationHost;
   public readonly ipcMain: FakeIpcHost = new FakeIpcHost();
   public readonly defaultSession: FakeSession = new FakeSession();

@@ -19,6 +19,7 @@ import { BuildException } from "../../exceptions/build.exception.ts";
 import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { RootManifest } from "../../models/packages/root-manifest.ts";
 import type { InstalledPackage } from "../../models/packaging/installed-package.ts";
+import type { PackedEngine } from "../../models/packaging/packed-engine.ts";
 import type { ISmokeCopy } from "../../interfaces/i-smoke-copy.ts";
 import { OtherUserAccount } from "../packaging/other-user-account.ts";
 import { PackageInstaller } from "../packaging/package-installer.ts";
@@ -43,7 +44,7 @@ import { SmokeCopyEnding } from "../packaging/smoke-copy-ending.ts";
 import { SandboxValidator } from "../desktop/sandbox.validator.ts";
 import { UserNamespaces } from "../desktop/user-namespaces.ts";
 import { ModuleCatalog } from "../modules/module-catalog.ts";
-import type { PackageContents } from "../../models/packaging/package-contents.ts";
+import { PackageContents } from "../../models/packaging/package-contents.ts";
 import type { PackedModule } from "../../models/packaging/packed-module.ts";
 import { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
@@ -197,7 +198,8 @@ export class PackageSmoke {
     this.output.write(Resources.formatOutputLine(await PackagedPublisherCheck.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile), publisher.length === 0 ? null : publisher)));
     this.output.write(Resources.formatOutputLine(await (Object.isNull(this.contents) ? PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)
       : PackagedUnpackedFiles.verifyListAsync(installed.resources, this.contents.unpackedFiles))));
-    this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(installed.resources)));
+    const { engine } = this.contents ?? await PackageContents.readAsync(new PackageLayout(this.root).contents);
+    this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(installed.resources, engine.licenses)));
     this.output.write(Resources.formatOutputLine(await PackagedBundles.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile))));
     if (!Object.isNull(installed.command))
       await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsIntro);
@@ -229,6 +231,7 @@ export class PackageSmoke {
         readTailAsync: () => PackageSmoke.readTailAsync(logs),
         pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
       }, product.name, data !== requested)));
+      this.output.write(Resources.formatOutputLine(await PackageSmoke.requireEngineAsync(logs, engine)));
       if (target.platform === Resources.linuxTarget)
         this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, timers.setTimeout).verifyAsync(mainProcess.id, isSandboxed)));
       if (target.platform === Resources.linuxTarget)
@@ -684,6 +687,13 @@ export class PackageSmoke {
         tails.push(Resources.formatSmokeLogTail(log, text.slice(-Resources.smokeLogTailLength)));
     }
     return tails.join(Resources.lineSeparator);
+  }
+
+  private static async requireEngineAsync(logs: readonly string[], engine: PackedEngine): Promise<string> {
+    const line = await PackageSmoke.findLineAsync(logs, Resources.smokeEngineStarted);
+    if (![engine.version, engine.startedVersion].some(t => line?.trimEnd().endsWith(`${Resources.smokeEngineStarted}${t}.`) === true))
+      throw new BuildException(Resources.formatSmokeEngineDiffers(engine.version, line ?? null));
+    return Resources.formatSmokeEngine(engine.version);
   }
 
   private static async requireFingersHeardAsync(logs: readonly string[]): Promise<string> {

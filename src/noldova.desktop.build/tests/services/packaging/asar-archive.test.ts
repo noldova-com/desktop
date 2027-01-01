@@ -21,6 +21,7 @@ import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { PackageTarget } from "../../../src/models/packaging/package-target.js";
 import { AsarArchive } from "../../../src/services/packaging/asar-archive.js";
+import { EngineSelection } from "../../../src/services/desktop/engine-selection.js";
 import { ElectronDistribution } from "../../../src/services/packaging/electron-distribution.js";
 import { NativeBinaries } from "../../../src/services/packaging/native-binaries.js";
 import { PackagedUnpackedFiles } from "../../../src/services/packaging/packaged-unpacked-files.js";
@@ -261,7 +262,8 @@ export class AsarArchiveTests {
   private static async packageAsync(folder: string, stage: string, unpacked: readonly string[]): Promise<string> {
     const require = createRequire(import.meta.url);
     const root = path.resolve(path.dirname(require.resolve("electron/package.json")), "..", "..");
-    const electron = new ElectronDistribution(root, path.join(folder, "electron"));
+    const selection = await EngineSelection.readAsync(root, process.platform, process.arch);
+    const electron = new ElectronDistribution(selection, path.join(folder, "electron"));
     await electron.copyAsync();
     const output = path.join(folder, "output");
     const configuration = path.join(folder, "electron-builder.json");
@@ -270,7 +272,7 @@ export class AsarArchiveTests {
       productName: "Sample Unpacked",
       directories: { app: stage, output },
       electronDist: electron.folder,
-      electronVersion: await electron.readVersionAsync(),
+      electronVersion: await selection.readVersionAsync(),
       asar: { smartUnpack: false },
       asarUnpack: unpacked,
       npmRebuild: false,
