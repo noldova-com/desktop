@@ -185,6 +185,11 @@ class SoundHostHarness extends SessionHostHarness {
   public chooseSoundAsync(origin: string, setting: string): Promise<boolean> {
     return this.host.setPermissionAsync("browser", "workspace-1", { origin, permission: "Autoplay", setting });
   }
+
+  public override async [Symbol.asyncDispose](): Promise<void> {
+    await this.clearSiteAsync("https://unused.example");
+    await super[Symbol.asyncDispose]();
+  }
 }
 
 @TestClass
