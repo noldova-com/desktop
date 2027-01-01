@@ -10,7 +10,8 @@ import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { OpenWindow, WindowRecovery } from "@noldova/desktop.electron";
+import { KeptModuleText, OpenWindow, WindowRecovery } from "@noldova/desktop.electron";
+import { KeptText } from "@noldova/desktop.protocol";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
@@ -236,17 +237,27 @@ export class WindowRecoveryTests {
   }
 
   @TestMethod
-  public async saysThatAReloadLosesTextOnlyWhileTheWindowHasTextThatIsNotSaved(): Promise<void> {
-    const recovered = new Recovered([0, 0, 0]);
+  public async saysThatAReloadLosesTextOnlyWhileTheWindowHasTextWithoutACopyOnTheDevice(): Promise<void> {
+    const recovered = new Recovered([0, 0, 0, 0, 0]);
+    const { coordinator } = recovered.open;
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    const changes = [
+      () => coordinator.setUnsavedText(false),
+      () => coordinator.setUnsavedText(true, ["1 0"]),
+      () => coordinator.startKeeping(["1 0"])([plan], true),
+      () => coordinator.setUnsavedText(true, ["1 0", "2 0"]),
+      () => coordinator.setUnsavedText(false)
+    ];
 
-    for (const hasText of [false, true, false]) {
-      recovered.open.coordinator.setUnsavedText(hasText);
+    for (const change of changes) {
+      change();
       recovered.window.change("unresponsive");
       await Recovered.settleAsync();
       recovered.window.change("responsive");
     }
 
-    Assert.areEqual([WindowRecoveryTests.NOT_RESPONDING, WindowRecoveryTests.NOT_RESPONDING_LOSS, WindowRecoveryTests.NOT_RESPONDING].join("\n"), recovered.boxes.join("\n"));
+    const { NOT_RESPONDING: usual, NOT_RESPONDING_LOSS: loss } = WindowRecoveryTests;
+    Assert.areEqual([usual, loss, usual, loss, usual].join("\n"), recovered.boxes.join("\n"));
   }
 
   @TestMethod
