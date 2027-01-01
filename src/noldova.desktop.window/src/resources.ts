@@ -1262,6 +1262,7 @@ export class Resources {
   public static readonly webViewGuestSelector: string = ".nol-web-view-guest";
   public static readonly webViewFrameSelector: string = ".nol-web-view";
   public static readonly behindWebViewSelector: string = ".nol-web-view-behind";
+  public static readonly unfocusableWebViewSelector: string = `[inert], ${Resources.behindWebViewSelector}`;
   public static readonly regionVisibility: CheckVisibilityOptions = { visibilityProperty: true, opacityProperty: true };
   public static readonly tabbableSelector: string = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
   public static readonly groupsGroup: string = "desktop.groups";

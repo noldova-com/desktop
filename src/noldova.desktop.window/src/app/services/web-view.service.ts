@@ -428,6 +428,8 @@ export class WebViewService {
     const { guest } = handle;
     const focus = guest.focus.bind(guest);
     guest.focus = (options): void => {
+      if (!guest.checkVisibility({ visibilityProperty: true }) || !Object.isNull(guest.closest(Resources.unfocusableWebViewSelector)))
+        return;
       if (!this.automaticFocus.isRunning)
         handle.keptFocus = null;
       this.settleFocus(handle, () => {

@@ -7,7 +7,7 @@
  */
 
 import { once } from "node:events";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -28,25 +28,32 @@ class TabSwitchKeys {
   private readonly server: Server;
   private readonly states: Map<string, string> = new Map();
   private readonly got: string[] = [];
+  private readonly shown: string[] = [];
+  private readonly closed: Set<string> = new Set();
+  private awaited: string | null = null;
 
-  private constructor() {
+  private readonly root: string;
+
+  private constructor(root: string) {
+    this.root = root;
     this.server = createServer((request, response) => {
       let body = String.empty;
       request.setEncoding("utf8").on("data", (t: string) => body += t).on("end", () => {
         const [kind, title, value] = body.split(" ");
-        if (kind === "state" && title !== undefined && value !== undefined)
+        if (kind === "state" && title !== undefined && value !== undefined && !this.closed.has(title))
           this.states.set(title, value);
         if (kind === "key" && title !== undefined && value !== undefined)
           this.got.push(`${title} ${value}`);
-        const pressed = kind === "press" && title !== undefined && value !== undefined ? SystemMouse.visitAsync(title, value) : Promise.resolve();
-        void pressed.then(() => response.writeHead(200, { "Content-Type": "text/html" }).end(TabSwitchKeys.formatPage(titles.get(String(request.url)))),
+        const acted = kind === "press" && title !== undefined && value !== undefined ? SystemMouse.visitAsync(title, value)
+          : kind === "shown" && title !== undefined ? this.noteShownAsync(title) : Promise.resolve();
+        void acted.then(() => response.writeHead(200, { "Content-Type": "text/html" }).end(TabSwitchKeys.formatPage(titles.get(String(request.url)))),
           (error: unknown) => response.writeHead(500).end(String(error)));
       });
     });
   }
 
-  public static async startAsync(): Promise<TabSwitchKeys> {
-    const keys = new TabSwitchKeys();
+  public static async startAsync(root: string): Promise<TabSwitchKeys> {
+    const keys = new TabSwitchKeys(root);
     keys.server.listen(0, "127.0.0.1");
     await once(keys.server, "listening");
     return keys;
@@ -78,6 +85,7 @@ class TabSwitchKeys {
   }
 
   public async closeAsync(keys: string, closed: string, title: string): Promise<void> {
+    this.closed.add(closed);
     this.states.delete(closed);
     await this.switchAsync(keys, title);
   }
@@ -86,6 +94,24 @@ class TabSwitchKeys {
     const before = [...this.got];
     await SystemKeyboard.pressAsync(key);
     await expect.poll(() => this.got, { message: `${title} alone gets the ${key}`, timeout: 15_000 }).toEqual([...before, `${title} ${key}`]);
+  }
+
+  public async switchAndTypeAsync(keys: string, key: string, title: string): Promise<void> {
+    const before = [...this.got];
+    const file = path.join(this.root, `shown-${key}`);
+    const count = this.shown.length;
+    this.awaited = file;
+    await SystemKeyboard.pressAsync(keys, { file, keys: key });
+    expect(this.shown.slice(count)).toEqual([title]);
+    await expect.poll(() => this.got, { message: `${title} alone gets the ${key} typed as it shows`, timeout: 15_000 }).toEqual([...before, `${title} ${key}`]);
+  }
+
+  private async noteShownAsync(title: string): Promise<void> {
+    const file = this.awaited;
+    this.awaited = null;
+    this.shown.push(title);
+    if (!Object.isNull(file))
+      await writeFile(file, String.empty);
   }
 
   private static formatPage(title: string | undefined): string {
@@ -138,10 +164,22 @@ const enter = (content: string, address: string): string => `
   await untilAsync("${address} entered", () => run(${JSON.stringify(`document.activeElement === document.querySelector('[data-tab-content="${content}"] webview')`)}));
 `;
 
+const tellShown = `
+  void (async () => {
+    for (const [title, content] of [["Behind", "behind"], ["Front", "1"], ["Behind", "behind"], ["Front", "1"]]) {
+      await run(\`new Promise(resolve => {
+        const look = () => document.querySelector('[data-tab-content="document/pages.page/\${content}"] webview')?.checkVisibility({ visibilityProperty: true }) ? resolve(true) : requestAnimationFrame(look);
+        look();
+      })\`);
+      await fetch(address + "/shown", { method: "POST", body: "shown " + title });
+    }
+  })().catch(error => process.stdout.write("SHOWN " + error.message + "\\n"));
+`;
+
 async function runAsync(script: string, checkAsync: (keys: TabSwitchKeys) => Promise<void>): Promise<void> {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "tab-switch-keys-")));
   try {
-    using keys = await TabSwitchKeys.startAsync();
+    using keys = await TabSwitchKeys.startAsync(root);
     await new UnattendedApp(root, keys.address, keys.address).runAsync(script, () => checkAsync(keys));
   }
   finally {
@@ -178,6 +216,14 @@ test("the page that just got the keyboard sees neither a missed nor a matched se
 
     expect(keys.readGot("Behind")).toEqual(["Behind a"]);
     expect(keys.readGot("Front")).toEqual(["Front b"]);
+  });
+});
+
+test("the page in front gets a key typed as soon as the window shows its tab, before its page says that it has the keyboard", async () => {
+  test.setTimeout(240_000);
+  await runAsync(`${openBehind}${toFront}${tellShown}`, async keys => {
+    for (const [by, title, key] of [[next, "Behind", "a"], [previous, "Front", "b"], [next, "Behind", "c"], [previous, "Front", "d"]] as const)
+      await keys.switchAndTypeAsync(by, key, title);
   });
 });
 
