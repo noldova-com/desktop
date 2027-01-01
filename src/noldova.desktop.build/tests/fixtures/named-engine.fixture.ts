@@ -23,30 +23,34 @@ export class NamedEngineFixture implements AsyncDisposable {
   public static readonly ADDRESS: string = "https://example.com/v44.9.1%2Bsample/electron-v44.9.1%2Bsample-linux-x64.zip";
 
   private readonly tree: SourceTreeFixture;
+  private readonly platform: string;
+  private readonly architecture: string;
 
   public readonly archive: Buffer;
   public readonly checksum: string;
   public readonly requests: string[] = [];
 
-  private constructor(tree: SourceTreeFixture, archive: Buffer) {
+  private constructor(tree: SourceTreeFixture, archive: Buffer, platform: string, architecture: string) {
     this.tree = tree;
+    this.platform = platform;
+    this.architecture = architecture;
     this.archive = archive;
     this.checksum = ContentHash.ofBytes(archive);
   }
 
-  public static async createAsync(entries: readonly IZipEntry[] = NamedEngineFixture.listEntries()): Promise<NamedEngineFixture> {
+  public static async createAsync(entries: readonly IZipEntry[] = NamedEngineFixture.listEntries(), platform: string = "linux", architecture: string = "x64"): Promise<NamedEngineFixture> {
     const tree = await SourceTreeFixture.createAsync({ "node_modules/electron/package.json": JSON.stringify({ name: "electron", version: "44.9.1" }) });
-    const fixture = new NamedEngineFixture(tree, ZipArchiveFixture.create(entries));
-    await fixture.nameAsync({ version: NamedEngineFixture.VERSION, url: NamedEngineFixture.URL, checksums: { "linux-x64": fixture.checksum } });
+    const fixture = new NamedEngineFixture(tree, ZipArchiveFixture.create(entries), platform, architecture);
+    await fixture.nameAsync({ version: NamedEngineFixture.VERSION, url: NamedEngineFixture.URL, checksums: { [`${platform}-${architecture}`]: fixture.checksum } });
     return fixture;
   }
 
-  public static listEntries(version: string = NamedEngineFixture.VERSION, program: Buffer = NamedEngineFixture.elf(62)): readonly IZipEntry[] {
+  public static listEntries(version: string = NamedEngineFixture.VERSION, program: Buffer = NamedEngineFixture.elf(62), file: string = "electron", license: string = "license"): readonly IZipEntry[] {
     return [
-      { name: "electron", content: program, mode: 0o100755 },
+      { name: file, content: program, mode: 0o100755 },
       { name: "version", content: version },
-      { name: "LICENSE", content: "license" },
-      { name: "LICENSES.chromium.html", content: "license" }
+      { name: "LICENSE", content: license },
+      { name: "LICENSES.chromium.html", content: license }
     ];
   }
 
@@ -56,6 +60,22 @@ export class NamedEngineFixture implements AsyncDisposable {
     header[4] = 2;
     header[5] = 1;
     header.writeUInt16LE(machine, 18);
+    return header;
+  }
+
+  public static pe(machine: number): Buffer {
+    const file = Buffer.alloc(0x100);
+    file.write("MZ", 0, "latin1");
+    file.writeUInt32LE(0x80, 0x3c);
+    file.write("PE", 0x80, "latin1");
+    file.writeUInt16LE(machine, 0x84);
+    return file;
+  }
+
+  public static mach(processor: number): Buffer {
+    const header = Buffer.alloc(64);
+    header.writeUInt32LE(0xfeedfacf, 0);
+    header.writeUInt32LE(processor, 4);
     return header;
   }
 
@@ -77,7 +97,7 @@ export class NamedEngineFixture implements AsyncDisposable {
   }
 
   public selectAsync(): Promise<EngineSelection> {
-    return EngineSelection.readAsync(this.tree.path, "linux", "x64");
+    return EngineSelection.readAsync(this.tree.path, this.platform, this.architecture);
   }
 
   public async writeAsync(files: Readonly<Record<string, string>>): Promise<void> {

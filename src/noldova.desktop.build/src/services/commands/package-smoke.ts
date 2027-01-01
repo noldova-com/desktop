@@ -19,6 +19,7 @@ import { BuildException } from "../../exceptions/build.exception.ts";
 import { ProductIdentity } from "../../models/packages/product-identity.ts";
 import { RootManifest } from "../../models/packages/root-manifest.ts";
 import type { InstalledPackage } from "../../models/packaging/installed-package.ts";
+import type { PackedEngine } from "../../models/packaging/packed-engine.ts";
 import type { ISmokeCopy } from "../../interfaces/i-smoke-copy.ts";
 import { OtherUserAccount } from "../packaging/other-user-account.ts";
 import { PackageInstaller } from "../packaging/package-installer.ts";
@@ -230,7 +231,7 @@ export class PackageSmoke {
         readTailAsync: () => PackageSmoke.readTailAsync(logs),
         pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
       }, product.name, data !== requested)));
-      this.output.write(Resources.formatOutputLine(await PackageSmoke.requireEngineAsync(logs, engine.startedVersion)));
+      this.output.write(Resources.formatOutputLine(await PackageSmoke.requireEngineAsync(logs, engine)));
       if (target.platform === Resources.linuxTarget)
         this.output.write(Resources.formatOutputLine(await new PackagedSandbox(this.processes, timers.setTimeout).verifyAsync(mainProcess.id, isSandboxed)));
       if (target.platform === Resources.linuxTarget)
@@ -688,11 +689,11 @@ export class PackageSmoke {
     return tails.join(Resources.lineSeparator);
   }
 
-  private static async requireEngineAsync(logs: readonly string[], version: string): Promise<string> {
+  private static async requireEngineAsync(logs: readonly string[], engine: PackedEngine): Promise<string> {
     const line = await PackageSmoke.findLineAsync(logs, Resources.smokeEngineStarted);
-    if (line?.trimEnd().endsWith(`${Resources.smokeEngineStarted}${version}.`) !== true)
-      throw new BuildException(Resources.formatSmokeEngineDiffers(version, line ?? null));
-    return Resources.formatSmokeEngine(version);
+    if (![engine.version, engine.startedVersion].some(t => line?.trimEnd().endsWith(`${Resources.smokeEngineStarted}${t}.`) === true))
+      throw new BuildException(Resources.formatSmokeEngineDiffers(engine.version, line ?? null));
+    return Resources.formatSmokeEngine(engine.version);
   }
 
   private static async requireFingersHeardAsync(logs: readonly string[]): Promise<string> {

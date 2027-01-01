@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -63,6 +64,10 @@ export class EngineSelection {
     return path.join(this.location, Resources.electronDistributionFolder);
   }
 
+  public get program(): string {
+    return String(Resources.enginePrograms.get(this.platform));
+  }
+
   public readVersionAsync(): Promise<string> {
     return Object.isNull(this.named) ? this.readPinnedVersionAsync() : Promise.resolve(this.named.version);
   }
@@ -73,6 +78,9 @@ export class EngineSelection {
     const record = await TextFile.readAsync(path.join(this.location, Resources.namedEngineRecordFile)).catch(() => null);
     if (record !== this.record)
       throw new BuildException(Resources.formatNamedEngineRecordWrong(this.location));
+    const program = path.join(this.distribution, this.program);
+    if (!existsSync(program))
+      throw new BuildException(Resources.formatNamedEngineIncomplete(this.location, program));
     return true;
   }
 

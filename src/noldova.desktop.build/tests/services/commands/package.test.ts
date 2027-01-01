@@ -26,15 +26,20 @@ import { LinuxSigning } from "../../../src/services/packaging/linux-signing.js";
 import { PackageContents } from "../../../src/models/packaging/package-contents.js";
 import { PackageLayout } from "../../../src/services/packaging/package-layout.js";
 import { PackageStage } from "../../../src/services/packaging/package-stage.js";
+import { EngineSelection } from "../../../src/services/desktop/engine-selection.js";
+import { NamedEngineInstall } from "../../../src/services/desktop/named-engine-install.js";
+import { ContentHash } from "../../../src/services/packages/content-hash.js";
 import { NpmCommand } from "../../../src/services/toolchain/npm-command.js";
 import { InstalledAppFixture } from "../../fixtures/installed-app.fixture.js";
 import { ModuleAppFixture } from "../../fixtures/module-app.fixture.js";
+import { NamedEngineFixture } from "../../fixtures/named-engine.fixture.js";
 import { PackedEngineFixture } from "../../fixtures/packed-engine.fixture.js";
 import { SignedMacBuilderRunnerFixture } from "../../fixtures/signed-mac-builder-runner.fixture.js";
 import { StandInBuildFixture } from "../../fixtures/stand-in-build.fixture.js";
 import { StandInBuilderRunnerFixture } from "../../fixtures/stand-in-builder-runner.fixture.js";
 import { TarballFixture } from "../../fixtures/tarball.fixture.js";
 import { TemporaryFolderRunnerFixture } from "../../fixtures/temporary-folder-runner.fixture.js";
+import { ZipArchiveFixture } from "../../fixtures/zip-archive.fixture.js";
 
 class ProductStandInBuild extends StandInBuildFixture {
   public override async buildAsync(folder: string): Promise<void> {
@@ -658,7 +663,7 @@ export class PackageTests {
     Assert.isTrue(result.output.endsWith(Resources.formatPackagesMade(files)), result.output);
     Assert.areEqual("linux-x64,false,false,false", [report.readString("target"), String(report.readBoolean("signed")), String(report.readBoolean("checked")),
       String(report.readBoolean("started"))].join());
-    Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [], false, PackedEngineFixture.create((await PackageContents.readAsync(layout.contents)).engine.version))), JSON.stringify(await PackageContents.readAsync(layout.contents)));
+    Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [], false, PackedEngineFixture.create(InstalledAppFixture.ELECTRON_VERSION))), JSON.stringify(await PackageContents.readAsync(layout.contents)));
     Assert.areEqual(1, result.environments.length);
     Assert.areEqual("/usr/bin", result.environments[0]?.["PATH"]);
     Assert.isTrue(Object.isUndefined(result.environments[0]?.["SAMPLE_SECRET"]));
@@ -721,6 +726,32 @@ export class PackageTests {
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.isTrue(result.output.endsWith(`${Resources.formatNativeArchitectureVerified(unpacked, 2, "arm64")}\n${Resources.engineLicensesVerified}\n`), result.output);
     Assert.isTrue(existsSync(layout.report));
+  }
+
+  @TestMethod
+  public async packagesTheElectronTheAppNamesNowWithoutCleaningBetweenAsync(): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync();
+    const layout = new PackageLayout(app.path);
+    const unpacked = path.join(layout.output, "linux-unpacked");
+    const manifest = await readFile(path.join(app.path, "package.json"), "utf8");
+    const named = `${InstalledAppFixture.ELECTRON_VERSION}+sample`;
+
+    for (const [version, text] of [[InstalledAppFixture.ELECTRON_VERSION, "license"], [named, "first"], [named, "second"], [InstalledAppFixture.ELECTRON_VERSION, "license"]] as const) {
+      await app.writeAppFileAsync("package.json", manifest);
+      if (version === named)
+        await PackageTests.nameEngineAsync(app, version, text);
+
+      const result = await PackageTests.buildAsync(app, "linux", "x64", true, [], {}, (t, u) => new StandInBuilderRunnerFixture(t, u, [], new Map([
+        [path.join(unpacked, "sample-app"), PackageTests.elf(62)],
+        ...PackageTests.licensesIn(path.join(unpacked, "resources"), text)
+      ])));
+      const configuration = await app.readConfigurationAsync();
+
+      Assert.areEqual(0, result.exitCode, result.output);
+      Assert.areEqual(`${version} ${text}`, `${configuration.readString("electronVersion")} ${await readFile(path.join(configuration.readString("electronDist"), "LICENSE"), "utf8")}`);
+      Assert.areEqual(JSON.stringify(PackedEngineFixture.create(version, text)), JSON.stringify((await PackageContents.readAsync(layout.contents)).engine));
+      Assert.isTrue(result.output.includes(Resources.engineLicensesVerified), result.output);
+    }
   }
 
   @TestMethod
@@ -936,8 +967,18 @@ export class PackageTests {
     return header;
   }
 
-  private static licensesIn(resources: string): ReadonlyMap<string, Buffer> {
-    return new Map(["LICENSE.electron.txt", "LICENSES.chromium.html"].map(t => [path.join(resources, "licenses", t), Buffer.from("license")]));
+  private static licensesIn(resources: string, text: string = "license"): ReadonlyMap<string, Buffer> {
+    return new Map(["LICENSE.electron.txt", "LICENSES.chromium.html"].map(t => [path.join(resources, "licenses", t), Buffer.from(text)]));
+  }
+
+  private static async nameEngineAsync(app: InstalledAppFixture, version: string, license: string): Promise<void> {
+    const archive = ZipArchiveFixture.create(NamedEngineFixture.listEntries(version, NamedEngineFixture.elf(62), "electron", license));
+    const manifest = JsonReader.parse(await readFile(path.join(app.path, "package.json"), "utf8"));
+    await app.writeAppFileAsync("package.json", JSON.stringify({
+      ...manifest.toJson(),
+      desktop: { ...manifest.readObject("desktop").toJson(), electron: { version, url: NamedEngineFixture.URL, checksums: { "linux-x64": ContentHash.ofBytes(archive) } } }
+    }));
+    await new NamedEngineInstall(await EngineSelection.readAsync(app.path, "linux", "x64"), () => Promise.resolve(new Response(new Uint8Array(archive)))).runAsync(new PassThrough());
   }
 
   private static async buildAsync(app: InstalledAppFixture, platform: string, architecture: string, makesPackages: boolean, packageArguments: readonly string[] = [],

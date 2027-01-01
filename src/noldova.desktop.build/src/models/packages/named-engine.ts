@@ -41,7 +41,7 @@ export class NamedEngine {
       throw new BuildException(Resources.formatEngineFieldUnknown(unknown, Resources.engineFields));
     const checksums = entry.hasField(Resources.engineChecksumsField) ? entry.readValue(Resources.engineChecksumsField) : null;
     return new NamedEngine(NamedEngine.readText(entry, Resources.engineVersionField), NamedEngine.readText(entry, Resources.engineUrlField),
-      new Map(Object.isPlainObject(checksums) ? Object.entries(checksums).map(([target, checksum]) => [target, String(checksum)]) : []));
+      new Map(Object.isPlainObject(checksums) ? Object.entries(checksums).map(([target, checksum]) => [target, Object.isString(checksum) ? checksum : String.empty]) : []));
   }
 
   public static isSecure(address: string): boolean {

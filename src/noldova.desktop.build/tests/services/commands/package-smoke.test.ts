@@ -1060,6 +1060,25 @@ export class PackageSmokeTests {
   }
 
   @TestMethod
+  @TestData("44.9.1+sample", true)
+  @TestData("44.9.1", true)
+  @TestData("44.9.1+other", false)
+  @TestData("44.9.1-beta.1", false)
+  @TestData("44.9.1-beta.1+sample", false)
+  public async takesAnElectronsVersionWithOrWithoutItsBuildMetadataAsync(version: string, isTaken: boolean): Promise<void> {
+    await using app = await PackageSmokeTests.createAppAsync();
+    await using parent = await PackageSmokeTests.createParentAsync();
+    await new PackageContents("1.2.3", [], [], false, PackedEngineFixture.create("44.9.1+sample")).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
+    const runner = new SmokeRunnerFixture();
+    runner.log = `main started\nThe app runs on Electron ${version}.`;
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "darwin", runner);
+
+    Assert.areEqual(isTaken ? 0 : 1, result.exitCode, result.output);
+    Assert.isTrue(result.output.includes(isTaken ? Resources.formatSmokeEngine("44.9.1+sample") : Resources.formatSmokeEngineDiffers("44.9.1+sample", `The app runs on Electron ${version}.`)), result.output);
+  }
+
+  @TestMethod
   public async refusesAMacOsAppThatCannotHearTheTrackpadAsync(): Promise<void> {
     await using app = await PackageSmokeTests.createAppAsync();
     await using parent = await PackageSmokeTests.createParentAsync();

@@ -17,10 +17,8 @@ import type { Writable } from "node:stream";
  * @remarks
  * An app runs it through the package's bin, usually from its own
  * `package.json` scripts, such as `"build": "noldova-desktop-build build"`.
- * Its commands are `install`, `build`, `start`, `desktop-tools`, `package`,
- * `package-smoke`, `list-targets`, `release-check`, `release-assets` and
- * `release-publish`; each takes the arguments that follow it, as the
- * package's README describes.
+ * The package's README lists its commands in a table, each with the
+ * arguments that follow it.
  */
 export declare class BuildCommandLine {
   /**

@@ -24,13 +24,13 @@ export class InstalledAppFixture implements AsyncDisposable {
   public static readonly ELECTRON: string = "@noldova/desktop.electron";
   public static readonly CLI: string = "@noldova/desktop.cli";
   public static readonly VERSION: string = "0.0.12";
+  public static readonly ELECTRON_VERSION: string = "41.0.0";
   public static readonly UNREACHABLE_REGISTRY: string = "http://127.0.0.1:9";
 
   private static readonly ARCHIVES_FOLDER: string = "archives";
   private static readonly THIRD_PARTY_SEGMENTS: readonly string[] = ["_build", "package", "third-party"];
   private static readonly NOTICES_SEGMENTS: readonly string[] = ["_build", "package", "runtime-third-party.txt"];
   private static readonly CONFIGURATION_SEGMENTS: readonly string[] = ["_build", "package", "electron-builder.json"];
-  private static readonly ELECTRON_VERSION: string = "41.0.0";
 
   public readonly path: string;
   private readonly installed: Record<string, Readonly<Record<string, unknown>>> = {};

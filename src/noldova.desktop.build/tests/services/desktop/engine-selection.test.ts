@@ -84,6 +84,13 @@ export class EngineSelectionTests {
     await Assert.throwsAsync(() => selection.isNamedInstalledAsync(), BuildException);
     await engine.writeAsync({ [`${relative}/electron.json`]: selection.record });
     Assert.isTrue(await selection.isNamedInstalledAsync());
+    await engine.removeAsync(path.join(selection.distribution, "electron"));
+    const incomplete = await Assert.throwsAsync(() => selection.isNamedInstalledAsync(), BuildException);
+    await engine.removeAsync(selection.distribution);
+    const gone = await Assert.throwsAsync(() => selection.isNamedInstalledAsync(), BuildException);
+
+    Assert.areEqual(`${selection.location} holds the record of the Electron that desktop.electron names, but not its program ${path.join(selection.distribution, "electron")}. Move the folder away, then build again.`, incomplete.message);
+    Assert.areEqual(incomplete.message, gone.message);
     Assert.areEqual(`${selection.location} doesn't hold the record of the Electron that desktop.electron names. Move the folder away, then build again.`, bare.message);
   }
 

@@ -12,12 +12,13 @@ The organization's security standard, `https://github.com/noldova-com/.github/bl
   `version`, one exact version of the same major version, such as `1.2.3+build`; `url`, an https address with `{version}` and `{target}` in it, or with neither when it names one file; and `checksums`, the SHA-256 of the archive for each target the app builds, such as `linux-x64`, `darwin-arm64` or `win32-x64`.
   Without the entry the app uses the `electron` package's own, and deleting the entry goes back to it; that package stays installed either way, and is never changed.
   An app that names an Electron that can play protected content lets any page play it, without a question to the person.
-  `install-electron`, `build`, `start`, `desktop-tools` and `package` all take the one Electron the entry names, and install it when it isn't there.
+  `install-electron`, `build`, `start`, `desktop-tools` and `package` all take the one Electron the entry names.
+  They install it when it isn't there, except `desktop-tools status` and `desktop-tools quit`, which never prepare an app and fail until it is prepared.
   The download follows at most 5 redirects, each to an https address, and no environment variable changes where it goes; its checksum is compared before anything is unpacked.
   A failed download is tried again as Electron's own is, after the same waits, and a certificate error stops it at once.
-  The unpacked Electron must then call itself by exactly the named version, hold native files of the target's system and processor only, and bring both license texts.
-  `package:smoke` then checks that the installed app's log names that version, without the part after a `+`, which a running Electron may leave out.
-  It gets a folder of its own under `_build/electron`, for its version, target and checksum, which appears with its record in one step; a folder there that holds something else is refused, and nothing falls back to another Electron.
+  The unpacked Electron must then call itself by exactly the named version, hold its program where the target's system has it, hold native files of that system and processor only, and bring both license texts.
+  `package:smoke` then checks that the installed app's log names that version, with or without the part after a `+`, which a running Electron may leave out.
+  It gets a folder of its own under `_build/electron`, for its version, target and checksum, which appears with its record in one step; a folder there that holds something else, or whose program is gone, is refused, and nothing falls back to another Electron.
   The checksums show that the app ships the file its repository names, not that the file is good: whoever changes the entry decides what the app runs on.
 - An app's `src/` holds only package folders, and one of them is its window app, the folder whose name ends in `.window.app`, such as `src/noldova.desktop.window.app`, with the window's `angular.json`, `package.json`, `tsconfig.json`, `tsconfig.app.json` and its `src/` with `index.html` and `main.ts`; the build refuses a `src/` with two.
   The app's root `package.json` names the window app among its `workspaces`, so the app has one lockfile and one `node_modules`, at its root.

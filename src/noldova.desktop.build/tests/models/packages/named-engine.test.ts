@@ -71,6 +71,7 @@ export class NamedEngineTests {
   @TestData("checksums", "{\"linux-riscv64\":\"SUM\"}", "SUMS")
   @TestData("checksums", "{\"linux-x64\":\"abc\"}", "SUMS")
   @TestData("checksums", "{\"linux-x64\":7}", "SUMS")
+  @TestData("checksums", "{\"linux-x64\":[\"SUM\"]}", "SUMS")
   public refusesAFieldOfAnotherForm(field: string, value: string | number | null, expected: "EXACT" | "TOKENS" | "SECURE" | "SUMS"): void {
     const isObject = Object.isString(value) && value.startsWith("{\"") || value === "{}";
     const given: unknown = isObject ? JSON.parse(String(value).replace("SUM", NamedEngineTests.SUM)) : value;

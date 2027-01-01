@@ -66,8 +66,7 @@ export class NamedEngineInstall {
     if (found !== named.version)
       throw new BuildException(Resources.formatNamedEngineVersionWrong(named.version, found));
     const platform = String(Resources.packagePlatforms.get(this.selection.platform));
-    await PackagedArchitecture.verifySystemAsync(distribution, platform);
-    await PackagedArchitecture.verifyAsync(distribution, this.selection.architecture, platform);
+    await PackagedArchitecture.verifyEngineAsync(distribution, path.join(distribution, this.selection.program), this.selection.architecture, platform);
     await EngineLicenses.verifySourceAsync(distribution);
   }
 

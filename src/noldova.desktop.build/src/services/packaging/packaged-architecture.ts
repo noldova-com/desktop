@@ -30,19 +30,22 @@ export class PackagedArchitecture {
       throw new BuildException(Resources.formatTerminalStartInvalid(file, architecture));
   }
 
-  public static async verifySystemAsync(folder: string, platform: string): Promise<void> {
+  public static async verifyEngineAsync(folder: string, program: string, architecture: string, platform: string): Promise<void> {
     const expected = String(Resources.nativeKinds.get(platform));
-    let count = 0;
+    const natives: string[] = [];
     for (const file of await PackagedArchitecture.listFilesAsync(folder)) {
       const native = await PackagedArchitecture.describeAsync(file);
       if (Object.isNull(native))
         continue;
-      if (native[0] !== expected)
-        throw new BuildException(Resources.formatNativeSystemWrong(file, native[0], expected, platform));
-      count++;
+      const [kind, found] = native;
+      if (kind !== expected)
+        throw new BuildException(Resources.formatNativeSystemWrong(file, kind, expected, platform));
+      if (found !== architecture)
+        throw new BuildException(Resources.formatNativeArchitectureMismatch(file, found, kind, architecture));
+      natives.push(file);
     }
-    if (count === 0)
-      throw new BuildException(Resources.formatNativeFilesMissing(folder, platform));
+    if (!natives.includes(program))
+      throw new BuildException(Resources.formatEngineProgramMissing(program, platform));
   }
 
   public static async verifyAsync(folder: string, architecture: string, platform: string): Promise<string> {

@@ -40,6 +40,39 @@ export class NamedEngineInstallTests {
   }
 
   @TestMethod
+  public async findsTheProgramWhereEachSystemHasItAsync(): Promise<void> {
+    const cases = [
+      ["win32", "x64", "electron.exe", NamedEngineFixture.pe(0x8664)],
+      ["win32", "arm64", "electron.exe", NamedEngineFixture.pe(0xaa64)],
+      ["darwin", "arm64", "Electron.app/Contents/MacOS/Electron", NamedEngineFixture.mach(0x0100000c)]
+    ] as const;
+    for (const [platform, architecture, file, program] of cases) {
+      await using engine = await NamedEngineFixture.createAsync([...NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, program, file),
+        { name: "tools/helper", content: program }], platform, architecture);
+      const selection = await engine.selectAsync();
+
+      await new NamedEngineInstall(selection, engine.download).runAsync(new PassThrough());
+
+      Assert.isTrue(await selection.isNamedInstalledAsync(), `${platform}-${architecture}`);
+      Assert.isTrue(existsSync(path.join(selection.distribution, ...file.split("/"))));
+    }
+  }
+
+  @TestMethod
+  public async refusesAnotherProcessorsHelperThatWindowsCouldRunAsync(): Promise<void> {
+    for (const [architecture, own, other, name] of [["x64", 0x8664, 0x14c, "x86"], ["arm64", 0xaa64, 0x8664, "x64"]] as const) {
+      await using engine = await NamedEngineFixture.createAsync([...NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, NamedEngineFixture.pe(own), "electron.exe"),
+        { name: "tools/helper.exe", content: NamedEngineFixture.pe(other) }], "win32", architecture);
+      const selection = await engine.selectAsync();
+
+      const error = await Assert.throwsAsync(() => new NamedEngineInstall(selection, engine.download).runAsync(new PassThrough()), BuildException);
+
+      Assert.isTrue(error.message.includes(`${path.join("tools", "helper.exe")} is ${name}, not an ${architecture}-only PE file`), error.message);
+      Assert.areEqual(0, (await readdir(engine.engines)).length);
+    }
+  }
+
+  @TestMethod
   public async letsOnlyOneOfTwoInstallsWinAndBothUseItAsync(): Promise<void> {
     await using engine = await NamedEngineFixture.createAsync();
     const selection = await engine.selectAsync();
@@ -117,19 +150,15 @@ export class NamedEngineInstallTests {
 
   @TestMethod
   public async refusesAnElectronThatIsNotTheOneNamedAsync(): Promise<void> {
-    const windows = Buffer.alloc(0x100);
-    windows.write("MZ", 0, "latin1");
-    windows.writeUInt32LE(0x80, 0x3c);
-    windows.write("PE", 0x80, "latin1");
-    windows.writeUInt16LE(0x8664, 0x84);
     const whole = NamedEngineFixture.listEntries();
     const cases = [
       [NamedEngineFixture.listEntries("44.9.1"), "calls itself 44.9.1, not 44.9.1+sample"],
       [NamedEngineFixture.listEntries("v44.9.1+sample"), "calls itself v44.9.1+sample, not 44.9.1+sample"],
       [whole.filter(t => t.name !== "version"), "calls itself nothing, not 44.9.1+sample"],
-      [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, windows), "is in the PE format, while every program for linux is in the ELF format"],
+      [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, NamedEngineFixture.pe(0x8664)), "is in the PE format, while every program for linux is in the ELF format"],
       [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, NamedEngineFixture.elf(183)), "arm64"],
-      [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, Buffer.from("#!/bin/sh")), "holds no program for linux"],
+      [NamedEngineFixture.listEntries(NamedEngineFixture.VERSION, Buffer.from("#!/bin/sh")), "is missing or no program for linux"],
+      [[...whole.filter(t => t.name !== "electron"), { name: "libEGL.so", content: NamedEngineFixture.elf(62) }], "is missing or no program for linux"],
       [whole.filter(t => t.name !== "LICENSE"), "is missing or empty"]
     ] as const;
     for (const [entries, expected] of cases) {

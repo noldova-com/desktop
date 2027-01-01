@@ -1511,6 +1511,11 @@ export class Resources {
   public static readonly engineUnpackField: string = "extract";
   public static readonly engineUnpackerMissing: string = "Electron's package brings no program that unpacks an Electron, so the one named in desktop.electron cannot be installed.";
   public static readonly namedEnginesSegments: readonly string[] = [Resources.buildFolder, "electron"];
+  public static readonly enginePrograms: ReadonlyMap<string, string> = new Map([
+    [Resources.windowsPlatform, Resources.electronWindowsExecutable],
+    [Resources.macPlatform, `${Resources.electronMacBundle}/${Resources.macBundleProgramSegments.join("/")}/${Resources.electronName}`],
+    [Resources.linuxPlatform, Resources.electronLinuxExecutable]
+  ]);
   public static readonly namedEngineRecordFile: string = "electron.json";
   public static readonly namedEngineArchiveFile: string = "electron.zip";
   public static readonly namedEngineTemporaryPrefix: string = ".new-";
@@ -2770,6 +2775,10 @@ export class Resources {
     return `${folder} doesn't hold the record of the Electron that desktop.electron names. Move the folder away, then build again.`;
   }
 
+  public static formatNamedEngineIncomplete(folder: string, program: string): string {
+    return `${folder} holds the record of the Electron that desktop.electron names, but not its program ${program}. Move the folder away, then build again.`;
+  }
+
   public static formatNamedEngineInstalling(version: string, target: string): string {
     return `Installing Electron ${version} for ${target}, as desktop.electron names it...\n`;
   }
@@ -2818,8 +2827,8 @@ export class Resources {
     return `${file} is in the ${kind} format, while every program for ${platform} is in the ${expected} format, so this Electron is for another system.`;
   }
 
-  public static formatNativeFilesMissing(folder: string, platform: string): string {
-    return `${folder} holds no program for ${platform}.`;
+  public static formatEngineProgramMissing(program: string, platform: string): string {
+    return `The downloaded Electron is incomplete: ${program} is missing or no program for ${platform}.`;
   }
 
   public static formatElectronReasonsLeft(file: string): string {
