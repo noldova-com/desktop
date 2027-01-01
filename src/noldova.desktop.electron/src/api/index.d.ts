@@ -10536,16 +10536,21 @@ export interface IEngineComponents {
    * Tells when every engine component is there.
    *
    * @returns A promise that resolves once they all are, with a value nothing reads, and rejects when one can't be had, which
-   * the main process writes to its log. It may also never settle, such as when a server never answers, so nothing that the
-   * person waits for, such as a window, may wait for it.
+   * the main process writes to its log. It may also throw at once, or never settle, such as when a server never
+   * answers, so nothing that the person waits for, such as a window, may depend on it.
    *
    * @example
    * ```ts
    * import type { IEngineComponents } from "@noldova/desktop.electron";
    *
-   * export function start(components: IEngineComponents | undefined, openWindow: () => void, log: (text: string) => void): void {
-   *   components?.whenReady().catch(() => log("An engine component is missing."));
+   * export async function startAsync(components: IEngineComponents | undefined, openWindow: () => void, log: (text: string) => void): Promise<void> {
    *   openWindow();
+   *   try {
+   *     await components?.whenReady();
+   *   }
+   *   catch {
+   *     log("An engine component is missing.");
+   *   }
    * }
    * ```
    */

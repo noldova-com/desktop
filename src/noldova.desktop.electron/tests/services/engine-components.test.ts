@@ -47,13 +47,15 @@ export class EngineComponentsTests {
     };
     const start = "The engine could not get the parts it loads at the start, so what needs them, such as protected content, may not work until a later start: ";
     const unreadable: unknown = Object.create(null);
+    const broken = Object.defineProperty([new Error("No connection"), null, "no answer"], 1, { get: () => { throw new Error("No item"); } });
     const closed = Object.defineProperty(new Error("Closed"), "errors", { get: () => { throw new Error("No list"); } });
 
     await EngineComponents.watchAsync({ whenReady: () => Promise.reject(new Error("First line\r\n  second line\n")) }, log);
     await EngineComponents.watchAsync({ whenReady: () => Promise.reject(new AggregateError([new Error("No connection"), unreadable, "no answer"], "Failed")) }, log);
+    await EngineComponents.watchAsync({ whenReady: () => Promise.reject(Object.assign(new Error("Failed"), { errors: broken })) }, log);
     await EngineComponents.watchAsync({ whenReady: () => Promise.reject(closed) }, log);
 
-    Assert.areEqual([`${start}Error: First line second line`, `${start}AggregateError: Failed; Error: No connection; a reason that can't be read; no answer`, `${start}Error: Closed; Error: No list`].join("|"),
-      lines.join("|"));
+    Assert.areEqual([`${start}Error: First line second line`, `${start}AggregateError: Failed; Error: No connection; a reason that can't be read; no answer`,
+      `${start}Error: Failed; Error: No connection; a reason that can't be read; no answer`, `${start}Error: Closed; Error: No list`].join("|"), lines.join("|"));
   }
 }

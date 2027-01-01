@@ -22,23 +22,23 @@ export class EngineComponents {
       await components?.whenReady();
     }
     catch (error) {
-      log(Resources.formatComponentsNotReady([error, ...EngineComponents.readErrors(error)].map(t => EngineComponents.describe(t))));
+      log(Resources.formatComponentsNotReady([EngineComponents.describe(() => error), ...EngineComponents.describeErrors(error)]));
     }
   }
 
-  private static readErrors(error: unknown): readonly unknown[] {
+  private static describeErrors(error: unknown): readonly string[] {
     try {
       const errors: unknown = Object.isObject(error) ? Reflect.get(error, Resources.componentErrorsField) : null;
-      return Array.isArray(errors) ? errors : [];
+      return Array.isArray(errors) ? Array.from({ length: errors.length }, (_, i) => EngineComponents.describe(() => errors[i])) : [];
     }
     catch (failure) {
-      return [failure];
+      return [EngineComponents.describe(() => failure)];
     }
   }
 
-  private static describe(reason: unknown): string {
+  private static describe(read: () => unknown): string {
     try {
-      return String(reason).trim().replace(Resources.lineBreaks, Resources.lineJoin);
+      return String(read()).trim().replace(Resources.lineBreaks, Resources.lineJoin);
     }
     catch {
       return Resources.componentErrorUnreadable;
