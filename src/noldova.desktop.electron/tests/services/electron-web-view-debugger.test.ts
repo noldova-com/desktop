@@ -34,7 +34,7 @@ export class ElectronWebViewDebuggerTests {
     Assert.areEqual(0, this.heard.length);
 
     await sent;
-    Assert.areEqual("Error: target closed", this.heard.join());
+    Assert.areEqual("target closed,Error: target closed", this.heard.join());
   }
 
   @TestMethod
