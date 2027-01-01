@@ -3370,6 +3370,10 @@ export class Resources {
     return `The update left the old install in ${folder}, which it should have moved into the app's install folder.`;
   }
 
+  public static formatShortcutOccupied(shortcut: string, target: string): string {
+    return `The Start menu entry "${shortcut}" starts "${target}", so the package check stopped before installing the app.`;
+  }
+
   public static formatShortcutElsewhere(shortcut: string, target: string, program: string): string {
     return `${shortcut} starts "${target}", not ${program}.`;
   }

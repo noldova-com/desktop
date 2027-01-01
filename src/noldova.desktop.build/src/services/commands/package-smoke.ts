@@ -104,9 +104,6 @@ export class PackageSmoke {
       this.output.write(Resources.smokeUsage);
       return Resources.usageExitCode;
     }
-    if (option === Resources.smokeRemoveLeftoverOption)
-      return this.removeLeftoverAsync();
-
     this.sandboxOption = isRunningApp ? null : option ?? null;
     this.isDebian = isDebian;
     this.isMacInstaller = isMacInstaller;
@@ -118,6 +115,8 @@ export class PackageSmoke {
     this.hasRuntimeStopped = false;
     let hasFailed = false;
     try {
+      if (option === Resources.smokeRemoveLeftoverOption)
+        return await this.removeLeftoverAsync();
       await (isRunningApp ? this.checkRunningAppWithAccountAsync(more.includes(Resources.smokeOtherUserOption), passes) : this.checkAsync());
     }
     catch (error) {

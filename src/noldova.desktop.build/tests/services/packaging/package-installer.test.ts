@@ -792,7 +792,7 @@ export class PackageInstallerTests {
       const product = PackageInstallerTests.foldered("Sample Makers");
       const makers = path.join(path.dirname(installFolder), "Sample Makers");
       const other = path.join(makers, "Other App", "Other App.exe");
-      const local = { LOCALAPPDATA: path.dirname(path.dirname(installFolder)), SystemRoot: "C:\\Windows" };
+      const local = { LOCALAPPDATA: path.dirname(path.dirname(installFolder)), APPDATA: path.join(folder, "roaming"), SystemRoot: "C:\\Windows" };
       const runner = new WindowsRunner(path.join(makers, "Sample App", "Uninstall Sample App.exe"), { type: "REG_EXPAND_SZ", value: `${path.join(installFolder, "bin")};C:\\other` });
       const remove = (): Promise<string | null> => new PackageInstaller(folder, runner, local).removeWindowsLeftoverAsync(product, folder, new UserPath(runner, folder));
       await PackageInstallerTests.writeAsync(path.join(installFolder, "Sample App.exe"), String.empty);
@@ -1128,7 +1128,7 @@ export class PackageInstallerTests {
     try {
       const local = path.join(folder, "local");
       await run(folder, path.join(local, "Programs", PackageInstallerTests.PRODUCT.slug),
-        runner => new PackageInstaller(folder, runner, { LOCALAPPDATA: local, SystemRoot: "C:\\Windows", TMP: path.join(folder, "temporary") }));
+        runner => new PackageInstaller(folder, runner, { LOCALAPPDATA: local, APPDATA: path.join(folder, "roaming"), SystemRoot: "C:\\Windows", TMP: path.join(folder, "temporary") }));
     }
     finally {
       await rm(folder, { recursive: true, force: true });
