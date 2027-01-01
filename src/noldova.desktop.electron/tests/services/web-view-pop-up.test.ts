@@ -16,7 +16,6 @@ import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js
 import type { IWebViewRequestAnswer } from "../../src/interfaces/i-web-view-request-answer.js";
 import type { IWebViewResponseAnswer } from "../../src/interfaces/i-web-view-response-answer.js";
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
-import { WebViewUnusedPage } from "../../src/models/web-view-unused-page.js";
 import { Resources } from "../../src/resources.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -29,6 +28,7 @@ import { WebViewSiteUse } from "../../src/services/web-view-site-use.js";
 import { WebViewSmallVideo } from "../../src/services/web-view-small-video.js";
 import { WebViewSmallWindow } from "../../src/services/web-view-small-window.js";
 import { WebViewSound } from "../../src/services/web-view-sound.js";
+import { WebViewUsedHosts } from "../../src/services/web-view-used-hosts.js";
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakePopUpWindow } from "../fixtures/fake-pop-up-window.fixture.js";
 import { FakeWebViewFilterCaller } from "../fixtures/fake-web-view-filter-caller.fixture.js";
@@ -46,7 +46,7 @@ class PopUpHarness {
   public readonly uses: string[] = [];
   public readonly answers: ((hasRun: boolean) => void)[] = [];
   public readonly shortcuts: string[] = ["F6"];
-  public readonly sound: WebViewSound = new WebViewSound();
+  public readonly usedHosts: WebViewUsedHosts = new WebViewUsedHosts();
   public readonly smallWindow: WebViewSmallWindow = new WebViewSmallWindow(() => 0);
   public policy: WebViewNavigationPolicy = new WebViewNavigationPolicy(["https://example.com"]);
   public privacy: WebViewPrivacy | null = null;
@@ -80,7 +80,7 @@ class PopUpHarness {
         this.answers.push(answer);
       }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log, true),
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
-      new WebViewSiteUse(true, t => this.uses.push(t), this.sound), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
+      new WebViewSiteUse(true, t => this.uses.push(t), new WebViewSound(this.usedHosts)), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
       }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, waitAsync, () => 0, log), this.offersLocal);
     return this.popUp;
@@ -563,7 +563,7 @@ export class WebViewPopUpTests {
   @TestMethod
   public letsAPageBeHeardAtOnceOnlyOnASiteThePersonAlreadyUsedInItsView(): void {
     const harness = new PopUpHarness();
-    harness.sound.noteUse(new WebViewUnusedPage(new FakePopUpWindow(2).contents, "https://www.example.com/", true));
+    harness.usedHosts.add("www.example.com");
     harness.start();
 
     harness.contents.show("https://example.com/player");

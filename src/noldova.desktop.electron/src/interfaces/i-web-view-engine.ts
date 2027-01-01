@@ -25,7 +25,8 @@ export interface IWebViewEngine {
   setFallbackUserAgent(userAgent: string): void;
   findGuest(contentsId: number): IWebViewGuest | null;
   watchAttach(isAllowed: (windowId: number, partition: string) => boolean, log: (text: string) => void,
-    claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void): void;
+    claim?: (windowId: number, partition: string, view: string) => boolean, attached?: (windowId: number, contents: IWebViewContents) => void,
+    startsSound?: (windowId: number, partition: string, view: string) => boolean): void;
   askSystemAsync?(permission: WebViewPermission): Promise<boolean>;
   readonly apps?: IWebViewAppHost;
   swipesHistory?(): boolean;

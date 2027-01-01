@@ -1358,7 +1358,7 @@ export class Resources {
   public static readonly savedPageProfileInvalid: string = `must give a valid profile key for ${Resources.savedPageProfileField}`;
   public static readonly webViewSecurityKeysNotBoolean: string = `must say ${Resources.securityKeysField} as true or false`;
   public static readonly webViewFileUploadsNotBoolean: string = `must say ${Resources.fileUploadsField} as true or false`;
-  public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead"];
+  public static readonly webViewPermissions: readonly string[] = ["Camera", "Microphone", "ClipboardRead", "Autoplay"];
   public static readonly webViewPermissionsInvalid: string = `must list its ${Resources.permissionsField} once each, from ${Resources.webViewPermissions.join(", ")}`;
   public static readonly webViewFilterInvalid: string = `must give ${Resources.filterField} ${Resources.requestsField}, ${Resources.injectField} or ${Resources.pagesField}, each as true or false, at least one of them true`;
   public static readonly webViewPrivacyInvalid: string = `must give ${Resources.webViewPrivacyField} ${Resources.webViewSettingsField}, ${Resources.partitionConnectionsField}, ${Resources.siteUseField} or ${Resources.scriptField}, each as true or false, at least one of them true, and ${Resources.scriptField} only with ${Resources.webViewSettingsField}`;

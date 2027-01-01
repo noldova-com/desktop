@@ -201,7 +201,8 @@ export class WebViewService {
       throw new WebViewNotOpenedException();
     if (allowsDeveloperTools)
       this.toolsLook.start();
-    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, history, allowsDeveloperTools);
+    const rules = this.liveViews.shownTabs().has(tab.key) ? history : history.withoutStartAddress();
+    const opened = await this.bridge.openWebViewAsync(moduleId, pane, profileKey, name, downloads, rules, allowsDeveloperTools);
     if (Object.isNull(opened))
       throw new WebViewNotOpenedException();
     const handle = new WebViewHandle(opened.view, tab, injector, this, this.createFrame(), this.createGuest(opened.partition, opened.view.id),

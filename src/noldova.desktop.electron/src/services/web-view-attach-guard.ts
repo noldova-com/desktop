@@ -17,11 +17,14 @@ export class WebViewAttachGuard {
   private readonly isAllowed: (windowId: number, partition: string) => boolean;
   private readonly claim: (windowId: number, partition: string, view: string) => boolean;
   private readonly log: (text: string) => void;
+  private readonly startsSound: (windowId: number, partition: string, view: string) => boolean;
 
-  public constructor(isAllowed: (windowId: number, partition: string) => boolean, claim: (windowId: number, partition: string, view: string) => boolean, log: (text: string) => void) {
+  public constructor(isAllowed: (windowId: number, partition: string) => boolean, claim: (windowId: number, partition: string, view: string) => boolean, log: (text: string) => void,
+    startsSound: (windowId: number, partition: string, view: string) => boolean = () => false) {
     this.isAllowed = isAllowed;
     this.claim = claim;
     this.log = log;
+    this.startsSound = startsSound;
   }
 
   public judge(contentsId: number, isGuest: boolean, event: IPreventableEvent, preferences: IWebViewAttachPreferences, params: IWebViewAttachParams): void {
@@ -53,7 +56,7 @@ export class WebViewAttachGuard {
     preferences.disableHtmlFullscreenWindowResize = true;
     preferences.zoomMode = Resources.webViewZoomMode;
     preferences.transparent = false;
-    preferences.autoplayPolicy = Resources.webViewAutoplayPolicy;
+    preferences.autoplayPolicy = !Object.isNull(view) && this.startsSound(contentsId, partition, view) ? Resources.webViewFreeAutoplayPolicy : Resources.webViewAutoplayPolicy;
   }
 
   private static viewOf(webPreferences: string | undefined): string | null {

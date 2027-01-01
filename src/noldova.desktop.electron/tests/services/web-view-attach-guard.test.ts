@@ -81,6 +81,24 @@ export class WebViewAttachGuardTests {
   }
 
   @TestMethod
+  @TestData("noldovaView=view:7", "no-user-gesture-required", "3 persist:browser.workspace-1 7")
+  @TestData("noldovaView=view:8", "document-user-activation-required", "3 persist:browser.workspace-1 8")
+  @TestData("", "document-user-activation-required", "")
+  public letsOnlyTheViewThatMayStartItsSoundStartIt(webpreferences: string, policy: string, asked: string): void {
+    const asks: string[] = [];
+    const guard = new WebViewAttachGuard(() => true, () => false, () => undefined, (windowId, partition, view) => {
+      asks.push(`${windowId} ${partition} ${view}`);
+      return view === "7";
+    });
+    const preferences: IWebViewAttachPreferences = { autoplayPolicy: "no-user-gesture-required" };
+
+    guard.judge(WebViewAttachGuardTests.WINDOW, false, new FakePreventableEvent(), preferences, { src: "about:blank", partition: WebViewAttachGuardTests.PARTITION, webpreferences });
+
+    Assert.areEqual(policy, preferences.autoplayPolicy);
+    Assert.areEqual(asked, asks.join(","));
+  }
+
+  @TestMethod
   public dropsTheWebviewsOwnBlinkFeaturesSoItKeepsTheWindowsOnes(): void {
     const { guard } = new JudgedAttach();
     const preferences: IWebViewAttachPreferences = { disableBlinkFeatures: "Auxclick", enableBlinkFeatures: "WebBluetooth", experimentalFeatures: true };
