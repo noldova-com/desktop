@@ -65,7 +65,7 @@ export class ClosingService implements IModuleSaver {
     const stopKeeping = this.unsaved.startKeeping();
     const [outcomes] = await Promise.all([
       Promise.all([...this.parts.listSaves()].map(async ([moduleId, saves]): Promise<readonly [string, PartSaveOutcome]> => [moduleId, await this.savePartAsync(moduleId, saves, isUpdate, onFailed)])),
-      this.saveLayoutAsync()
+      this.saveLayoutAsync(isUpdate)
     ]).finally(stopKeeping);
     await this.unsaved.settleAsync();
     if (outcomes.every(([, outcome]) => outcome !== PartSaveOutcome.Failed))
@@ -73,9 +73,9 @@ export class ClosingService implements IModuleSaver {
     return outcomes;
   }
 
-  private async saveLayoutAsync(): Promise<void> {
+  private async saveLayoutAsync(isUpdate: boolean): Promise<void> {
     try {
-      await this.layout.saveToCloseAsync();
+      await (isUpdate ? this.layout.saveAsync() : this.layout.saveToCloseAsync());
     }
     catch (error) {
       this.errors.handleError(error);

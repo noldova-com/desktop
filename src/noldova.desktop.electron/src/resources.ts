@@ -2735,6 +2735,9 @@ export class Resources {
   public static readonly closeAnswerTimeout: number = 5000;
   public static readonly layoutWriteTimeout: number = 5000;
   public static readonly layoutAskPause: number = 500;
+  public static readonly layoutConfirmAttempts: number = 2;
+  public static readonly updateEndedBeforeSaved: string = "An update ended before the windows had saved for it, so their answer was left out.";
+  public static readonly layoutNotSavedForUpdate: string = "The open tabs of a window couldn't be saved.";
   public static readonly unansweredCodes: readonly FailureCode[] = [FailureCode.Unavailable, FailureCode.Disconnected, FailureCode.DeadlineExceeded, FailureCode.Cancelled];
   public static readonly notificationsRetryDelay: number = 1000;
   public static readonly settingAnswerTimeout: number = 5000;
@@ -4185,6 +4188,10 @@ export class Resources {
 
   public static formatLayoutsNotHandedOver(reason: string): string {
     return `The tabs stayed in their window, since the two windows' layouts could not be saved together: ${reason}`;
+  }
+
+  public static formatLayoutNotSavedForUpdate(reason: string): string {
+    return `The layout of a window could not be saved before an update: ${reason}`;
   }
 
   public static formatWindowStateNotForgotten(reason: string): string {

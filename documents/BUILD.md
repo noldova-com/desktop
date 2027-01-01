@@ -552,6 +552,7 @@ Before the handoff replaces its files, every process of the installation stops w
   1. asks the person about work in progress, if any, and while they wait reads it again each time a runtime announces a change of its work or disconnects; closing the window that asks answers Cancel, so the restart is cancelled and a Quit held meanwhile goes on;
   2. creates the barrier and asks each runtime to prepare with `desktop.update`, so no new client or program starts until the update is done or given up;
   3. waits up to 6 seconds for every client to save;
+     a main process leaves out its answer once the update it saved for has ended or another has begun;
      a runtime that ended before it answered needs no answer, and one that took its place is asked to prepare instead, while one that still runs after its connection closed fails the update with its data directory named;
      when one runtime fails this step, the update ends only once each of the others has answered or failed too, so none is asked to prepare for an update that is over;
      then it looks at the terminal hosts once more: one of this build that no runtime listed ends the update with nothing stopped;

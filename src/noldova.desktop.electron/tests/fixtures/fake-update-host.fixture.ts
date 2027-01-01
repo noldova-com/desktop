@@ -18,6 +18,7 @@ export class FakeUpdateHost implements IUpdateHost {
   public readonly ended: (boolean | Error)[] = [];
   public reading: Promise<UpdateBarrier | null> | null = null;
   public problems: readonly string[] = [];
+  public readonly saves: Promise<readonly string[]>[] = [];
   public saveCount: number = 0;
   public quitCount: number = 0;
   public readonly passed: UpdateBarrierStatus[] = [];
@@ -41,7 +42,7 @@ export class FakeUpdateHost implements IUpdateHost {
 
   public saveAsync(): Promise<readonly string[]> {
     this.saveCount++;
-    return Promise.resolve(this.problems);
+    return this.saves.shift() ?? Promise.resolve(this.problems);
   }
 
   public passBarrierAsync(status: UpdateBarrierStatus): Promise<boolean> {
