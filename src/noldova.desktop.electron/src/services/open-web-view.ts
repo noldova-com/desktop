@@ -664,7 +664,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return WebViewSleepAnswer.Shown;
     if (Object.isNull(this.keeper.name))
       return WebViewSleepAnswer.NoSession;
-    if (Object.isNull(guest) || guest.isDestroyed() || !this.isReady || Object.isUndefined(this.committedUrl) || this.isNavigating || guest.isLoading() || !Object.isNull(this.settleClose))
+    if (Object.isNull(guest) || guest.isDestroyed() || !this.takesCalls(guest) || Object.isUndefined(this.committedUrl) || this.isNavigating || guest.isLoading() || !Object.isNull(this.settleClose))
       return WebViewSleepAnswer.NoPage;
     if (guest.isCurrentlyAudible())
       return WebViewSleepAnswer.Sound;
@@ -1441,7 +1441,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.inputEndings.add(end);
         this.pause.follow(guest);
       }
-      if (this.isReady && this.attachWaits.size === 0 && !Object.isNull(guest))
+      if (!Object.isNull(guest) && this.attachWaits.size === 0 && this.takesCalls(guest))
         go(guest);
       else
         this.attachWaits.set(go, end);
@@ -2362,6 +2362,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.guest === guest;
   }
 
+  private takesCalls(guest: IWebViewContents): boolean {
+    return this.isReady && guest.debugger.isAttached();
+  }
+
   private unbind(guest: IWebViewContents): void {
     if (!this.isBound(guest))
       return;
@@ -2561,7 +2565,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       for (const enabled of [...this.enabledDomains.values()])
         await guest.debugger.sendCommand(enabled.method, enabled.params);
       this.pause.join(guest);
-      if (this.isBound(guest) && this.isAttached) {
+      if (this.isBound(guest) && this.isAttached && guest.debugger.isAttached()) {
         this.isReady = true;
         this.takeDrops();
         for (const go of [...this.attachWaits.keys()])

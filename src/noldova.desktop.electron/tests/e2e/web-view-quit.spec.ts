@@ -29,13 +29,25 @@ test("the app quits cleanly while a web view's new page still waits to load its 
     await sessions.showTwoPagesAsync();
     await mainProcess.application.evaluate(({ app }) => {
       app.on("web-contents-created", (_event, contents) => {
+        if (contents.getType() !== "webview")
+          return;
         const tools = contents.debugger;
         const send = tools.sendCommand.bind(tools);
         tools.sendCommand = (...values) => {
           tools.sendCommand = send;
-          send("Runtime.evaluate", { expression: "for (;;);" }).catch(() => undefined);
-          setImmediate(() => app.quit());
-          return send(...values);
+          const held = send("Runtime.evaluate", { expression: "for (;;);" });
+          const command = send(...values);
+          let isWaiting = true;
+          Promise.race([held, command]).catch(() => undefined).finally(() => {
+            isWaiting = false;
+          });
+          setImmediate(() => {
+            if (isWaiting && !contents.getURL().startsWith("http"))
+              return app.quit();
+            console.error(`The new page no longer waited for its address as the app quit, at "${contents.getURL()}".`);
+            app.exit(1);
+          });
+          return command;
         };
       });
     });

@@ -32,6 +32,7 @@ import { WebViewSessionRemoval } from "../../src/models/web-view-session-removal
 import { WindowAppearance } from "../../src/models/window-appearance.js";
 import { WebViewBoxOutcome } from "../../src/enums/web-view-box-outcome.js";
 import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
+import { ElectronWebViewDebugger } from "../../src/services/electron-web-view-debugger.js";
 import { OpenWebView } from "../../src/services/open-web-view.js";
 import { SiteGate } from "../../src/services/site-gate.js";
 import { WebViewCertificateBook } from "../../src/services/web-view-certificate-book.js";
@@ -1577,6 +1578,50 @@ export class OpenWebViewTests {
     Assert.areEqual("2 null Unavailable", OpenWebViewTests.describe(await answering));
     await harness.lost;
     Assert.areEqual("1.3", harness.contents.debugger.versions.join(","));
+  }
+
+  @TestMethod
+  @TestData("no", 2, "true", "1 {} none")
+  @TestData("a detach as it attaches", 3, "true", "1 {} none")
+  @TestData("the page before the turn", 1, "", "1 null ViewClosed")
+  @TestData("the page while it attaches", 2, "", "1 null ViewClosed")
+  public async holdsACallMadeRightAfterADetachUntilItAttachesAgain(end: string, attaches: number, sends: string, expected: string): Promise<void> {
+    const harness = new OpenWebViewHarness(OpenWebViewTests.DECLARATION);
+    const engine = harness.contents.debugger;
+    Reflect.set(harness.contents, "debugger", new ElectronWebViewDebugger(engine, false));
+    await harness.startAsync();
+    const enabled = Promise.withResolvers<unknown>();
+    const wereAttached: boolean[] = [];
+    engine.replies.set("Page.enable", () => enabled.promise);
+    engine.replies.set(OpenWebViewTests.SCREENSHOT, () => {
+      wereAttached.push(engine.isAttached());
+      return Promise.resolve({});
+    });
+
+    engine.lose();
+    const answering = harness.open.sendAsync(1, OpenWebViewTests.SCREENSHOT, { format: "png" }, 1000);
+    if (end === "the page before the turn")
+      OpenWebViewTests.destroy(harness);
+    await OpenWebViewTests.drainAsync();
+    Assert.areEqual(0, wereAttached.length);
+    const sent = engine.sent.length;
+    if (end === "a detach as it attaches")
+      engine.lose();
+    if (end === "the page while it attaches") {
+      engine.lose();
+      OpenWebViewTests.destroy(harness);
+      enabled.reject(new Error("target closed while handling command"));
+    }
+    enabled.resolve({});
+    await OpenWebViewTests.drainAsync();
+    await OpenWebViewTests.drainAsync();
+    const isQuiet = engine.sent.length === sent;
+    harness.open.close();
+
+    Assert.areEqual(expected, OpenWebViewTests.describe(await answering));
+    Assert.areEqual(attaches, engine.versions.length);
+    Assert.areEqual(sends, wereAttached.join());
+    Assert.areEqual(sends === String.empty, isQuiet);
   }
 
   @TestMethod
@@ -11782,6 +11827,7 @@ export class OpenWebViewTests {
 
   @TestMethod
   @TestData("loading", "NoPage")
+  @TestData("detached", "NoPage")
   @TestData("sound", "Sound")
   @TestData("small window", "PictureInPicture")
   @TestData("camera", "DevicesInUse")
@@ -12450,6 +12496,8 @@ export class OpenWebViewTests {
   }
 
   private static async keepBusyAsync(harness: OpenWebViewHarness, page: FakeFormPage, way: string): Promise<void> {
+    if (way === "detached")
+      Reflect.set(harness.contents.debugger, "attached", false);
     const { contents, open } = harness;
     const site: IWebViewPermissionRequest = { requestingUrl: "https://example.com/a", isMainFrame: true };
     switch (way) {
