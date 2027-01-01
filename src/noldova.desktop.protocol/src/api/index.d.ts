@@ -1036,7 +1036,7 @@ export declare enum WebViewEventKind {
   /**
    * The host refused something without asking; its details are the `request`, `download`, `newWindow`, `permission`,
    * `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`,
-   * `nestedView`, `print` or `box`, and the `origin` that asked.
+   * `nestedView`, `print`, `box` or `appMissing`, for a link that no app on the computer opens, and the `origin` that asked.
    */
   RequestRefused = "RequestRefused",
 
@@ -1052,6 +1052,19 @@ export declare enum WebViewEventKind {
    * Only the window part of the view's module gets it.
    */
   PermissionSettled = "PermissionSettled",
+
+  /**
+   * A press of the person's on a link of another app asks whether the site may open that app; its details are the question's `id`, the site's `origin`, the link's `scheme` without its colon,
+   * and the `app` the system opens for it. It asks each time, and nothing is kept.
+   * The host opens nothing until the module answers. Only the window part of the view's module gets it, and a module built before this kind ignores it.
+   */
+  AppLinkRequested = "AppLinkRequested",
+
+  /**
+   * The question of an {@link WebViewEventKind.AppLinkRequested} ended without the module's answer, since the page left, stopped or closed, an agent took the view, or another link asked, so the module takes it away;
+   * its sole detail is the question's `id`. Only the window part of the view's module gets it.
+   */
+  AppLinkSettled = "AppLinkSettled",
 
   /**
    * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
@@ -2422,6 +2435,67 @@ export declare class UpdateRequest {
 }
 
 /**
+ * The payload of `desktop.updating`, which names the update the runtime is
+ * preparing for.
+ */
+export declare class UpdateAnnouncement {
+  /**
+   * The update's number, which no other update of the same runtime has; `null`
+   * from a runtime of a version that didn't number its updates.
+   */
+  public readonly update: number | null;
+
+  /**
+   * Creates the announcement.
+   *
+   * @param update The update's number, a positive integer, or `null`.
+   * @throws ArgumentOutOfRangeException synchronously when the number is not a
+   * positive integer.
+   *
+   * @example
+   * ```ts
+   * import { UpdateAnnouncement } from "@noldova/desktop.protocol";
+   *
+   * export const announcement: UpdateAnnouncement = new UpdateAnnouncement(1);
+   * ```
+   */
+  public constructor(update: number | null);
+
+  /**
+   * Reads an announcement from its wire form. Fields it doesn't know are left
+   * out.
+   *
+   * @param value The untrusted value; `null` names no update.
+   * @param path The path a failure reports; `$` by default.
+   * @returns The announcement.
+   * @throws JsonException synchronously when the number is missing or invalid;
+   * its path names the field.
+   *
+   * @example
+   * ```ts
+   * import { UpdateAnnouncement } from "@noldova/desktop.protocol";
+   *
+   * export const announcement: UpdateAnnouncement = UpdateAnnouncement.fromJson({ update: 1 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): UpdateAnnouncement;
+
+  /**
+   * Returns the wire form.
+   *
+   * @returns The `update` field, or `null` when it names no update.
+   *
+   * @example
+   * ```ts
+   * import { Event, ShellEvents, UpdateAnnouncement } from "@noldova/desktop.protocol";
+   *
+   * export const event: Event = new Event(ShellEvents.updating, new UpdateAnnouncement(1).toJson());
+   * ```
+   */
+  public toJson(): JsonObject | null;
+}
+
+/**
  * The payload of `desktop.updateSaved`, a client's answer to `desktop.updating`.
  */
 export declare class UpdateSaved {
@@ -2438,13 +2512,21 @@ export declare class UpdateSaved {
   public readonly problems: readonly string[];
 
   /**
+   * The number of the update the client saved for, as `desktop.updating` gave
+   * it; `null` when that event gave none.
+   */
+  public readonly update: number | null;
+
+  /**
    * Creates the answer.
    *
    * @param processId The client's process id; a positive integer.
    * @param problems What kept the state from being saved, each not
    * whitespace only; copied.
-   * @throws ArgumentOutOfRangeException synchronously when the process id is
-   * not a positive integer.
+   * @param update The number `desktop.updating` gave, or `null`, the default,
+   * when it gave none.
+   * @throws ArgumentOutOfRangeException synchronously when the process id or
+   * the update's number is not a positive integer.
    * @throws ArgumentException synchronously when a problem is empty or
    * whitespace only.
    *
@@ -2452,10 +2534,10 @@ export declare class UpdateSaved {
    * ```ts
    * import { UpdateSaved } from "@noldova/desktop.protocol";
    *
-   * export const saved: UpdateSaved = new UpdateSaved(4120, []);
+   * export const saved: UpdateSaved = new UpdateSaved(4120, [], 1);
    * ```
    */
-  public constructor(processId: number, problems: readonly string[]);
+  public constructor(processId: number, problems: readonly string[], update?: number | null);
 
   /**
    * Reads an answer from its wire form.
@@ -2470,7 +2552,7 @@ export declare class UpdateSaved {
    * ```ts
    * import { UpdateSaved } from "@noldova/desktop.protocol";
    *
-   * export const saved: UpdateSaved = UpdateSaved.fromJson({ processId: 4120, problems: [] });
+   * export const saved: UpdateSaved = UpdateSaved.fromJson({ processId: 4120, problems: [], update: 1 });
    * ```
    */
   public static fromJson(value: unknown, path?: string): UpdateSaved;
@@ -2478,13 +2560,14 @@ export declare class UpdateSaved {
   /**
    * Returns the wire form.
    *
-   * @returns The `processId` and `problems` fields.
+   * @returns The `processId` and `problems` fields, and `update` when the
+   * answer names one.
    *
    * @example
    * ```ts
    * import { Request, ShellMethods, UpdateSaved } from "@noldova/desktop.protocol";
    *
-   * export const saved: Request = new Request("r2", ShellMethods.updateSaved, new UpdateSaved(4120, []).toJson());
+   * export const saved: Request = new Request("r2", ShellMethods.updateSaved, new UpdateSaved(4120, [], 1).toJson());
    * ```
    */
   public toJson(): JsonObject;
@@ -5427,6 +5510,12 @@ export declare class WebViewDeclaration {
   public readonly magnify: boolean;
 
   /**
+   * Whether a link the person presses on the module's pages can open an app,
+   * such as the one for mail; the host refuses every such link otherwise.
+   */
+  public readonly appLinks: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -5455,6 +5544,7 @@ export declare class WebViewDeclaration {
    * for a security key; `false` by default.
    * @param savedPageProfile The profile for saved web pages, or `null` by default.
    * @param magnify Whether two fingers magnify the pages; `true` by default.
+   * @param appLinks Whether a link can open an app; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5472,7 +5562,7 @@ export declare class WebViewDeclaration {
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
     browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean,
-    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean);
+    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean, appLinks?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.
@@ -8264,7 +8354,7 @@ export declare class ShellEvents {
   /**
    * `desktop.updating`: the runtime is preparing for an update. Every client
    * answers with `desktop.updateSaved`: a main process once its windows have saved,
-   * the command line at once. It has no payload.
+   * the command line at once. Its payload is an `UpdateAnnouncement`.
    */
   public static readonly updating: QualifiedName;
 
@@ -8526,7 +8616,8 @@ export declare class ShellMethods {
 
   /**
    * `desktop.updateSaved`: a client's answer to `desktop.updating`; its payload
-   * is an `UpdateSaved`.
+   * is an `UpdateSaved`. An answer that names an earlier update is refused with
+   * `Conflict` and counts for none.
    */
   public static readonly updateSaved: QualifiedName;
 
@@ -9824,10 +9915,18 @@ export declare class SettingValue {
   public readonly value: JsonValue;
 
   /**
+   * The shortcuts, list or checkbox selection the window edited, absent for a replacement.
+   */
+  public readonly base: JsonValue | undefined;
+
+  /**
    * Creates the value.
    *
    * @param key Which value.
    * @param value The value.
+   * @param base The original shortcuts, list or checkbox selection for an edit.
+   * The runtime applies only changed commands, changed selections or one
+   * list addition, removal or correction to the latest value.
    *
    * @example
    * ```ts
@@ -9836,10 +9935,10 @@ export declare class SettingValue {
    * export const value: SettingValue = new SettingValue(new SettingKey(QualifiedName.parse("desktop.mode")), "Dark");
    * ```
    */
-  public constructor(key: SettingKey, value: JsonValue);
+  public constructor(key: SettingKey, value: JsonValue, base?: JsonValue);
 
   /**
-   * Reads a value from its wire form: the key's fields and `value`.
+   * Reads a value from its wire form: the key's fields, `value` and optional `base`.
    *
    * @param value The untrusted value.
    * @param path The path a failure reports; `$` by default.
@@ -9859,7 +9958,7 @@ export declare class SettingValue {
   /**
    * Returns the wire form.
    *
-   * @returns The key's fields and `value`.
+   * @returns The key's fields, `value` and optional `base`.
    *
    * @example
    * ```ts

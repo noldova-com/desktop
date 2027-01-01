@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import { Failure, FailureCode, type UpdateProcess, UpdateReady, type UpdateRequest, type UpdateSaved } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, UpdateAnnouncement, type UpdateProcess, UpdateReady, type UpdateRequest, type UpdateSaved } from "@noldova/desktop.protocol";
 
 import { MethodFailureException } from "../../exceptions/method-failure.exception.js";
 import type { ConnectedClient } from "../../models/connected-client.js";
@@ -33,6 +33,7 @@ export class UpdatePreparation implements Disposable {
   private readonly barrierHolderCheckInterval: number;
   private readonly installationFolder: string | null;
   private readonly platform: string;
+  private update: number = 0;
   private answers: Map<number, UpdateSaved> | null = null;
   private answered: (() => void) | null = null;
   private expected: readonly ConnectedClient[] = [];
@@ -93,7 +94,7 @@ export class UpdatePreparation implements Disposable {
     this.server.refuseAfterSave(connection);
     this.updates.begin();
     this.processes.pause();
-    this.updating.publish(null);
+    this.updating.publish(new UpdateAnnouncement(++this.update).toJson());
     this.watchBarrier(installation, changes, fail);
     this.settleIfAnswered(answers);
     const timer = setTimeout(settled.resolve, this.saveWait);
@@ -111,6 +112,8 @@ export class UpdatePreparation implements Disposable {
   public recordSaved(connection: number, saved: UpdateSaved): void {
     if (Object.isNull(this.answers))
       throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.updateNotPreparing));
+    if (!Object.isNull(saved.update) && saved.update !== this.update)
+      throw new MethodFailureException(new Failure(FailureCode.Conflict, Resources.updateAnswerOfAnother));
     this.answers.set(connection, saved);
     this.server.refuseAfterSave(connection);
     this.settleIfAnswered(this.answers);

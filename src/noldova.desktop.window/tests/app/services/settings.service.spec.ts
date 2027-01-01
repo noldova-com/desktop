@@ -197,6 +197,12 @@ describe("SettingsService", () => {
     expect([on, off, names()]).toEqual([[["notes.check", "notes.words"], ["windows", "macos", "linux"]], ["notes.check"], ["notes.check", "notes.words"]]);
   });
 
+  it("sends the items the window edited with the list it saves", async () => {
+    await service.setAsync("notes.ignored", ["dist", "logs"], null, ["dist"]);
+
+    expect(bridge.requests).toEqual([["desktop.setSetting", { name: "notes.ignored", value: ["dist", "logs"], base: ["dist"] }]]);
+  });
+
   it("asks the runtime to set and reset a value, for the application or a scope", async () => {
     const scope = new SettingScope(QualifiedName.parse("chat.conversation"), "c1");
 

@@ -115,6 +115,7 @@ export interface IPreloadBridge {
   readWebViewPermissions(moduleId: string, profileKey: string): Promise<unknown>;
   setWebViewPermission(moduleId: string, profileKey: string, choice: unknown): Promise<boolean>;
   clearWebViewPermissions(moduleId: string, profileKey: string, origin: string | null): Promise<boolean>;
+  answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean>;
   openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,

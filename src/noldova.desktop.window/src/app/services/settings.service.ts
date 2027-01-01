@@ -93,8 +93,8 @@ export class SettingsService {
     return SettingEntry.fromJson(await this.bridge.requestAsync(ShellMethods.readSetting.text, new SettingKey(QualifiedName.parse(name), scope).toJson()));
   }
 
-  public async setAsync(name: string, value: JsonValue, scope: SettingScope | null = null): Promise<void> {
-    await this.changeAsync(name, ShellMethods.setSetting.text, new SettingValue(new SettingKey(QualifiedName.parse(name), scope), value).toJson());
+  public async setAsync(name: string, value: JsonValue, scope: SettingScope | null = null, base?: JsonValue): Promise<void> {
+    await this.changeAsync(name, ShellMethods.setSetting.text, new SettingValue(new SettingKey(QualifiedName.parse(name), scope), value, base).toJson());
   }
 
   public async resetAsync(name: string, scope: SettingScope | null = null): Promise<void> {

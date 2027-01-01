@@ -19,16 +19,17 @@ export class KeyBindingMoves {
     const renames = new Map(declarations.flatMap(t => t.listContributions(Resources.commandsKind).flatMap(u => (t.formerNames.get(u) ?? []).map(v => [v, u] as const))));
     const key = new SettingKey(ShellSettings.keyBindings);
     const type = settings.define(key.name).type;
-    const entries = Object.entries(JsonReader.fromValue(settings.read(key)).toJson());
+    const stored = JsonReader.fromValue(settings.read(key)).toJson();
+    const entries = Object.entries(stored).filter(([name, binding]) => type.accepts({ [name]: binding }));
     const bindings = new Map(entries.filter(([name]) => !renames.has(name)));
     let isMoved = false;
     for (const [name, binding] of entries.filter(([former]) => renames.has(former))) {
       const command = String(renames.get(name));
       if (!bindings.has(command))
-        bindings.set(type.accepts({ [command]: binding }) ? command : name, binding);
+        bindings.set(!Object.hasOwn(stored, command) && type.accepts({ [command]: binding }) ? command : name, binding);
       isMoved ||= bindings.has(command);
     }
     if (isMoved)
-      void settings.write(new SettingValue(key, Object.fromEntries(bindings)));
+      void settings.write(new SettingValue(key, Object.fromEntries(bindings), Object.fromEntries(entries)));
   }
 }

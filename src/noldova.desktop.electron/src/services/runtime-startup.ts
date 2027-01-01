@@ -10,7 +10,7 @@ import { inspect } from "node:util";
 
 import "@noldova/context.core";
 import {
-  type Event, type Failure, FailureCode, type RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest, UpdateSaved
+  type Event, type Failure, FailureCode, type RuntimeHandover, ShellEvents, ShellMethods, StopPolicy, StopRequest, UpdateAnnouncement, UpdateSaved
 } from "@noldova/desktop.protocol";
 import {
   ConnectionException,
@@ -342,13 +342,13 @@ export class RuntimeStartup {
     if (event.name.equals(ShellEvents.updating) || event.name.equals(ShellEvents.updateEnded))
       this.updateAttempt++;
     if (event.name.equals(ShellEvents.updating))
-      void this.freezeAsync(this.connectionValue);
+      void this.freezeAsync(this.connectionValue, UpdateAnnouncement.fromJson(event.payload).update);
     else if (event.name.equals(ShellEvents.updateEnded) && this.state.kind === StartupStateKind.Updating && !Object.isNull(this.connectionValue))
       this.update(this.beforeUpdate);
     this.forward(event);
   }
 
-  private async freezeAsync(connection: IRuntimeConnection | null): Promise<void> {
+  private async freezeAsync(connection: IRuntimeConnection | null, update: number | null): Promise<void> {
     if (Object.isNull(connection))
       return;
     const attempt = this.updateAttempt;
@@ -360,7 +360,7 @@ export class RuntimeStartup {
       return;
     if (!Object.isNull(barrier))
       this.update(StartupState.updating(barrier.version));
-    const saved = new UpdateSaved(this.updates.processId, await this.updates.saveAsync());
+    const saved = new UpdateSaved(this.updates.processId, await this.updates.saveAsync(), update);
     if (attempt !== this.updateAttempt)
       return this.log(Resources.updateEndedBeforeSaved);
     await connection.callAsync(ShellMethods.updateSaved, saved.toJson())

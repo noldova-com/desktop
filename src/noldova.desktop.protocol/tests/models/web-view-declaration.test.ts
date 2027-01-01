@@ -92,6 +92,17 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public letsLinksOpenAppsOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ appLinks: true });
+
+    Assert.isTrue(declaration.appLinks);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"appLinks\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isFalse(WebViewDeclaration.fromJson({ appLinks: false }).appLinks);
+    Assert.isFalse(new WebViewDeclaration().appLinks);
+    Assert.areEqual("$.appLinks", Assert.throws(() => WebViewDeclaration.fromJson({ appLinks: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public magnifiesItsPagesUnlessItLeavesThatOff(): void {
     const declaration = WebViewDeclaration.fromJson({ magnify: false });
 

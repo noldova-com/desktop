@@ -51,6 +51,47 @@ export class SettingsServiceTests {
   ];
 
   @TestMethod
+  public async keepsShortcutEditsFromTwoWindowsThatReadTheSameBindings(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceTests.KINDS.map(([definition]) => definition));
+    const key = new SettingKey(QualifiedName.parse("chat.keys"));
+    const base = { "chat.send": "Mod+Enter", "desktop.closeTab": "Mod+W" };
+    await settings.service.write(new SettingValue(key, base));
+
+    const first = new SettingValue(key, { ...base, "chat.send": "F7" }, base);
+    const second = new SettingValue(key, { ...base, "desktop.closeTab": null }, base);
+    await Promise.all([settings.service.write(first), settings.service.write(second)]);
+
+    const expected = JSON.stringify({ "chat.send": "F7", "desktop.closeTab": null });
+    Assert.areEqual(expected, JSON.stringify(settings.service.read(key)));
+    Assert.areEqual(expected, String(settings.database.readAll("SELECT value FROM setting_values")[0]?.["value"]));
+  }
+
+  @TestMethod
+  public async resetsOneShortcutWithoutRemovingTheOneAddedInAnotherWindow(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceTests.KINDS.map(([definition]) => definition));
+    const key = new SettingKey(QualifiedName.parse("chat.keys"));
+    const base = { "chat.send": "F7" };
+    await settings.service.write(new SettingValue(key, base));
+    await settings.service.write(new SettingValue(key, { ...base, "chat.close": null }, base));
+
+    await settings.service.write(new SettingValue(key, {}, base));
+
+    Assert.areEqual(JSON.stringify({ "chat.close": null }), JSON.stringify(settings.service.read(key)));
+    Assert.throws(() => settings.service.write(new SettingValue(key, { "chat.send": "not a key" }, {})), SettingValueInvalidException);
+  }
+
+  @TestMethod
+  public async refusesAnInvalidBaseAndAnEditOfAScalarSetting(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceTests.DEFINITIONS);
+    const key = new SettingKey(SettingsServiceTests.SEND);
+
+    for (const base of ["yes", true])
+      Assert.throws(() => settings.service.write(new SettingValue(key, false, base)), SettingValueInvalidException);
+
+    Assert.areEqual(true, settings.service.read(key));
+  }
+
+  @TestMethod
   public async readsTheDefaultUntilAValueIsSetAndAgainAfterAReset(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(SettingsServiceTests.DEFINITIONS);
     const key = new SettingKey(SettingsServiceTests.SEND);

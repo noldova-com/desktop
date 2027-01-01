@@ -9,7 +9,7 @@
 import path from "node:path";
 
 import "@noldova/context.core";
-import { FailureCode, ShellEvents, ShellMethods, StopPolicy, UpdateSaved } from "@noldova/desktop.protocol";
+import { FailureCode, ShellEvents, ShellMethods, StopPolicy, UpdateAnnouncement, UpdateSaved } from "@noldova/desktop.protocol";
 import {
   AppImageSource,
   type AttachOptions,
@@ -100,8 +100,10 @@ export class RuntimeAttacher {
     const attached = Promise.withResolvers<RuntimeClient>();
     const client = await launcher.attachAsync(clientName, {
       onEvent: event => {
-        if (event.name.equals(ShellEvents.updating))
-          void attached.promise.then(t => this.answerUpdate(t));
+        if (event.name.equals(ShellEvents.updating)) {
+          const { update } = UpdateAnnouncement.fromJson(event.payload);
+          void attached.promise.then(t => this.answerUpdate(t, update));
+        }
         listener.onEvent(event);
       },
       onDisconnected: failure => listener.onDisconnected(failure)
@@ -110,10 +112,10 @@ export class RuntimeAttacher {
     return client;
   }
 
-  private answerUpdate(client: RuntimeClient): void {
+  private answerUpdate(client: RuntimeClient, update: number | null): void {
     this.isUpdatingValue = true;
     const close = (): void => client.close();
-    void client.callAsync(ShellMethods.updateSaved, new UpdateSaved(this.context.processId, []).toJson()).then(close, close);
+    void client.callAsync(ShellMethods.updateSaved, new UpdateSaved(this.context.processId, [], update).toJson()).then(close, close);
   }
 
   private static isUpdateUnderWay(error: unknown): boolean {

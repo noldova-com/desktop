@@ -86,6 +86,7 @@ export type { IContextMenuParams } from "../interfaces/i-context-menu-params.js"
 export type { IWebViewBoxRequest } from "../interfaces/i-web-view-box-request.js";
 export type { IWebViewConsoleFrame } from "../interfaces/i-web-view-console-frame.js";
 export type { IWebViewConsoleMessage } from "../interfaces/i-web-view-console-message.js";
+export type { IWebViewAppHost } from "../interfaces/i-web-view-app-host.js";
 export type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 export type { IWebViewDebugger } from "../interfaces/i-web-view-debugger.js";
 export type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";

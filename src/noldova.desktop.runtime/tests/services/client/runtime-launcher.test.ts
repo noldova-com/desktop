@@ -9,7 +9,6 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import fs, { mkdir, readdir, rename, symlink, utimes, writeFile } from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import path from "node:path";
 import { mock } from "node:test";
@@ -1216,27 +1215,40 @@ export class RuntimeLauncherTests {
   public async waitsPastItsTimeoutWhileTheRuntimeItStartedOwnsTheDirectory(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
-    const publishing = delay(600).then(() => fake.publishAsync());
+    const settings = fake.createSettings(200, 5_000);
+    using _waits = new PassedWaitsFixture(async passed => {
+      if (passed >= settings.launchTimeout) {
+        Assert.areEqual(1, starter.processIds.length);
+        await fake.publishAsync();
+      }
+    });
 
-    const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(200, 5_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture());
-    client.close();
-    await publishing;
-    const processId = Number(starter.processIds[0]);
-    process.kill(processId);
-
-    Assert.areEqual(1, starter.processIds.length);
-    Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+    try {
+      const client = await UpdateBarrierFixture.createLauncher(settings, RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture());
+      client.close();
+      Assert.areEqual(1, starter.processIds.length);
+    }
+    finally {
+      await RuntimeLauncherTests.stopStartedProcessesAsync(starter);
+    }
   }
 
   @TestMethod
   public async waitsPastItsTimeoutForARuntimeThatWonTheDirectoryFromTheOneItStarted(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
     const starter = new ScriptedStarterFixture("process.exit(0);");
-    const publishing = delay(600).then(() => fake.publishAsync());
+    const settings = fake.createSettings(200, 5_000);
+    using _waits = new PassedWaitsFixture(async passed => {
+      if (passed >= settings.launchTimeout) {
+        Assert.areEqual(1, starter.processIds.length);
+        for (const processId of starter.processIds)
+          Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+        await fake.publishAsync();
+      }
+    });
 
-    const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(200, 5_000), RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture());
+    const client = await UpdateBarrierFixture.createLauncher(settings, RuntimeServerFixture.IDENTITY, starter).attachAsync("main", new ClientListenerFixture());
     client.close();
-    await publishing;
 
     Assert.areEqual(1, starter.processIds.length);
     Assert.areEqual(String.empty, (await readdir(fake.dataDirectory.logsFolder)).join(","), "the start log of a runtime that is not the one reached is removed");
@@ -1802,33 +1814,19 @@ export class RuntimeLauncherTests {
   @TestMethod
   public async startsTheRuntimeWhenItsDiscoveryIsPublishedWhileItsFirstReadIsStillReadingIt(): Promise<void> {
     await using fake = await FakeRuntimeFixture.ownAsync();
-    const readFile = fs.readFile;
-    const slowRead = mock.method(fs, "readFile", async (...values: Parameters<typeof fs.readFile>): Promise<string | Buffer> => {
-      if (String(values[0]) === fake.dataDirectory.discoveryFile)
-        await delay(200);
-      return readFile(...values);
-    });
-    syncBuiltinESMExports();
+    const read = DiscoveryReader.readAsync.bind(DiscoveryReader);
+    const first = mock.method(DiscoveryReader, "readAsync", (...values: Parameters<typeof read>) => read(...values).finally(() => fake.publishAsync()), { times: 1 });
+    const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
     try {
-      using reads = new FileReadsFixture(fake.dataDirectory.discoveryFile);
-      const read = reads.waitForMoreAsync(1);
-      const starter = new ScriptedStarterFixture("setInterval(() => {}, 1000);");
-      const attaching = UpdateBarrierFixture.createLauncher(fake.createSettings(30_000), RuntimeServerFixture.IDENTITY, starter, () => {})
+      const client = await UpdateBarrierFixture.createLauncher(fake.createSettings(30_000), RuntimeServerFixture.IDENTITY, starter, () => {})
         .attachAsync("main", new ClientListenerFixture());
-
-      await read;
-      await fake.publishAsync();
-      const client = await attaching;
       client.close();
 
       Assert.areEqual(1, starter.processIds.length, "the launcher read no runtime, so it started one");
-      const processId = Number(starter.processIds[0]);
-      process.kill(processId);
-      Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
     }
     finally {
-      slowRead.mock.restore();
-      syncBuiltinESMExports();
+      first.mock.restore();
+      await RuntimeLauncherTests.stopStartedProcessesAsync(starter);
     }
   }
 
@@ -1932,6 +1930,13 @@ export class RuntimeLauncherTests {
       "so the launcher checks it every 100 ms instead: Error: EPERM: operation not permitted, watch"]), JSON.stringify(logged));
     Assert.areEqual(process.platform === "win32" ? fake.dataDirectory.root : fake.dataDirectory.discoveryFolder, watches.folders.join(","));
     Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+  }
+
+  private static async stopStartedProcessesAsync(starter: ScriptedStarterFixture): Promise<void> {
+    for (const processId of starter.processIds) {
+      process.kill(processId);
+      Assert.isTrue(await RuntimeLaunchFixture.waitForExitAsync(processId));
+    }
   }
 
   private static async writeThemeAsync(directory: DataDirectory, value: string): Promise<void> {

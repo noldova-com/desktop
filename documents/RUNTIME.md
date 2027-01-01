@@ -283,6 +283,7 @@ Windows keeps the record for this comparison only.
   Then, and when the file is gone, since the launcher connected or gave up, it looks no more and the launch timeout stands.
   The launcher removes the file only once it has taken the connection, and leaves it when the app is already closing by then, so a runtime also stops without its idle grace when that process ends while it is still connecting and nothing else is connected or working.
   When a client is still connected or work is in progress, also before any client has connected, it stops once that has ended, however long it takes, unless a new client has connected since; then its idle grace counts again.
+  It writes that to its log when it finds the process gone.
   An app that quits before its connection arrives asks the runtime to stop if it is idle and no other client uses it, and then closes the connection.
   A runtime that stops with no client connected first closes its endpoint, so a launcher that comes then connects to none of what is ending, waits until the directory is let go and starts its own.
   When the runtime that launcher had started itself exits without a reason and nothing owns the directory, the launcher starts one once more and logs that it does.
@@ -518,7 +519,8 @@ A runtime part starts a program only through its context, and the runtime, not t
   A record in the first place that belongs to another place, or on Windows one of an earlier version, which names none, stays as it is once its process has ended, and a new host starts in the runtime's own place.
   Anything else with a record's name stays too, and no host starts there.
   Each host takes an exclusive lock in its own folder before listening, including on Windows where two listeners can get different ports.
-  Hosts up to 0.0.99 hold no lock, so in the first place a running process with the record's ID counts as a host.
+  Hosts up to 0.0.99 hold no lock, so in the first place a running process with the record's ID counts as a host, unless it started more than 2 seconds after the record was written and is known to run another program, as when the system gave an ended host's ID away again.
+  A process of the same program with that ID, or one whose start or program can't be read, counts as the host until it ends.
   A record only tells which place to use: every connection still has to pass the same peer, token and build checks.
   Before the first lock or record is read there, `terminal-host` in the data directory is made private like the discovery folder; when it can't be, only terminals don't open, and the rest of the app works.
   Each of these is told once per start, and a message goes away once it's no longer so: `desktop.olderTerminals` for terminals of another version of this installation, `desktop.otherTerminals` for those of a copy in another folder, and `desktop.terminalsUnavailable` when no terminal opens for about 10 seconds, the folder can't be kept private, or something else lies where a host's record or socket belongs.

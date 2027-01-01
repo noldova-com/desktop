@@ -52,7 +52,7 @@ export class FakeElectron implements IElectron {
   public readonly tray: FakeTrayHost = new FakeTrayHost();
   public readonly shortcuts: FakeShortcutHost = new FakeShortcutHost();
   public readonly nativeUpdater: FakeNativeUpdater = new FakeNativeUpdater();
-  public readonly webViews: FakeWebViewEngine = new FakeWebViewEngine();
+  public readonly webViews: FakeWebViewEngine;
   public readonly safeStorage: FakeSecretStorageHost = new FakeSecretStorageHost();
   public readonly powerSaveBlocker: FakePowerSaveHost = new FakePowerSaveHost();
   public readonly powerMonitor: FakePowerMonitorHost = new FakePowerMonitorHost();
@@ -63,7 +63,8 @@ export class FakeElectron implements IElectron {
   public answersCloseAsks: boolean = true;
   public readonly silentKeeps: Set<FakeMainProcessWindow> = new Set();
 
-  public constructor(hasLock: boolean = true, isPackaged: boolean = false) {
+  public constructor(hasLock: boolean = true, isPackaged: boolean = false, webViews: FakeWebViewEngine = new FakeWebViewEngine()) {
+    this.webViews = webViews;
     this.app = new FakeApplicationHost(hasLock, isPackaged);
     this.dialog.isAppReady = () => this.app.isReady;
     this.nativeUpdater.onInstall = () => {
