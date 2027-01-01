@@ -21,6 +21,7 @@ import { SoundingTabFixture } from "./sounding-tab.fixture.ts";
 export class SoundingSitesFixture implements AsyncDisposable {
   private static readonly HOST: string = "127.0.0.1";
   private static readonly HELD: string = "/held";
+  private static readonly LEAVING: string = "/leaving";
   private static readonly UNPROTECTED: RegExp = /This system protects no secrets, so no web view's session is kept for the next start\./u;
   private static readonly NO_SOUND_DEVICE: RegExp = /^main: ALSA lib /u;
   private static readonly RATE: number = 8000;
@@ -45,7 +46,9 @@ export class SoundingSitesFixture implements AsyncDisposable {
     this.mainProcess = mainProcess;
     this.server = createServer((request, response) => {
       const path = request.url ?? String.empty;
-      if (path.startsWith(SoundingSitesFixture.HELD))
+      if (path === SoundingSitesFixture.LEAVING)
+        response.writeHead(302, { Location: `${this.other}${SoundingSitesFixture.HELD}-redirected` }).end();
+      else if (path.startsWith(SoundingSitesFixture.HELD))
         this.held.set(path, response);
       else if (path === "/tone.wav")
         response.writeHead(200, { "Content-Type": "audio/wav" }).end(SoundingSitesFixture.createTone());
@@ -62,26 +65,27 @@ export class SoundingSitesFixture implements AsyncDisposable {
     return this.locate("other.localhost");
   }
 
-  public static async openAsync(mainProcess: MainProcessFixture): Promise<SoundingSitesFixture> {
+  public static async openAsync(mainProcess: MainProcessFixture,
+    prepareAsync: (sites: SoundingSitesFixture) => Promise<void> = t => t.openModuleAsync()): Promise<SoundingSitesFixture> {
     await mainProcess.stopTracingAsync();
     await mainProcess.restartAsync();
     const sites = new SoundingSitesFixture(mainProcess);
     sites.server.listen(0, SoundingSitesFixture.HOST);
     await once(sites.server, "listening");
-    const { window } = mainProcess;
-    await CommandSearchFixture.searchAsync(window, "Open the page");
-    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
-    await window.keyboard.press("Enter");
-    await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
-    return sites;
+    try {
+      await prepareAsync(sites);
+      return sites;
+    }
+    catch (error) {
+      await sites.closeAsync();
+      throw error;
+    }
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
     this.mainProcess.acceptFailures(SoundingSitesFixture.UNPROTECTED);
     this.mainProcess.acceptFailures(SoundingSitesFixture.NO_SOUND_DEVICE);
-    this.server.closeAllConnections();
-    this.server.close();
-    await once(this.server, "close");
+    await this.closeAsync();
   }
 
   public async openTabAsync(address: string): Promise<SoundingTabFixture> {
@@ -127,6 +131,20 @@ export class SoundingSitesFixture implements AsyncDisposable {
   public releaseAsDownload(path: string): void {
     this.held.get(path)?.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=\"kept.bin\"" }).end("kept");
     this.held.delete(path);
+  }
+
+  private async openModuleAsync(): Promise<void> {
+    const { window } = this.mainProcess;
+    await CommandSearchFixture.searchAsync(window, "Open the page");
+    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+    await window.keyboard.press("Enter");
+    await expect(window.locator("[data-fixture-content=pages-view-1]")).toHaveAttribute("data-view", /./);
+  }
+
+  private async closeAsync(): Promise<void> {
+    this.server.closeAllConnections();
+    this.server.close();
+    await once(this.server, "close");
   }
 
   private async allowAsync(): Promise<void> {

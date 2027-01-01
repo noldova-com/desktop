@@ -24,6 +24,7 @@ export class WebViewBookFile {
   private loading: Promise<void> | null = null;
   private work: Promise<unknown> = Promise.resolve();
   private isUnread: boolean = false;
+  private isMalformed: boolean = false;
 
   public constructor(file: string | null, take: (text: string) => void, format: () => string | null, noteUnread: (error: unknown) => void, noteUnsaved: (error: unknown) => void) {
     this.file = file;
@@ -33,6 +34,10 @@ export class WebViewBookFile {
     this.noteUnsaved = noteUnsaved;
   }
 
+  public get isKnown(): boolean {
+    return !this.isUnread && !this.isMalformed;
+  }
+
   public loadAsync(): Promise<void> {
     this.loading ??= this.readAsync();
     return this.loading;
@@ -40,6 +45,7 @@ export class WebViewBookFile {
 
   public replace(): void {
     this.isUnread = false;
+    this.isMalformed = false;
   }
 
   public saveAsync(): Promise<boolean> {
@@ -62,6 +68,7 @@ export class WebViewBookFile {
       this.take(text);
     }
     catch (error) {
+      this.isMalformed = true;
       this.noteUnread(error);
     }
   }

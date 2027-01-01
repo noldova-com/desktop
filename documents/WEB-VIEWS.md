@@ -1514,8 +1514,11 @@ Without it, [the host's default](#the-hosts-defaults) holds for every site.
   | `Allow` | The sound starts by itself. |
   | `Block` | The sound waits for the person's press, also on a learned site. |
 
+  While the kept permissions can't be read, every site waits for the press, except one the person chooses a setting for meanwhile.
+
 - The host learns a site, its subdomains with it, once a page of it was audible for 7 seconds after the person's press in that page, while the site's setting is `Ask`.
-  Pauses, and sound the host silences, don't count and don't start the time again; another page does, and so does input from an agent, until the person presses in a new page.
+  Pauses, and sound the host silences, don't count and don't start the time again.
+  The time starts again when the site's setting changes or its data is cleared, and ends with another page, the view's close and input from an agent, until the person presses in a new page.
 - The host keeps the learned sites in the profile's folder, at most 1,000, the last used ones.
   It sends them nowhere and has no call that reads them, so neither a page, the module nor an agent can ask for them.
   `SiteData` clears them with the profile, and `clearSiteDataAsync` clears the one it names.

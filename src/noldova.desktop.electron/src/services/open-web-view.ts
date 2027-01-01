@@ -1966,8 +1966,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return this.sound.decideStart(Object.isUndefined(this.committedUrl) ? this.startAddress : this.isShown ? this.committedUrl : null);
   }
 
-  public followSoundRule(): void {
-    this.learning?.startAgain();
+  public followSoundRule(isAffected: (address: string) => boolean): void {
+    this.learning?.startAgain(isAffected);
     this.sound.apply();
   }
 
@@ -1991,6 +1991,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.siteHold?.resolve();
     this.closePopUp();
     this.keeper.stop();
+    this.learning?.stop();
     this.endClose(false);
     this.refusals.close();
     this.quietRefusals.close();

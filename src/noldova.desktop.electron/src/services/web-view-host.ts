@@ -439,7 +439,7 @@ export class WebViewHost {
       return false;
     const saved = book.setAsync([chosen]);
     if (chosen.permission === WebViewPermission.Autoplay)
-      this.followSoundRule(String(module), String(profileKey));
+      this.followSoundRule(String(module), String(profileKey), chosen.origin);
     return saved;
   }
 
@@ -447,9 +447,8 @@ export class WebViewHost {
     const book = await this.findBookAsync(module, profileKey);
     if (Object.isNull(book) || !Object.isString(module) || !Object.isString(profileKey) || !(Object.isNull(origin) || Object.isString(origin)))
       return false;
-    const cleared = [this.forgetCertificatesAsync(module, profileKey, origin), book.clearAsync(origin)];
-    this.followSoundRule(module, profileKey);
-    return !(await Promise.all(cleared)).includes(false);
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, origin), this.clearChoicesAsync(module, profileKey, origin)]);
+    return !clears.includes(false);
   }
 
   public answerAppLinkAsync(windowId: number, module: unknown, view: unknown, question: unknown, isOpened: unknown): Promise<boolean> {
@@ -990,7 +989,7 @@ export class WebViewHost {
 
   private async forgetPermissionsAsync(module: string, profileKey: string): Promise<boolean> {
     const book = this.bookOf(module, profileKey);
-    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, null), book.loadAsync().then(() => book.clearAsync())]);
+    const clears = await Promise.all([this.forgetCertificatesAsync(module, profileKey, null), book.loadAsync().then(() => this.clearChoicesAsync(module, profileKey, null))]);
     return !clears.includes(false);
   }
 
@@ -1024,8 +1023,10 @@ export class WebViewHost {
     if (!WebViewOriginCheck.isSiteOrigin(origin))
       return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
     const profile = await this.profiles.readAsync(command.module, profileKey);
+    if (profile.isTemporary)
+      return WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
     const areSoundsCleared = await this.clearSoundsAsync(command.module, profileKey, WebViewSite.hostOf(origin));
-    return !profile.isTemporary && await WebViewHost.clearsAsync(() => this.readCache(profile.partition).clearSiteAsync(origin)) && areSoundsCleared
+    return await WebViewHost.clearsAsync(() => this.readCache(profile.partition).clearSiteAsync(origin)) && areSoundsCleared
       ? new WebViewAnswered(command.call)
       : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
   }
@@ -1357,13 +1358,23 @@ export class WebViewHost {
     const book = this.soundBookOf(module, profileKey);
     await book.loadAsync();
     const cleared = book.clearAsync(host);
-    this.followSoundRule(module, profileKey);
+    this.followSounds(module, profileKey, t => Object.isNull(host) || WebViewSite.isSameHost(WebViewSite.hostOf(t), host));
     return await cleared;
   }
 
-  private followSoundRule(module: string, profileKey: string): void {
+  private clearChoicesAsync(module: string, profileKey: string, origin: string | null): Promise<boolean> {
+    const cleared = this.bookOf(module, profileKey).clearAsync(origin);
+    this.followSoundRule(module, profileKey, origin);
+    return cleared;
+  }
+
+  private followSoundRule(module: string, profileKey: string, origin: string | null): void {
+    this.followSounds(module, profileKey, t => Object.isNull(origin) || URL.parse(t)?.origin === origin);
+  }
+
+  private followSounds(module: string, profileKey: string, isAffected: (address: string) => boolean): void {
     for (const open of this.viewsOf(module, profileKey))
-      open.followSoundRule();
+      open.followSoundRule(isAffected);
   }
 
   private startsSound(windowId: number, partition: string, view: string): boolean {

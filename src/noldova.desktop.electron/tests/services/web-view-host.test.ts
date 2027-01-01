@@ -31,6 +31,7 @@ import { SiteGate } from "../../src/services/site-gate.js";
 import { WebViewDownloadMark } from "../../src/services/web-view-download-mark.js";
 import { DeveloperToolsPlaceStore } from "../../src/services/developer-tools-place-store.js";
 import { WebViewDownloadRegistry } from "../../src/services/web-view-download-registry.js";
+import { FilePresence } from "../../src/services/file-presence.js";
 import { WebViewHost } from "../../src/services/web-view-host.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
 import { WebViewProfiles } from "../../src/services/web-view-profiles.js";
@@ -141,8 +142,19 @@ class SessionHostHarness implements AsyncDisposable {
 }
 
 class SoundHostHarness extends SessionHostHarness {
-  public constructor(folder: string | null, downloads: WebViewDownloadRegistry) {
+  private constructor(folder: string, downloads: WebViewDownloadRegistry) {
     super(folder, downloads, WebViewDeclaration.fromJson({ methods: [{ name: "Input.insertText", parameters: { text: { required: true } } }], permissions: ["Autoplay"], privacy: { settings: true } }));
+  }
+
+  public static async useAsync(downloads: WebViewDownloadRegistry, run: (harness: SoundHostHarness) => Promise<void>): Promise<void> {
+    const folder = await mkdtemp(join(tmpdir(), "web-view-sound-"));
+    try {
+      await using harness = new SoundHostHarness(folder, downloads);
+      await run(harness);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 
   public async openSoundAsync(startAddress: string | null): Promise<{ readonly view: string; readonly guest: FakeWebView; readonly startsSound: boolean }> {
@@ -159,6 +171,15 @@ class SoundHostHarness extends SessionHostHarness {
     this.engine.attached(1, guest.contents);
     await this.host.attachAsync(1, "browser", view, guest.contents.id);
     return { guest, startsSound };
+  }
+
+  public pass(milliseconds: number): void {
+    this.engine.time += milliseconds;
+    this.engine.clock.advance(milliseconds);
+  }
+
+  public clearSiteAsync(origin: string): Promise<WebViewAnswered> {
+    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin }));
   }
 
   public chooseSoundAsync(origin: string, setting: string): Promise<boolean> {
@@ -201,70 +222,76 @@ export class WebViewHostTests {
 
   @TestMethod
   public async letsAViewStartItsSoundAtASiteThePersonAllowsAndMutesItOnTheWayToAnother(): Promise<void> {
-    await using harness = new SoundHostHarness(null, WebViewHostTests.createDownloads());
-    const before = await harness.openSoundAsync("https://example.com/watch");
-    await harness.chooseSoundAsync("https://example.com", "Allow");
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      const before = await harness.openSoundAsync("https://example.com/watch");
+      await harness.chooseSoundAsync("https://example.com", "Allow");
 
-    const allowed = await harness.openSoundAsync("https://example.com/watch");
-    const other = await harness.openSoundAsync("https://example.net/");
-    const blank = await harness.openSoundAsync(null);
-    allowed.guest.contents.show("https://example.com/watch");
-    const shown = allowed.guest.contents.isMuted;
-    allowed.guest.contents.loading = true;
-    allowed.guest.contents.emit("did-start-navigation", { url: "https://example.com/go", isMainFrame: true, isSameDocument: false });
-    const own = allowed.guest.contents.isMuted;
-    allowed.guest.contents.emit("did-redirect-navigation", { url: "https://example.net/", isMainFrame: false, isSameDocument: false });
-    const frame = allowed.guest.contents.isMuted;
-    allowed.guest.contents.emit("did-redirect-navigation", { url: "https://example.net/", isMainFrame: true, isSameDocument: false });
-    const redirected = allowed.guest.contents.isMuted;
-    allowed.guest.contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.com/go", true, 1, 1);
-    const late = allowed.guest.contents.isMuted;
-    allowed.guest.contents.loading = false;
-    allowed.guest.contents.emit("did-stop-loading");
+      const allowed = await harness.openSoundAsync("https://example.com/watch");
+      const other = await harness.openSoundAsync("https://example.net/");
+      const blank = await harness.openSoundAsync(null);
+      allowed.guest.contents.show("https://example.com/watch");
+      const shown = allowed.guest.contents.isMuted;
+      allowed.guest.contents.loading = true;
+      allowed.guest.contents.emit("did-start-navigation", { url: "https://example.com/go", isMainFrame: true, isSameDocument: false });
+      const own = allowed.guest.contents.isMuted;
+      allowed.guest.contents.emit("did-redirect-navigation", { url: "https://example.net/", isMainFrame: false, isSameDocument: false });
+      const frame = allowed.guest.contents.isMuted;
+      allowed.guest.contents.emit("did-redirect-navigation", { url: "https://example.net/", isMainFrame: true, isSameDocument: false });
+      const redirected = allowed.guest.contents.isMuted;
+      allowed.guest.contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.com/go", true, 1, 1);
+      const late = allowed.guest.contents.isMuted;
+      allowed.guest.contents.loading = false;
+      allowed.guest.contents.emit("did-stop-loading");
 
-    Assert.areEqual("false,true,false,false", [before, allowed, other, blank].map(t => t.startsSound).join(","));
-    Assert.areEqual("false,false,false,true,true,false", [shown, own, frame, redirected, late, allowed.guest.contents.isMuted].join(","));
+      Assert.areEqual("false,true,false,false", [before, allowed, other, blank].map(t => t.startsSound).join(","));
+      Assert.areEqual("false,false,false,true,true,false", [shown, own, frame, redirected, late, allowed.guest.contents.isMuted].join(","));
+    });
   }
 
   @TestMethod
   public async startsTheSoundOfAViewThatComesBackByThePageItShowedAndOnlyWhileItShows(): Promise<void> {
-    await using harness = new SoundHostHarness(null, WebViewHostTests.createDownloads());
-    await harness.chooseSoundAsync("https://example.net", "Allow");
-    const { view, guest } = await harness.openSoundAsync("https://example.com/");
-    guest.contents.show("https://example.net/watch");
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      await harness.chooseSoundAsync("https://example.net", "Allow");
+      const { view, guest } = await harness.openSoundAsync("https://example.com/");
+      guest.contents.show("https://example.net/watch");
 
-    harness.host.setShown(1, "browser", view, false);
-    const hidden = await harness.attachSoundAsync(view);
-    harness.host.setShown(1, "browser", view, true);
-    const shown = await harness.attachSoundAsync(view);
+      harness.host.setShown(1, "browser", view, false);
+      const hidden = await harness.attachSoundAsync(view);
+      harness.host.setShown(1, "browser", view, true);
+      const shown = await harness.attachSoundAsync(view);
 
-    Assert.areEqual("false,true", [hidden.startsSound, shown.startsSound].join(","));
+      Assert.areEqual("false,true", [hidden.startsSound, shown.startsSound].join(","));
+    });
   }
 
   @TestMethod
   public async followsThePersonsChoiceInAnOpenView(): Promise<void> {
-    await using harness = new SoundHostHarness(null, WebViewHostTests.createDownloads());
-    await harness.chooseSoundAsync("https://example.com", "Allow");
-    const { guest } = await harness.openSoundAsync("https://example.com/watch");
-    guest.contents.show("https://example.com/watch");
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      await harness.chooseSoundAsync("https://example.com", "Allow");
+      const { guest } = await harness.openSoundAsync("https://example.com/watch");
+      guest.contents.show("https://example.com/watch");
 
-    await harness.chooseSoundAsync("https://example.com", "Block");
-    const blocked = guest.contents.isMuted;
-    await harness.chooseSoundAsync("https://example.com", "Allow");
-    const allowed = guest.contents.isMuted;
-    await harness.host.clearPermissionsAsync("browser", "workspace-1", "https://example.com");
+      await harness.chooseSoundAsync("https://example.com", "Block");
+      const blocked = guest.contents.isMuted;
+      await harness.chooseSoundAsync("https://example.com", "Allow");
+      const allowed = guest.contents.isMuted;
+      await harness.host.clearPermissionsAsync("browser", "workspace-1", "https://example.com");
+      const cleared = guest.contents.isMuted;
+      await harness.chooseSoundAsync("https://example.com", "Allow");
+      const again = guest.contents.isMuted;
+      await harness.clearAsync({ profileKey: "workspace-1", kinds: ["Permissions"] });
 
-    Assert.areEqual("true,false,true", [blocked, allowed, guest.contents.isMuted].join(","));
+      Assert.areEqual("true,false,true,false,true", [blocked, allowed, cleared, again, guest.contents.isMuted].join(","));
+    });
   }
 
   @TestMethod
   @TestData("an agent's input")
   @TestData("another page of the view")
   @TestData("the page's crash")
+  @TestData("the view's close")
   public async learnsNoSiteOnceSomethingElseEndsItsSevenSeconds(end: string): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "web-view-sound-"));
-    try {
-      await using harness = new SoundHostHarness(folder, WebViewHostTests.createDownloads());
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
       const { view, guest } = await harness.openSoundAsync("https://example.com/watch");
       await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
       guest.contents.show("https://example.com/watch");
@@ -278,40 +305,64 @@ export class WebViewHostTests {
       }
       else if (end === "another page of the view")
         await harness.attachSoundAsync(view);
-      else
+      else if (end === "the page's crash")
         guest.contents.emit("render-process-gone", {}, { reason: "crashed" });
-      harness.engine.clock.advance(7_000);
+      else {
+        harness.host.close(1, "browser", view);
+        await harness.clearSiteAsync("https://example.com");
+      }
+      harness.pass(7_000);
       await setImmediate();
 
       Assert.isFalse((await harness.openSoundAsync("https://example.com/watch")).startsSound);
-    }
-    finally {
-      await rm(folder, { recursive: true, force: true });
-    }
+    });
+  }
+
+  @TestMethod
+  @TestData("https://example.net", true)
+  @TestData("https://example.com", false)
+  public async startsTheSevenSecondsAgainOnlyForTheSiteWhoseChoiceOrDataChanges(origin: string, isLearned: boolean): Promise<void> {
+    const learned: boolean[] = [];
+    for (const changeAsync of [
+      (t: SoundHostHarness): Promise<unknown> => t.chooseSoundAsync(origin, "Ask"),
+      (t: SoundHostHarness): Promise<unknown> => t.host.clearPermissionsAsync("browser", "workspace-1", origin),
+      (t: SoundHostHarness): Promise<unknown> => t.clearSiteAsync(origin)
+    ])
+      await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+        const { guest } = await harness.openSoundAsync("https://example.com/watch");
+        guest.contents.show("https://example.com/watch");
+        guest.contents.inputInPage("mouseDown");
+        guest.contents.isAudible = true;
+        guest.contents.emit("audio-state-changed");
+        harness.pass(6_000);
+
+        await changeAsync(harness);
+        harness.pass(1_000);
+        await setImmediate();
+
+        learned.push((await harness.openSoundAsync("https://example.com/watch")).startsSound);
+      });
+
+    Assert.areEqual([isLearned, isLearned, isLearned].join(","), learned.join(","));
   }
 
   @TestMethod
   public async learnsASiteFromTheSoundAfterThePersonsPressAndForgetsItWithItsData(): Promise<void> {
-    const folder = await mkdtemp(join(tmpdir(), "web-view-sound-"));
-    try {
-      await using harness = new SoundHostHarness(folder, WebViewHostTests.createDownloads());
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
       const first = await harness.openSoundAsync("https://example.com/watch");
       first.guest.contents.show("https://example.com/watch");
       first.guest.contents.inputInPage("mouseDown");
       first.guest.contents.isAudible = true;
       first.guest.contents.emit("audio-state-changed");
-      harness.engine.clock.advance(7_000);
+      harness.pass(7_000);
       await setImmediate();
 
       const learned = await harness.openSoundAsync("https://example.com/watch");
-      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.ClearSiteData, null, { profileKey: "workspace-1", origin: "https://www.example.com" }));
+      await harness.clearSiteAsync("https://www.example.com");
       const cleared = await harness.openSoundAsync("https://example.com/watch");
 
       Assert.areEqual("true,false", [learned.startsSound, cleared.startsSound].join(","));
-    }
-    finally {
-      await rm(folder, { recursive: true, force: true });
-    }
+    });
   }
 
   @TestMethod
@@ -6076,6 +6127,8 @@ export class WebViewHostTests {
       await CookiesFileFixture.writeAsync(join(harness.profile, "Cookies"), ["v11abc"]);
       await FolderCreation.createAsync(join(harness.profile, "noldova-web-view-sessions"));
       await writeFile(join(harness.profile, "noldova-web-view-sessions", "kept.session"), "sealed");
+      const sounds = join(harness.profile, "noldova-web-view-sound-sites.json");
+      await writeFile(sounds, '{"sites":["example.com"]}');
       harness.storage.hasFixedKey = true;
       const site = { profileKey: "workspace-1", origin: "https://example.com" };
       const camera = { origin: "https://example.com", permission: "Camera", setting: "Allow" };
@@ -6091,7 +6144,9 @@ export class WebViewHostTests {
       const isKeptOpen = !Object.isNull(harness.engine.session(WebViewHostTests.PARTITION).deviceHandler);
       const permissions = await harness.host.readPermissionsAsync("browser", "workspace-1");
       const files = await harness.filesAsync();
+      const keptSounds = await readFile(sounds, "utf8");
       const cleared = await harness.clearAsync();
+      const areSoundsGone = await FilePresence.isMissingAsync(sounds);
       const sessions = ["browser.workspace-1", WebViewHostTests.PARTITION].map(t => harness.engine.session(t).clears);
 
       Assert.isTrue(isSet);
@@ -6101,6 +6156,7 @@ export class WebViewHostTests {
       Assert.isFalse(isKeptOpen);
       Assert.areEqual(JSON.stringify([camera]), JSON.stringify(permissions));
       Assert.areEqual("1,0", [files, await harness.filesAsync()].join(","));
+      Assert.areEqual('{"sites":["example.com"]},true', [keptSounds, areSoundsGone].join(","));
       Assert.isNull(cleared.failure);
       Assert.areEqual("1,1", sessions.join(","));
     }

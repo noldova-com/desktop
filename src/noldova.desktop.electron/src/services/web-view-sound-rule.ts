@@ -35,6 +35,7 @@ export class WebViewSoundRule {
 
   private find(address: string): WebViewPermissionSetting | null {
     const origin = URL.parse(address)?.origin;
-    return Object.isUndefined(origin) || !WebViewOriginCheck.isSiteOrigin(origin) ? null : this.permissions.find(origin, WebViewPermission.Autoplay);
+    return Object.isUndefined(origin) || !WebViewOriginCheck.isSiteOrigin(origin) || !this.permissions.knows(origin, WebViewPermission.Autoplay) ? null
+      : this.permissions.find(origin, WebViewPermission.Autoplay);
   }
 }

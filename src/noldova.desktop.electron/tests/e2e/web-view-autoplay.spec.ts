@@ -54,6 +54,29 @@ test("a tab that went from an allowed site to another one plays there without so
   await expect.poll(() => tab.isMutedAsync()).toBe(false);
 });
 
+for (const { way, path, leaveAsync } of [
+  { way: "a redirect", path: "/held-redirected", leaveAsync: (tab: SoundingTabFixture, sites: SoundingSitesFixture) => tab.followAsync(`${sites.known}/leaving`) },
+  { way: "a frame that navigates the tab", path: "/held-framed", leaveAsync: (tab: SoundingTabFixture, sites: SoundingSitesFixture) => tab.followInFrameAsync(`${sites.other}/held-framed`) }
+])
+  test(`an allowed page is silent before another site's page answers ${way}, and that page stays silent until the press`, async ({ mainProcess }) => {
+    await using sites = await SoundingSitesFixture.openAsync(mainProcess);
+    const setup = await sites.openTabAsync("about:blank");
+    await sites.setAsync(setup, sites.known, "Allow");
+    const tab = await sites.openPageAsync(`${sites.known}/first`);
+    await expect.poll(() => tab.readAsync()).toEqual(STARTED);
+
+    await leaveAsync(tab, sites);
+    await sites.waitForHeldAsync(path);
+    const waiting = await tab.isMutedAsync();
+    sites.release(path);
+    await tab.waitAsync(`${sites.other}${path}`);
+
+    expect(waiting).toBe(true);
+    await expect.poll(() => tab.readAsync()).toEqual(SILENT);
+    await tab.pressAsync();
+    await expect.poll(() => tab.isHeardAsync()).toBe(true);
+  });
+
 test("a page that waits for the next one stays silent from the start of a load to another site, through a press and an address typed meanwhile, until a page shows", async ({ mainProcess }) => {
   await using sites = await SoundingSitesFixture.openAsync(mainProcess);
   const setup = await sites.openTabAsync("about:blank");
@@ -166,4 +189,16 @@ test("a tab that started elsewhere waits for a press at an allowed site, as an e
   const fresh = await sites.openPageAsync(`${sites.known}/first`);
 
   await expect.poll(() => fresh.readAsync()).toEqual(STARTED);
+});
+
+test("the test's sites close their server when their setup fails", async ({ mainProcess }) => {
+  let address = String.empty;
+
+  const opening = SoundingSitesFixture.openAsync(mainProcess, sites => {
+    address = sites.known;
+    return Promise.reject(new Error("The setup failed."));
+  });
+
+  await expect(opening).rejects.toThrow("The setup failed.");
+  await expect(fetch(address.replace("known.localhost", "127.0.0.1"))).rejects.toThrow("fetch failed");
 });

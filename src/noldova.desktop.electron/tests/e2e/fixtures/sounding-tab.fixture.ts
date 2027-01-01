@@ -72,6 +72,14 @@ export class SoundingTabFixture {
     await this.runAsync(`void setTimeout(() => location.assign(${JSON.stringify(address)}))`);
   }
 
+  public async followInFrameAsync(address: string): Promise<void> {
+    await this.runAsync(`{
+      const frame = document.createElement("iframe");
+      frame.srcdoc = ${JSON.stringify(`<script>setTimeout(() => top.location.assign(${JSON.stringify(address)}))</script>`)};
+      document.body.append(frame);
+    }`);
+  }
+
   public async leaveAsync(step: number): Promise<void> {
     await this.runAsync(`void setTimeout(() => history.go(${step}))`);
   }

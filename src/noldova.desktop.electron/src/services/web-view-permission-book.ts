@@ -42,6 +42,10 @@ export class WebViewPermissionBook {
     return this.choices.get(WebViewPermissionBook.formatKey(origin, permission))?.setting ?? WebViewPermissionSetting.Ask;
   }
 
+  public knows(origin: string, permission: WebViewPermission): boolean {
+    return this.file.isKnown || this.decided.has(WebViewPermissionBook.formatKey(origin, permission));
+  }
+
   public setAsync(choices: readonly WebViewSitePermission[]): Promise<boolean> {
     for (const choice of choices) {
       this.decided.add(WebViewPermissionBook.formatKey(choice.origin, choice.permission));

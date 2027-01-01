@@ -72,14 +72,14 @@ export class WebViewSoundLearningTests {
   @TestMethod
   public async countsFromZeroWhenItStartsAgainAndStaysStoppedWithoutAPage(): Promise<void> {
     const harness = new LearningHarness();
-    harness.learning.startAgain();
+    harness.learning.startAgain(() => true);
     harness.learning.noteHeard(true);
     const none = await harness.passAsync(60_000);
     harness.learning.start(WebViewSoundLearningTests.SITE);
     harness.learning.noteHeard(true);
     await harness.passAsync(6_999);
 
-    harness.learning.startAgain();
+    harness.learning.startAgain(t => t === WebViewSoundLearningTests.SITE);
     harness.learning.noteHeard(true);
     const again = await harness.passAsync(6_999);
 

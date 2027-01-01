@@ -30,7 +30,9 @@ export class WebViewSoundLearning {
     this.address = address;
   }
 
-  public startAgain(): void {
+  public startAgain(isAffected: (address: string) => boolean): void {
+    if (Object.isNull(this.address) || !isAffected(this.address))
+      return;
     this.pause();
     this.heard = 0;
   }

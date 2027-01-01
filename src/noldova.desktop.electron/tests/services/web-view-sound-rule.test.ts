@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -36,6 +36,38 @@ export class WebViewSoundRuleTests {
       await rule.learnAsync("https://example.com/watch");
 
       Assert.areEqual([before, after, isLearned].join(","), [first, rule.startsByItself("https://example.com/other"), book.has("example.com")].join(","));
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
+  @TestMethod
+  @TestData("none", true)
+  @TestData("malformed", false)
+  @TestData("unreadable", false)
+  public async waitsForThePressWhileTheKeptChoicesAreUnknownUntilThePersonChooses(file: string, startsByItself: boolean): Promise<void> {
+    const folder = await mkdtemp(join(tmpdir(), "sound-rule-"));
+    try {
+      const path = join(folder, "noldova-web-view-permissions.json");
+      if (file === "malformed")
+        await writeFile(path, "{");
+      if (file === "unreadable")
+        await mkdir(path);
+      const permissions = new WebViewPermissionBook(folder, "browser", () => undefined, () => Promise.resolve());
+      const book = new WebViewSoundBook(folder, "browser", () => undefined);
+      await permissions.loadAsync();
+      await book.noteAsync("example.com");
+      const rule = new WebViewSoundRule(permissions, book);
+
+      const before = rule.startsByItself("https://example.com/watch");
+      await rule.learnAsync("https://example.net/watch");
+      const isLearned = book.has("example.net");
+      await permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Autoplay, WebViewPermissionSetting.Ask)]);
+      const chosen = [rule.startsByItself("https://example.com/watch"), rule.startsByItself("https://www.example.com/watch")];
+      await permissions.clearAsync();
+
+      Assert.areEqual([startsByItself, startsByItself, true, startsByItself, true].join(","), [before, isLearned, ...chosen, rule.startsByItself("https://www.example.com/watch")].join(","));
     }
     finally {
       await rm(folder, { recursive: true, force: true });
