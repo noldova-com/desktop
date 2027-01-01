@@ -207,6 +207,7 @@ for (const isTypedAtOnce of [true, false])
     await expect(tab.address).toBeFocused();
     await expect(tab.address).toHaveValue(`${sites.known}/typed?more`);
     expect(sites.countOf("/typed")).toBe(1);
+    await tab.address.fill(`${sites.known}/typed`);
   });
 
 test("an empty tab that had the keyboard after another tab's page keeps it at an allowed site", async ({ mainProcess }) => {
