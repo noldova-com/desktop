@@ -588,7 +588,8 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Enter and leaving the field check an edit even when the person typed the same value again.
   Enter retries a failed save.
   Pressing Enter again or leaving the field while the save is pending keeps the draft without sending it twice.
-  Retyping the pending text keeps it with its error if the save fails.
+  When the last save finishes, a draft that matches its value clears on success and keeps its own spelling with an error on failure.
+  This includes equivalent numbers such as 014 and 14, a pending Reset and each format saved by the Clock choice.
   With no save pending, returning to the stored value drops the draft so later changes from another window appear.
   An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.

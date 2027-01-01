@@ -13,6 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { DatePattern, QualifiedName, SettingDefinition, SettingLocality, SettingOption, SettingType } from "@noldova/desktop.protocol";
 
 import { ClockChoice } from "../enums/clock-choice.js";
+import type { TrackFormat } from "../types/track-format.js";
 import { Resources } from "../../resources.js";
 import { ModuleSwitchService } from "./module-switch.service.js";
 import { SettingsService } from "./settings.service.js";
@@ -35,13 +36,23 @@ export class ClockSettingService {
   });
   public readonly isSet: Signal<boolean> = computed(() => this.isTimeSet() || this.isDateTimeSet());
 
-  public async chooseAsync(clock: JsonValue): Promise<void> {
+  public async chooseAsync(clock: JsonValue, track: TrackFormat = ClockSettingService.saveAsync): Promise<void> {
     const [time, dateTime] = Resources.clockFormats[clock === ClockChoice.TwentyFourHour ? ClockChoice.TwentyFourHour : ClockChoice.TwelveHour];
-    await Promise.all([this.switches.setAsync(Resources.timeFormatSetting, time), this.switches.setAsync(Resources.dateTimeFormatSetting, dateTime)]);
+    await Promise.all([
+      track(Resources.timeFormatSetting, time, this.switches.setAsync(Resources.timeFormatSetting, time)),
+      track(Resources.dateTimeFormatSetting, dateTime, this.switches.setAsync(Resources.dateTimeFormatSetting, dateTime))
+    ]);
   }
 
-  public async resetAsync(): Promise<void> {
+  public async resetAsync(track: TrackFormat = ClockSettingService.saveAsync): Promise<void> {
     const [time, dateTime] = Resources.clockFormats[ClockChoice.TwelveHour];
-    await Promise.all([this.switches.resetValueAsync(Resources.timeFormatSetting, time), this.switches.resetValueAsync(Resources.dateTimeFormatSetting, dateTime)]);
+    await Promise.all([
+      track(Resources.timeFormatSetting, time, this.switches.resetValueAsync(Resources.timeFormatSetting, time)),
+      track(Resources.dateTimeFormatSetting, dateTime, this.switches.resetValueAsync(Resources.dateTimeFormatSetting, dateTime))
+    ]);
+  }
+
+  private static saveAsync(_name: string, _value: string, saving: Promise<void>): Promise<void> {
+    return saving;
   }
 }

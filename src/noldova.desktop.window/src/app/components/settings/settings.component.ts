@@ -257,26 +257,21 @@ export class SettingsComponent {
     this.revealer?.disconnect();
     if (definition === this.clock.definition)
       this.dropDraft(definition);
-    const entry = this.draftFor(definition);
+    const name = definition.name.text;
     const kind = definition.type.kind;
     const isEdit = kind === SettingKind.List || kind === SettingKind.Modules || kind === SettingKind.Languages;
     const base = isEdit ? this.latestValues().get(definition.name.text)?.() ?? definition.defaultValue : undefined;
-    const changing = definition === this.clock.definition ? this.clock.chooseAsync(value) : this.switches.setAsync(definition.name.text, value, base);
-    void changing.then(() => {
-      if (!Object.isUndefined(entry) && this.matchesDraft(definition, entry))
-        this.dropDraft(definition);
-    }, (error: unknown) => {
-      if (!Object.isUndefined(entry) && this.matchesDraft(definition, entry))
-        this.draft(definition, new TextEntry(entry.text, Resources.settingSaveFailed));
-      this.errors.handleError(error);
-    });
+    const changing = definition === this.clock.definition ? this.clock.chooseAsync(value, this.trackSaveAsync)
+      : this.trackSaveAsync(name, value, this.switches.setAsync(name, value, base));
+    changing.catch((error: unknown) => this.errors.handleError(error));
   }
 
   protected reset(definition: SettingDefinition): void {
     this.revealer?.disconnect();
     this.dropDraft(definition);
     this.focusControl(this.firstControl(this.column().nativeElement, Resources.formatSettingRowControlSelector(definition.name.text)));
-    const resetting = definition === this.clock.definition ? this.clock.resetAsync() : this.switches.resetAsync(definition);
+    const resetting = definition === this.clock.definition ? this.clock.resetAsync(this.trackSaveAsync)
+      : this.trackSaveAsync(definition.name.text, definition.defaultValue, this.switches.resetAsync(definition));
     resetting.catch((error: unknown) => this.errors.handleError(error));
   }
 
@@ -362,8 +357,29 @@ export class SettingsComponent {
     return String(this.switches.pending().get(definition.name.text) ?? this.storedText(definition));
   }
 
-  private matchesDraft(definition: SettingDefinition, entry: TextEntry): boolean {
-    return !this.isPending(definition) && this.draftFor(definition)?.text === entry.text;
+  private readonly trackSaveAsync = async (name: string, value: JsonValue, saving: Promise<void>): Promise<void> => {
+    try {
+      await saving;
+    } catch (error) {
+      this.finishDraft(name, value, false);
+      throw error;
+    }
+    this.finishDraft(name, value, true);
+  };
+
+  private finishDraft(name: string, value: JsonValue, succeeded: boolean): void {
+    const entry = this.drafts().get(name);
+    if (Object.isUndefined(entry) || this.switches.pending().has(name))
+      return;
+    const matches = Object.isNumber(value) ? !String.isNullOrWhitespace(entry.text) && Number(entry.text) === value : entry.text === value;
+    if (!matches)
+      return;
+    const drafts = new Map(this.drafts());
+    if (succeeded)
+      drafts.delete(name);
+    else
+      drafts.set(name, new TextEntry(entry.text, Resources.settingSaveFailed));
+    this.drafts.set(drafts);
   }
 
   private dropDraft(definition: SettingDefinition): void {
