@@ -1045,6 +1045,7 @@ export class Resources {
   public static readonly historyField: string = "history";
   public static readonly magnifyField: string = "magnify";
   public static readonly appLinksField: string = "appLinks";
+  public static readonly signInsField: string = "signIns";
   public static readonly videoButtonField: string = "videoButton";
   public static readonly savedPageProfileField: string = "savedPageProfile";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -1327,7 +1328,7 @@ export class Resources {
   ];
   public static readonly webViewRefusedDomains: readonly string[] = ["Target", "Browser", "Fetch", "Security", "Debugger"];
   public static readonly webViewFields: readonly string[] = [Resources.methodsKind, Resources.eventsKind, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField, Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField, Resources.historyField, Resources.videoButtonField,
-    Resources.securityKeysField, Resources.savedPageProfileField, Resources.magnifyField, Resources.appLinksField];
+    Resources.securityKeysField, Resources.savedPageProfileField, Resources.magnifyField, Resources.appLinksField, Resources.signInsField];
   public static readonly webViewBrowserFields: readonly string[] = [Resources.nameField, Resources.versionField];
   public static readonly browserNamePattern: RegExp = /^[A-Za-z0-9]+$/;
   public static readonly browserVersionPattern: RegExp = /^[0-9]+(?:\.[0-9]+)*$/;
@@ -1342,7 +1343,7 @@ export class Resources {
   public static readonly webViewStandardPlatforms: string = "Windows and Linux";
   public static readonly webViewMacPlatform: string = "macOS";
   public static readonly webViewFileInvalid: string =
-    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField}, ${Resources.permissionsField}, ${Resources.historyField}, ${Resources.videoButtonField}, ${Resources.securityKeysField}, ${Resources.savedPageProfileField}, ${Resources.magnifyField} and ${Resources.appLinksField}`;
+    `must be an object with optional ${Resources.methodsKind}, ${Resources.eventsKind}, ${Resources.keysField}, ${Resources.newWindowsField}, ${Resources.loadingKeysField}, ${Resources.watchedKeysField}, ${Resources.filterField}, ${Resources.webViewPrivacyField}, ${Resources.popUpsField}, ${Resources.browserField}, ${Resources.fileUploadsField}, ${Resources.permissionsField}, ${Resources.historyField}, ${Resources.videoButtonField}, ${Resources.securityKeysField}, ${Resources.savedPageProfileField}, ${Resources.magnifyField}, ${Resources.appLinksField} and ${Resources.signInsField}`;
   public static readonly webViewMethodRepeated: string = "names a method more than once";
   public static readonly webViewEventsInvalid: string =
     "must list its events once each as a debugging protocol domain, a dot and a name, such as Page.loadEventFired";
@@ -1353,6 +1354,7 @@ export class Resources {
   public static readonly webViewBrowserVersionInvalid: string = `must give ${Resources.browserField}.${Resources.versionField} numbers and dots only, such as 1.2.3`;
   public static readonly webViewMagnifyNotBoolean: string = `must say ${Resources.magnifyField} as true or false`;
   public static readonly webViewAppLinksNotBoolean: string = `must say ${Resources.appLinksField} as true or false`;
+  public static readonly webViewSignInsNotBoolean: string = `must say ${Resources.signInsField} as true or false`;
   public static readonly webViewHistoryNotBoolean: string = `must say ${Resources.historyField} as true or false`;
   public static readonly webViewVideoButtonNotBoolean: string = `must say ${Resources.videoButtonField} as true or false`;
   public static readonly savedPageProfileInvalid: string = `must give a valid profile key for ${Resources.savedPageProfileField}`;

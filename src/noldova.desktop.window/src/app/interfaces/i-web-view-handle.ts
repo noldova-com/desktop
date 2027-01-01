@@ -44,6 +44,7 @@ export interface IWebViewHandle {
 
   answerAppLinkAsync?(question: string, isOpened: boolean): Promise<boolean>;
   openUntrustedAsync?(question: string): Promise<boolean>;
+  answerSignInAsync?(question: string, name: string | null, password: string | null): Promise<boolean>;
   answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean>;
   getZoomAsync(): Promise<number>;
   setZoomAsync(factor: number): Promise<number>;

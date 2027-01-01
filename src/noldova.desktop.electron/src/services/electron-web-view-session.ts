@@ -235,6 +235,7 @@ export class ElectronWebViewSession implements IWebViewSession {
   public async clearStorageDataAsync(): Promise<void> {
     try {
       await this.profile.clearStorageData();
+      await this.profile.clearAuthCache();
       await this.clearFilesAsync();
     }
     catch (error) {

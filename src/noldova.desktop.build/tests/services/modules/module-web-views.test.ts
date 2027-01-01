@@ -231,6 +231,17 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
+  public async asksForSignInsOnlyWhenTheModuleSaysSo(): Promise<void> {
+    await using opening = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ signIns: true }) });
+    await using leaving = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ signIns: false }) });
+
+    const read = [await ModuleWebViews.readAsync(opening.path, ModuleWebViewsTests.FOLDER), await ModuleWebViews.readAsync(leaving.path, ModuleWebViewsTests.FOLDER)];
+
+    Assert.areEqual(JSON.stringify([{ methods: [], events: [], signIns: true }, { methods: [], events: [] }]), JSON.stringify(read));
+    await ModuleWebViewsTests.assertOutputAsync({ signIns: "yes" }, `${ModuleWebViewsTests.FILE}must say signIns as true or false.\n`);
+  }
+
+  @TestMethod
   public async keepsTheMagnifyingOnlyWhenTheModuleLeavesItOff(): Promise<void> {
     await using showing = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ magnify: true }) });
     await using leaving = await SourceTreeFixture.createAsync({ [ModuleWebViewsTests.PATH]: JSON.stringify({ magnify: false }) });
@@ -387,7 +398,7 @@ export class ModuleWebViewsTests {
 
   @TestMethod
   public refusesAnUnknownField(): Promise<void> {
-    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser, fileUploads, permissions, history, videoButton, securityKeys, savedPageProfile, magnify and appLinks.\n`);
+    return ModuleWebViewsTests.assertOutputAsync({ popups: true }, `${ModuleWebViewsTests.FILE}must be an object with optional methods, events, keys, newWindows, loadingKeys, watchedKeys, filter, privacy, popUps, browser, fileUploads, permissions, history, videoButton, securityKeys, savedPageProfile, magnify, appLinks and signIns.\n`);
   }
 
   @TestMethod

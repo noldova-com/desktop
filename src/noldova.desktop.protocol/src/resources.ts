@@ -426,6 +426,11 @@ export class Resources {
   public static readonly historyField: string = "history";
   public static readonly magnifyField: string = "magnify";
   public static readonly appLinksField: string = "appLinks";
+  public static readonly signInsField: string = "signIns";
+  public static readonly hostField: string = "host";
+  public static readonly isProxyField: string = "isProxy";
+  public static readonly isSecureField: string = "isSecure";
+  public static readonly isRetryField: string = "isRetry";
   public static readonly videoButtonField: string = "videoButton";
   public static readonly savedPageProfileField: string = "savedPageProfile";
   public static readonly securityKeysField: string = "securityKeys";

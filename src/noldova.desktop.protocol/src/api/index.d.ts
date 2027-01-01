@@ -1072,6 +1072,21 @@ export declare enum WebViewEventKind {
   AppLinkSettled = "AppLinkSettled",
 
   /**
+   * In an app without agents, a site or the person's network proxy asks for a name and password before it answers. Its details are the question's `id`, the `host` that asks, a site's with its port unless
+   * that is the usual one and a proxy's always with its port, `isProxy`, `isSecure`, `true` only for a site at an `https:` address whose certificate is trusted, and `isRetry`, `true` when the last name and password weren't accepted.
+   * For a proxy `isSecure` is always `false`, which means that the host can't tell, not that the way to it is open.
+   * The request waits until the module answers with the view handle's `answerSignInAsync`. Only the window part of the view's module gets it, when `webViews.json` has `signIns`.
+   */
+  SignInRequested = "SignInRequested",
+
+  /**
+   * The question of a {@link WebViewEventKind.SignInRequested} ended without the module's answer, so the module takes it away: another load started, the person stopped the page, the page's own load ended or asks itself, an agent took control, the profile's
+   * `SiteData` was cleared or the view closed;
+   * its sole detail is the question's `id`. Only the window part of the view's module gets it.
+   */
+  SignInSettled = "SignInSettled",
+
+  /**
    * A page got what the person allowed earlier, without a question; its details are the site's `origin` and the `permissions` the page got together.
    */
   PermissionUsed = "PermissionUsed",
@@ -5521,6 +5536,13 @@ export declare class WebViewDeclaration {
   public readonly appLinks: boolean;
 
   /**
+   * Whether the module asks the person for the name and password a site or a
+   * proxy wants, in an app without agents; the host refuses each such request
+   * otherwise.
+   */
+  public readonly signIns: boolean;
+
+  /**
    * Creates the declaration.
    *
    * @param methods The methods; none by default.
@@ -5550,6 +5572,8 @@ export declare class WebViewDeclaration {
    * @param savedPageProfile The profile for saved web pages, or `null` by default.
    * @param magnify Whether two fingers magnify the pages; `true` by default.
    * @param appLinks Whether a link can open an app; `false` by default.
+   * @param signIns Whether the module asks for the name and password a site
+   * wants; `false` by default.
    * @throws ArgumentException synchronously when a method or an event is
    * named twice, an event is not a domain, a dot and a name, a key is named
    * twice across `keys` and `loadingKeys`, a platform's key belongs to two of
@@ -5567,7 +5591,7 @@ export declare class WebViewDeclaration {
   public constructor(methods?: readonly WebViewMethod[], events?: readonly string[], keys?: readonly WebViewKey[], newWindows?: boolean, loadingKeys?: readonly WebViewKey[],
     watchedKeys?: readonly WebViewWatchedKey[], filter?: WebViewFilterDeclaration | null, privacy?: WebViewPrivacyDeclaration | null, popUps?: boolean,
     browser?: WebViewBrowser | null, fileUploads?: boolean, permissions?: readonly WebViewPermission[], history?: boolean, videoButton?: boolean,
-    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean, appLinks?: boolean);
+    securityKeys?: boolean, savedPageProfile?: string | null, magnify?: boolean, appLinks?: boolean, signIns?: boolean);
 
   /**
    * Reads a declaration from its wire form; every field is optional.

@@ -81,6 +81,7 @@ import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WebViewScrollAnchor } from "../models/web-view-scroll-anchor.js";
 import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
+import type { WebViewSignInRequest } from "../models/web-view-sign-in-request.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { WebViewShortcutWait } from "./web-view-shortcut-wait.js";
@@ -139,6 +140,7 @@ import { WebViewRefusals } from "./web-view-refusals.js";
 import { WebViewSecurityKey } from "./web-view-security-key.js";
 import { WebViewSentForms } from "./web-view-sent-forms.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
+import { WebViewSignIns } from "./web-view-sign-ins.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
 import type { WebViewSmallWindow } from "./web-view-small-window.js";
@@ -353,6 +355,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public isShown: boolean = false;
   public readonly permissions: WebViewPermissionGate;
   public readonly appLinks: WebViewAppLinks | null;
+  public readonly signIns: WebViewSignIns | null;
   public readonly securityKey: WebViewSecurityKey;
   public readonly usedHosts: WebViewUsedHosts = new WebViewUsedHosts();
   private readonly sound: WebViewSound;
@@ -447,6 +450,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
       () => new WebViewPermissionState(this.readOrigin(), this.isControlAsked, !Object.isNull(this.popUp), this.isPagePressed(), this.pressCount, this.relays),
       t => this.wasFramePressedAsync(t), askSystemAsync, (reason, asked, request) => this.refuseAsked(reason, asked, request), (kind, details) => this.emit(kind, details), () => this.focusPageAsync());
+    this.signIns = declaration.signIns && check.isUnlimited ? new WebViewSignIns((kind, details) => this.emit(kind, details)) : null;
     this.appLinks = !declaration.appLinks || Object.isNull(appShell) ? null : new WebViewAppLinks(appShell, (reason, origin) => this.refuse(reason, origin),
       (kind, details) => this.emit(kind, details));
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
@@ -985,6 +989,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.popUpBoxes?.end();
       this.stuckPage.end();
       this.permissions.noteControl();
+      this.signIns?.end();
       this.securityKey.end();
     }
     this.takeDrops();
@@ -1329,9 +1334,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         return this.isCrashed ? OpenWebView.noHistory()
           : this.startAskedAsync(contents, ask, null, () => contents.getURL(), t => this.reload(contents, t, policy, isPersons));
       default: {
+        const isSignInEnded = this.signIns?.end() === true;
         const isAskEnded = this.endAsk();
         if (!contents.isLoading()) {
-          if (!isAskEnded)
+          if (!isAskEnded && !isSignInEnded)
             return OpenWebView.noHistory();
           this.stayBoxes();
           return OpenWebView.started();
@@ -1961,6 +1967,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public clearProfile(): void {
+    this.signIns?.end();
     this.removeKept(null);
     this.end(WebViewFailureKind.ProfileCleared);
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
@@ -2158,7 +2165,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (Object.isNull(certificates) || !this.isBound(guest))
         return false;
       return isMainFrame ? certificates.judgePageAsync(refusal) : certificates.takesRequest(refusal, guest.getURL());
-    });
+    }, (request, answer) => this.isBound(guest) && this.askSignIn(guest, request, answer));
     guest.takeDialogs((request, answer) => {
       if (!this.isBound(guest))
         return answer(false, String.empty);
@@ -2321,6 +2328,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.menu.clear();
       this.formGuard.noteDocument(guest.getURL());
       this.noteCommitted(guest, true);
+      this.signIns?.noteDocument();
       this.watchLinks(guest);
       this.endFind();
       this.takeSiteZoom(url ?? guest.getURL());
@@ -2340,6 +2348,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (guest.isLoading())
         return;
       this.pendingLoad?.dropPress();
+      this.signIns?.noteStop();
       this.loads.noteStop();
       if (this.loadDroppedAgain())
         return;
@@ -3522,6 +3531,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.file?.access.noteStart(navigation);
       this.appLinks?.leave();
       this.certificates?.leave();
+      this.signIns?.noteStart();
       this.sound.noteStart(navigation.url);
       this.isNavigating = true;
       if (!Object.isNullOrUndefined(navigation.initiator))
@@ -3729,8 +3739,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.leaveLink();
   }
 
+  private askSignIn(guest: IWebViewContents, request: WebViewSignInRequest, answer: (name?: string, password?: string) => void): boolean {
+    if (Object.isNull(this.signIns) || !(request.isPage ? request.isFor(this.pageLoad?.url ?? String.empty) : this.isShown))
+      return false;
+    return this.signIns.ask(request, guest.getURL(), this.certificates?.isUntrusted(request.origin) !== true, answer);
+  }
+
   private leaveQuestions(): void {
     this.permissions.leave();
+    this.signIns?.end();
     this.forgetLinkPress();
   }
 
