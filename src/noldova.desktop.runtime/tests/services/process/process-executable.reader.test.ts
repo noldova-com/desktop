@@ -59,9 +59,10 @@ export class ProcessExecutableReaderTests {
     await symlink(program, path.join(processFolder, "exe"), "junction");
     await writeFile(path.join(processFolder, "environ"), "HOME=/home/sample\0WITHOUT_SEPARATOR\0EMPTY=\0");
 
-    const executable = await new ProcessExecutableReader("linux", { readProcessPath: () => null }, new WindowsProcessApiFixture(), path.join(folder.path, "proc")).readAsync(4100);
+    const reader = new ProcessExecutableReader("linux", { readProcessPath: () => null }, new WindowsProcessApiFixture(), path.join(folder.path, "proc"));
 
-    Assert.areEqual(await realpath(program), await realpath(executable ?? String.empty));
+    Assert.areEqual(await realpath(program), await realpath(await reader.readAsync(4100) ?? String.empty));
+    Assert.areEqual(await realpath(program), await realpath(await reader.readImageAsync(4100) ?? String.empty));
   }
 
   @TestMethod
