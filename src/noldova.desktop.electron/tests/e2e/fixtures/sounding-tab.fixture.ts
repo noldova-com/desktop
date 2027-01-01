@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { type Locator, expect } from "@playwright/test";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
+import { PageBridgeFixture } from "./page-bridge.fixture.ts";
 
 export interface ISoundState {
   readonly outcome: unknown;
@@ -22,6 +23,8 @@ export class SoundingTabFixture {
   public static readonly SILENT: ISoundState = { outcome: "plays", isPressed: false, isHeard: false };
   public static readonly WAITING: ISoundState = { outcome: "NotAllowedError", isPressed: false, isHeard: false };
 
+  private static readonly UNATTACHED: string = "The WebView must be attached to the DOM";
+
   private readonly mainProcess: MainProcessFixture;
   private readonly content: Locator;
 
@@ -32,6 +35,14 @@ export class SoundingTabFixture {
 
   public get choices(): Locator {
     return this.content.locator("[data-fixture-content=pages-permission]");
+  }
+
+  public get address(): Locator {
+    return this.content.locator("[data-fixture-content=pages-address]");
+  }
+
+  private get page(): Locator {
+    return this.content.locator("webview").first();
   }
 
   private get view(): Locator {
@@ -54,9 +65,38 @@ export class SoundingTabFixture {
   }
 
   public async typeAsync(address: string): Promise<void> {
-    const field = this.content.locator("[data-fixture-content=pages-address]");
-    await field.fill(address);
-    await field.press("Enter");
+    await this.address.fill(address);
+    await this.address.press("Enter");
+  }
+
+  public async goAsync(address: string): Promise<void> {
+    await PageBridgeFixture.evaluateAsync(this.mainProcess.window, (t, [view, url]) => t.navigateWebView("pages", view, url, false), [await this.readViewAsync(), address] as const);
+  }
+
+  public async focusPageAsync(): Promise<void> {
+    await this.page.evaluate((t: HTMLElement) => t.focus());
+  }
+
+  public async hasKeyboardAsync(): Promise<boolean> {
+    return await this.page.evaluate(t => document.activeElement === t) && await this.runAsync("document.hasFocus()") === true;
+  }
+
+  public async putUnattachedPageFirstAsync(): Promise<void> {
+    await this.page.evaluate(t => t.before(document.createElement("webview")));
+  }
+
+  public async removeFirstPageAsync(): Promise<void> {
+    await this.page.evaluate(t => t.remove());
+  }
+
+  public async readConnectedAsync(): Promise<string | null> {
+    const id = await this.readAttachedIdAsync();
+    if (Object.isNull(id))
+      return null;
+    return await this.mainProcess.application.evaluate(({ webContents }, id) => {
+      const contents = webContents.fromId(id);
+      return contents === undefined || contents.isLoading() ? null : contents.getURL();
+    }, id);
   }
 
   public async showAsync(address: string): Promise<void> {
@@ -87,7 +127,7 @@ export class SoundingTabFixture {
   public async pressAsync(): Promise<void> {
     const before = Number(await this.runAsync("presses"));
     await expect(async () => {
-      await this.content.locator("webview").first().click({ position: { x: 50, y: 20 } });
+      await this.page.click({ position: { x: 50, y: 20 } });
       expect(await this.runAsync("presses")).toBeGreaterThan(before);
     }).toPass({ timeout: 20_000 });
   }
@@ -114,7 +154,18 @@ export class SoundingTabFixture {
     return await this.mainProcess.application.evaluate(({ webContents }, [id, script]) => webContents.fromId(id)?.mainFrame.executeJavaScript(script), [id, script] as const);
   }
 
+  private async readAttachedIdAsync(): Promise<number | null> {
+    try {
+      return await this.readIdAsync();
+    }
+    catch (error) {
+      if (error instanceof Error && error.message.includes(SoundingTabFixture.UNATTACHED))
+        return null;
+      throw error;
+    }
+  }
+
   private readIdAsync(): Promise<number> {
-    return this.content.locator("webview").first().evaluate(element => "getWebContentsId" in element && typeof element.getWebContentsId === "function" ? Number(element.getWebContentsId()) : 0);
+    return this.page.evaluate(element => "getWebContentsId" in element && typeof element.getWebContentsId === "function" ? Number(element.getWebContentsId()) : 0);
   }
 }

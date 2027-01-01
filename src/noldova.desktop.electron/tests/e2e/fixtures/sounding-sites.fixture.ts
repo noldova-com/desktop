@@ -40,12 +40,14 @@ export class SoundingSitesFixture implements AsyncDisposable {
   private readonly mainProcess: MainProcessFixture;
   private readonly server: Server;
   private readonly held: Map<string, ServerResponse> = new Map();
+  private readonly asked: string[] = [];
   private count: number = 0;
 
   private constructor(mainProcess: MainProcessFixture) {
     this.mainProcess = mainProcess;
     this.server = createServer((request, response) => {
       const path = request.url ?? String.empty;
+      this.asked.push(path);
       if (path === SoundingSitesFixture.LEAVING)
         response.writeHead(302, { Location: `${this.other}${SoundingSitesFixture.HELD}-redirected` }).end();
       else if (path.startsWith(SoundingSitesFixture.HELD))
@@ -111,6 +113,10 @@ export class SoundingSitesFixture implements AsyncDisposable {
     await tab.choices.fill(`${origin} Autoplay ${setting}`);
     await tab.choices.press("Enter");
     await expect(tab.choices).toHaveAttribute("data-choices", new RegExp(RegExp.escape(`${origin} Autoplay ${setting}`), "u"));
+  }
+
+  public countOf(path: string): number {
+    return this.asked.filter(t => t === path).length;
   }
 
   public async waitForHeldAsync(path: string): Promise<void> {

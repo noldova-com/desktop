@@ -180,12 +180,12 @@ test.describe("files for a web view", () => {
       await openAsync(mainProcess, server);
       await watchChoosersAsync(mainProcess, false);
 
-      for (const [x, y] of [[500, 50], [50, 15], [640, 60], [900, 60], [750, 15]] as const) {
+      for (const [x, y] of [[500, 50], [50, 15], [640, 60], [800, 60], [750, 15]] as const) {
         const before = await countRefusalsAsync(mainProcess);
         await dropFromOutsideAsync(mainProcess, x, y);
         await expect.poll(() => countRefusalsAsync(mainProcess)).toBeGreaterThan(before);
         await pressAsync(mainProcess, 500, 50);
-        await pressAsync(mainProcess, 900, 60);
+        await pressAsync(mainProcess, 800, 60);
       }
       await pressAsync(mainProcess, 50, 15);
       await expect.poll(() => readChoosersAsync(mainProcess)).toEqual(["page"]);

@@ -132,6 +132,12 @@ class QuittingWindows {
     return window.webContents.sent.filter(t => t[0] === "desktop:closeRequest" && t[2] === kind).map(t => t[1]);
   }
 
+  public static async takeTurnAsync(): Promise<void> {
+    do
+      await setImmediate();
+    while (process.getActiveResourcesInfo().some(t => t.startsWith("FSReq")));
+  }
+
   public static async runAsync(test: (windows: QuittingWindows) => Promise<void>): Promise<void> {
     const folder = await FolderCreation.createTemporaryAsync("desktop-quit-texts-");
     try {
@@ -373,7 +379,7 @@ class PersonInAnyOrder {
 
   private async goOnAsync(): Promise<void> {
     for (let turn = 0; turn < 4; turn++) {
-      await setImmediate();
+      await QuittingWindows.takeTurnAsync();
       for (const page of this.pages)
         await page.saveAsync(t => this.isOnDisk(t));
       for (const page of this.pages)
@@ -597,7 +603,7 @@ export class QuitTextsTests {
       else
         stopped.resolve(Response.success("r", {}));
       for (let turn = 0; turn < 30 && !windows.hasEnded; turn++) {
-        await setImmediate();
+        await QuittingWindows.takeTurnAsync();
         if (turn % 10 === 9)
           mock.timers.tick(5_000);
       }

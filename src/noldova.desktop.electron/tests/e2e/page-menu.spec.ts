@@ -118,8 +118,7 @@ test.describe("page menus", () => {
       const window = mainProcess.window;
       const field = window.locator("#pages-find");
       await using menus = await WebViewMenuFixture.openAsync(mainProcess);
-      await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/find` });
-      await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Find");
+      await menus.openPageAsync("/find", "Find");
 
       for (const time of [0, 0, 0, 300]) {
         const row = place === "command list" ? "[data-item='desktop.commands/pages.find']" : "nol-menu [data-command='pages.find']";
@@ -150,8 +149,7 @@ test.describe("page menus", () => {
   test("a field of the window that takes the focus right after the page got it keeps it and the typing", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);
-    await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${menus.origin}/find` });
-    await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Find");
+    await menus.openPageAsync("/find", "Find");
     await window.evaluate(() => {
       const added = document.createElement("input");
       added.id = "pages-next";

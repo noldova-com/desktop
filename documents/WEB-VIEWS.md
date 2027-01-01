@@ -1043,6 +1043,7 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
+  What the tools draw over their own content, such as the fill of a button under the pointer, gets a light tint of the app's text color, so the icon and text under it stay visible.
 - The tools load nothing but themselves: their session refuses every address outside them and every permission.
   Each page's tools have a session of their own in memory, so what the person typed in the console is offered again only in the same page's tools, until the app ends.
   The engine keeps the tools' settings and the snippets the person saves in the profile of the inspected view, on the disk if that profile is.
@@ -1536,12 +1537,13 @@ Without it, [the host's default](#the-hosts-defaults) holds for every site.
   `SiteData` clears them with the profile, and `clearSiteDataAsync` clears the one it names.
 - The setting goes by the page the view shows: a player inside it, whatever its site, starts as the page does.
 - The engine fixes at a view's start whether its pages may start their sound, so the host decides it by `startAddress`, or for a view that comes back by the page it showed.
+  An empty view, which was asked for no address yet and has no kept session, gets a new engine page for its first address when it shows and that site's sound may start by itself; the address is asked of the site once, from the new page, and the keyboard stays where it is.
   A view that started at a site whose sound may start by itself keeps that, and the host silences it everywhere else:
   - Once it starts to load a site whose sound waits, it is silent, also for a redirect to one, and the page it still shows with it.
     Nothing gives the sound back while a load waits, neither a press in the old page, a changed setting nor another load that takes its place; the page that shows then decides, or the old one once the load ended without a page.
   - On such a site a video with sound plays, but silently, until the person's press, and the page may believe it is heard.
 - These start with the press, a stated limit, although the site's sound may start by itself elsewhere:
-  - a page in a view that started at another site, such as a video site reached from a search page, or without `startAddress`, such as an empty tab;
+  - a page in a view that was asked for another address first, such as a video site reached from a search page, or that opened with a kept session of another site;
   - a page of a tab that opened behind another one;
   - a pop-up.
 
@@ -1917,7 +1919,7 @@ The person scrolls, zooms, searches, selects and copies in it.
   A plain click comes with no `LinkPressed`.
 - The viewer's print button opens the system's print dialog.
 - Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
-  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site and while the PDF is out of sight, where the dialog opens over the page in front.
   The host's scripts are asked for before the viewer's frame starts, and when the engine takes longer than 2 seconds, they reach the open viewer later.
   A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
   A very low view shows the PDF without the viewer's toolbar.
@@ -1982,13 +1984,16 @@ The print dialog blocks its page until the person answers it, so the host decide
 
 | What asks | When the dialog opens |
 |---|---|
-| The page, or a frame of its site | Always, as in a browser. |
-| A frame of another site, where ads sit | Only after the person has pressed something in that frame; a press in the page or in another frame doesn't count. |
+| The visible page of a view the person controls, or a frame of its site | Always, as in a browser. |
+| A frame of another site in such a page, where ads sit | Only after the person has pressed something in that frame; a press in the page or in another frame doesn't count. |
 | Any page or frame of a view an agent controls | Never, whether a script or the agent's click asks. |
+| A hidden page, such as one in another tab, and its frames | Never, since the dialog would open over the page in front. A frame scrolled out of view in a visible page isn't hidden. |
 
 - A refused `print()` returns at once, and `document.execCommand("print")` answers `false`, so the page goes on.
   The host reports it as `RequestRefused` with `print` and the origin of the frame that asked, and the page's console says why.
-- A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
+- The host keeps no refused `print()` for later, so a page that asked out of sight, such as a receipt that prints as it loads, has to be printed again once it is in front.
+- A `print()` of a hidden page is refused when the page asks, also while it loads, so showing the page before it has loaded opens no dialog.
+  A `print()` of a visible page that still loads waits for its load, as in a browser, and the whole rule is applied then: when an agent took the page in between, or the page is hidden by then, no dialog opens.
 - The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
   When that call fails, the agent doesn't have the view and makes no call in it; a later try may succeed, such as once a busy page answers again.
 - While a page waits for its next page's answer, the engine holds back everything sent to the page, the rule too, so `setControlledAsync` doesn't wait for it there (#956).
