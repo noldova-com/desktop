@@ -17,6 +17,7 @@ import { QuitNotice } from "../models/quit-notice.js";
 import { QuitRefusal } from "../models/quit-refusal.js";
 import { Resources } from "../resources.js";
 import type { OpenWindow } from "./open-window.js";
+import { QuitAttempt } from "./quit-attempt.js";
 import { QuitCoordinator } from "./quit-coordinator.js";
 import { QuitFlow } from "./quit-flow.js";
 import { QuitNoticeBox } from "./quit-notice-box.js";
@@ -28,10 +29,12 @@ export class QuitControl {
   private readonly parts: IQuitControlParts;
   private readonly log: (text: string) => void;
   private questions: number = 0;
+  private attempt: QuitAttempt;
   private runtimeQuit: Promise<void> | undefined;
 
   public constructor(parts: IQuitControlParts, log: (text: string) => void) {
     this.parts = parts;
+    this.attempt = this.createAttempt();
     this.log = log;
     this.runtimeQuit = undefined;
     this.coordinator = new QuitCoordinator(() => this.readWorkAsync());
@@ -90,6 +93,7 @@ export class QuitControl {
   }
 
   private async askAllAsync(): Promise<QuitRefusal | null> {
+    this.attempt = this.createAttempt();
     for (const window of this.parts.windows.all) {
       if (!await window.askAsync())
         return new QuitRefusal(window.coordinator.isKeptByTimeout ? QuitAnswer.KeptUnsavedText : QuitAnswer.KeptOpen, [window]);
@@ -109,16 +113,15 @@ export class QuitControl {
 
   private async askLastTextsAsync(isNow: boolean): Promise<void> {
     this.parts.windows.sendToAll(Resources.holdInputChannel, true);
-    let due = this.parts.windows.all;
-    for (let round = 0; round < Resources.lastTextRounds && due.length > 0; round++) {
-      await Promise.all(due.map(t => t.coordinator.askLastTextAsync(isNow ? Resources.quitNowLimit : undefined)));
-      due = this.parts.windows.all.filter(t => t.coordinator.isLastTextDue);
-    }
+    await this.attempt.askLastTextsAsync(isNow ? Resources.quitNowLimit : Resources.closeAnswerTimeout);
+  }
+
+  private createAttempt(): QuitAttempt {
+    return new QuitAttempt(() => this.parts.windows.all);
   }
 
   private stay(): void {
-    for (const window of this.parts.windows.all)
-      window.coordinator.forgetLastText();
+    this.attempt.end();
     this.parts.windows.sendToAll(Resources.holdInputChannel, false);
     this.parts.startup.resume();
   }
@@ -128,7 +131,7 @@ export class QuitControl {
     const listWindows = (): readonly OpenWindow[] => this.parts.windows.all.filter(t => isQuit || t === prompt);
     const listKept = (): readonly KeptModuleText[] => listWindows().flatMap(t => t.coordinator.kept);
     const listLosing = (): readonly OpenWindow[] => listWindows().filter(t => t.coordinator.losesText);
-    const listLosses = (): readonly string[] => listWindows().flatMap(t => Object.isNull(t.coordinator.unacceptedLoss) ? [] : [`${t.key} ${t.coordinator.unacceptedLoss}`]);
+    const listLosses = (): readonly string[] => listWindows().flatMap(t => t.coordinator.unacceptedLosses.map(u => `${t.key} ${u}`)).sort();
     const box = new QuitNoticeBox(this.parts.dialog);
     const describeWait = (): QuitNotice => {
       const losing = listLosing();

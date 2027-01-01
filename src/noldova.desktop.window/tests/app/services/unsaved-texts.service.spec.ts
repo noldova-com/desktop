@@ -127,6 +127,19 @@ describe("UnsavedTextsService", () => {
     expect([empty, failed, kept, unreadable]).toEqual([true, false, true, false]);
   });
 
+  it("names every text by its registration and how often it changed, those it hands over first", async () => {
+    const releaseClock = service.register("clock", null);
+    const release = service.register("notes", readPlan);
+    await service.settleAsync();
+    await service.keepLastAsync();
+    plan = "Ship it now.";
+    await service.settleAsync();
+    releaseClock(false);
+    release(false);
+
+    expect(bridge.drafts).toEqual(["1 0", "1 0,2 0", "keep 2 1,1 0", "keep 2 1,1 0", "keep 2 2,1 0", "2 2", ""]);
+  });
+
   it("stops with the window, and keeps one timer for two saves at once", () => {
     service.register("notes", readPlan);
     const stops = [service.startKeeping(), service.startKeeping()];

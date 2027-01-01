@@ -15,23 +15,19 @@ import { CloseRequestKind } from "../enums/close-request-kind.js";
 import type { KeptModuleText } from "../models/kept-module-text.js";
 import { SaveFailure } from "../models/save-failure.js";
 import { Resources } from "../resources.js";
-import { LastTextQuestion } from "./last-text-question.js";
+import { TextAttempt } from "./text-attempt.js";
 
 export class CloseCoordinator {
   private static readonly TEXT_CLEARED: symbol = Symbol();
 
   private readonly send: (requestId: string, kind: CloseRequestKind) => boolean;
   private readonly timeout: number;
-  private readonly last: LastTextQuestion;
   private readonly pending: Map<string, (canClose: boolean) => void> = new Map();
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
-  private hasUnsavedTextValue: boolean = false;
-  private keptValue: readonly KeptModuleText[] = [];
-  private isAllKept: boolean = false;
-  private textVersion: number = 0;
+  private attempt: TextAttempt;
+  private drafts: readonly string[] = [];
   private reports: number = 0;
   private isKeptByTimeoutValue: boolean = false;
-  private isAccepted: boolean = false;
   private failuresValue: readonly SaveFailure[] = [];
   private confirmAsync: (signal: AbortSignal) => Promise<boolean> = () => Promise.resolve(false);
   private onReported: () => void = () => undefined;
@@ -43,33 +39,33 @@ export class CloseCoordinator {
 
     this.send = send;
     this.timeout = timeout;
-    this.last = new LastTextQuestion(t => send(t, CloseRequestKind.Keep));
+    this.attempt = this.createAttempt();
     this.question = undefined;
     this.decision = undefined;
   }
 
   public get hasUnsavedText(): boolean {
-    return this.hasUnsavedTextValue;
+    return this.drafts.length > 0;
   }
 
   public get losesText(): boolean {
-    return this.hasUnsavedTextValue && !(this.last.isAsked ? this.last.isConfirmed : this.isAllKept);
+    return this.attempt.listLost(this.drafts).length > 0;
   }
 
-  public get unacceptedLoss(): number | null {
-    return this.losesText && !this.isAccepted ? this.reports : null;
+  public get unacceptedLosses(): readonly string[] {
+    return this.attempt.listUnaccepted(this.drafts);
   }
 
   public get isLastTextSettled(): boolean {
-    return this.last.isSettled;
+    return this.attempt.isSettled;
   }
 
   public get isLastTextDue(): boolean {
-    return this.last.isDue;
+    return this.attempt.isDue;
   }
 
   public get kept(): readonly KeptModuleText[] {
-    return this.keptValue;
+    return this.attempt.listKept(this.drafts);
   }
 
   public get isKeptByTimeout(): boolean {
@@ -77,7 +73,7 @@ export class CloseCoordinator {
   }
 
   public get isLeftToPerson(): boolean {
-    return !Object.isUndefined(this.question) || this.pending.size > 0 && this.isAccepted || [...this.pending.keys()].some(t => !this.timers.has(t));
+    return !Object.isUndefined(this.question) || this.pending.size > 0 && this.losesText && this.unacceptedLosses.length === 0 || [...this.pending.keys()].some(t => !this.timers.has(t));
   }
 
   public get failures(): readonly SaveFailure[] {
@@ -92,32 +88,36 @@ export class CloseCoordinator {
     this.onReported = onReported;
   }
 
-  public setUnsavedText(value: unknown): boolean {
-    if (!Object.isBoolean(value))
+  public setUnsavedText(value: unknown, drafts?: unknown): boolean {
+    const given = Object.isUndefined(drafts) ? [] : CloseCoordinator.listFrom(drafts);
+    if (!Object.isBoolean(value) || Object.isNull(given))
       return false;
-    this.report(value, value ? undefined : CloseCoordinator.TEXT_CLEARED);
+    this.reports++;
+    this.report(value ? given.length > 0 ? given : [Resources.formatPageDraft(this.reports)] : [], value ? undefined : CloseCoordinator.TEXT_CLEARED);
     return true;
   }
 
-  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean) => void {
-    const version = this.textVersion;
+  public startKeeping(drafts?: unknown): (texts: readonly KeptModuleText[], isComplete: boolean) => void {
+    const { attempt } = this;
+    const named = CloseCoordinator.listFrom(drafts);
+    if (!Object.isNull(named))
+      this.follow(named);
+    const reported = this.drafts;
     return (texts, isComplete) => {
-      if (version !== this.textVersion || !this.hasUnsavedTextValue)
-        return;
-      this.keptValue = [...texts];
-      this.isAllKept = isComplete;
+      if (Object.isNull(named))
+        attempt.keep(new Map(reported.slice(0, 1).map(t => [t, texts])), new Set(isComplete ? reported : []));
+      else
+        attempt.keep(new Map(texts.map((t, index) => [named[index] ?? String.empty, [t]])), new Set(named.slice(0, texts.length)));
     };
   }
 
   public forgetKept(moduleId: string, key: string): void {
-    this.keptValue = this.keptValue.filter(t => !t.isFor(moduleId, key));
+    this.attempt.forget(moduleId, key);
   }
 
   public requestAsync(kind: CloseRequestKind = CloseRequestKind.Close): Promise<boolean> {
-    if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question)) {
-      this.forgetDecision();
-      this.clearKept();
-    }
+    if (kind !== CloseRequestKind.Save && this.pending.size === 0 && Object.isUndefined(this.question))
+      this.endAttempt();
     this.failuresValue = [];
     const requestId = randomUUID();
     return new Promise<boolean>(resolve => {
@@ -134,16 +134,17 @@ export class CloseCoordinator {
   }
 
   public async askLastTextAsync(limit: number = this.timeout): Promise<void> {
-    this.clearKept();
-    await this.last.askAsync(limit);
+    await this.attempt.askAsync(limit);
   }
 
-  public forgetLastText(): void {
-    this.last.forget();
+  public endAttempt(): void {
+    this.attempt.end();
+    this.attempt = this.createAttempt();
+    this.decision = undefined;
   }
 
   public answer(requestId: unknown, isSaved: unknown, failures?: unknown): boolean {
-    if (this.last.answer(requestId, isSaved === true)) {
+    if (this.attempt.answer(requestId, isSaved === true)) {
       this.onReported();
       return true;
     }
@@ -164,53 +165,71 @@ export class CloseCoordinator {
   }
 
   public release(): void {
-    this.report(false);
+    this.report([]);
     for (const finish of [...this.pending.values()])
       finish(true);
   }
 
-  private report(hasUnsavedText: boolean, reason?: symbol): void {
-    this.hasUnsavedTextValue = hasUnsavedText;
-    this.reports++;
-    this.last.noteChange();
-    this.clearKept();
-    this.forgetDecision();
-    this.question?.abort(reason);
+  private createAttempt(): TextAttempt {
+    return new TextAttempt(t => this.send(t, CloseRequestKind.Keep));
+  }
+
+  private follow(drafts: readonly string[]): void {
+    if (drafts.length === this.drafts.length && drafts.every(t => this.drafts.includes(t)))
+      return;
+    this.drafts = drafts;
+    this.attempt.noteChange();
+    if (Object.isUndefined(this.question))
+      this.decision = undefined;
+  }
+
+  private report(drafts: readonly string[], reason?: symbol): void {
+    const isLess = drafts.length > 0 && drafts.every(t => this.drafts.includes(t));
+    this.drafts = drafts;
+    this.attempt.noteChange();
+    if (!isLess) {
+      this.decision = undefined;
+      this.question?.abort(reason);
+    }
     this.onReported();
   }
 
   private async allowTimeoutAsync(): Promise<boolean> {
-    if (!this.losesText)
-      return true;
-    this.decision ??= this.askAsync();
-    const canClose = await this.decision;
-    this.isKeptByTimeoutValue = !canClose;
-    this.isAccepted = canClose && this.hasUnsavedTextValue;
-    return canClose;
+    while (this.unacceptedLosses.length > 0) {
+      const decision = this.decision ?? this.askAsync();
+      this.decision = decision;
+      const canClose = await decision;
+      this.isKeptByTimeoutValue = !canClose;
+      if (!canClose)
+        return false;
+      if (this.decision === decision)
+        this.decision = undefined;
+    }
+    return true;
   }
 
   private async askAsync(): Promise<boolean> {
     const question = new AbortController();
+    const { attempt } = this;
+    const lost = attempt.listLost(this.drafts);
     this.question = question;
     const canClose = await this.confirmAsync(question.signal).catch(() => false);
     if (this.question === question)
       this.question = undefined;
-    return question.signal.aborted ? question.signal.reason === CloseCoordinator.TEXT_CLEARED && !this.hasUnsavedTextValue : canClose;
-  }
-
-  private clearKept(): void {
-    this.textVersion++;
-    this.keptValue = [];
-    this.isAllKept = false;
-  }
-
-  private forgetDecision(): void {
-    this.decision = undefined;
-    this.isAccepted = false;
+    if (question.signal.aborted)
+      return question.signal.reason === CloseCoordinator.TEXT_CLEARED && !this.hasUnsavedText;
+    if (canClose)
+      attempt.accept(lost);
+    return canClose;
   }
 
   private stopTimer(requestId: string): void {
     clearTimeout(this.timers.get(requestId));
     this.timers.delete(requestId);
+  }
+
+  private static listFrom(value: unknown): readonly string[] | null {
+    const listed: readonly unknown[] = Array.isArray(value) ? value : [null];
+    return listed.every(t => Object.isString(t)) ? listed : null;
   }
 }

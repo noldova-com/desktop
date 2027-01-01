@@ -64,6 +64,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly holds: string[] = [];
   public readonly unsavedText: boolean[] = [];
   public readonly textCalls: string[] = [];
+  public readonly drafts: string[] = [];
   public readonly keepAnswers: Promise<boolean>[] = [];
   public keptTexts: unknown = [];
   public readonly updateSaveAnswers: string[] = [];
@@ -250,12 +251,14 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
-  public setUnsavedText(value: boolean): Promise<boolean> {
+  public setUnsavedText(value: boolean, drafts: readonly string[]): Promise<boolean> {
     this.unsavedText.push(value);
+    this.drafts.push(drafts.join(","));
     return Promise.resolve(true);
   }
 
-  public keepTexts(texts: unknown, isComplete: boolean): Promise<boolean> {
+  public keepTexts(texts: unknown, isComplete: boolean, drafts: readonly string[]): Promise<boolean> {
+    this.drafts.push(`keep ${drafts.join(",")}`);
     this.textCalls.push(`keep ${JSON.stringify(texts)} ${isComplete}`);
     return this.keepAnswers.shift() ?? Promise.resolve(true);
   }

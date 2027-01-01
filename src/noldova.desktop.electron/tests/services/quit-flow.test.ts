@@ -337,6 +337,39 @@ export class QuitFlowTests {
   }
 
   @TestMethod
+  @TestData("QuitNow", "true")
+  @TestData("Cancel", "false")
+  @TestData("changes", "true")
+  public async asksAgainBeforeItClosesAWindowThatLosesMoreThanThePersonAgreedTo(then: string, expected: string): Promise<void> {
+    const host = new FakeQuitHost();
+    const prompt = new FakeQuitPrompt();
+    host.watched.prompt = prompt;
+    host.watched.losses = ["a 1"];
+    const flow = QuitFlowTests.create(host, null);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const closing = flow.saveToCloseAsync(prompt, () => new Promise(() => undefined), () => []);
+      mock.timers.tick(2_000);
+      host.watched.losses = ["a 2"];
+      flow.answer(prompt, "QuitNow", 1);
+      await Condition.waitAsync(() => prompt.shown.length === 3);
+      const isOldTaken = flow.answer(prompt, "QuitNow", 1);
+      if (then === "changes") {
+        host.watched.losses = [];
+        flow.refresh(prompt);
+      }
+      else
+        flow.answer(prompt, then, 2);
+
+      Assert.areEqual(`false ${expected}`, `${isOldTaken} ${await closing}`);
+      Assert.areEqual("none", prompt.shown.at(-1));
+    }
+    finally {
+      mock.timers.reset();
+    }
+  }
+
+  @TestMethod
   public async endsTheNoticeOfAClosingWindowWhenTheAppQuitsAndCoversOtherQuestionsMeanwhile(): Promise<void> {
     const host = new FakeQuitHost();
     const prompt = new FakeQuitPrompt();

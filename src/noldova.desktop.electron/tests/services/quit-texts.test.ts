@@ -18,6 +18,7 @@ import { FolderCreation } from "@noldova/desktop.runtime";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { DiskDeviceFileStore } from "../fixtures/disk-device-file-store.fixture.js";
+import { FakeDeviceFileStore } from "../fixtures/fake-device-file-store.fixture.js";
 import { FakeDeviceFiles } from "../fixtures/fake-device-files.fixture.js";
 import { FakeElectron } from "../fixtures/fake-electron.fixture.js";
 import type { FakeMainProcessWindow } from "../fixtures/fake-main-process-window.fixture.js";
@@ -80,6 +81,16 @@ class QuittingWindows {
     Assert.isTrue(await this.startKeepingAsync(window, text));
   }
 
+  public report(window: FakeMainProcessWindow, drafts: readonly string[]): void {
+    this.electron.silentKeeps.add(window);
+    this.invoke(window, "desktop:setUnsavedText", drafts.length > 0, drafts);
+  }
+
+  public async copyAsync(window: FakeMainProcessWindow, texts: ReadonlyMap<string, string>, drafts: readonly string[]): Promise<boolean> {
+    const payload = [...texts].map(([key, text]) => ({ module: "notes", text: { key, name: `Draft ${key}`, text, hasFiles: false } }));
+    return await this.invoke(window, "desktop:keepTexts", payload, payload.length === drafts.length, drafts) === true;
+  }
+
   public async startKeepingAsync(window: FakeMainProcessWindow, text: string): Promise<boolean> {
     return await this.invoke(window, "desktop:keepTexts", [{ module: "notes", text: { key: "plan", name: "Your plan", text, hasFiles: false } }], true) === true;
   }
@@ -87,6 +98,19 @@ class QuittingWindows {
   public async answerAsync(window: FakeMainProcessWindow, kind: string, count: number, hasFailed: boolean = false): Promise<void> {
     await Condition.waitAsync(() => QuittingWindows.requestsOf(window, kind).length >= count);
     this.invoke(window, "desktop:closeAnswer", QuittingWindows.requestsOf(window, kind)[count - 1], !hasFailed, hasFailed ? [QuittingWindows.FAILURE] : []);
+  }
+
+  public answerLate(window: FakeMainProcessWindow, requestId: unknown): void {
+    this.invoke(window, "desktop:closeAnswer", requestId, true, []);
+  }
+
+  public showQuestion(window: FakeMainProcessWindow): void {
+    if (!window.isGone)
+      this.electron.ipcMain.send("desktop:quitShown", MainProcessStartFixture.trustedEvent("linux", window.id));
+  }
+
+  public asks(window: FakeMainProcessWindow, number: number): boolean {
+    return window.webContents.sent.some(t => t[0] === "desktop:quitQuestion" && !Object.isNull(t[1]) && JsonReader.fromValue(t[1]).readInteger("number") === number);
   }
 
   public choose(choice: string, number: number | undefined = this.numbers.at(-1)): boolean {
@@ -118,11 +142,12 @@ class QuittingWindows {
     }
   }
 
-  public static async runInMemoryAsync(test: (windows: QuittingWindows) => Promise<void>, count: number = 2): Promise<void> {
-    const windows = await QuittingWindows.startAsync(String.empty, count, new FakeDeviceFiles());
+  public static async runInMemoryAsync(test: (windows: QuittingWindows, store: FakeDeviceFileStore) => Promise<void>, count: number = 2): Promise<void> {
+    const store = new FakeDeviceFileStore();
+    const windows = await QuittingWindows.startAsync(String.empty, count, new FakeDeviceFiles(store));
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
-      await test(windows);
+      await test(windows, store);
     }
     finally {
       mock.timers.reset();
@@ -157,132 +182,192 @@ class QuittingWindows {
   }
 }
 
-class PageInAnyOrder {
-  private static readonly TOO_LONG: string = "x".repeat(1_000_001);
+class DraftInAnyOrder {
+  public readonly id: number;
+  public readonly isWritable: boolean;
+  public edits: number = 0;
 
-  public readonly story: string[] = [];
-  private readonly windows: QuittingWindows;
-  private readonly typedWhenAsked: Map<number, number> = new Map();
-  private typed: number = 0;
-  private sent: number = 0;
-  private copied: number = 0;
-  private answered: number = 0;
-  private agreed: number = -1;
-  private isBroken: boolean = false;
-  private hasLost: boolean = false;
-
-  public constructor(windows: QuittingWindows) {
-    this.windows = windows;
+  public constructor(id: number, isWritable: boolean) {
+    this.id = id;
+    this.isWritable = isWritable;
   }
 
-  public get problem(): string {
-    return this.hasLost ? "it ended and lost text that no answered question named" : this.windows.hasEnded ? String.empty : "it never ended";
+  public get key(): string {
+    return `draft-${this.id}`;
+  }
+
+  public get text(): string {
+    return `Edit ${this.edits}`;
+  }
+
+  public get name(): string {
+    return `${this.id} ${this.edits}`;
+  }
+}
+
+class PageInAnyOrder {
+  public readonly window: FakeMainProcessWindow;
+  public readonly drafts: readonly DraftInAnyOrder[];
+  private readonly windows: QuittingWindows;
+  private answered: number = 0;
+  private saved: number = 0;
+
+  public constructor(windows: QuittingWindows, window: FakeMainProcessWindow, drafts: readonly DraftInAnyOrder[]) {
+    this.windows = windows;
+    this.window = window;
+    this.drafts = drafts;
+  }
+
+  public start(): void {
+    this.windows.report(this.window, this.drafts.map(t => t.name));
+  }
+
+  public edit(): void {
+    if (!this.window.isGone && !QuittingWindows.holdsOf(this.window).endsWith("true"))
+      for (const draft of this.drafts.filter(t => t.isWritable))
+        draft.edits++;
+  }
+
+  public async copyAsync(): Promise<boolean> {
+    if (this.window.isGone)
+      return false;
+    const writable = this.drafts.filter(t => t.isWritable);
+    const isKept = await this.windows.copyAsync(this.window, new Map(writable.map(t => [t.key, t.text])), [...writable, ...this.drafts.filter(t => !t.isWritable)].map(t => t.name));
+    return isKept && writable.length === this.drafts.length;
+  }
+
+  public async answerAsync(): Promise<void> {
+    const isKept = await this.copyAsync();
+    const keeps = QuittingWindows.requestsOf(this.window, "Keep").length;
+    if (!this.window.isGone && keeps > this.answered) {
+      this.answered = keeps;
+      await this.windows.answerAsync(this.window, "Keep", keeps, !isKept);
+    }
+  }
+
+  public async saveAsync(isOnDisk: (draft: DraftInAnyOrder) => boolean): Promise<void> {
+    const saves = QuittingWindows.requestsOf(this.window, "Save").length;
+    if (!this.window.isGone && saves > this.saved) {
+      await this.windows.answerAsync(this.window, "Save", saves, this.saved > 0 && !this.drafts.every(isOnDisk));
+      this.saved = saves;
+    }
+  }
+}
+
+class PersonInAnyOrder {
+  public readonly story: string[] = [];
+  public readonly wrong: Set<string> = new Set();
+  private readonly windows: QuittingWindows;
+  private readonly store: FakeDeviceFileStore;
+  private readonly pages: readonly PageInAnyOrder[];
+  private readonly named: Map<number, ReadonlySet<string>> = new Map();
+  private agreed: ReadonlySet<string> = new Set();
+  private held: number | null = null;
+
+  public constructor(windows: QuittingWindows, store: FakeDeviceFileStore, drafts: readonly string[]) {
+    let id = 0;
+    this.windows = windows;
+    this.store = store;
+    this.pages = drafts.map((t, index) => new PageInAnyOrder(windows, index === 0 ? windows.first : windows.second, [...t].map(u => new DraftInAnyOrder(++id, u === "w"))));
   }
 
   public async startAsync(isQuitNow: boolean): Promise<void> {
-    const { windows } = this;
-    windows.electron.silentKeeps.add(windows.first);
     const stopped = Promise.withResolvers<Response>();
-    windows.connection.deferred.set("desktop.stop", () => stopped.promise);
-    windows.quit();
-    await windows.answerAsync(windows.first, "Save", 1);
-    await windows.answerAsync(windows.second, "Save", 1);
-    await Condition.waitAsync(() => windows.connection.calls.includes("desktop.stop"));
-    await this.takeAsync("type");
-    if (isQuitNow) {
+    this.windows.connection.deferred.set("desktop.stop", () => stopped.promise);
+    for (const page of this.pages)
+      page.start();
+    this.windows.quit();
+    await Condition.waitAsync(() => QuittingWindows.requestsOf(this.windows.first, "Save").length > 0);
+    await this.goOnAsync();
+    if (isQuitNow)
       mock.timers.tick(2_000);
-      await this.settleAsync();
-      this.press(windows.numbers.at(-1));
-    }
     else
       stopped.resolve(Response.success("r", {}));
-    await this.settleAsync();
+    await this.goOnAsync();
   }
 
   public async takeAsync(step: string): Promise<void> {
-    if (this.windows.hasEnded)
-      return;
+    const { held } = this;
+    this.held = null;
     this.story.push(step);
-    const old = this.windows.numbers.at(-1);
-    if (step === "type")
-      this.type();
-    else if (step === "send")
-      this.send();
-    else if (step === "copy")
-      await this.copyAsync();
-    else if (step === "break")
-      this.isBroken = true;
-    else if (step === "stall") {
-      this.send();
-      mock.timers.tick(5_000);
-    }
+    if (step === "edit")
+      for (const page of this.pages)
+        page.edit();
+    else if (step === "copy" || step === "fail")
+      await this.copyAsync(step === "fail");
+    else if (step === "cancel")
+      this.windows.choose("Cancel");
+    else if (step === "close")
+      this.windows.first.close();
     else
-      await this.answerAsync();
-    await this.settleAsync();
-    if (!Object.isUndefined(old) && !this.windows.hasEnded) {
-      this.press(old);
-      await this.settleAsync();
-    }
+      this.held = this.question;
+    await this.goOnAsync();
+    if (!Object.isNull(held))
+      await this.pressAsync(held);
+    await this.goOnAsync();
   }
 
   public async finishAsync(): Promise<void> {
-    for (let round = 0; round < 10 && !this.windows.hasEnded; round++) {
-      await this.answerAsync();
-      await this.settleAsync();
-      if (!this.windows.hasEnded && !Object.isUndefined(this.windows.numbers.at(-1)))
-        this.press(this.windows.numbers.at(-1));
-      await this.settleAsync();
+    for (let round = 0; round < 20 && !this.windows.hasEnded; round++) {
+      this.story.push("finish");
+      for (const answer of this.windows.electron.dialog.pendingBoxes.splice(0))
+        answer({ response: this.windows.electron.dialog.boxes.at(-1)?.options.cancelId ?? 0, checkboxChecked: false });
+      await this.copyAsync(false);
+      await this.goOnAsync();
+      if (Object.isNull(this.question) || !await this.pressAsync(this.question))
+        this.windows.quit();
+      await this.goOnAsync();
+      mock.timers.tick(2_000);
+      await this.goOnAsync();
     }
+    if (!this.windows.hasEnded)
+      this.wrong.add("its end");
   }
 
-  private get isLast(): boolean {
-    return this.answered > 0 && this.answered === QuittingWindows.requestsOf(this.windows.first, "Keep").length;
+  private get question(): number | null {
+    return this.windows.numbers.length === 0 ? null : Math.max(...this.windows.numbers);
   }
 
-  private type(): void {
-    this.typed++;
-    if (this.isLast)
-      this.send();
-  }
-
-  private send(): void {
-    if (this.sent === this.typed)
-      return;
-    this.sent = this.typed;
-    this.windows.type(this.windows.first);
-  }
-
-  private async copyAsync(): Promise<void> {
-    this.send();
-    const { typed } = this;
-    if (typed > 0 && await this.windows.startKeepingAsync(this.windows.first, this.isBroken ? PageInAnyOrder.TOO_LONG : `Draft ${typed}`))
-      this.copied = typed;
-  }
-
-  private async answerAsync(): Promise<void> {
-    const count = QuittingWindows.requestsOf(this.windows.first, "Keep").length;
-    if (count === this.answered)
-      return;
-    await this.copyAsync();
-    this.answered = count;
-    await this.windows.answerAsync(this.windows.first, "Keep", count, this.copied !== this.typed || this.isBroken && this.typed > 0);
-  }
-
-  private press(number: number | undefined): void {
-    const isLosing = this.windows.notices.split(",").at(this.windows.numbers.indexOf(number ?? 0))?.endsWith("true") === true;
-    if (this.windows.choose("QuitNow", number)) {
+  private async pressAsync(number: number): Promise<boolean> {
+    for (const page of this.pages.filter(t => this.windows.asks(t.window, number)))
+      await page.copyAsync();
+    const isTaken = this.windows.choose("QuitNow", number);
+    if (isTaken) {
       this.story.push(`quit-now-${number}`);
-      this.agreed = isLosing ? this.typedWhenAsked.get(number ?? 0) ?? -1 : this.agreed;
+      this.agreed = this.named.get(number) ?? new Set();
     }
+    return isTaken;
   }
 
-  private async settleAsync(): Promise<void> {
-    for (let turn = 0; turn < 4; turn++)
+  private async copyAsync(isFailing: boolean): Promise<void> {
+    this.store.writeFailure = isFailing ? new Error("ENOSPC: no space left on device") : undefined;
+    for (const page of this.pages)
+      await page.answerAsync();
+    this.store.writeFailure = undefined;
+  }
+
+  private async goOnAsync(): Promise<void> {
+    for (let turn = 0; turn < 4; turn++) {
       await setImmediate();
+      for (const page of this.pages)
+        await page.saveAsync(t => this.isOnDisk(t));
+      for (const page of this.pages)
+        this.windows.showQuestion(page.window);
+    }
+    const lost = this.pages.map(t => t.drafts.filter(u => !this.isOnDisk(u)).map(u => u.name));
     for (const number of this.windows.numbers)
-      if (!this.typedWhenAsked.has(number))
-        this.typedWhenAsked.set(number, this.sent);
-    this.hasLost ||= this.windows.hasEnded && this.copied !== this.typed && this.agreed !== this.sent;
+      if (!this.named.has(number))
+        this.named.set(number, new Set(lost.flat()));
+    for (const [index, page] of this.pages.entries())
+      if (this.windows.hasEnded || page.window.isGone)
+        for (const draft of lost[index] ?? [])
+          if (!this.agreed.has(draft))
+            this.wrong.add(draft);
+  }
+
+  private isOnDisk(draft: DraftInAnyOrder): boolean {
+    const texts = Object.isNull(this.store.kept) ? [] : JsonReader.fromValue(this.store.kept).readObjectArray("texts");
+    return texts.some(t => t.readObject("text").readString("key") === draft.key && t.readObject("text").readString("text") === draft.text);
   }
 }
 
@@ -421,6 +506,71 @@ export class QuitTextsTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async asksAgainWhenADraftTheQuestionSaidIsKeptNoLongerIs(isBeforeTheAnswer: boolean): Promise<void> {
+    await QuittingWindows.runInMemoryAsync(async windows => {
+      const text = new Map([["A", "Ship it."]]);
+      windows.report(windows.first, ["1 0", "2 0"]);
+      windows.quit();
+      await windows.answerAsync(windows.first, "Save", 1);
+      await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.first, "Keep").length === 1);
+      await windows.copyAsync(windows.first, text, ["1 1", "2 0"]);
+      await windows.answerAsync(windows.first, "Keep", 1, true);
+      await Condition.waitAsync(() => windows.numbers.length === 1);
+      const promised = windows.paragraphs.includes("Draft A is kept for next time.");
+      const isTaken = !isBeforeTheAnswer && windows.choose("QuitNow", windows.numbers[0]);
+      if (isBeforeTheAnswer)
+        await windows.copyAsync(windows.first, new Map(), ["1 1", "2 0"]);
+      await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.first, "Keep").length === 2);
+      await windows.copyAsync(windows.first, new Map(), ["1 1", "2 0"]);
+      await windows.answerAsync(windows.first, "Keep", 2, true);
+      await Condition.waitAsync(() => windows.hasEnded || windows.numbers.length === 2);
+      const isOpen = !windows.hasEnded;
+      const isOldTaken = windows.choose("QuitNow", windows.numbers[0]);
+
+      Assert.areEqual(`true ${!isBeforeTheAnswer} true false`, `${promised} ${isTaken} ${isOpen} ${isOldTaken}`);
+      Assert.isTrue(windows.choose("Cancel"));
+    }, 1);
+  }
+
+  @TestMethod
+  public async asksNoWindowAgainOnceTheQuitIsCancelledAndStillAsksBeforeAnOrdinaryCloseLosesText(): Promise<void> {
+    await QuittingWindows.runInMemoryAsync(async windows => {
+      windows.electron.silentKeeps.add(windows.first);
+      windows.electron.silentKeeps.add(windows.second);
+      windows.type(windows.first);
+      windows.quit();
+      await windows.answerAsync(windows.first, "Save", 1);
+      await windows.answerAsync(windows.second, "Save", 1);
+      await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.second, "Keep").length === 1);
+      await windows.answerAsync(windows.first, "Keep", 1);
+      mock.timers.tick(2_000);
+      await Condition.waitAsync(() => windows.numbers.length > 0);
+      Assert.isTrue(windows.choose("Cancel"));
+      for (let turn = 0; turn < 10; turn++)
+        await setImmediate();
+      const asked = [windows.first, windows.second].map(t => QuittingWindows.requestsOf(t, "Keep").length).join(",");
+      for (const window of [windows.first, windows.second])
+        for (const id of QuittingWindows.requestsOf(window, "Keep"))
+          windows.answerLate(window, id);
+      await setImmediate();
+      const before = windows.numbers.length;
+      windows.first.close();
+      await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.first, "Save").length === 2);
+      mock.timers.tick(60_000);
+      for (let turn = 0; turn < 10; turn++)
+        await setImmediate();
+
+      Assert.areEqual("1,1", asked);
+      Assert.areEqual("true,false", QuittingWindows.holdsOf(windows.first));
+      Assert.isFalse(windows.first.isGone);
+      Assert.areEqual(before + 1, windows.numbers.length);
+      Assert.isTrue(windows.notices.endsWith(" true"));
+    });
+  }
+
+  @TestMethod
   public async keepsTheTextOfEveryWindowWhenThePersonQuitsNowInsteadOfWaiting(): Promise<void> {
     await QuittingWindows.runAsync(async windows => {
       windows.connection.deferred.set("desktop.stop", () => new Promise<Response>(() => undefined));
@@ -453,29 +603,28 @@ export class QuitTextsTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async losesNoTextWithoutAWordInAnyOrderOfWhatAPageAndTheDiskDo(isQuitNow: boolean): Promise<void> {
+  @TestData(true, "wr")
+  @TestData(true, "w,r")
+  @TestData(false, "wr")
+  @TestData(false, "w,w")
+  public async losesNoDraftThatTheAnsweredQuestionDidNotNameInAnyOrderOfThreeSteps(isQuitNow: boolean, drafts: string): Promise<void> {
     const wrong: string[] = [];
-    for (const steps of QuitTextsTests.ordersOf(["type", "send", "copy", "break", "stall", "answer"]).filter(t => QuitTextsTests.isBrokenOnlyBeforeAWrite(t)))
-      await QuittingWindows.runInMemoryAsync(async windows => {
-        const page = new PageInAnyOrder(windows);
-        await page.startAsync(isQuitNow);
+    const pages = drafts.split(",");
+    for (const steps of QuitTextsTests.ordersOf(["edit", "copy", "fail", "cancel", "close", "hold"], 3).filter(t => t.at(-1) !== "hold"))
+      await QuittingWindows.runInMemoryAsync(async (windows, store) => {
+        const person = new PersonInAnyOrder(windows, store, pages);
+        await person.startAsync(isQuitNow);
         for (const step of steps)
-          await page.takeAsync(step);
-        await page.finishAsync();
-        if (page.problem.length > 0)
-          wrong.push(`${steps.join(" ")}: ${page.problem} (${page.story.join(" ")})`);
-      });
+          await person.takeAsync(step);
+        await person.finishAsync();
+        if (person.wrong.size > 0)
+          wrong.push(`lost ${[...person.wrong].join(", ")} (${person.story.join(" ")})`);
+      }, pages.length);
 
     Assert.areEqual(String.empty, wrong.slice(0, 5).join("\n"));
   }
 
-  private static isBrokenOnlyBeforeAWrite(steps: readonly string[]): boolean {
-    return ["copy", "answer", undefined].includes(steps[steps.indexOf("break") + 1]);
-  }
-
-  private static ordersOf(steps: readonly string[]): readonly (readonly string[])[] {
-    return steps.length === 0 ? [[]] : steps.flatMap((t, index) => QuitTextsTests.ordersOf(steps.filter((_u, other) => other !== index)).map(u => [t, ...u]));
+  private static ordersOf(steps: readonly string[], count: number): readonly (readonly string[])[] {
+    return count === 0 ? [[]] : steps.flatMap(t => QuitTextsTests.ordersOf(steps.filter(u => u !== t), count - 1).map(u => [t, ...u]));
   }
 }

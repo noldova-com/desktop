@@ -4090,6 +4090,10 @@ export class Resources {
     return `The unsaved texts kept on the device could not be read: ${reason}`;
   }
 
+  public static formatPageDraft(report: number): string {
+    return `page ${report}`;
+  }
+
   public static formatTextKept(name: string, hasFiles: boolean): string {
     return hasFiles ? `${name} is kept for next time. Its attached files aren't kept.` : `${name} is kept for next time.`;
   }

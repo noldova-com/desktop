@@ -89,12 +89,12 @@ export class QuitFlow implements ICloseGuard {
       if (isSaved)
         await watch.whenNothingIsLostAsync();
       if (watch.isChosen)
-        return await watch.whenChosenAsync() === QuitChoice.QuitNow;
+        return await watch.whenChosenAsync() === QuitChoice.QuitNow && await this.agreeToCloseAsync(prompt, watch);
       const failures = isSaved ? [] : listFailures();
-      return isSaved || failures.length > 0 && await watch.askAsync(failures) === QuitChoice.QuitNow;
+      return isSaved || failures.length > 0 && await watch.askAsync(failures) === QuitChoice.QuitNow && await this.agreeToCloseAsync(prompt, watch);
     }
     finally {
-      watch.end();
+      this.closes.get(prompt)?.end();
       this.closes.delete(prompt);
     }
   }
@@ -134,6 +134,20 @@ export class QuitFlow implements ICloseGuard {
       this.watch.end();
       this.watch = undefined;
     }
+  }
+
+  private async agreeToCloseAsync(prompt: IQuitPrompt, answered: QuitWatch): Promise<boolean> {
+    let watch = answered;
+    while (!watch.losesOnlyWhatWasAgreed) {
+      watch.end();
+      watch = this.host.watch(prompt);
+      this.closes.set(prompt, watch);
+      watch.tellNow();
+      await Promise.race([watch.whenChosenAsync(), watch.whenNothingIsLostAsync()]);
+      if (watch.isChosen && await watch.whenChosenAsync() !== QuitChoice.QuitNow)
+        return false;
+    }
+    return true;
   }
 
   private async outlastsQuitAsync(quitting: Promise<QuitAnswer | null>, prompt: IQuitPrompt): Promise<boolean> {

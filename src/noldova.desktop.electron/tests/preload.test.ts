@@ -294,8 +294,8 @@ export class PreloadTests {
     const replies = await Promise.all([
       PreloadTests.invoke(api["answerClose"], "request", true, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]),
       PreloadTests.invoke(api["holdClose"], "request"),
-      PreloadTests.invoke(api["setUnsavedText"], true),
-      PreloadTests.invoke(api["keepTexts"], ["text"], true),
+      PreloadTests.invoke(api["setUnsavedText"], true, ["1 0"]),
+      PreloadTests.invoke(api["keepTexts"], ["text"], true, ["1 0"]),
       PreloadTests.invoke(api["readKeptTexts"], "notes"),
       PreloadTests.invoke(api["forgetKeptText"], "notes", "plan"),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
@@ -377,8 +377,8 @@ export class PreloadTests {
     Assert.areEqual(JSON.stringify([
       ["desktop:closeAnswer", "request", true, [{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]],
       ["desktop:closeHold", "request"],
-      ["desktop:setUnsavedText", true],
-      ["desktop:keepTexts", ["text"], true],
+      ["desktop:setUnsavedText", true, ["1 0"]],
+      ["desktop:keepTexts", ["text"], true, ["1 0"]],
       ["desktop:readKeptTexts", "notes"],
       ["desktop:forgetKeptText", "notes", "plan"],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],

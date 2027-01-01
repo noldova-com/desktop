@@ -11474,10 +11474,9 @@ export declare class CloseCoordinator {
   public get losesText(): boolean;
 
   /**
-   * Names what ending the page now loses, by how many times the page reported its unsaved text; `null` when nothing is lost or the
-   * person agreed to lose it.
+   * The unsaved texts that ending the page now loses and the person hasn't agreed to lose, each by its registration and edit number.
    */
-  public get unacceptedLoss(): number | null;
+  public get unacceptedLosses(): readonly string[];
 
   /**
    * Whether the page was asked for its last text and answered, or its time to answer is over.
@@ -11490,7 +11489,7 @@ export declare class CloseCoordinator {
   public get isLastTextDue(): boolean;
 
   /**
-   * The page's unsaved texts kept on the device since the newest close began; none once the page reports its unsaved text again.
+   * The page's unsaved texts kept on the device since the newest close began, each only as long as it isn't edited.
    */
   public get kept(): readonly KeptModuleText[];
 
@@ -11546,7 +11545,8 @@ export declare class CloseCoordinator {
    * `false` while the native question is open takes the question away and lets the waiting close go on.
    *
    * @param value The flag from the trusted page.
-   * @returns Whether the flag was a boolean.
+   * @param drafts The page's unsaved texts, each by its registration and edit number; without them each report names one new text.
+   * @returns Whether the flag was a boolean and the texts a list of strings.
    * @example
    * ```ts
    * import type { CloseCoordinator } from "@noldova/desktop.electron";
@@ -11556,13 +11556,14 @@ export declare class CloseCoordinator {
    * }
    * ```
    */
-  public setUnsavedText(value: unknown): boolean;
+  public setUnsavedText(value: unknown, drafts?: unknown): boolean;
 
   /**
    * Begins keeping the page's unsaved texts on the device.
    *
-   * @returns Records what is kept, and whether that is all of the page's unsaved text, once it's on the disk; it does nothing when the page
-   * reported its unsaved text again meanwhile.
+   * @param drafts All the page's unsaved texts, each by its registration and edit number, those that are kept first and in their order.
+   * @returns Records what is kept once it's on the disk, and, without `drafts`, whether that is all of the page's unsaved text; a text
+   * edited meanwhile doesn't count as kept, and nothing does once the attempt to close it began in ended.
    * @example
    * ```ts
    * import type { CloseCoordinator, KeptModuleText } from "@noldova/desktop.electron";
@@ -11574,7 +11575,7 @@ export declare class CloseCoordinator {
    * }
    * ```
    */
-  public startKeeping(): (texts: readonly KeptModuleText[], isComplete: boolean) => void;
+  public startKeeping(drafts?: unknown): (texts: readonly KeptModuleText[], isComplete: boolean) => void;
 
   /**
    * Takes one text out of {@link CloseCoordinator.kept}, because its module saved it.
@@ -11609,8 +11610,8 @@ export declare class CloseCoordinator {
   public requestAsync(kind?: CloseRequestKind): Promise<boolean>;
 
   /**
-   * Asks the page to keep its unsaved texts as they are now and to answer whether none would be lost. What it kept and reported before
-   * counts no more; without an answer in time, unsaved text it reported and didn't take back would be lost.
+   * Asks the page to keep its unsaved texts as they are now and to answer whether none would be lost. Without an
+   * answer in time, every unsaved text it reported and didn't take back would be lost.
    *
    * @param limit How long to wait, in milliseconds; the coordinator's own time limit when left out.
    * @returns A promise that settles once the page answered the newest such question or its time is over.
@@ -11627,18 +11628,18 @@ export declare class CloseCoordinator {
   public askLastTextAsync(limit?: number): Promise<void>;
 
   /**
-   * Goes on as before {@link CloseCoordinator.askLastTextAsync}, because the app doesn't end.
+   * Ends the attempt to close or quit: its questions, late answers, copies and what the person agreed to lose count no more.
    *
    * @example
    * ```ts
    * import type { CloseCoordinator } from "@noldova/desktop.electron";
    *
    * export function goOn(coordinator: CloseCoordinator): void {
-   *   coordinator.forgetLastText();
+   *   coordinator.endAttempt();
    * }
    * ```
    */
-  public forgetLastText(): void;
+  public endAttempt(): void;
 
   /**
    * Takes the window's answer to a request.
@@ -13111,6 +13112,7 @@ export declare class KeptTexts {
    * @param open The trusted window, or `null` when the sender isn't trusted.
    * @param value The texts, each as {@link KeptModuleText.toJson} writes it.
    * @param isComplete Whether they are all of the page's unsaved text; an empty list with `false` says that none of it can be kept.
+   * @param drafts All the page's unsaved texts, each by its registration and edit number, those in `value` first and in its order; `isComplete` alone counts without them.
    * @returns A promise of whether they are on the disk.
    * @example
    * ```ts
@@ -13121,7 +13123,7 @@ export declare class KeptTexts {
    * }
    * ```
    */
-  public keepAsync(open: OpenWindow | null, value: unknown, isComplete: unknown): Promise<boolean>;
+  public keepAsync(open: OpenWindow | null, value: unknown, isComplete: unknown, drafts?: unknown): Promise<boolean>;
 
   /**
    * Reads the texts kept for one module by this window, and by windows that aren't open any more. Two windows may have kept one under the same key.

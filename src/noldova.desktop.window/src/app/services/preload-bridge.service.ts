@@ -136,12 +136,12 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.holdClose(requestId);
   }
 
-  public setUnsavedTextAsync(hasUnsavedText: boolean): Promise<boolean> {
-    return this.bridge.setUnsavedText(hasUnsavedText);
+  public setUnsavedTextAsync(hasUnsavedText: boolean, drafts: readonly string[]): Promise<boolean> {
+    return this.bridge.setUnsavedText(hasUnsavedText, drafts);
   }
 
-  public keepTextsAsync(texts: readonly JsonObject[], isComplete: boolean): Promise<boolean> {
-    return this.bridge.keepTexts(texts, isComplete);
+  public keepTextsAsync(texts: readonly JsonObject[], isComplete: boolean, drafts: readonly string[]): Promise<boolean> {
+    return this.bridge.keepTexts(texts, isComplete, drafts);
   }
 
   public async readKeptTextsAsync(moduleId: string): Promise<readonly KeptText[]> {

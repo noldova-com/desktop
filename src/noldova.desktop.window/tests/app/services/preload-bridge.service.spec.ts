@@ -377,7 +377,7 @@ describe("PreloadBridgeService", () => {
     expect(requests).toEqual(["first:Close", "quit:Ask"]);
     expect(await service.answerCloseAsync("first", false, [new SaveFailure("Notes couldn't save", "The disk is full.", false)])).toBe(true);
     expect(await service.holdCloseAsync("quit")).toBe(true);
-    expect(await service.setUnsavedTextAsync(true)).toBe(true);
+    expect(await service.setUnsavedTextAsync(true, ["1 0"])).toBe(true);
     expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]]]);
   });
 
@@ -387,7 +387,7 @@ describe("PreloadBridgeService", () => {
     const kept = new KeptText("plan", "Your note “Plan”", "Ship it.", true);
     bridge.keptTexts = [kept.toJson()];
 
-    expect(await service.keepTextsAsync([{ module: "notes" }], false)).toBe(true);
+    expect(await service.keepTextsAsync([{ module: "notes" }], false, ["1 1"])).toBe(true);
     expect(await service.readKeptTextsAsync("notes")).toEqual([kept]);
     expect(await service.forgetKeptTextAsync("notes", "plan")).toBe(true);
     bridge.keptTexts = null;

@@ -19,11 +19,13 @@ import { Resources } from "../../../resources.js";
   selector: "nol-quit-dialog",
   imports: [DialogComponent, ButtonComponent],
   templateUrl: "./quit-dialog.component.html",
-  styleUrl: "./quit-dialog.component.css"
+  styleUrl: "./quit-dialog.component.css",
+  host: { "(keydown)": "refuseRepeated($event)" }
 })
 export class QuitDialogComponent {
   private readonly cancel = viewChild.required(Resources.cancelReference, { read: ElementRef<HTMLButtonElement> });
   private wasWaiting: boolean = false;
+  private readonly number: number;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly productName: string = ProductName.current;
@@ -33,11 +35,21 @@ export class QuitDialogComponent {
   protected readonly quit: QuitService = inject(QuitService);
 
   public constructor() {
+    this.number = this.quit.question()?.number ?? 0;
     afterRenderEffect(() => {
       const isWaiting = this.quit.question()?.isWaiting === true;
       if (isWaiting && !this.wasWaiting)
         this.cancel().nativeElement.focus();
       this.wasWaiting = isWaiting;
     });
+  }
+
+  protected answer(choice: QuitChoice): void {
+    this.quit.answer(choice, this.number);
+  }
+
+  protected refuseRepeated(event: KeyboardEvent): void {
+    if (event.repeat && Resources.activatingKeys.includes(event.key))
+      event.preventDefault();
   }
 }

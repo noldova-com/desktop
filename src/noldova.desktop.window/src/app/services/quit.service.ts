@@ -36,35 +36,31 @@ export class QuitService {
     return this.bridge.onQuitQuestion(t => this.show(t));
   }
 
-  public answer(choice: QuitChoice): void {
-    void this.answerAsync(choice);
+  public answer(choice: QuitChoice, number: number): void {
+    void this.answerAsync(choice, number);
   }
 
-  private async answerAsync(choice: QuitChoice): Promise<void> {
-    const number = this.question()?.number ?? 0;
+  private async answerAsync(choice: QuitChoice, number: number): Promise<void> {
     if (choice === QuitChoice.QuitNow)
       await this.unsaved.settleAsync();
     await this.bridge.answerQuitAsync(choice, number);
   }
 
   private show(question: QuitQuestion | null): void {
-    this.questionValue.set(question);
-    if (Object.isNull(question)) {
+    const isShown = !Object.isNull(this.dialog);
+    const focused = Object.isNull(question) ? String.empty : QuitService.focusOf(question);
+    if (this.question()?.number !== question?.number || this.focused !== focused) {
       this.dialog?.close();
       this.dialog = null;
-      this.hold.setAsking(false);
     }
-    else {
-      this.hold.setAsking(true);
-      const focused = this.focused;
-      this.focused = QuitService.focusOf(question);
-      if (Object.isNull(this.dialog)) {
-        this.dialog = this.dialogs.open(QuitDialogComponent, this.focused);
-        this.bridge.notifyQuitShown();
-      }
-      else if (this.focused !== focused)
-        this.dialog.overlayRef.overlayElement.querySelector<HTMLElement>(this.focused)?.focus();
-    }
+    this.focused = focused;
+    this.questionValue.set(question);
+    this.hold.setAsking(!Object.isNull(question));
+    if (Object.isNull(question) || !Object.isNull(this.dialog))
+      return;
+    this.dialog = this.dialogs.open(QuitDialogComponent, focused);
+    if (!isShown)
+      this.bridge.notifyQuitShown();
   }
 
   private static focusOf(question: QuitQuestion): string {

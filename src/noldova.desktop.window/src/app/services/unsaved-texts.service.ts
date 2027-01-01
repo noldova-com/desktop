@@ -26,6 +26,7 @@ export class UnsavedTextsService {
   private isRefused: boolean = false;
   private keeping: Promise<void> = Promise.resolve();
   private closes: number = 0;
+  private registered: number = 0;
   private hasStarted: boolean = false;
   private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -35,17 +36,16 @@ export class UnsavedTextsService {
   }
 
   public register(moduleId: string, read: (() => KeptText) | null): (isSaved: boolean) => void {
-    const text = new UnsavedText(moduleId, read);
+    const text = new UnsavedText(++this.registered, moduleId, read);
     this.texts.add(text);
     this.handed = String.empty;
-    this.report(true);
+    this.report();
     if (this.hasStarted)
       this.startTimer();
     return isSaved => {
       this.texts.delete(text);
       this.handed = String.empty;
-      if (this.texts.size === 0)
-        this.report(false);
+      this.report();
       this.rest();
       if (isSaved)
         for (const key of text.keys)
@@ -107,19 +107,20 @@ export class UnsavedTextsService {
       handing.push(text);
       payload.push({ [Resources.moduleField]: text.moduleId, [Resources.textField]: kept.toJson() });
     }
-    const handed = JSON.stringify(payload);
+    const drafts = [...handing, ...[...this.texts].filter(t => !handing.includes(t))].map(t => t.draft);
+    const handed = JSON.stringify([payload, drafts]);
     if (this.texts.size > 0 && (handed !== this.handed || (this.isRefused && triesAgain))) {
       this.handed = handed;
       this.isRefused = false;
-      this.keeping = this.handOverAsync(handed, payload, handing);
+      this.keeping = this.handOverAsync(handed, payload, handing, drafts);
     }
     return this.keeping;
   }
 
-  private async handOverAsync(handed: string, payload: readonly JsonObject[], handing: readonly UnsavedText[]): Promise<void> {
+  private async handOverAsync(handed: string, payload: readonly JsonObject[], handing: readonly UnsavedText[], drafts: readonly string[]): Promise<void> {
     for (const text of handing)
       text.isKept = false;
-    const isKept = await this.bridge.keepTextsAsync(payload, handing.length === this.texts.size).catch((error: unknown) => {
+    const isKept = await this.bridge.keepTextsAsync(payload, handing.length === this.texts.size, drafts).catch((error: unknown) => {
       this.errors.handleError(error);
       return false;
     });
@@ -133,6 +134,8 @@ export class UnsavedTextsService {
   private read(text: UnsavedText): KeptText | null {
     try {
       const kept = text.read?.() ?? null;
+      if (!Object.isNull(kept))
+        text.note(kept);
       text.hasFailed = false;
       return kept;
     }
@@ -158,8 +161,8 @@ export class UnsavedTextsService {
     this.timer = undefined;
   }
 
-  private report(hasUnsavedText: boolean): void {
-    this.bridge.setUnsavedTextAsync(hasUnsavedText).catch((error: unknown) => this.errors.handleError(error));
+  private report(): void {
+    this.bridge.setUnsavedTextAsync(this.texts.size > 0, [...this.texts].map(t => t.draft)).catch((error: unknown) => this.errors.handleError(error));
   }
 
   private forget(moduleId: string, key: string): void {

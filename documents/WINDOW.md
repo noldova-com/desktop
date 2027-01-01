@@ -1063,10 +1063,10 @@ A web view needs no layer: it is a part of the page.
   The window first reads it when the window closes, the app quits or an update saves before it restarts: once a second while the save runs, and once more when the save ends with the text still unsaved.
   From then on it goes on once a second for as long as a text is left, also after the person cancelled and for a text begun later.
   Once nothing else is left before the app ends, also by "Quit now", every window is asked one last question: its page takes no more keys or pointer, writes every unsaved text again and answers whether none would be lost.
-  Only that answer counts, so the order of what the page reported or kept before doesn't matter; a text that couldn't be written, or no answer within 5 seconds, or 3 after "Quit now", from a page that reported unsaved text and didn't take it back, means that the text would be lost.
+  Only that answer counts, so the order of what the page reported or kept before doesn't matter; a text that couldn't be written or was edited after its copy, or no answer within 5 seconds, or 3 after "Quit now", from a page that reported unsaved text and didn't take it back, means that the text would be lost.
   A page that reported none and doesn't answer doesn't hold the quit; keys pressed into a page that was already blocked can't be known.
   A page that reports something after its answer is asked again, and while text would be lost, a dialog asks whether to quit the app without it and names the window when several are open, with Cancel as the default and "Quit anyway".
-  Cancel gives each window its input and its focus back.
+  Cancel gives each window its input and its focus back and ends the attempt: no window is asked again for it, a late answer is dropped, and a later close or quit starts from nothing.
   The text goes to a plain file, so a part never passes the function for a field that takes a token, key or password.
   The main process writes the texts to `kept-texts.json` in the device folder, which only the person's account can read, and has them on the disk before it says that they are kept.
   A read of a file in the device folder that fails is tried again twice, 50 ms apart; only a missing file counts as empty, and kept texts that still can't be read are never written over.
@@ -1079,8 +1079,9 @@ A web view needs no layer: it is a part of the page.
 - Once the documents allowed it, a quit or a close that isn't done after 2 seconds tells the person why, in a dialog of the window: the app is very busy and hasn't saved everything, and they can wait, end it now or cancel.
   The dialog goes away by itself when the quit or the close goes on, which it does only while nothing would be lost.
   While it says that unsaved text is lost, the quit or the close waits for the person's answer, also once the runtime answers or is gone, and goes on by itself once the page reports its text saved or cleared; the words and the default button change with that report.
-  Each question has a number, and a change of what would be lost, also in another window of the quit, makes a new one; "Quit now" says which question it answers, and an older one is refused while something would be lost.
-  What "Quit now" agreed to is checked once more against the last question's answers, and when more would be lost, the person is asked again, with Cancel first.
+  Each question holds exactly the texts that would be lost, each by its registration and the number of its edits; a text registered without a function that reads it has no edits that the window can see.
+  A change of these, also in another window of the quit, makes a new question with a number of its own, in a new dialog with the focus on Cancel, so a press or a key that began on the old one can't answer it; an older "Quit now" is refused while something would be lost.
+  "Quit now" agrees to these texts only: when the last question's answers, or for "Close now" the window's last copy, leave any other text lost, the person is asked again.
   "Quit now" waits for nothing except the windows' last texts and then the end of the runtime and of the processes it started, 3 seconds at most, and then exits; "Close now" closes the window without what isn't saved.
   Cancel, Escape and closing the window that shows it end the quit and leave everything running; for a window's close they keep the window open.
   When that window is the last one, and the app doesn't stay without windows, its close only cancels the quit, and the window stays open.
