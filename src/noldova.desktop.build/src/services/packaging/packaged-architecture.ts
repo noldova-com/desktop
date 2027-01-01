@@ -30,6 +30,21 @@ export class PackagedArchitecture {
       throw new BuildException(Resources.formatTerminalStartInvalid(file, architecture));
   }
 
+  public static async verifySystemAsync(folder: string, platform: string): Promise<void> {
+    const expected = String(Resources.nativeKinds.get(platform));
+    let count = 0;
+    for (const file of await PackagedArchitecture.listFilesAsync(folder)) {
+      const native = await PackagedArchitecture.describeAsync(file);
+      if (Object.isNull(native))
+        continue;
+      if (native[0] !== expected)
+        throw new BuildException(Resources.formatNativeSystemWrong(file, native[0], expected, platform));
+      count++;
+    }
+    if (count === 0)
+      throw new BuildException(Resources.formatNativeFilesMissing(folder, platform));
+  }
+
   public static async verifyAsync(folder: string, architecture: string, platform: string): Promise<string> {
     if (Object.isUndefined(Resources.machCpuTypes[architecture]))
       throw new BuildException(Resources.formatNativeArchitectureUnknown(architecture, Object.keys(Resources.machCpuTypes)));

@@ -28,6 +28,7 @@ import { PackageSmoke } from "../../../src/services/commands/package-smoke.js";
 import { AppImageCopyRunnerFixture } from "../../fixtures/app-image-copy-runner.fixture.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
 import { InstalledAppFixture } from "../../fixtures/installed-app.fixture.js";
+import { PackedEngineFixture } from "../../fixtures/packed-engine.fixture.js";
 import { PausedClockFixture } from "../../fixtures/paused-clock.fixture.js";
 import { RecordingTemporaryFolderFixture } from "../../fixtures/recording-temporary-folder.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
@@ -395,6 +396,7 @@ export class PackageSmokeTests {
   public async updatesAWindowsAppThatNamesAFolderInPlaceAndLeavesAShortcutOfItsNameToAnotherProgramAsync(): Promise<void> {
     await using app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
     await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
+    await new PackageContents("1.2.3", [], [], false, PackedEngineFixture.create()).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
     await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
     await using parent = await PackageSmokeTests.createParentAsync();
     const runner = new SmokeRunnerFixture();
@@ -847,7 +849,7 @@ export class PackageSmokeTests {
     await using parent = await PackageSmokeTests.createParentAsync();
     const manifest = await readFile(path.join(app.path, "package.json"), "utf8");
     await app.writeAppFileAsync("package.json", manifest.replace("\"version\":\"1.2.3\"", "\"version\":\"0.9.0\""));
-    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)], false);
+    const contents = new PackageContents("1.2.3", [], [new PackedModule("notes", null, [], null)], false, PackedEngineFixture.create());
     const outputs: string[] = [];
     const exitCodes: number[] = [];
 
@@ -884,7 +886,7 @@ export class PackageSmokeTests {
       const runner = new SmokeRunnerFixture();
       runner.isCookieEncrypted = true;
       runner.modules = [{ id: "browser", state: "Active", cause: null }];
-      const contents = new PackageContents("1.2.3", [], [new PackedModule("browser", null, [], null)], hasWebViews);
+      const contents = new PackageContents("1.2.3", [], [new PackedModule("browser", null, [], null)], hasWebViews, PackedEngineFixture.create());
       const output = new PassThrough();
       const chunks: string[] = [];
       output.on("data", (t: Buffer) => chunks.push(t.toString()));
@@ -1972,6 +1974,7 @@ export class PackageSmokeTests {
   private static async createAppAsync(): Promise<InstalledAppFixture> {
     const app = await InstalledAppFixture.createAsync();
     await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
+    await new PackageContents("1.2.3", [], [], false, PackedEngineFixture.create()).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
     await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
     await app.writeAppFileAsync(PackageSmokeTests.APP_IMAGE, "package");
     return app;

@@ -26,6 +26,8 @@ import { ByteFile } from "../files/byte-file.ts";
 import { TextFile } from "../files/text-file.ts";
 import { ProductIcons } from "../packages/product-icons.ts";
 import { Resources } from "../../resources.ts";
+import { EngineSelection } from "./engine-selection.ts";
+import { NamedEngineInstall } from "./named-engine-install.ts";
 
 export class DevelopmentBinary {
   private readonly root: string;
@@ -53,7 +55,8 @@ export class DevelopmentBinary {
     const product = await ProductIdentity.readAsync(this.root);
     await new ProductIcons(this.root).writeAsync();
     const binary = this.locateBinary(this.output, product);
-    return await this.isPreparedAsync(await this.computeStampAsync(manifest, product), binary) ? binary : null;
+    const selection = await EngineSelection.readAsync(this.root, this.platform, this.architecture);
+    return await this.isPreparedAsync(await this.computeStampAsync(manifest, product, selection), binary) ? binary : null;
   }
 
   public async prepareAsync(report: Writable): Promise<string> {
@@ -63,11 +66,13 @@ export class DevelopmentBinary {
     const output = this.output;
     const binary = this.locateBinary(output, product);
     const icons = path.join(this.root, product.icons);
-    const stamp = await this.computeStampAsync(manifest, product);
+    const selection = await EngineSelection.readAsync(this.root, this.platform, this.architecture);
+    const stamp = await this.computeStampAsync(manifest, product, selection);
     const stampPath = path.join(output, Resources.developmentStampFile);
     if (!await this.isPreparedAsync(stamp, binary)) {
       report.write(Resources.formatDevelopmentPreparing(product.name));
-      const distribution = path.join(this.root, ...Resources.electronDistributionSegments);
+      const distribution = selection.distribution;
+      await new NamedEngineInstall(selection).runAsync(report);
       if (!existsSync(distribution))
         await this.runAsync(process.execPath, [path.join(this.root, ...Resources.electronInstallerSegments)], Resources.electronInstallTimeout);
       await DevelopmentBinary.removeAsync(output);
@@ -94,10 +99,11 @@ export class DevelopmentBinary {
     return binary;
   }
 
-  private async computeStampAsync(manifest: RootManifest, product: ProductIdentity): Promise<string> {
+  private async computeStampAsync(manifest: RootManifest, product: ProductIdentity, selection: EngineSelection): Promise<string> {
     const icons = path.join(this.root, product.icons);
     return createHash(Resources.developmentStampHash)
       .update(await TextFile.readAsync(path.join(this.root, ...Resources.electronManifestSegments)))
+      .update(selection.record)
       .update(JSON.stringify([manifest.productVersion, product, product.formatDevelopmentApplicationId(this.root), this.platform, this.architecture]))
       .update(await ByteFile.readAsync(import.meta.filename))
       .update(await readFile(path.join(icons, Resources.windowsIconFile)))

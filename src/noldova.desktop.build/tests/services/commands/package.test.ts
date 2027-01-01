@@ -29,6 +29,7 @@ import { PackageStage } from "../../../src/services/packaging/package-stage.js";
 import { NpmCommand } from "../../../src/services/toolchain/npm-command.js";
 import { InstalledAppFixture } from "../../fixtures/installed-app.fixture.js";
 import { ModuleAppFixture } from "../../fixtures/module-app.fixture.js";
+import { PackedEngineFixture } from "../../fixtures/packed-engine.fixture.js";
 import { SignedMacBuilderRunnerFixture } from "../../fixtures/signed-mac-builder-runner.fixture.js";
 import { StandInBuildFixture } from "../../fixtures/stand-in-build.fixture.js";
 import { StandInBuilderRunnerFixture } from "../../fixtures/stand-in-builder-runner.fixture.js";
@@ -657,7 +658,7 @@ export class PackageTests {
     Assert.isTrue(result.output.endsWith(Resources.formatPackagesMade(files)), result.output);
     Assert.areEqual("linux-x64,false,false,false", [report.readString("target"), String(report.readBoolean("signed")), String(report.readBoolean("checked")),
       String(report.readBoolean("started"))].join());
-    Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [], false)), JSON.stringify(await PackageContents.readAsync(layout.contents)));
+    Assert.areEqual(JSON.stringify(new PackageContents(PackageTests.PRODUCT_VERSION, [], [], false, PackedEngineFixture.create((await PackageContents.readAsync(layout.contents)).engine.version))), JSON.stringify(await PackageContents.readAsync(layout.contents)));
     Assert.areEqual(1, result.environments.length);
     Assert.areEqual("/usr/bin", result.environments[0]?.["PATH"]);
     Assert.isTrue(Object.isUndefined(result.environments[0]?.["SAMPLE_SECRET"]));

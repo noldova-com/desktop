@@ -16,7 +16,9 @@ import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { Resources } from "../../../src/resources.js";
 import { ElectronBinary } from "../../../src/services/desktop/electron-binary.js";
+import { NamedEngineInstall } from "../../../src/services/desktop/named-engine-install.js";
 import { DevelopmentFolderFixture } from "../../fixtures/development-folder.fixture.js";
+import { NamedEngineFixture } from "../../fixtures/named-engine.fixture.js";
 import { PausedTimersFixture } from "../../fixtures/paused-timers.fixture.js";
 import { ScriptedRunnerFixture } from "../../fixtures/scripted-runner.fixture.js";
 
@@ -116,6 +118,20 @@ export class ElectronBinaryTests {
 
     Assert.areEqual(Resources.formatDownloadNotRetried(Resources.electronSubject, Resources.electronStillMissing), error.message);
     Assert.areEqual(1, runner.captured.length);
+  }
+
+  @TestMethod
+  public async takesTheElectronThatTheAppNamesAndLeavesElectronsPackageAloneAsync(): Promise<void> {
+    await using engine = await NamedEngineFixture.createAsync();
+    const selection = await engine.selectAsync();
+    await new NamedEngineInstall(selection, engine.download).runAsync(new PassThrough());
+    await engine.writeAsync({ "node_modules/electron/install.js": String.empty });
+    const runner = new ScriptedRunnerFixture();
+
+    await new ElectronBinary(engine.path, runner, "x64", {}, "linux").installAsync(new PassThrough());
+
+    Assert.areEqual(0, runner.captured.length);
+    Assert.areEqual(1, engine.requests.length);
   }
 
   private static async installElectronAsync(folder: DevelopmentFolderFixture): Promise<void> {

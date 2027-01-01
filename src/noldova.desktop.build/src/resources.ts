@@ -733,6 +733,7 @@ export class Resources {
   public static readonly elfMachineOffset: number = 18;
   public static readonly elfMachines: Readonly<Record<string, number>> = { arm64: 183, x64: 62 };
   public static readonly elfKind: string = "ELF";
+  public static readonly nativeKinds: ReadonlyMap<string, string> = new Map([["macos", Resources.machKind], ["windows", Resources.peKind], ["linux", Resources.elfKind]]);
   public static readonly elf32BitFile: string = "a 32-bit ELF file";
   public static readonly elfBigEndianFile: string = "a big-endian ELF file";
   public static readonly packagedBuildCommandLineName: string = "../build-command-line";
@@ -1478,6 +1479,33 @@ export class Resources {
   public static readonly electronMacHelperPrefix: string = "Electron Helper";
   public static readonly electronSubject: string = "Electron's binary";
   public static readonly electronInstalling: string = "Installing Electron's binary...\n";
+  public static readonly electronManifestModule: string = "electron/package.json";
+  public static readonly engineField: string = "electron";
+  public static readonly engineVersionField: string = "version";
+  public static readonly engineUrlField: string = "url";
+  public static readonly engineChecksumsField: string = "checksums";
+  public static readonly engineFields: readonly string[] = [Resources.engineVersionField, Resources.engineUrlField, Resources.engineChecksumsField];
+  public static readonly engineVersionToken: string = "{version}";
+  public static readonly engineTargetToken: string = "{target}";
+  public static readonly engineUrlTokenPattern: RegExp = /\{[^{}]*\}/gu;
+  public static readonly engineUrlRefusedPattern: RegExp = /[\s{}]/u;
+  public static readonly engineVersionPattern: RegExp = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-[0-9a-z-]+(?:\.[0-9a-z-]+)*)?(?:\+[0-9a-z-]+(?:\.[0-9a-z-]+)*)?$/iu;
+  public static readonly engineEntryInvalid: string = "The root package.json's desktop.electron must be an object with a version, a url and checksums.";
+  public static readonly engineVersionExpected: string = "one exact version, such as 1.2.3 or 1.2.3+build, without a range or a leading v";
+  public static readonly engineUrlExpected: string = "an https address without spaces, a user name or a password";
+  public static readonly engineUrlTokensExpected: string = "an address with both {version} and {target} in it, or with neither, and with no other name in braces";
+  public static readonly engineOneChecksumExpected: string = "one target's checksum, since the url names one file";
+  public static readonly engineRedirectLimit: number = 5;
+  public static readonly engineSizeLimit: number = 1_000_000_000;
+  public static readonly engineUnpackerPackage: string = "@electron-internal/extract-zip";
+  public static readonly engineUnpackField: string = "extract";
+  public static readonly engineUnpackerMissing: string = "Electron's package brings no program that unpacks an Electron, so the one named in desktop.electron cannot be installed.";
+  public static readonly namedEnginesSegments: readonly string[] = [Resources.buildFolder, "electron"];
+  public static readonly namedEngineRecordFile: string = "electron.json";
+  public static readonly namedEngineArchiveFile: string = "electron.zip";
+  public static readonly namedEngineTemporaryPrefix: string = ".new-";
+  public static readonly namedEngineChecksumLength: number = 16;
+  public static readonly namedEngineMovePauses: readonly number[] = [100, 400, 1_600, 0];
   public static readonly electronStillMissing: string = "it reported success, but the binary is still missing";
   public static readonly windowsIconGroup: number = 1;
   public static readonly macIconExtension: string = ".icns";
@@ -2441,6 +2469,9 @@ export class Resources {
   public static readonly packageContentsUnpackedField: "unpackedFiles" = "unpackedFiles";
   public static readonly packageContentsModulesField: "modules" = "modules";
   public static readonly packageContentsWebViewsField: "hasWebViews" = "hasWebViews";
+  public static readonly packageContentsEngineField: string = "engine";
+  public static readonly packedEngineVersionField: string = "version";
+  public static readonly packedEngineLicensesField: string = "licenses";
   public static readonly packedModuleIdField: "id" = "id";
   public static readonly packedModulePlatformsField: "platforms" = "platforms";
   public static readonly packedModuleDependenciesField: "dependencies" = "dependencies";
@@ -2685,6 +2716,90 @@ export class Resources {
 
   public static formatEngineLicenseMissing(file: string): string {
     return `${file} is missing or empty, so the package would ship without a license text of Electron or Chromium.`;
+  }
+
+  public static formatEngineLicenseDiffers(file: string): string {
+    return `${file} isn't the license text that came with the Electron in the package.`;
+  }
+
+  public static formatEngineFieldInvalid(field: string, expected: string): string {
+    return `The root ${Resources.packageManifestFileName}'s ${Resources.formatFieldPath(Resources.manifestDesktopField, Resources.engineField, field)} must be ${expected}.`;
+  }
+
+  public static formatEngineFieldUnknown(field: string, known: readonly string[]): string {
+    return `The root ${Resources.packageManifestFileName}'s desktop.electron holds ${field}, which it has no use for; it takes ${known.join(Resources.listSeparator)}.`;
+  }
+
+  public static formatEngineChecksumsExpected(targets: readonly string[]): string {
+    return `an object with a SHA-256 of 64 small hex digits for at least one of ${targets.join(Resources.listSeparator)}, and nothing else`;
+  }
+
+  public static formatEngineTargetMissing(target: string, named: readonly string[]): string {
+    return `desktop.electron has no checksum for ${target}, only for ${named.join(Resources.listSeparator)}, so the app can't be built for it.`;
+  }
+
+  public static formatEngineMajorDiffers(version: string, pinned: string): string {
+    return `desktop.electron names Electron ${version}, but Noldova Desktop needs the major version of Electron ${pinned}.`;
+  }
+
+  public static formatNamedEngineFolder(version: string, target: string, checksum: string): string {
+    return `${version}-${target}-${checksum.slice(0, Resources.namedEngineChecksumLength)}`;
+  }
+
+  public static formatNamedEngineRecordWrong(folder: string): string {
+    return `${folder} doesn't hold the record of the Electron that desktop.electron names. Move the folder away, then build again.`;
+  }
+
+  public static formatNamedEngineInstalling(version: string, target: string): string {
+    return `Installing Electron ${version} for ${target}, as desktop.electron names it...\n`;
+  }
+
+  public static formatNamedEngineVersionWrong(expected: string, found: string): string {
+    return `The downloaded Electron calls itself ${found.length === 0 ? "nothing" : found}, not ${expected}, as desktop.electron names it.`;
+  }
+
+  public static formatNamedEngineHeld(folder: string): string {
+    return `The downloaded Electron couldn't get its place at ${folder}, since another program holds its files.`;
+  }
+
+  public static formatEngineSubject(address: string): string {
+    return `Electron from ${address}`;
+  }
+
+  public static formatEngineStatus(address: string, status: number): string {
+    return `${address} answered with HTTP status ${status}, so the Electron that desktop.electron names can't be had there.`;
+  }
+
+  public static formatEngineChecksumWrong(address: string, expected: string, found: string): string {
+    return `The file from ${address} has the SHA-256 ${found}, not ${expected}, as desktop.electron names it. Nothing was unpacked.`;
+  }
+
+  public static formatEngineRedirectRefused(address: string): string {
+    return `${address} leads on to an address that isn't plain https, so nothing was downloaded.`;
+  }
+
+  public static formatEngineRedirectsTooMany(address: string, limit: number): string {
+    return `${address} leads on more than ${limit} times, so nothing was downloaded.`;
+  }
+
+  public static formatEngineTooLarge(address: string, limit: number): string {
+    return `The file from ${address} is larger than ${limit} bytes, so it was left.`;
+  }
+
+  public static formatEngineUnpackFailed(error: unknown): string {
+    return `The downloaded Electron couldn't be unpacked: ${String(error)}`;
+  }
+
+  public static formatEngineLinkOutside(link: string): string {
+    return `The downloaded Electron holds ${link}, a link that leads to nothing inside it.`;
+  }
+
+  public static formatNativeSystemWrong(file: string, kind: string, expected: string, platform: string): string {
+    return `${file} is a ${kind} file, while every program for ${platform} is a ${expected} file, so this Electron is for another system.`;
+  }
+
+  public static formatNativeFilesMissing(folder: string, platform: string): string {
+    return `${folder} holds no program for ${platform}.`;
   }
 
   public static formatElectronReasonsLeft(file: string): string {

@@ -15,6 +15,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { EngineLicenses } from "../../../src/services/packaging/engine-licenses.js";
+import { PackedEngineFixture } from "../../fixtures/packed-engine.fixture.js";
+import { SourceTreeFixture } from "../../fixtures/source-tree.fixture.js";
 
 @TestClass
 export class EngineLicensesTests {
@@ -27,15 +29,28 @@ export class EngineLicensesTests {
         const licenses = path.join(unpacked, ...segments, "licenses");
         await FolderCreation.createAsync(licenses);
         await writeFile(path.join(licenses, "LICENSE.electron.txt"), "license");
-        await writeFile(path.join(licenses, "LICENSES.chromium.html"), "licenses");
+        await writeFile(path.join(licenses, "LICENSES.chromium.html"), "license");
 
         Assert.areEqual("The package holds the license texts of Electron and Chromium.",
-          await EngineLicenses.verifyPackagedAsync(EngineLicenses.resourcesOf(unpacked, platform, "Sample App")));
+          await EngineLicenses.verifyPackagedAsync(EngineLicenses.resourcesOf(unpacked, platform, "Sample App"), PackedEngineFixture.create().licenses));
       }
     }
     finally {
       await rm(folder, { recursive: true, force: true });
     }
+  }
+
+  @TestMethod
+  public async refusesAnotherPairOfLicenseTextsThanTheElectronBroughtAsync(): Promise<void> {
+    await using tree = await SourceTreeFixture.createAsync({
+      "dist/LICENSE": "license", "dist/LICENSES.chromium.html": "license", "resources/licenses/LICENSE.electron.txt": "another", "resources/licenses/LICENSES.chromium.html": "another"
+    });
+    const checksums = await EngineLicenses.readChecksumsAsync(path.join(tree.path, "dist"));
+
+    const error = await Assert.throwsAsync(() => EngineLicenses.verifyPackagedAsync(path.join(tree.path, "resources"), checksums), BuildException);
+
+    Assert.areEqual(JSON.stringify([...PackedEngineFixture.create().licenses]), JSON.stringify([...checksums]));
+    Assert.areEqual(`${path.join(tree.path, "resources", "licenses", "LICENSE.electron.txt")} isn't the license text that came with the Electron in the package.`, error.message);
   }
 
   @TestMethod
@@ -45,7 +60,7 @@ export class EngineLicensesTests {
       const file = path.join(folder, "licenses", "LICENSE.electron.txt");
       await mkdir(file, { recursive: true });
 
-      const error = await Assert.throwsAsync(() => EngineLicenses.verifyPackagedAsync(folder), BuildException);
+      const error = await Assert.throwsAsync(() => EngineLicenses.verifyPackagedAsync(folder, PackedEngineFixture.create().licenses), BuildException);
 
       Assert.areEqual(`${file} is missing or empty, so the package would ship without a license text of Electron or Chromium.`, error.message);
     }

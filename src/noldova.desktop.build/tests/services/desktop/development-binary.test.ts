@@ -18,6 +18,7 @@ import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
 import { ProcessResult } from "../../../src/models/processes/process-result.js";
 import { DevelopmentBinary } from "../../../src/services/desktop/development-binary.js";
+import { EngineSelection } from "../../../src/services/desktop/engine-selection.js";
 import { BrieflyHeldFileFixture } from "../../fixtures/briefly-held-file.fixture.js";
 import { DevelopmentFolderFixture } from "../../fixtures/development-folder.fixture.js";
 import { HeldFileFixture } from "../../fixtures/held-file.fixture.js";
@@ -49,6 +50,35 @@ export class DevelopmentBinaryTests {
     Assert.areEqual(first, removed);
     Assert.areEqual(expected, await readFile(path.join(folder.output, "path.txt"), "utf8"));
     Assert.areEqual(folder.output, binary.output);
+  }
+
+  @TestMethod
+  public async preparesAnotherBinaryWheneverTheAppNamesAnotherElectronAsync(): Promise<void> {
+    await using folder = await DevelopmentFolderFixture.createAsync();
+    await folder.writeLinuxDistributionAsync();
+    const binary = new DevelopmentBinary(folder.path, new ScriptedRunnerFixture(), "linux", "x64");
+    const nameAsync = async (checksum: string | null): Promise<void> => {
+      const electron = Object.isNull(checksum) ? {} : { electron: { version: "44.9.1+sample", url: "https://example.com/{version}/{target}.zip", checksums: { "linux-x64": checksum } } };
+      await folder.writeAsync(["package.json"], JSON.stringify({
+        name: "sample-app", version: "1.2.3", desktop: { protocolVersion: 1, modules: [], product: DevelopmentFolderFixture.PRODUCT, ...electron }
+      }));
+      if (Object.isNull(checksum))
+        return;
+      const selection = await EngineSelection.readAsync(folder.path, "linux", "x64");
+      const segments = path.relative(folder.path, selection.location).split(path.sep);
+      await folder.writeAsync([...segments, "dist", "electron"], checksum);
+      await folder.writeAsync([...segments, "electron.json"], selection.record);
+    };
+    const seen: string[] = [];
+    for (const checksum of [null, "a".repeat(64), "b".repeat(64), null]) {
+      await nameAsync(checksum);
+      const before = await binary.findPreparedAsync();
+      await DevelopmentBinaryTests.prepareAsync(binary);
+      seen.push(`${String(Object.isNull(before))} ${(await readFile(path.join(folder.output, "sample-app"), "utf8")).slice(0, 8)}`);
+      Assert.isFalse(Object.isNull(await binary.findPreparedAsync()));
+    }
+
+    Assert.areEqual("true electron|true aaaaaaaa|true bbbbbbbb|true electron", seen.join("|"));
   }
 
   @TestMethod

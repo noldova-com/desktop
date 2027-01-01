@@ -68,7 +68,7 @@ export class BuildCommandLine {
         const root = this.folder;
         const angular = new AngularProject(root, runner, new NpmCommand(runner, this.environment));
         const build = new Build(new PackageBuild(root, runner, this.environment, this.platform, this.architecture), new ModuleCatalog(root), new ModuleArtifacts(root),
-          new ProductFile(root), new GalleryFile(root), angular, new ElectronBinary(root, runner, this.architecture, this.environment), this.output);
+          new ProductFile(root), new GalleryFile(root), angular, new ElectronBinary(root, runner, this.architecture, this.environment, this.platform), this.output);
         return build.runAsync(rest);
       }
       case Resources.startCommand: {

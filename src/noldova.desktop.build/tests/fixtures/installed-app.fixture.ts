@@ -137,8 +137,8 @@ export class InstalledAppFixture implements AsyncDisposable {
 
   public async writeEngineAsync(): Promise<void> {
     await this.writeAppFileAsync("node_modules/electron/dist/electron", String.empty);
-    await this.writeAppFileAsync("node_modules/electron/dist/LICENSE", "Electron's license");
-    await this.writeAppFileAsync("node_modules/electron/dist/LICENSES.chromium.html", "Chromium's licenses");
+    await this.writeAppFileAsync("node_modules/electron/dist/LICENSE", "license");
+    await this.writeAppFileAsync("node_modules/electron/dist/LICENSES.chromium.html", "license");
   }
 
   public async removeArchiveAsync(name: string): Promise<void> {

@@ -21,6 +21,8 @@ import { RootManifest } from "../../models/packages/root-manifest.ts";
 import { ProductIcons } from "../packages/product-icons.ts";
 import { UpdateFeed } from "../packages/update-feed.ts";
 import { ElectronDistribution } from "../packaging/electron-distribution.ts";
+import { EngineSelection } from "../desktop/engine-selection.ts";
+import { NamedEngineInstall } from "../desktop/named-engine-install.ts";
 import { EngineLicenses } from "../packaging/engine-licenses.ts";
 import type { IPackageSigning } from "../../interfaces/i-package-signing.ts";
 import { LinuxSigning } from "../packaging/linux-signing.ts";
@@ -30,6 +32,7 @@ import { NativeBinaries } from "../packaging/native-binaries.ts";
 import { PackageConfiguration } from "../packaging/package-configuration.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
 import { PackageContents } from "../../models/packaging/package-contents.ts";
+import { PackedEngine } from "../../models/packaging/packed-engine.ts";
 import { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
 import { PackedModule } from "../../models/packaging/packed-module.ts";
@@ -96,10 +99,13 @@ export class Package {
       const version = (await RootManifest.readAsync(this.root)).productVersion;
       const signing = options.length === 0 ? null : this.createSigning(target, layout, credentials, product, version);
       await new ProductIcons(this.root).writeAsync();
-      const electron = new ElectronDistribution(this.root, layout.electron);
+      const selection = await EngineSelection.readAsync(this.root, this.platform, this.architecture);
+      await new NamedEngineInstall(selection).runAsync(this.output);
+      const engine = new PackedEngine(await selection.readVersionAsync(), await EngineLicenses.readChecksumsAsync(selection.distribution));
+      const electron = new ElectronDistribution(selection, layout.electron);
       const hasWebViews = await new ModuleCatalog(this.root).hasWebViewsAsync(fixtures);
       const permissions = await new ModuleCatalog(this.root).listWebViewPermissionsAsync(fixtures);
-      const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, await electron.readVersionAsync(),
+      const configuration = new PackageConfiguration(this.root, product, version, target, this.stage.folder, layout.output, electron.folder, engine.version,
         !Object.isNull(signing), signing?.windowsPublisher ?? null, hasWebViews, metadata, permissions);
       await configuration.writeAsync(layout.configuration);
       const sourcePages = await this.stage.stageAsync(target, this.output, updateFeed, signing?.windowsPublisher ?? null, signing?.updateKeys, fixtures);
@@ -114,9 +120,9 @@ export class Package {
         if (!Object.isNull(signing) && target.platform === Resources.macosTarget)
           this.runner.start(Resources.macPackagingLimit);
         await signing?.prepareAsync();
-        await this.buildAsync(target, layout, configuration, signing, product, sourcePages, fixtures);
+        await this.buildAsync(target, layout, configuration, signing, product, sourcePages, fixtures, engine);
         const modules = (await new ModuleCatalog(this.root).listBuildAsync(false, [], fixtures)).map(t => PackedModule.fromDeclaration(t));
-        await new PackageContents(version, patterns, modules, hasWebViews).writeAsync(layout.contents);
+        await new PackageContents(version, patterns, modules, hasWebViews, engine).writeAsync(layout.contents);
       }
       finally {
         this.runner.stop();
@@ -144,7 +150,7 @@ export class Package {
   }
 
   private async buildAsync(target: PackageTarget, layout: PackageLayout, configuration: PackageConfiguration, signing: IPackageSigning | null, product: ProductIdentity,
-    sourcePages: readonly string[], fixtures: readonly string[]): Promise<void> {
+    sourcePages: readonly string[], fixtures: readonly string[], engine: PackedEngine): Promise<void> {
     await FolderCreation.createAsync(layout.toolCache);
     await writeFile(path.join(layout.toolCache, Resources.packageManifestFileName), Resources.commonJsScope);
     const exitCode = await this.runBuilderAsync(target, [Package.BUILDER, layout.configuration, ...Object.isNull(product.installFolder) ? [] : [product.installFolder]],
@@ -163,7 +169,7 @@ export class Package {
     for (const folder of (await readdir(layout.output, { withFileTypes: true })).filter(t => t.isDirectory() && !t.name.startsWith(Resources.hiddenEntryPrefix))) {
       const unpacked = path.join(layout.output, folder.name);
       this.output.write(Resources.formatOutputLine(await PackagedArchitecture.verifyAsync(unpacked, target.architecture, target.platform)));
-      this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(EngineLicenses.resourcesOf(unpacked, target.platform, product.name))));
+      this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(EngineLicenses.resourcesOf(unpacked, target.platform, product.name), engine.licenses)));
     }
     if (target.platform === Resources.macosTarget)
       for (const archive of files.filter(t => path.extname(t) === Resources.zipExtension))

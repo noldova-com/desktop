@@ -11,37 +11,24 @@ import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { ExceptionOptions } from "@noldova/context.exceptions";
-import { JsonReader } from "@noldova/context.json";
 
 import { BuildException } from "../../exceptions/build.exception.ts";
 import { EngineLicenses } from "./engine-licenses.ts";
-import { TextFile } from "../files/text-file.ts";
+import type { EngineSelection } from "../desktop/engine-selection.ts";
 import { Resources } from "../../resources.ts";
 
 export class ElectronDistribution {
-  private readonly root: string;
+  private readonly selection: EngineSelection;
 
   public readonly folder: string;
 
-  public constructor(root: string, folder: string) {
-    this.root = root;
+  public constructor(selection: EngineSelection, folder: string) {
+    this.selection = selection;
     this.folder = folder;
   }
 
-  public async readVersionAsync(): Promise<string> {
-    const manifest = path.join(this.root, ...Resources.electronPackageSegments, Resources.packageManifestFileName);
-    const text = await TextFile.readAsync(manifest);
-    try {
-      return JsonReader.parse(text).readString(Resources.manifestVersionField);
-    }
-    catch (error) {
-      throw new BuildException(Resources.formatElectronVersionMissing(manifest), new ExceptionOptions(error));
-    }
-  }
-
   public async copyAsync(): Promise<void> {
-    const source = path.join(this.root, ...Resources.electronPackageSegments, Resources.electronDistributionFolder);
+    const source = this.selection.distribution;
     const version = path.join(source, Resources.electronVersionFile);
     await EngineLicenses.verifySourceAsync(source);
     await rm(this.folder, { recursive: true, force: true });

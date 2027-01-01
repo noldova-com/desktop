@@ -20,6 +20,7 @@ import { ReleaseInstall } from "../../../src/services/commands/release-install.j
 import { PackageLayout } from "../../../src/services/packaging/package-layout.js";
 import { CommandRunFixture } from "../../fixtures/command-run.fixture.js";
 import { InstalledAppFixture } from "../../fixtures/installed-app.fixture.js";
+import { PackedEngineFixture } from "../../fixtures/packed-engine.fixture.js";
 import { RecordingTemporaryFolderFixture } from "../../fixtures/recording-temporary-folder.fixture.js";
 import { SmokeRunnerFixture } from "../../fixtures/smoke-runner.fixture.js";
 
@@ -115,7 +116,7 @@ export class ReleaseInstallTests {
   }
 
   private static async writeContentsAsync(app: InstalledAppFixture): Promise<void> {
-    await new PackageContents(ReleaseInstallTests.VERSION, [], [], false).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
+    await new PackageContents(ReleaseInstallTests.VERSION, [], [], false, PackedEngineFixture.create()).writeAsync(await app.writeAppFileAsync(`_build/package/${Resources.packageContentsFile}`, String.empty));
   }
 
   private static async runAsync(app: InstalledAppFixture, platform: string, runner: SmokeRunnerFixture = new SmokeRunnerFixture(), installArguments: readonly string[] = []):

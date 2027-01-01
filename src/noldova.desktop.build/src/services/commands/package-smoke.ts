@@ -43,7 +43,7 @@ import { SmokeCopyEnding } from "../packaging/smoke-copy-ending.ts";
 import { SandboxValidator } from "../desktop/sandbox.validator.ts";
 import { UserNamespaces } from "../desktop/user-namespaces.ts";
 import { ModuleCatalog } from "../modules/module-catalog.ts";
-import type { PackageContents } from "../../models/packaging/package-contents.ts";
+import { PackageContents } from "../../models/packaging/package-contents.ts";
 import type { PackedModule } from "../../models/packaging/packed-module.ts";
 import { PackageMetadata } from "../../models/packaging/package-metadata.ts";
 import { PackageReport } from "../../models/packaging/package-report.ts";
@@ -170,6 +170,7 @@ export class PackageSmoke {
     const publisher = this.environment[Resources.windowsPublisherVariable] ?? String.empty;
     delete this.environment[Resources.windowsPublisherVariable];
     const version = this.contents?.version ?? (await RootManifest.readAsync(this.root)).productVersion;
+    const contents = this.contents ?? await PackageContents.readAsync(new PackageLayout(this.root).contents);
     const product = await ProductIdentity.readAsync(this.root);
     const target = running.withInstallFolder(product.installFolder);
     if (this.isMacInstaller && (target.platform !== Resources.macosTarget || !target.isFoldered))
@@ -198,7 +199,7 @@ export class PackageSmoke {
     this.output.write(Resources.formatOutputLine(await PackagedPublisherCheck.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile), publisher.length === 0 ? null : publisher)));
     this.output.write(Resources.formatOutputLine(await (Object.isNull(this.contents) ? PackagedUnpackedFiles.verifyAsync(installed.resources, new PackageLayout(this.root).configuration)
       : PackagedUnpackedFiles.verifyListAsync(installed.resources, this.contents.unpackedFiles))));
-    this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(installed.resources)));
+    this.output.write(Resources.formatOutputLine(await EngineLicenses.verifyPackagedAsync(installed.resources, contents.engine.licenses)));
     this.output.write(Resources.formatOutputLine(await PackagedBundles.verifyAsync(path.join(installed.resources, Resources.packagedArchiveFile))));
     if (!Object.isNull(installed.command))
       await this.requireOnPathAsync(userPath, installed.command, Resources.smokePathHoldsIntro);
