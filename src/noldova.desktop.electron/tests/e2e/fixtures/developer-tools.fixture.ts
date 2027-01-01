@@ -248,10 +248,12 @@ export class DeveloperToolsFixture {
   }
 
   public async readLayoutAsync(): Promise<readonly number[]> {
-    const left = (await this.readBoxAsync())?.x ?? 0;
-    const [width, height, ...tabs] = await this.findAsync(`[document.documentElement.clientWidth, document.documentElement.clientHeight,
-      ...["tab-elements", "tab-console", "tab-sources"].map(t => all(document).find(u => u.id === t).getBoundingClientRect().left)]`) as readonly number[];
-    return [width ?? 0, height ?? 0, ...tabs.map(t => Math.round(t + left))];
+    let layout: readonly number[] = [];
+    await expect.poll(async () => {
+      layout = await this.sampleLayoutAsync();
+      return layout.length;
+    }, "the Elements, Console and Sources tabs are all there").toBe(5);
+    return layout;
   }
 
   public dockAsync(view: string, dock: string): Promise<boolean> {
@@ -320,6 +322,13 @@ export class DeveloperToolsFixture {
       return (await tools?.capturePage())?.toPNG().toString("base64") ?? "";
     }, DeveloperToolsFixture.SCHEME);
     return Buffer.from(image, "base64");
+  }
+
+  private async sampleLayoutAsync(): Promise<readonly number[]> {
+    const left = (await this.readBoxAsync())?.x ?? 0;
+    const [width, height, ...tabs] = await this.findAsync(`[document.documentElement.clientWidth, document.documentElement.clientHeight,
+      ...["tab-elements", "tab-console", "tab-sources"].flatMap(t => all(document).find(u => u.id === t)?.getBoundingClientRect().left ?? [])]`) as readonly number[];
+    return [width ?? 0, height ?? 0, ...tabs.map(t => Math.round(t + left))];
   }
 
   private findAsync(expression: string): Promise<unknown> {
