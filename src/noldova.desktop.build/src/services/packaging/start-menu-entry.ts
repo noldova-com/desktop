@@ -199,7 +199,7 @@ export class StartMenuEntry {
   }
 
   private async removeStartingAsync(shortcut: string, program: string): Promise<boolean> {
-    if (!existsSync(shortcut))
+    if (!existsSync(shortcut) || !StartMenuEntry.sameTarget(await this.readTargetAsync(shortcut), program))
       return false;
     const result = await this.runAsync(Resources.shortcutRemoveScript,
       { [Resources.removedShortcutVariable]: shortcut, [Resources.expectedTargetVariable]: program });

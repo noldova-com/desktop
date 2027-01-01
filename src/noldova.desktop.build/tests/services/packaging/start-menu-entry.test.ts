@@ -19,6 +19,7 @@ import { StartMenuEntry } from "../../../src/services/packaging/start-menu-entry
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { HeldShortcutRunnerFixture } from "../../fixtures/held-shortcut-runner.fixture.js";
 import { PlatformFixture } from "../../fixtures/platform.fixture.js";
+import { ReadShortcutRunnerFixture } from "../../fixtures/read-shortcut-runner.fixture.js";
 import { SmokeRunnerFixture } from "../../fixtures/smoke-runner.fixture.js";
 
 @TestClass
@@ -41,22 +42,25 @@ export class StartMenuEntryTests {
       await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);
       Assert.areEqual(0, (await StartMenuEntryTests.listAsync(folder)).length);
       await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);
-      Assert.areEqual(2, runner.captured.length);
+      Assert.areEqual(3, runner.captured.length);
     });
   }
 
   @TestMethod
-  public async leavesAnUnreadableTestShortcutInPlaceAsync(): Promise<void> {
+  @TestData("NOLDOVA_DESKTOP_SHORTCUT", "read")
+  @TestData("NOLDOVA_DESKTOP_SHORTCUT_REMOVED", "checked and removed")
+  public async leavesATestShortcutThatCannotBeReadOrRemovedAsync(variable: string, step: string): Promise<void> {
     await StartMenuEntryTests.withFolderAsync(async folder => {
       const shortcut = path.join(StartMenuEntryTests.locatePrograms(folder), "Sample App.lnk");
       const program = path.join(folder, "Sample App.exe");
       const runner = new SmokeRunnerFixture();
-      runner.answer = () => new ProcessResult(1, String.empty, "no shell");
+      runner.answer = (_name, _arguments, environment) => Object.isUndefined(environment?.[variable]) ? null : new ProcessResult(1, String.empty, "no shell");
+      await writeFile(shortcut, program);
 
       const error = await Assert.throwsAsync(() => StartMenuEntry.removeTestShortcutAsync(runner, { APPDATA: path.join(folder, "roaming") }, folder, program), BuildException);
 
-      Assert.areEqual(`${shortcut} could not be checked and removed: powershell.exe exited with 1:\nno shell`, error.message);
-      Assert.areEqual("shortcut", await readFile(shortcut, "utf8"));
+      Assert.areEqual(`${shortcut} could not be ${step}: powershell.exe exited with 1:\nno shell`, error.message);
+      Assert.areEqual(program, await readFile(shortcut, "utf8"));
     });
   }
 
@@ -73,13 +77,12 @@ export class StartMenuEntryTests {
   public async holdsAShortcutInItsPlaceFromTheCheckToItsRemovalAsync(file: string, target: string, isStopped: boolean): Promise<void> {
     await StartMenuEntryTests.withFolderAsync(async folder => {
       const shortcut = path.join(StartMenuEntryTests.locatePrograms(folder), file);
-      const runner = new HeldShortcutRunnerFixture(shortcut, path.join(folder, "attempts.txt"), isStopped);
+      const isEarlier = file.includes("\\");
+      const own = isEarlier ? "\\\\offline.invalid\\apps\\Sample App.exe" : StartMenuEntryTests.PROGRAM;
+      const runner = new HeldShortcutRunnerFixture(shortcut, path.join(folder, "attempts.txt"), isStopped, target);
       await mkdir(path.dirname(shortcut), { recursive: true });
       await rm(shortcut, { force: true });
-      await runner.createAsync(target, folder);
-      const placed = await stat(shortcut, { bigint: true });
-      const isMadeUp = !target.startsWith("C:\\Other");
-      const isEarlier = file.includes("\\");
+      await runner.createAsync(shortcut, own, folder);
       const removeAsync = async (): Promise<void> => {
         if (isEarlier)
           await new StartMenuEntry(runner, process.env, path.join(folder, "roaming"), "Sample App", "Sample Makers", folder, StartMenuEntryTests.PROGRAM)
@@ -94,9 +97,38 @@ export class StartMenuEntryTests {
 
       Assert.areEqual(isStopped, message.startsWith(`${shortcut} could not be checked and removed: powershell.exe exited with 9:`), message);
       Assert.areEqual("write refused,move refused,delete refused", (await readFile(path.join(folder, "attempts.txt"), "utf8")).trim().split(/\r?\n/u).join());
-      Assert.areEqual(isStopped || !isMadeUp, existsSync(shortcut));
+      Assert.areEqual(isStopped || target !== own, existsSync(shortcut));
       if (existsSync(shortcut))
-        Assert.areEqual(placed.ino, (await stat(shortcut, { bigint: true })).ino);
+        Assert.areEqual(runner.placed, (await stat(shortcut, { bigint: true })).ino);
+    });
+  }
+
+  @TestMethod
+  @PlatformFixture.windowsOnly()
+  public async passesOverAnotherProgramsShortcutThatAReaderHoldsAsync(): Promise<void> {
+    await StartMenuEntryTests.withFolderAsync(async folder => {
+      const programs = StartMenuEntryTests.locatePrograms(folder);
+      const shortcut = path.join(programs, "Sample App.lnk");
+      const earlier = path.join(programs, "Sample Makers", "Sample App.lnk");
+      const environment = { ...process.env, APPDATA: path.join(folder, "roaming") };
+      const runner = new ReadShortcutRunnerFixture(shortcut);
+      await rm(shortcut);
+      await mkdir(path.dirname(earlier));
+      await runner.createAsync(shortcut, "C:\\Other\\Sample App.exe", folder);
+      await runner.createAsync(earlier, "\\\\offline.invalid\\apps\\Sample App.exe", folder);
+      const placed = await readFile(shortcut);
+
+      const removed = await new StartMenuEntry(runner, environment, path.join(folder, "roaming"), "Sample App", "Sample Makers", folder, StartMenuEntryTests.PROGRAM)
+        .removeMadeUpAsync();
+      await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, StartMenuEntryTests.PROGRAM);
+
+      Assert.areEqual(earlier, removed.join());
+      Assert.isTrue(placed.equals(await readFile(shortcut)));
+      Assert.areEqual("Sample App.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
+      await runner.createAsync(shortcut, StartMenuEntryTests.PROGRAM, folder);
+      const error = await Assert.throwsAsync(() => StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, StartMenuEntryTests.PROGRAM), BuildException);
+      Assert.isTrue(error.message.startsWith(`${shortcut} could not be checked and removed: powershell.exe exited with 1:`), error.message);
+      Assert.isTrue(existsSync(shortcut));
     });
   }
 
@@ -221,7 +253,7 @@ export class StartMenuEntryTests {
       Assert.areEqual([process.execPath, process.execPath].join(), placed.join());
       Assert.areEqual(`An update and an uninstall left ${shortcut}, ${earlier}, which started another program under the app's name.`, kept);
       Assert.areEqual(String.empty, left);
-      Assert.areEqual(`An update or uninstall removed or changed ${shortcut}, ${earlier}, though it started another program. A changed one stays.`, taken.message);
+      Assert.areEqual(`An update or uninstall removed or changed ${shortcut}, ${earlier}, though it started another program.`, taken.message);
       Assert.areEqual("Other App.lnk,Sample App.lnk", (await StartMenuEntryTests.listAsync(folder)).join());
       Assert.areEqual("changed", await readFile(shortcut, "utf8"));
     });
