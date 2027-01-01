@@ -242,18 +242,20 @@ describe("ClosingService", () => {
   });
 
   it("waits before an update for a layout that a move of tabs still holds", async () => {
-    const moved = Promise.withResolvers<boolean>();
     const order: string[] = [];
+    let decide: () => void = () => undefined;
     saveLayoutForUpdateAsync = async () => {
       order.push("asked");
-      const isSaved = await moved.promise;
+      await new Promise<void>(resolve => {
+        decide = resolve;
+      });
       order.push("saved");
-      return isSaved;
+      return true;
     };
 
     const saving = TestBed.inject(ClosingService).saveForUpdateAsync().finally(() => order.push("answered"));
     await vi.waitFor(() => expect(order).toEqual(["asked"]));
-    moved.resolve(true);
+    decide();
 
     expect(await saving).toEqual([]);
     expect(order).toEqual(["asked", "saved", "answered"]);
