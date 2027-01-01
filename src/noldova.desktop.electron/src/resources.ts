@@ -1224,6 +1224,7 @@ export class Resources {
   public static readonly inputEndKind: string = "End";
   public static readonly inputPressKind: string = "Press";
   public static readonly inputRefocusKind: string = "Refocus";
+  public static readonly inputRenewKind: string = "Renew";
   public static readonly inputTopEdgeKind: string = "TopEdge";
   public static readonly inputDismissedKind: string = "Dismissed";
   public static readonly inputLinkKind: string = "Link";

@@ -75,6 +75,22 @@ export class WebViewSoundTests {
   }
 
   @TestMethod
+  @TestData(false, SoundHarness.KNOWN, true)
+  @TestData(false, SoundHarness.OTHER, false)
+  @TestData(true, SoundHarness.KNOWN, false)
+  public needsANewStartOnlyInContentsThatDidNotStartFreeForASiteWhoseSoundMayStart(isFree: boolean, address: string, isNeeded: boolean): void {
+    const harness = new SoundHarness();
+    harness.open("about:blank", isFree);
+
+    Assert.areEqual(isNeeded, harness.sound.needsNewStart(address));
+  }
+
+  @TestMethod
+  public needsNoNewStartWithoutARule(): void {
+    Assert.isFalse(new WebViewSound(new WebViewUsedHosts()).needsNewStart(SoundHarness.KNOWN));
+  }
+
+  @TestMethod
   @TestData(true, false)
   @TestData(false, true)
   public hearsAKnownSiteBeforeAPressOnlyInContentsThatStartedFree(isFree: boolean, isMuted: boolean): void {

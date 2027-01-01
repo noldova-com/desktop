@@ -168,12 +168,10 @@ test("a tab opened for an allowed site comes back from sleep with its sound", as
   await expect.poll(() => tab.readAsync()).toEqual(STARTED);
 });
 
-test("a tab that started elsewhere waits for a press at an allowed site, as an empty tab does, and a page it opens in a fresh tab doesn't", async ({ mainProcess }) => {
+test("a tab that started elsewhere waits for a press at an allowed site, and a page it opens in a fresh tab doesn't", async ({ mainProcess }) => {
   await using sites = await SoundingSitesFixture.openAsync(mainProcess);
-  const empty = await sites.openTabAsync("about:blank");
-  await sites.setAsync(empty, sites.known, "Allow");
-  await empty.showAsync(`${sites.known}/first`);
-  await expect.poll(() => empty.readAsync()).toEqual(WAITING);
+  const setup = await sites.openTabAsync("about:blank");
+  await sites.setAsync(setup, sites.known, "Allow");
   const strict = await sites.openPageAsync(`${sites.other}/first`);
   await strict.showAsync(`${sites.known}/first`);
   await expect.poll(() => strict.readAsync()).toEqual(WAITING);
@@ -189,6 +187,57 @@ test("a tab that started elsewhere waits for a press at an allowed site, as an e
   const fresh = await sites.openPageAsync(`${sites.known}/first`);
 
   await expect.poll(() => fresh.readAsync()).toEqual(STARTED);
+});
+
+for (const isTypedAtOnce of [true, false])
+  test(`an empty tab starts the sound of an allowed site typed ${isTypedAtOnce ? "at once" : "later"}, asks for it once, and keeps the address and the keyboard in the field`, async ({ mainProcess }) => {
+    await using sites = await SoundingSitesFixture.openAsync(mainProcess);
+    const setup = await sites.openTabAsync("about:blank");
+    await sites.setAsync(setup, sites.known, "Allow");
+    const tab = await sites.openTabAsync("about:blank");
+    if (!isTypedAtOnce)
+      await expect.poll(() => tab.readConnectedAsync()).toBe("about:blank");
+
+    await tab.typeAsync(`${sites.known}/typed`);
+    await mainProcess.window.keyboard.press("End");
+    await mainProcess.window.keyboard.type("?more");
+    await tab.waitAsync(`${sites.known}/typed`);
+
+    await expect.poll(() => tab.readAsync()).toEqual(STARTED);
+    await expect(tab.address).toBeFocused();
+    await expect(tab.address).toHaveValue(`${sites.known}/typed?more`);
+    expect(sites.countOf("/typed")).toBe(1);
+    await tab.address.fill(`${sites.known}/typed`);
+  });
+
+test("an empty tab that had the keyboard after another tab's page keeps it at an allowed site", async ({ mainProcess }) => {
+  await using sites = await SoundingSitesFixture.openAsync(mainProcess);
+  const setup = await sites.openTabAsync("about:blank");
+  await sites.setAsync(setup, sites.known, "Allow");
+  const before = await sites.openPageAsync(`${sites.other}/first`);
+  await before.pressAsync();
+  const tab = await sites.openTabAsync("about:blank");
+  await expect.poll(() => tab.readConnectedAsync()).toBe("about:blank");
+  await tab.focusPageAsync();
+
+  await tab.goAsync(`${sites.known}/asked`);
+  await tab.waitAsync(`${sites.known}/asked`);
+
+  await expect.poll(() => tab.readAsync()).toEqual(STARTED);
+  await expect.poll(() => tab.hasKeyboardAsync()).toBe(true);
+  expect(sites.countOf("/asked")).toBe(1);
+});
+
+test("a tab whose page isn't attached yet reads as not connected", async ({ mainProcess }) => {
+  await using sites = await SoundingSitesFixture.openAsync(mainProcess);
+  const tab = await sites.openTabAsync("about:blank");
+  await expect.poll(() => tab.readConnectedAsync()).toBe("about:blank");
+
+  await tab.putUnattachedPageFirstAsync();
+  expect(await tab.readConnectedAsync()).toBeNull();
+
+  await tab.removeFirstPageAsync();
+  expect(await tab.readConnectedAsync()).toBe("about:blank");
 });
 
 test("the test's sites close their server when their setup fails", async ({ mainProcess }) => {
