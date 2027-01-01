@@ -10,51 +10,44 @@ import { once } from "node:events";
 
 import "@noldova/context.core";
 
-import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
-import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { TabDragFixture } from "./fixtures/tab-drag.fixture.ts";
+import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
-const address = "http://127.0.0.1:9/";
-const connected = /^main: \S+ Web view \S+ of pages had its page, but the window never said so, so the main process connected them\.$/u;
+const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
 
-for (const way of ["quit", "window"])
-  test(`the app ends cleanly while a web view's first address still waits for its page, by ${way === "quit" ? "quitting" : "ending its window"}`, async ({ mainProcess }) => {
+test("the app quits cleanly while a web view's new page still waits to load its address", async ({ mainProcess }) => {
+  const sessions = await WebViewSessionsFixture.startAsync(mainProcess);
+  try {
     await mainProcess.stopTracingAsync();
     const window = mainProcess.window;
-    await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
-    await window.evaluate(() => document.addEventListener("dom-ready", event => event.stopImmediatePropagation(), true));
-    await mainProcess.application.evaluate(({ app, BrowserWindow }, end) => {
+    await window.addInitScript(() => {
+      Reflect.deleteProperty(Element.prototype, "moveBefore");
+    });
+    await window.reload();
+    await mainProcess.useViewportAsync(1280, 720);
+    await sessions.showTwoPagesAsync();
+    await mainProcess.application.evaluate(({ app }) => {
       app.on("web-contents-created", (_event, contents) => {
         const tools = contents.debugger;
         const send = tools.sendCommand.bind(tools);
         tools.sendCommand = (...values) => {
           tools.sendCommand = send;
           send("Runtime.evaluate", { expression: "for (;;);" }).catch(() => undefined);
-          setImmediate(() => {
-            if (end === "window")
-              BrowserWindow.getAllWindows()[0]?.destroy();
-            app.quit();
-          });
+          setImmediate(() => app.quit());
           return send(...values);
         };
       });
-    }, way);
-    const child = mainProcess.application.process();
-    const ended = once(child, "exit");
-    await CommandSearchFixture.searchAsync(window, "Open the page");
-    await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
-    await window.keyboard.press("Enter");
-    const views = [0, 1].map(t => window.locator(`[data-fixture-content=pages-view-${t}]`));
-    for (const view of views)
-      await expect(view).toHaveAttribute("data-view", /./);
-    const ids = await Promise.all(views.map(async t => await t.getAttribute("data-view") ?? String.empty));
-    await PageBridgeFixture.payloadAsync(window, "pages.allow", [new URL(address).origin]);
+    });
+    const ended = once(mainProcess.application.process(), "exit");
 
-    await PageBridgeFixture.evaluateAsync(window, (t, [shown, url]) => {
-      for (const id of shown)
-        void t.navigateWebView("pages", id, url, false);
-    }, [ids, address] as const);
+    await TabDragFixture.dragOntoPlateAsync(window, "document/pages.page/keeping", "document/notes.note/1", "Right");
+    await window.mouse.up().catch(() => undefined);
 
     expect(await ended).toEqual([0, null]);
-    expect(mainProcess.acceptFailures(connected).length).toBeGreaterThan(0);
-  });
+    mainProcess.acceptFailures(unprotected);
+  }
+  finally {
+    await sessions.stopAsync();
+  }
+});
