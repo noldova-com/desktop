@@ -250,7 +250,7 @@ export class DeveloperToolsFixture {
   public async readLayoutAsync(): Promise<readonly number[]> {
     const left = (await this.readBoxAsync())?.x ?? 0;
     const [width, height, ...tabs] = await this.findAsync(`[document.documentElement.clientWidth, document.documentElement.clientHeight,
-      ...["tab-elements", "tab-console", "tab-sources"].map(t => all(document).find(u => u.id === t).getBoundingClientRect().left)]`) as readonly number[];
+      ...["tab-elements", "tab-console", "tab-sources"].map(t => all(document).find(u => u.id === t)?.getBoundingClientRect().left ?? -1)]`) as readonly number[];
     return [width ?? 0, height ?? 0, ...tabs.map(t => Math.round(t + left))];
   }
 
