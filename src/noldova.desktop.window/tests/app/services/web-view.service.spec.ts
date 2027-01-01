@@ -2837,6 +2837,24 @@ describe("WebViewService", () => {
       expect([before, hidden, document.activeElement]).toEqual([handle.guest, document.body, person]);
     });
 
+    it("leaves the focus in the page that has it when a view that is hidden or takes no input asks for it late", async () => {
+      const first = await focusableAsync();
+      const second = await focusableAsync();
+      first.show();
+      first.guest.focus();
+
+      await second.answerPermissionAsync("1", WebViewPermissionAnswer.Allow);
+      const whileHidden = document.activeElement;
+      second.frame.style.setProperty("visibility", "visible");
+      second.frame.inert = true;
+      await second.answerPermissionAsync("2", WebViewPermissionAnswer.Allow);
+      const whileInert = document.activeElement;
+      second.frame.inert = false;
+      await second.answerPermissionAsync("3", WebViewPermissionAnswer.Allow);
+
+      expect([whileHidden, whileInert, document.activeElement]).toEqual([first.guest, first.guest, second.guest]);
+    });
+
     it("takes the focus out of another view's page before its own page takes it, and only then", async () => {
       const order: unknown[] = [];
       const { blur, focus } = HTMLElement.prototype;

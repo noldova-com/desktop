@@ -416,9 +416,10 @@ export class WebViewService {
       if (!this.automaticFocus.isRunning)
         handle.keptFocus = null;
       this.settleFocus(handle, () => {
-        for (const other of this.handles.values())
-          if (other !== handle)
-            this.leave(other);
+        if (guest.checkVisibility({ visibilityProperty: true }) && Object.isNull(guest.closest(Resources.inertSelector)))
+          for (const other of this.handles.values())
+            if (other !== handle)
+              this.leave(other);
         focus(options);
       });
       this.tellFocus();

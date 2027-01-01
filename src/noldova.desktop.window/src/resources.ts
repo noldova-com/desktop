@@ -100,6 +100,7 @@ export class Resources {
   public static readonly functionKeyPattern: RegExp = /^F\d{1,2}$/;
   public static readonly altGraphKey: string = "AltGraph";
   public static readonly inertAttribute: string = "inert";
+  public static readonly inertSelector: string = "[inert]";
   public static readonly dialogContainerSelector: string = ".cdk-dialog-container";
   public static readonly reconnectingButtonSelector: string = ".nol-window-reconnecting button";
   public static readonly fallbackFontText: string = "✅👋🌊 日本語 Ελληνικά العربية";
