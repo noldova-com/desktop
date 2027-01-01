@@ -554,6 +554,9 @@ test.describe("settings", () => {
         await expect(reset).toHaveCount(0);
         const before = await edges();
         expect(before.length).toBeGreaterThanOrEqual(shortcuts ? 11 : 12);
+        const name = item.locator(shortcuts ? ".nol-shortcut-name" : ".nol-setting-row-name").first();
+        const start = await name.evaluate(element => element.getBoundingClientRect().left / parseFloat(getComputedStyle(document.documentElement).fontSize));
+        expect.soft(before[0]).toBe(start);
         if (shortcuts) {
           await item.locator(".nol-shortcut-key").click();
           await window.keyboard.press("F7");
@@ -562,6 +565,19 @@ test.describe("settings", () => {
         await expect(reset).toBeVisible();
         await mainProcess.checkpointAsync(`settings-${shortcuts ? "shortcut" : "row"}-changed-${scheme}`);
         expect.soft(await edges()).toEqual(before);
+        if (!shortcuts) {
+          const heading = item.locator(".nol-setting-row-heading");
+          await heading.evaluate(element => element.style.setProperty("inline-size", "min-content"));
+          const title = item.locator(".nol-setting-row-title");
+          const firstLine = await title.evaluate(element => element.getBoundingClientRect().top + parseFloat(getComputedStyle(element).lineHeight) / 2);
+          const center = await item.locator(".nol-setting-row-marker").evaluate(element => {
+            const bounds = element.getBoundingClientRect();
+            return bounds.top + bounds.height / 2;
+          });
+          expect.soft(Math.abs(center - firstLine)).toBeLessThanOrEqual(1);
+          expect.soft(await reset.evaluate(element => element.getBoundingClientRect().top)).toBeGreaterThan(firstLine);
+          await heading.evaluate(element => element.style.removeProperty("inline-size"));
+        }
         await reset.click();
         await expect(reset).toHaveCount(0);
         expect(await edges()).toEqual(before);

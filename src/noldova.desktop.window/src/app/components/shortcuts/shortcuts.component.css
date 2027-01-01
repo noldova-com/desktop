@@ -21,7 +21,8 @@
 .nol-shortcut-title {
   position: relative;
   display: flex;
-  padding-inline-start: calc(var(--nol-setting-marker) + var(--nol-space-2));
+  width: fit-content;
+  padding-inline-end: calc(var(--nol-setting-marker) + var(--nol-space-2));
   align-items: center;
   min-height: var(--nol-button-height);
 }
@@ -44,7 +45,7 @@
 
 .nol-shortcut-marker {
   position: absolute;
-  inset-inline-start: 0;
+  inset-inline-end: 0;
   color: var(--nol-accent);
   font-size: var(--nol-setting-marker);
   font-variation-settings: "FILL" 1;

@@ -1066,7 +1066,7 @@ describe("SettingsComponent", () => {
     const offsets = (heading: string): readonly number[] => [...host.querySelectorAll(".nol-settings-group")].map(t => {
       const title = DomFixture.one(t, heading);
       const start = title.getBoundingClientRect().left + parseFloat(getComputedStyle(title).paddingInlineStart);
-      return Math.round(start - DomFixture.one(t, ".nol-setting-row-heading").getBoundingClientRect().left);
+      return Math.round(start - DomFixture.one(t, ".nol-setting-row-title nol-highlighted-text").getBoundingClientRect().left);
     });
 
     const appearance = offsets(".nol-settings-group-title");

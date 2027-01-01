@@ -214,7 +214,7 @@ test.describe("search", () => {
     await expect(pane(window)).toHaveCount(0);
     const row = window.locator("[data-setting=\"desktop.timeFormat\"]");
     await expect(row).toBeInViewport();
-    await expect(row.locator("input, select, textarea, button").first()).toBeFocused();
+    await expect(row.getByRole("textbox", { name: "Time format", exact: true })).toBeFocused();
   });
 
   test("steps through its filters with Tab and Shift+Tab, showing all of a source's matches under its filter, and keeps the focus in its field", async ({ mainProcess }) => {
