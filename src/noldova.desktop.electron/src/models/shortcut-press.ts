@@ -10,9 +10,11 @@ import type { OpenWebView } from "../services/open-web-view.js";
 
 export class ShortcutPress {
   public readonly view: OpenWebView;
-  public readonly answer: (hasRun: boolean) => void;
+  public readonly answer: (hasRun: boolean, isWaiting?: boolean) => void;
+  public readonly closePopUp: (() => void) | undefined;
 
-  public constructor(view: OpenWebView, answer: (hasRun: boolean) => void) {
+  public constructor(view: OpenWebView, answer: (hasRun: boolean, isWaiting?: boolean) => void, closePopUp?: () => void) {
+    this.closePopUp = closePopUp;
     this.view = view;
     this.answer = answer;
   }

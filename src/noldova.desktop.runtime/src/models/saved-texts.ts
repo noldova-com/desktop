@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class SavedPair {
-  public readonly text: string | null;
+export class SavedTexts {
+  public readonly texts: readonly (string | null)[];
   public readonly mark: string | null;
 
-  public constructor(text: string | null, mark: string | null) {
-    this.text = text;
+  public constructor(texts: readonly (string | null)[], mark: string | null) {
+    this.texts = texts;
     this.mark = mark;
   }
 }

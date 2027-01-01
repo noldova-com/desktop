@@ -91,7 +91,7 @@ export class WebViewBridge {
     this.sessions = new WebViewSessionStore(locateProfiles, storage, log);
     const { sites } = options;
     this.host = new WebViewHost(webViews, new WebViewOriginCheck([], () => this.blockedPorts, sites.isOpen, options.process.hasAgents?.() === false, () => this.portsRead.promise, webViews.takesLogins === true), () => this.readDeclarationsAsync(), options.settings.platform,
-      (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press, isInPopUp) => this.sendShortcut(windowId, stroke, press, isInPopUp),
+      (windowId, event) => this.sendEvent(windowId, event), (windowId, stroke, press, isInPopUp, isPairPress) => this.sendShortcut(windowId, stroke, press, isInPopUp, isPairPress),
       (windowId, input) => this.windows.sendTo(windowId, Resources.webViewInputChannel, input), isReady,
       t => void runtime.callAsync(ShellMethods.webViewEvents, t.toJson()), log, t => windows.find(t)?.appearance,
       (windowId, isFullScreen) => this.fillScreen(windowId, isFullScreen), t => WebViewPoint.cornerOf(windows.find(t)?.window.getContentBounds()), this.downloads,
@@ -99,7 +99,7 @@ export class WebViewBridge {
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
       toolsPlace, options.electron.screen,
-      options.process.readLocalAddressModule(), findCommand, noteFocus);
+      options.process.readLocalAddressModule(), findCommand, noteFocus, id => this.windows.sendTo(id, Resources.webViewShortcutChannel, null));
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {
@@ -184,9 +184,10 @@ export class WebViewBridge {
       full?.leave();
   }
 
-  private sendShortcut(windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean): void {
-    this.windows.find(windowId)?.pageFullScreen.end();
-    this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press, ...isInPopUp ? { [Resources.isInPopUpField]: true } : {} });
+  private sendShortcut(windowId: number, stroke: IKeyStroke, press: number, isInPopUp: boolean, isPairPress: boolean): void {
+    if (!isPairPress)
+      this.windows.find(windowId)?.pageFullScreen.end();
+    this.windows.sendTo(windowId, Resources.webViewShortcutChannel, { ...stroke, [Resources.pressField]: press, ...isPairPress ? { [Resources.isPairPressField]: true } : {}, ...isInPopUp ? { [Resources.isInPopUpField]: true } : {} });
   }
 
   private readDeclarationsAsync(): Promise<ReadonlyMap<string, WebViewDeclaration>> {

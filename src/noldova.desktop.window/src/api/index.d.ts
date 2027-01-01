@@ -3629,6 +3629,25 @@ export interface IWindowPartContext {
   findWindowCommand(event: KeyboardEvent): string | null;
 
   /**
+   * Lists the enabled commands whose two-press shortcut starts with this
+   * event. The first press alone runs none of them. Older windows omit
+   * this method.
+   *
+   * @param event The first key press.
+   * @returns The candidate names in dispatch order.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   *
+   * export function candidates(context: IWindowPartContext, event: KeyboardEvent): readonly string[] {
+   *   return context.findWindowCommands?.(event) ?? [];
+   * }
+   * ```
+   */
+  findWindowCommands?(event: KeyboardEvent): readonly string[];
+
+  /**
    * Reads the key that runs a command, after the person's bindings, so a part
    * can show it beside the command's control. The signal follows the person's
    * bindings and the commands as they change.

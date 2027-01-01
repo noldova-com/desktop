@@ -517,7 +517,12 @@ A view with nothing to go back or forward to stays where it is.
 While a view has focus, the person's presses go to its page, except the keys the module declares for its pane, such as a browser's reload and new tab, and the app's shortcuts.
 The mouse's side buttons and the system's keys for back and forward are the pane's when the module says so, as [Back and forward in a pane](#back-and-forward-in-a-pane) says.
 
-- The host sees each press in a view before the page, and judges it in this order:
+- After the window accepts the first press of a two-press shortcut, the next press goes to the window before the pane, its watched keys or the page.
+  The host holds the next press while the window answers, even for a dead key or an input method.
+  The page gets neither the second press nor its repeats or release.
+  A relay never supplies that second press.
+  A mouse press, loss of focus, a new document or the end of the view cancels the wait.
+- Outside that wait the host sees each press in a view before the page, and judges it in this order:
   1. One of the keys the module declares in [`keys`](#webviewsjson), or in `loadingKeys` while the view's page loads: the page doesn't get it, and the window part gets a `Key` event of that view with the key's name, even when one of the app's shortcuts is on the same key.
   2. One of the app's shortcuts, as the window holds them at that moment, the person's bindings included, but a default key a focused page keeps, `Mod+Slash`: the page doesn't get it, and the window runs its command as if the press were in the window.
      When the window doesn't run the command, because it is disabled at that moment, a dialog holds it or the runtime is starting again, or the window's handling of the press throws, the window says so and the host gives the press back to the page: the page gets a replayed, trusted copy a few milliseconds late, with the person's key, modifiers and repeat state.
@@ -848,6 +853,9 @@ A module whose `webViews.json` says `"popUps": true` lets a page open a pop-up, 
   A pop-up opens with an empty document of its opener's origin, and its first page keeps that document's `window` when it is of the same origin; so the privacy script for that origin and the filter's script of its view's page run there once, before anything of the pop-up loads.
   A stated limit: such a first page has the filter's script of its view's page, not one of its own, and none when a frame of another site than that page's opened it; the filter's requests and styles, and the privacy script, work there all the same.
 - Its title shows its page's origin, never the page's own title.
+  While waiting for the second press of a shortcut, it adds the first press after the origin, as in “https://example.com — Ctrl+E, …”.
+  A move within the same page keeps the hint.
+  When the wait ends the title shows only the origin again.
 - Its page runs sandboxed and with context isolation, with no Node.js, no preload, no developer tools, no spell checker and no `<webview>`, so nothing of the app reaches it.
 - A view and its pop-ups get the same rules from one place: WebRTC goes only through the proxy, where there is one, and a nested view, a certificate error, a client certificate, a sign-in prompt, a file chooser and a dropped file are refused; one exception is a page [the person opened though its certificate isn't trusted](#a-certificate-that-isnt-trusted), which a pop-up never gets.
 - It refuses a window of its own, a nested view, a certificate error, a client certificate, a sign-in prompt, every permission, full screen included, a download, a file chooser and a dropped file.

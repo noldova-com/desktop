@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { cdp, userEvent } from "vitest/browser";
 
 import { DialogService } from "@noldova/ui.components.angular";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
@@ -158,6 +159,187 @@ describe("CommandService", () => {
     const pressed = press({ key: "z", code: "KeyZ", metaKey: true });
 
     expect([pressed.defaultPrevented, undone]).toEqual([false, false]);
+  });
+
+  it("waits for one of two second presses and consumes a miss without starting another command", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D"), command("notes.copy", "Mod+E T")]);
+    const first = (): KeyboardEvent => new KeyboardEvent("keydown", { key: "у", code: "KeyE", ctrlKey: true, cancelable: true });
+    expect(service.findWindowCommand(first())).toBeNull();
+    expect(service.findWindowCommands(first())).toEqual(["notes.newNote", "notes.copy"]);
+    service.dispatch(first(), false);
+    expect(service.shortcutHint()).toBeNull();
+    service.dispatch(first(), true);
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    const miss = new KeyboardEvent("keydown", { key: "x", code: "KeyX", cancelable: true });
+    service.dispatch(miss, true);
+    expect([miss.defaultPrevented, service.shortcutHint(), service.shortcutAnnouncement()]).toEqual([true, null, "No command on that key."]);
+    service.dispatch(first(), true);
+    service.dispatch(new KeyboardEvent("keydown", { key: "е", code: "KeyT", cancelable: true }), true);
+    await vi.waitFor(() => expect(runs).toEqual(["notes.copy null"]));
+    expect(service.shortcutHint()).toBeNull();
+  });
+
+  it("consumes a composing second press without running its physical key", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    for (const flags of [{ key: "d", isComposing: true }, { key: "Process" }, { key: "Dead" }, { key: "d", keyCode: 229 }]) {
+      service.dispatch(new KeyboardEvent("keydown", { key: "e", code: "KeyE", ctrlKey: true }), true);
+      const second = new KeyboardEvent("keydown", { code: "KeyD", cancelable: true, ...flags });
+      service.dispatch(second, true);
+      expect([second.defaultPrevented, service.shortcutHint(), service.shortcutAnnouncement()]).toEqual([true, null, "No command on that key."]);
+    }
+    expect(runs).toEqual([]);
+  });
+
+  it("leaves a composing or repeated first press alone", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    for (const flags of [{ isComposing: true }, { repeat: true }])
+      expect(service.findWindowCommands(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true, ...flags }))).toEqual([]);
+  });
+
+  for (const tag of ["input", "textarea", "button"] as const)
+    it("protects only editable fields during a composing second key on " + tag, async () => {
+      const service = start("win32");
+      service.setCommands([command("notes.newNote", "Mod+E D")]);
+      const field = document.createElement(tag);
+      added.push(field);
+      document.body.append(field);
+      field.focus();
+      const stroke = { code: "KeyA", key: "Process", windowsVirtualKeyCode: 229 };
+      for (const readOnly of [false, true]) {
+        field.toggleAttribute("readonly", readOnly);
+        await userEvent.keyboard("{Control>}e{/Control}");
+        expect(service.shortcutHint()).toBe("Ctrl+E, …");
+        await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...stroke });
+        expect(field.hasAttribute("readonly")).toBe(readOnly || tag !== "button");
+        await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+        expect(field.hasAttribute("readonly")).toBe(readOnly);
+        expect(service.shortcutHint()).toBeNull();
+      }
+    });
+
+  for (const tag of ["input", "textarea", "div"] as const)
+    it("restores typing after two composing repeats of the first key in " + tag, async () => {
+      const service = start("win32");
+      service.setCommands([command("notes.newNote", "Mod+E D")]);
+      const field = document.createElement(tag);
+      if (field instanceof HTMLDivElement)
+        field.contentEditable = "plaintext-only";
+      added.push(field);
+      document.body.append(field);
+      field.focus();
+      const stroke = { code: "KeyE", key: "Process", windowsVirtualKeyCode: 229 };
+      await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "KeyE", key: "e", windowsVirtualKeyCode: 69, modifiers: 2 });
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", code: "ControlLeft", key: "Control", windowsVirtualKeyCode: 17 });
+      for (let repeat = 0; repeat < 2; repeat++) {
+        await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", autoRepeat: true, ...stroke });
+        expect(field instanceof HTMLDivElement ? field.isContentEditable : !field.readOnly).toBe(false);
+      }
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+      expect(service.shortcutHint()).toBe("Ctrl+E, …");
+      expect(field instanceof HTMLDivElement ? field.contentEditable : field.readOnly).toBe(tag === "div" ? "plaintext-only" : false);
+      await userEvent.keyboard("{Escape}x");
+      expect(field instanceof HTMLDivElement ? field.textContent : field.value).toBe("x");
+    });
+
+  for (const movesFocus of [false, true])
+    it("restores the editable mode after composition without stealing focus when it moves: " + movesFocus, async () => {
+      const service = start("win32");
+      service.setCommands([command("notes.newNote", "Mod+E D")]);
+      const field = document.createElement("div");
+      const other = document.createElement("button");
+      added.push(field, other);
+      document.body.append(field, other);
+      field.contentEditable = "plaintext-only";
+      field.focus();
+      await userEvent.keyboard("{Control>}e{/Control}");
+      const stroke = { code: "KeyD", key: "Process", windowsVirtualKeyCode: 229 };
+      await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...stroke });
+      expect(field.isContentEditable).toBe(false);
+      if (movesFocus)
+        other.focus();
+      await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+      expect(field.contentEditable).toBe("plaintext-only");
+      expect(document.activeElement).toBe(movesFocus ? other : field);
+    });
+
+  it("captures the second press, its repeats and release before the field and cancels the next wait on a click", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    const field = document.createElement("input");
+    added.push(field);
+    document.body.append(field);
+    field.focus();
+    const releases: string[] = [];
+    field.addEventListener("keyup", event => releases.push(event.code));
+
+    await userEvent.keyboard("{Control>}e{/Control}");
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    await userEvent.keyboard("{x>3/}");
+    expect(field.value).toBe("");
+    expect(releases).not.toContain("KeyX");
+    expect(service.shortcutHint()).toBeNull();
+    await userEvent.keyboard("{Control>}e{/Control}");
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    await userEvent.click(field);
+    expect(service.shortcutHint()).toBeNull();
+    await userEvent.keyboard("x");
+    expect(field.value).toBe("x");
+    expect(releases).toContain("KeyX");
+  });
+
+  it("keeps waiting through modifiers and repeats and cancels on Escape or loss of focus", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    const begin = () => service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
+    begin();
+    for (const stroke of [{ key: "Shift", code: "ShiftLeft" }, { key: "e", code: "KeyE", repeat: true }]) {
+      const event = new KeyboardEvent("keydown", { ...stroke, cancelable: true });
+      service.dispatch(event, true);
+      expect([event.defaultPrevented, service.shortcutHint()]).toEqual([true, "Ctrl+E, …"]);
+    }
+    service.dispatch(new KeyboardEvent("keydown", { code: "Escape", key: "Escape" }), true);
+    expect([service.shortcutHint(), service.shortcutAnnouncement()]).toEqual([null, "Shortcut cancelled."]);
+    begin();
+    window.dispatchEvent(new FocusEvent("blur"));
+    expect([service.shortcutHint(), service.shortcutAnnouncement(), runs]).toEqual([null, "Shortcut cancelled.", []]);
+  });
+
+  it("still stops agent control when the stop key reaches the window during a wait", async () => {
+    const service = start("win32");
+    service.setCommands([
+      command("desktop.stopAgentControl", "Mod+Shift+Period"),
+      command("notes.newNote", "Mod+E Mod+Shift+Period")
+    ]);
+    service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+
+    const stop = new KeyboardEvent("keydown", { code: "Period", key: ">", ctrlKey: true, shiftKey: true, cancelable: true });
+    service.dispatch(stop, true);
+
+    expect(stop.defaultPrevented).toBe(true);
+    expect(service.shortcutHint()).toBeNull();
+    await vi.waitFor(() => expect(runs).toEqual(["desktop.stopAgentControl null"]));
+  });
+
+  it("checks the binding again before running a second press and routes Close tab to the pop-up", () => {
+    const service = start("win32");
+    const layout = TestBed.inject(LayoutService);
+    layout.setRegistry(LayoutFixture.createRegistry());
+    layout.openDocument(LayoutFixture.plan);
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    const begin = () => service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
+    const finish = () => service.completeShortcut(new KeyboardEvent("keydown", { code: "KeyD", key: "d" }), true);
+    begin();
+    bridge.publishEvent("desktop.settingsChanged", { name: "desktop.keyBindings", value: { "notes.newNote": null, "desktop.closeTab": "Mod+E D" }, isSet: true });
+    expect(finish()).toBe(true);
+    expect(service.shortcutAnnouncement()).toBe("No command on that key.");
+    begin();
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+    expect(finish()).toBe("closePopUp");
+    expect(runs).toEqual([]);
   });
 
   it("runs the command a key press is bound to and keeps the browser from handling it", async () => {

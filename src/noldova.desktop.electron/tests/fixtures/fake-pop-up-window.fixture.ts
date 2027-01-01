@@ -18,6 +18,7 @@ export class FakePopUpWindow implements IPopUpWindow {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   public readonly contents: FakeWebViewContents;
   public openerOrigin: string | null = "https://example.com";
+  public hint: string | undefined;
   public shownOrigins: number = 0;
   public closes: number = 0;
   public destroyed: boolean = false;
@@ -29,7 +30,8 @@ export class FakePopUpWindow implements IPopUpWindow {
     this.contents = new FakeWebViewContents(contentsId);
   }
 
-  public showOrigin(): void {
+  public showOrigin(hint?: string): void {
+    this.hint = hint;
     this.shownOrigins += 1;
   }
 

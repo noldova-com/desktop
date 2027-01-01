@@ -588,7 +588,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   Enter and leaving the field check an edit even when the person typed the same value again.
   Enter retries a failed save.
   Pressing Enter again or leaving the field while the save is pending keeps the draft without sending it twice.
-  Retyping the pending text keeps it with its error if the save fails.
+  When the last save finishes, a draft that matches its value clears on success and keeps its own spelling with an error on failure.
+  This includes a pending Reset and each format saved by the Clock choice.
+  Different spellings of the same number, such as 014 and 14, count as equal once the person commits the edit.
+  While typing, a save leaves a partial number such as 1.0 or -0 as written.
   With no save pending, returning to the stored value drops the draft so later changes from another window appear.
   An earlier save cannot replace a later edit.
   Escape in a number or text setting's field puts the stored value back and drops the entry's error, and a format's note goes back to the stored format; with nothing to put back, Escape passes on.
@@ -620,6 +623,43 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   On Windows and Linux, `desktop.quit` is File's last row, Exit on Windows and Quit on Linux, where its key is Ctrl+Q; it quits the app as macOS's own Quit does, asking first about work that still runs and unsaved text, and isn't offered on macOS.
 - Keyboard shortcuts lists every command with its owner and key, also one that doesn't apply right now; each edit sends the original and edited shortcuts in one request.
   The runtime applies only the changed commands to the latest `desktop.keyBindings`, keeping other windows' changes and unreadable entries for other commands.
+  A command can take one press or two.
+  The first of two needs Ctrl, Cmd or Alt.
+  A plain letter can follow it.
+  Both presses must be free of reserved keys.
+  A module writes `Mod+E D` for the shortcut the window shows as Ctrl+E, D on Windows and Linux and ⌘E, D on macOS.
+  The system menu on macOS shows no accelerator for a pair.
+  Desktop shows both presses in its own menus and tooltips.
+  While recording, the first press shows as “Ctrl+E, …”.
+  The window saves the choice once when listening ends, including when Settings or the window closes.
+  Enter, Tab, Escape or leaving the field keeps that single key.
+  Escape before a first press cancels recording.
+  Stop agent control always takes one press.
+  A taken first press stays with its command unless the person chooses to move it.
+  Different pairs may start alike.
+  A single key and the first press of a pair conflict in either order in the same scope.
+  Personal choices come before defaults.
+  The first assignment keeps the key, and the other row says who has it.
+  When a single key conflicts with the start of a pair, both rows name the other command.
+  The window waits without a time limit for the second press.
+  Escape, a mouse press or loss of focus cancels the wait.
+  The window consumes the second press even when no command matches, and announces the wait and how it ended.
+  A dead key or a key used for text composition ends the wait without running the command on its physical key.
+  A part asks `findWindowCommand` for a command a key runs now and `findWindowCommands` for the enabled commands a key could begin.
+  A prefix alone runs no command.
+  The agent’s shortcut list gives the prefix alone with no command name.
+  The runtime presents one `desktop.keyBindings` map.
+  A single save writes its single keys and its pairs in separate rows together.
+  An older version sees only the single keys.
+  A pair takes precedence in the new version even if the older version edited the same command.
+  Reset in an older version clears only single keys.
+  A pair alone still marks the command as modified.
+  Assigning one key, removing the key or resetting the command in the new version clears its pair too.
+  A command that changes its name keeps the binding under its new name if one exists, whether it is a single key or a pair.
+  Otherwise it takes the binding from its former name.
+  The pair row is private to storage.
+  An unreadable pair is logged and skipped, so the command falls back to its single key.
+  A valid pair entered by hand in the single-key row works in this version and moves to the pair row on the next edit.
   A command that says it runs only with arguments, with `needsArguments` on its `CommandContribution`, has no row, neither there nor in the window's search, since a key can't give it any.
   Of Noldova Desktop's own commands, these are the ones that act on what a menu or a control names, such as Hide the toolbar or Move the tab to another group.
   While the person has a key on such a command, it keeps its row, so the key can be removed.

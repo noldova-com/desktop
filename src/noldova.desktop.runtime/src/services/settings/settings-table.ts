@@ -14,7 +14,7 @@ import { QualifiedName, SettingScope } from "@noldova/desktop.protocol";
 
 import { ShellSaveKind } from "../../enums/shell-save-kind.js";
 import type { IShellSaves } from "../../interfaces/i-shell-saves.js";
-import { SavedPair } from "../../models/saved-pair.js";
+import { SavedTexts } from "../../models/saved-texts.js";
 import { SavedRows } from "../../models/saved-rows.js";
 import { ScopeParent } from "../../models/scope-parent.js";
 import { SettingColumns } from "../../models/setting-columns.js";
@@ -47,9 +47,11 @@ export class SettingsTable {
     return this.values.value.find(SettingsTable.keyOf(columns))?.text ?? null;
   }
 
-  public readSaved(name: string, device: string): SavedPair {
-    const rows = new Map(this.database.readAll(Resources.readSavedSettingStatement, name, device).map(t => [String(t[Resources.scopeNameColumn]), String(t[Resources.valueColumn])]));
-    return new SavedPair(rows.get(Resources.applicationScope) ?? null, rows.get(Resources.settingMarkScope) ?? null);
+  public readSaved(columns: readonly SettingColumns[]): SavedTexts {
+    const [own] = columns;
+    const rows = new Map(this.database.readAll(Resources.readSavedSettingStatement, own!.name, columns[1]?.name ?? null, own!.device)
+      .map(t => [SettingsTable.nameOf(String(t[Resources.scopeNameColumn]), String(t[Resources.nameColumn])), String(t[Resources.valueColumn])]));
+    return new SavedTexts(columns.map(t => rows.get(SettingsTable.nameOf(Resources.applicationScope, t.name)) ?? null), rows.get(SettingsTable.nameOf(Resources.settingMarkScope, own!.name)) ?? null);
   }
 
   public isSaving(columns: SettingColumns): boolean {
@@ -66,8 +68,8 @@ export class SettingsTable {
     return Object.isNull(parent) ? null : new SettingScope(QualifiedName.parse(parent.name), parent.id);
   }
 
-  public saveAsync(columns: SettingColumns, text: string | null, isSame: (text: string | null) => boolean, onReverted: () => void): Promise<string | null> {
-    return this.saveValueAsync(this.values.value, columns, text, isSame, onReverted);
+  public saveAsync(rows: readonly SettingRow[], isSame: (texts: readonly (string | null)[]) => boolean, onReverted: () => void): Promise<string | null> {
+    return this.saveValuesAsync(this.values.value, rows, isSame, onReverted);
   }
 
   public saveParentAsync(scope: SettingScope, parent: SettingScope | null): Promise<string | null> {
@@ -78,19 +80,17 @@ export class SettingsTable {
     return this.removeValuesAndParentAsync(this.values.value, this.parents.value, scope);
   }
 
-  private async saveValueAsync(values: SavedRows<SettingRow>, columns: SettingColumns, text: string | null, isSame: (text: string | null) => boolean, onReverted: () => void): Promise<string | null> {
-    const key = SettingsTable.keyOf(columns);
-    const mark = columns.scopeName === Resources.applicationScope
-      ? [SettingsTable.markOf(columns, [text, ...values.candidates(key).map(t => t?.text ?? null).filter(isSame)])]
-      : [];
-    const pending = values.set(key, new SettingRow(columns, text));
-    const failure = await this.saves.saveAsync([
-      ...mark,
-      Object.isNull(text)
-        ? new ShellChange(Resources.resetSettingStatement, ...columns.values)
-        : new ShellChange(Resources.writeSettingStatement, ...columns.values, text)
-    ], ShellSaveKind.Kept);
-    if (values.settle(key, pending, Object.isNull(failure)))
+  private async saveValuesAsync(values: SavedRows<SettingRow>, rows: readonly SettingRow[], isSame: (texts: readonly (string | null)[]) => boolean, onReverted: () => void): Promise<string | null> {
+    const marks = SettingsTable.markChanges(values, rows, isSame);
+    const pending = rows.map(row => {
+      const key = SettingsTable.keyOf(row.columns);
+      return [key, values.set(key, row)] as const;
+    });
+    const failure = await this.saves.saveAsync([...marks, ...rows.map(row => Object.isNull(row.text)
+      ? new ShellChange(Resources.resetSettingStatement, ...row.columns.values)
+      : new ShellChange(Resources.writeSettingStatement, ...row.columns.values, row.text))], ShellSaveKind.Kept);
+    const reverted = pending.map(([key, change]) => values.settle(key, change, Object.isNull(failure)));
+    if (reverted.includes(true))
       onReverted();
     return failure;
   }
@@ -122,8 +122,13 @@ export class SettingsTable {
     return failure;
   }
 
-  private static markOf(columns: SettingColumns, same: readonly (string | null)[]): ShellChange {
-    return new ShellChange(Resources.markSettingStatement, columns.name, columns.device, randomUUID(), JSON.stringify(same), columns.name, columns.device);
+  private static markChanges(values: SavedRows<SettingRow>, rows: readonly SettingRow[], isSame: (texts: readonly (string | null)[]) => boolean): readonly ShellChange[] {
+    const columns = rows[0]!.columns;
+    if (columns.scopeName !== Resources.applicationScope)
+      return [];
+    const candidates = rows.map(t => values.candidates(SettingsTable.keyOf(t.columns)).map(row => row?.text ?? null));
+    const same = [rows.map(t => t.text), ...candidates[0]!.map((_, index) => candidates.map(t => t[index]!)).filter(isSame)];
+    return [new ShellChange(Resources.markSettingStatement, columns.name, columns.device, randomUUID(), JSON.stringify(same), columns.name, columns.device, rows[1]?.columns.name ?? null, columns.device)];
   }
 
   private static keyOf(columns: SettingColumns): string {

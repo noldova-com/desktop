@@ -11,6 +11,7 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   FailureCode,
+  KeyChord,
   QualifiedName,
   type SettingChange,
   SettingDefinition,
@@ -49,6 +50,73 @@ export class SettingsServiceTests {
     [new SettingDefinition(QualifiedName.parse("chat.keys"), "Keys", "Binds keys.", SettingType.keyBindings(), {}, SettingLocality.Shared, [], "Chat", "Look"),
       { "chat.send": "Mod+Enter", "desktop.closeTab": null }, {}]
   ];
+
+  @TestMethod
+  public async keepsPairsAfterAnOlderVersionResetsAndSkipsOnlyAnUnreadablePair(): Promise<void> {
+    const name = QualifiedName.parse("desktop.keyBindings");
+    const definition = new SettingDefinition(name, "Keys", "Binds keys.", SettingType.keyBindings(), {}, SettingLocality.Shared, [], "Keyboard", "Keys");
+    await using settings = await SettingsFixture.createAsync([definition]);
+    const key = new SettingKey(name);
+    await settings.service.write(new SettingValue(key, { "notes.edit": "F6" }));
+    await settings.service.write(new SettingValue(key, { "notes.edit": "Mod+E D" }));
+    const pairs = { "notes.edit": "broken", "notes.new": "Mod+E N" };
+    settings.database.run("UPDATE setting_values SET value = ? WHERE name = ? AND scope_name = ''", JSON.stringify(pairs), "desktop.keyBindings:pairs");
+    const again = new SettingsService(settings.database, [definition], settings.diagnostics);
+    const keys = { "notes.edit": "F6", "notes.new": "Mod+E N" };
+    Assert.areEqual(JSON.stringify(keys), JSON.stringify(again.read(key)));
+    Assert.isTrue(settings.diagnostics.text.includes("desktop.keyBindings"));
+    await again.write(new SettingValue(key, { ...keys, "notes.close": "F8" }));
+    Assert.areEqual(JSON.stringify(pairs), String(settings.database.readAll("SELECT value FROM setting_values WHERE name = 'desktop.keyBindings:pairs' AND scope_name = ''")[0]?.["value"]));
+    settings.database.run("DELETE FROM setting_values WHERE name = ?", name.text);
+    const restored = new SettingsService(settings.database, [definition], settings.diagnostics);
+    Assert.areEqual('{"notes.new":"Mod+E N"}', JSON.stringify(restored.read(key)));
+    Assert.isTrue(restored.snapshot(null).entries.some(t => t.isSet));
+    await restored.write(new SettingValue(key, {}, restored.read(key)));
+    Assert.areEqual('{"notes.edit":"broken"}', String(settings.database.readAll("SELECT value FROM setting_values WHERE name = 'desktop.keyBindings:pairs' AND scope_name = ''")[0]?.["value"]));
+    await restored.reset(key);
+    Assert.areEqual(0, settings.database.readAll("SELECT name FROM setting_values WHERE scope_name = ''").length);
+  }
+
+  @TestMethod
+  public async keepsTwoPressKeysOutOfTheMapReadByOlderVersions(): Promise<void> {
+    const name = QualifiedName.parse("desktop.keyBindings");
+    const definition = new SettingDefinition(name, "Keys", "Binds keys.", SettingType.keyBindings(), {}, SettingLocality.Shared, [], "Keyboard", "Keys");
+    await using settings = await SettingsFixture.createAsync([definition]);
+    const key = new SettingKey(name);
+    await settings.service.write(new SettingValue(key, { "notes.edit": "F6" }));
+    const bindings = { "notes.new": "Mod+N", "notes.remove": null, "notes.edit": "Mod+E D" };
+    await settings.service.write(new SettingValue(key, bindings));
+
+    const rows = settings.database.readAll("SELECT name, value FROM setting_values WHERE scope_name = ''");
+    const legacy = JsonReader.parse(String(rows.find(t => t["name"] === name.text)?.["value"])).toJson();
+    Assert.isTrue(Object.entries(legacy).every(([command, text]) => !Object.isNull(QualifiedName.find(command))
+      && (Object.isNull(text) || (Object.isString(text) && KeyChord.find(text)?.canBind(QualifiedName.parse(command)) === true))));
+    Assert.areEqual('{"notes.new":"Mod+N","notes.remove":null,"notes.edit":"F6"}', JSON.stringify(legacy));
+    Assert.areEqual(JSON.stringify(bindings), JSON.stringify(settings.service.read(key)));
+    settings.database.run("UPDATE setting_values SET value = ? WHERE name = ? AND scope_name = ''", JSON.stringify({ ...legacy, "notes.new": "F8" }), name.text);
+    const again = new SettingsService(settings.database, [definition], settings.diagnostics);
+    Assert.areEqual(JSON.stringify({ ...bindings, "notes.new": "F8" }), JSON.stringify(again.read(key)));
+    await again.write(new SettingValue(key, { ...legacy, "notes.edit": "F7" }));
+    Assert.areEqual(1, settings.database.readAll("SELECT name FROM setting_values WHERE scope_name = ''").length);
+    await again.write(new SettingValue(key, bindings));
+    await again.reset(key);
+    Assert.areEqual(0, settings.database.readAll("SELECT name FROM setting_values WHERE scope_name = ''").length);
+  }
+
+  @TestMethod
+  public async keepsAPairAndAnotherWindowsSingleKeyInTheirOwnRows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceTests.KINDS.map(([definition]) => definition));
+    const key = new SettingKey(QualifiedName.parse("chat.keys"));
+    const base = { "chat.send": "F6", "chat.close": "F7" };
+    await settings.service.write(new SettingValue(key, base));
+
+    const first = new SettingValue(key, { ...base, "chat.send": "Mod+E D" }, base);
+    const second = new SettingValue(key, { ...base, "chat.close": "F8" }, base);
+    await Promise.all([settings.service.write(first), settings.service.write(second)]);
+
+    Assert.areEqual(JSON.stringify({ "chat.send": "Mod+E D", "chat.close": "F8" }), JSON.stringify(settings.service.read(key)));
+    Assert.areEqual(JSON.stringify({ ...base, "chat.close": "F8" }), String(settings.database.readAll("SELECT value FROM setting_values WHERE name = 'chat.keys' AND scope_name = ''")[0]?.["value"]));
+  }
 
   @TestMethod
   public async keepsShortcutEditsFromTwoWindowsThatReadTheSameBindings(): Promise<void> {

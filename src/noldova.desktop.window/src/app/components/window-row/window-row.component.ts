@@ -30,6 +30,7 @@ import { DocumentTab } from "../../models/layout/document-tab.js";
 import { ViewTab } from "../../models/layout/view-tab.js";
 import type { WindowRowSegment } from "../../models/window-row-segment.js";
 import { BarItemsService } from "../../services/bar-items.service.js";
+import type { ICommandKey } from "../../interfaces/i-command-key.js";
 import { CommandService } from "../../services/command.service.js";
 import { DialogCoverService } from "../../services/dialog-cover.service.js";
 import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
@@ -161,7 +162,7 @@ export class WindowRowComponent {
     const count = this.documentTabs.segments().length;
     return count > 1 ? Resources.formatTabsMinimum(count) : null;
   });
-  protected readonly searchKey: Signal<string | null> = computed(() => this.commands.keyLabel(Resources.searchCommand));
+  protected readonly searchKey: Signal<ICommandKey | null> = computed(() => this.commands.keyOf(Resources.searchCommand));
   protected readonly fieldShift: Signal<string> = computed(() => Resources.formatPixels(this.shiftValue()));
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly leftDockCommand: string = Resources.toggleDockCommands[DockSide.Left];

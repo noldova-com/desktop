@@ -5801,7 +5801,7 @@ export interface IPopUpWindow {
   /**
    * Shows the origin of the pop-up's document in its title bar, outside the page's reach.
    */
-  showOrigin(): void;
+  showOrigin(hint?: string): void;
 
   /**
    * Shows the system's message box on the pop-up.

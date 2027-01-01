@@ -114,6 +114,10 @@ export class Resources {
     "The window's page asked again for the localStorage keys it had already taken from file://, so its localStorage didn't keep what it had stored, or couldn't be read.";
   public static readonly fileOriginStorageNotList: string = "The window session's file:// localStorage didn't read as a list.";
   public static readonly webViewExpectChannel: string = "desktop:webViewExpect";
+  public static readonly shortcutClosePopUp: string = "closePopUp";
+  public static readonly shortcutWaiting: string = "waiting";
+  public static readonly popUpHintSeparator: string = " — ";
+  public static readonly shortcutHintSuffix: string = ", …";
   public static readonly webViewShortcutsChannel: string = "desktop:webViewShortcuts";
   public static readonly appShortcutsChannel: string = "desktop:appShortcuts";
   public static readonly webViewEventChannel: string = "desktop:webViewEvent";
@@ -906,6 +910,7 @@ export class Resources {
   ];
   public static readonly autoRepeatModifier: NonNullable<KeyboardInputEvent["modifiers"]>[number] = "isautorepeat";
   public static readonly pressField: string = "press";
+  public static readonly isPairPressField: string = "isPairPress";
   public static readonly isInPopUpField: string = "isInPopUp";
   public static readonly webViewKeyTexts: ReadonlyMap<string, string> = new Map([["Enter", "\r"]]);
   public static readonly webViewKeyNames: ReadonlyMap<string, string> = new Map([["ArrowUp", "Up"], ["ArrowDown", "Down"], ["ArrowLeft", "Left"], ["ArrowRight", "Right"], [" ", "Space"], ["+", "Plus"]]);

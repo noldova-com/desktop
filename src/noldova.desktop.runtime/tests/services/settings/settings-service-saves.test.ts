@@ -27,6 +27,27 @@ export class SettingsServiceSavesTests {
   ];
 
   @TestMethod
+  public async revertsBothShortcutRowsBeforeReportingOneFailedSave(): Promise<void> {
+    using held = new HeldWriterFixture();
+    const name = QualifiedName.parse("desktop.keyBindings");
+    const definition = new SettingDefinition(name, "Keys", "Binds keys.", SettingType.keyBindings(), {}, SettingLocality.Shared, [], "Keyboard", "Keys");
+    await using settings = await SettingsFixture.createAsync([definition]);
+    const key = new SettingKey(name);
+    const original = { "notes.edit": "Mod+E D" };
+    await settings.service.write(new SettingValue(key, { "notes.edit": "F6" }));
+    await settings.service.write(new SettingValue(key, original));
+    const changes: string[] = [];
+    settings.service.onChanged(t => changes.push(JSON.stringify(t.value)));
+    held.fail(1);
+    const changed = { "notes.edit": "F8" };
+    const failure = await settings.service.write(new SettingValue(key, changed));
+    Assert.areEqual(HeldWriterFixture.REASON, failure);
+    Assert.areEqual(JSON.stringify(changed) + "," + JSON.stringify(original), changes.join(","));
+    Assert.areEqual(JSON.stringify(original), JSON.stringify(settings.service.read(key)));
+    Assert.areEqual(JSON.stringify(original), JSON.stringify(new SettingsService(settings.database, [definition], settings.diagnostics).read(key)));
+  }
+
+  @TestMethod
   public async isInEffectAtOnceAndAnswersOnlyOnceTheValueIsOnTheDisk(): Promise<void> {
     using held = new HeldWriterFixture();
     await using settings = await SettingsServiceSavesTests.createAsync();

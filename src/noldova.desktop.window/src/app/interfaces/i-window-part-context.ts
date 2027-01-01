@@ -102,6 +102,7 @@ export interface IWindowPartContext {
   isAllowed(name: string): boolean;
   runCommandAsync(name: string, commandArguments?: JsonValue): Promise<JsonValue>;
   findWindowCommand(event: KeyboardEvent): string | null;
+  findWindowCommands?(event: KeyboardEvent): readonly string[];
   keyOf(command: string): Signal<ICommandKey | null>;
   postNotificationAsync(post: NotificationPost): Promise<NotificationHandle>;
   showMomentaryNotification(post: NotificationPost): () => void;

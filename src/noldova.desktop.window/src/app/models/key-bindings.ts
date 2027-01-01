@@ -27,6 +27,10 @@ export class KeyBindings {
     return [...this.keys].map(([command, key]) => new ShortcutBinding(command, key));
   }
 
+  public static isComposing(event: KeyboardEvent): boolean {
+    return event.isComposing || event.keyCode === Resources.compositionKeyCode || Resources.compositionKeys.includes(event.key);
+  }
+
   public static fromJson(value: JsonValue | undefined): KeyBindings {
     if (Object.isUndefined(value))
       return new KeyBindings(new Map());
@@ -35,7 +39,7 @@ export class KeyBindings {
     const keys = new Map<string, KeyChord | null>();
     const skipped = new Map<string, string>();
     for (const [command, key] of Object.entries(value)) {
-      const chord = Object.isString(key) ? KeyChord.find(key) : null;
+      const chord = Object.isString(key) ? KeyChord.findBinding(key) : null;
       const reason = KeyBindings.findSkipReason(QualifiedName.find(command), key, chord);
       if (Object.isNull(reason))
         keys.set(command, chord);

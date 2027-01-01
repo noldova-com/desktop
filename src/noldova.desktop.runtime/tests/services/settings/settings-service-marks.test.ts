@@ -111,7 +111,7 @@ export class SettingsServiceMarksTests {
     const { IGNORED, KEEP, KEYS } = SettingsServiceMarksTests;
     const cases = [
       [IGNORED, "\" *.log; dist\\nbuild ;\"", ["*.log", "dist", "build"], ["dist", "*.log", "build"]],
-      [KEYS, "{\"notes.open\":\"Mod+O\",\"notes.close\":\"Mod+W\"}", { "notes.close": "Mod+W", "notes.open": "Mod+O" }, { "notes.close": "Mod+W" }],
+      [KEYS, "{\"notes.open\":\"Mod+K\",\"notes.close\":\"Mod+Shift+Period\"}", { "notes.close": "Mod+Shift+Period", "notes.open": "Mod+K" }, { "notes.close": "Mod+Shift+Period" }],
       [KEEP, "7", null, false],
       [KEEP, "7", true, false],
       [KEEP, "true", null, false]
@@ -135,9 +135,39 @@ export class SettingsServiceMarksTests {
   }
 
   @TestMethod
+  public async marksShortcutsOfOneAndOfTwoPressesAsOneValue(): Promise<void> {
+    const { KEYS } = SettingsServiceMarksTests;
+    await using settings = await SettingsServiceMarksTests.createAsync();
+    const key = new SettingKey(KEYS);
+    const marks: (string | null)[] = [];
+    const values: string[] = [];
+    const note = (): void => {
+      const saved = settings.service.readSaved(KEYS);
+      marks.push(saved.mark);
+      values.push(JSON.stringify(saved.value));
+    };
+
+    await settings.service.write(new SettingValue(key, { "notes.open": "Mod+K" }));
+    note();
+    await settings.service.write(new SettingValue(key, { "notes.open": "Mod+E N" }));
+    note();
+    await settings.service.write(new SettingValue(key, { "notes.open": "Mod+E N" }));
+    note();
+    await settings.service.write(new SettingValue(key, { "notes.open": "Mod+E D" }));
+    note();
+    await settings.service.reset(key);
+    note();
+    await settings.service.reset(key);
+    note();
+
+    Assert.areEqual("0,1,1,2,3,3", SettingsServiceMarksTests.number(marks));
+    Assert.areEqual('{"notes.open":"Mod+K"} {"notes.open":"Mod+E N"} {"notes.open":"Mod+E N"} {"notes.open":"Mod+E D"} {} {}', values.join(" "));
+  }
+
+  @TestMethod
   public async comparesAWaitingSaveWithTheValueInTheDatabaseWhenItsTurnComes(): Promise<void> {
     const key = new SettingKey(SettingsServiceMarksTests.KEYS);
-    const [first, reversed, other] = [{ "notes.open": "Mod+O", "notes.close": "Mod+W" }, { "notes.close": "Mod+W", "notes.open": "Mod+O" }, { "notes.open": "Mod+P" }];
+    const [first, reversed, other] = [{ "notes.open": "Mod+K", "notes.close": "Mod+Shift+Period" }, { "notes.close": "Mod+Shift+Period", "notes.open": "Mod+K" }, { "notes.open": "Mod+Shift+K" }];
     const outcomes: string[] = [];
     for (const failures of [0, 1]) {
       using held = new HeldWriterFixture();

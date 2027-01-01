@@ -53,7 +53,7 @@ describe("MenuBarService", () => {
     TestBed.inject(CommandService).setCommands([
       new CommandContribution("notes.newNote", "New note", "note_add", "Mod+Alt+N", record),
       new CommandContribution("notes.sortBy", "Sort by", null, null, record, () => true, t => JsonReader.fromValue(t).readString("by") === sortBy),
-      new CommandContribution("notes.locked", "Locked", null, null, record, () => false)
+      new CommandContribution("notes.locked", "Locked", null, "Mod+E L", record, () => false)
     ]);
     TestBed.inject(MenuService).setActiveModules(["notes"]);
     return TestBed.inject(MenuBarService);

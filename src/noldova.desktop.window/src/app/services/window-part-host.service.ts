@@ -672,6 +672,10 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.commands.findWindowCommand(event);
   }
 
+  public findWindowCommands(event: KeyboardEvent): readonly string[] {
+    return this.commands.findWindowCommands(event);
+  }
+
   public keyOf(name: string): Signal<ICommandKey | null> {
     return computed(() => this.commands.keyOf(name), { equal: (first, second) => first?.label === second?.label && first?.ariaKeyShortcuts === second?.ariaKeyShortcuts });
   }
