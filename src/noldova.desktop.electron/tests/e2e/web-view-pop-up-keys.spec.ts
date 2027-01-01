@@ -80,6 +80,12 @@ test("the key the person gave Close the tab, and the macOS menu's row also after
     await window.keyboard.press("ControlOrMeta+Shift+KeyY");
     await window.keyboard.press("Enter");
     await expect(row).toHaveText(isMac ? "⇧⌘Y" : "Ctrl+Shift+Y");
+    const pair = window.locator("nol-shortcuts tr[data-command=\"notes.newNote\"] .nol-shortcut-key");
+    await pair.click();
+    await window.keyboard.press("ControlOrMeta+Shift+KeyE");
+    await window.keyboard.press("KeyD");
+    const first = isMac ? "⇧⌘E" : "Ctrl+Shift+E";
+    await expect(pair).toHaveText(first + ", D");
 
     for (const [title, command, count] of [["Open the page", "pages.openPage", 1], ["Open the other profile's page", "pages.openOther", 2]] as const) {
       await CommandSearchFixture.searchAsync(window, title);
@@ -104,6 +110,17 @@ test("the key the person gave Close the tab, and the macOS menu's row also after
     }
     expect(mainProcess.acceptFailures(/^main: \S+ Web view \d+ opened a pop-up for a page's popup request on the person's press$/).length).toBeGreaterThanOrEqual(2);
     expect(await readPopUpsAsync(mainProcess)).toEqual(["/pop-up-1", "/pop-up-other"]);
+    const titleAsync = (): Promise<string | undefined> => mainProcess.application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().find(t => t.webContents.getURL().endsWith("/pop-up-1"))?.getTitle());
+    const announcement = window.locator(".nol-shortcut-announcement");
+    await expect.poll(() => focusAsync(mainProcess, "/pop-up-1")).toBe(true);
+    await expect.poll(titleAsync).toBe(origin);
+    await pressAsync(mainProcess, "/pop-up-1", "E");
+    await expect.poll(titleAsync).toBe(origin + " — " + first + ", …");
+    await expect(announcement).toHaveText(first + ", … Waiting for the second key.");
+    await pressAsync(mainProcess, "/pop-up-1", "X");
+    await expect.poll(titleAsync).toBe(origin);
+    await expect(announcement).toHaveText("No command on that key.");
 
     if (process.platform === "linux" || process.platform === "win32") {
       await expect.poll(() => focusAsync(mainProcess, "/pop-up-1")).toBe(true);

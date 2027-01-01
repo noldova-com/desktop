@@ -102,6 +102,21 @@ export class SettingsServiceTests {
   }
 
   @TestMethod
+  public async keepsAPairAndAnotherWindowsSingleKeyInTheirOwnRows(): Promise<void> {
+    await using settings = await SettingsFixture.createAsync(SettingsServiceTests.KINDS.map(([definition]) => definition));
+    const key = new SettingKey(QualifiedName.parse("chat.keys"));
+    const base = { "chat.send": "F6", "chat.close": "F7" };
+    await settings.service.write(new SettingValue(key, base));
+
+    const first = new SettingValue(key, { ...base, "chat.send": "Mod+E D" }, base);
+    const second = new SettingValue(key, { ...base, "chat.close": "F8" }, base);
+    await Promise.all([settings.service.write(first), settings.service.write(second)]);
+
+    Assert.areEqual(JSON.stringify({ "chat.send": "Mod+E D", "chat.close": "F8" }), JSON.stringify(settings.service.read(key)));
+    Assert.areEqual(JSON.stringify({ ...base, "chat.close": "F8" }), String(settings.database.readAll("SELECT value FROM setting_values WHERE name = 'chat.keys'")[0]?.["value"]));
+  }
+
+  @TestMethod
   public async keepsShortcutEditsFromTwoWindowsThatReadTheSameBindings(): Promise<void> {
     await using settings = await SettingsFixture.createAsync(SettingsServiceTests.KINDS.map(([definition]) => definition));
     const key = new SettingKey(QualifiedName.parse("chat.keys"));

@@ -90,7 +90,7 @@ export class ShortcutsComponent {
     }
     event.preventDefault();
     event.stopPropagation();
-    if (event.repeat)
+    if (event.repeat || KeyBindings.isComposing(event))
       return;
     if (Resources.modifierKeys.includes(event.key)) {
       if (Object.isNull(first))

@@ -637,9 +637,11 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A single key and the first press of a pair conflict in either order in the same scope.
   Personal choices come before defaults.
   The first assignment keeps the key, and the other row says who has it.
+  When a single key conflicts with the start of a pair, both rows name the other command.
   The window waits without a time limit for the second press.
   Escape, a mouse press or loss of focus cancels the wait.
   The window consumes the second press even when no command matches, and announces the wait and how it ended.
+  A dead key or a key used for text composition ends the wait without running the command on its physical key.
   A part asks `findWindowCommand` for a command a key runs now and `findWindowCommands` for the enabled commands a key could begin.
   A prefix alone runs no command.
   The agent’s shortcut list gives the prefix alone with no command name.

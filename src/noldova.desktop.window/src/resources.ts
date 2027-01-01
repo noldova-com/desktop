@@ -467,6 +467,7 @@ export class Resources {
   public static readonly settingListEditSelector: string = ".nol-setting-list-edit";
   public static readonly settingListRemoveSelector: string = ".nol-setting-list-remove";
   public static readonly addItemLabel: string = "Add item";
+  public static readonly compositionKeys: readonly string[] = ["Dead", "Process"];
   public static readonly compositionKeyCode: number = 229;
   public static readonly okLabel: string = "OK";
   public static readonly editItemGlyph: IconName = "edit";
@@ -2560,6 +2561,10 @@ export class Resources {
 
   public static formatNumberRange(minimum: number | null, maximum: number | null, step: number | null): string {
     return step === 1 ? `Enter a whole number from ${minimum} to ${maximum}.` : `Enter a number from ${minimum} to ${maximum} in steps of ${step}.`;
+  }
+
+  public static formatKeyConflict(key: string, command: string): string {
+    return `${key} conflicts with ${command}`;
   }
 
   public static formatKeyTaken(key: string, keptBy: string): string {

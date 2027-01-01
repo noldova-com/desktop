@@ -73,7 +73,8 @@ export class WebViewShortcutWait {
     if (Resources.nonActivatingKeys.includes(input.key) && input.key !== Resources.escapeKey)
       return true;
     this.clear();
-    press({ key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
+    const key = input.isComposing === true ? Resources.composedKey : input.key;
+    press({ key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta });
     return true;
   }
 

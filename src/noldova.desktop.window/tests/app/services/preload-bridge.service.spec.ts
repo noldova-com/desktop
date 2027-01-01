@@ -1134,6 +1134,7 @@ describe("PreloadBridgeService", () => {
     const stroke = { key: "k", code: "KeyK", ctrlKey: true, altKey: false, shiftKey: true, metaKey: false, press: 1 };
 
     const stop = service.onWebViewShortcut((t, isInPopUp) => presses.push(`${t.type} ${t.key} ${t.code} ${t.ctrlKey} ${t.altKey} ${t.shiftKey} ${t.metaKey} ${t.cancelable} ${isInPopUp}`) > 0);
+    bridge.publishWebViewShortcut(null);
     bridge.publishWebViewShortcut(stroke);
     bridge.publishWebViewShortcut({ ...stroke, press: 8, isInPopUp: true });
     for (const value of [{}, "k", { ...stroke, key: 1, press: 2 }, { ...stroke, code: null, press: 3 }, { ...stroke, ctrlKey: 1, press: 4 }, { ...stroke, altKey: null, press: 5 },

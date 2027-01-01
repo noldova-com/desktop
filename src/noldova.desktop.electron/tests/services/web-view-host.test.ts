@@ -6361,18 +6361,18 @@ export class WebViewHostTests {
 
   @TestMethod
   public async takesEvenAComposingKeyBeforeTheViewCanUseItWhenTheWindowAwaitsASecondPress(): Promise<void> {
-    for (const key of ["Dead", "Process", "Escape", "d"]) {
+    for (const [key, isComposing] of [["Dead", false], ["Process", true], ["Escape", false], ["d", false], ["d", true]] as const) {
       const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads());
       const guest = await harness.openAsync(null);
       Assert.isTrue(harness.host.setShortcuts(1, ["Mod+E D"]));
       const press = (input: JsonObject): boolean => guest.contents.prevent("before-input-event", input);
       Assert.isTrue(press(WebViewHostTests.input("e", "KeyE", true, "linux")));
-      const second = { ...WebViewHostTests.input(key, "KeyD", false, "linux"), isComposing: key === "Process" };
+      const second = { ...WebViewHostTests.input(key, "KeyD", false, "linux"), isComposing };
       Assert.isTrue(press(second));
       Assert.isTrue(harness.host.answerShortcut(1, 1, "waiting"));
       Assert.isTrue(press({ ...second, isAutoRepeat: true }));
       Assert.isTrue(press({ ...second, type: "keyUp" }));
-      Assert.areEqual("1 e 1,1 " + key + " 2", harness.presses.join(","));
+      Assert.areEqual("1 e 1,1 " + (isComposing ? "Process" : key) + " 2", harness.presses.join(","));
       Assert.isTrue(harness.host.answerShortcut(1, 2, true));
       Assert.areEqual(0, guest.contents.inputs.length);
     }

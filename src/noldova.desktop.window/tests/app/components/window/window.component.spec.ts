@@ -19,12 +19,14 @@ import { CloseRequestKind } from "../../../../src/app/enums/close-request-kind";
 import { MenuCheck } from "../../../../src/app/enums/menu-check";
 import { AppearancePreferences } from "../../../../src/app/models/appearance-preferences";
 import { BuildTokens } from "../../../../src/app/models/build-tokens";
+import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { CommandRow } from "../../../../src/app/models/command-row";
 import { MenuSection } from "../../../../src/app/models/menu-section";
 import { SaveFailure } from "../../../../src/app/models/save-failure";
 import { Toolbar } from "../../../../src/app/models/toolbar";
 import { CloseCheckService } from "../../../../src/app/services/close-check.service";
 import { ClosingService } from "../../../../src/app/services/closing.service";
+import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutStoreService } from "../../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
@@ -70,10 +72,35 @@ describe("WindowComponent", () => {
     const root: HTMLElement = DomFixture.host(fixture);
 
     expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu", "nol-selection-menu", "nol-page-menu", "div"]);
-    expect(DomFixture.one(root, ".nol-shortcut-announcement").getAttribute("role")).toBe("status");
     expect(root.getBoundingClientRect().height).toBe(innerHeight);
     expect(root.querySelector("nol-empty-window")).not.toBeNull();
   });
+
+  for (const statusBar of [true, false])
+    it("announces a pending shortcut and how it ends with statusBar " + statusBar, async () => {
+      PreloadBridgeFixture.install("win32");
+      TestBed.configureTestingModule({ providers: [{ provide: BuildTokens.statusBar, useValue: statusBar }] });
+      const fixture = TestBed.createComponent(WindowComponent);
+      await fixture.whenStable();
+      const root = DomFixture.host(fixture);
+      const live = DomFixture.one(root, ".nol-shortcut-announcement");
+      expect(live.getAttribute("role")).toBe("status");
+      expect(live.getAttribute("aria-atomic")).toBe("true");
+      const commands = TestBed.inject(CommandService);
+      commands.setCommands([new CommandContribution("notes.newNote", "New note", null, "Mod+E D", () => Promise.resolve(null))]);
+      for (const [key, code, result] of [["Escape", "Escape", "Shortcut cancelled."], ["x", "KeyX", "No command on that key."], ["d", "KeyD", "Shortcut complete."]] as const) {
+        commands.dispatch(new KeyboardEvent("keydown", { key: "e", code: "KeyE", ctrlKey: true }), true);
+        await fixture.whenStable();
+        const hint = DomFixture.one(root, ".nol-shortcut-hint");
+        expect(hint.textContent).toBe("Ctrl+E, …");
+        expect(hint.matches(":popover-open")).toBe(!statusBar);
+        expect(live.textContent).toBe("Ctrl+E, … Waiting for the second key.");
+        commands.dispatch(new KeyboardEvent("keydown", { key, code }), true);
+        await fixture.whenStable();
+        expect(hint.matches(":popover-open")).toBe(false);
+        expect(live.textContent).toBe(result);
+      }
+    });
 
   for (const panelSize of [12, 18])
     it(`ends with the panels' margin in place of a status bar the app leaves out, faded as the status bar is, at panel size ${panelSize}`, async () => {
@@ -278,7 +305,6 @@ describe("WindowComponent", () => {
     const root: HTMLElement = DomFixture.host(fixture);
 
     expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-startup", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu", "nol-selection-menu", "nol-page-menu", "div"]);
-    expect(DomFixture.one(root, ".nol-shortcut-announcement").getAttribute("role")).toBe("status");
     bridge.publishStartup({ kind: "Ready", details: [] });
     await fixture.whenStable();
 
@@ -328,7 +354,6 @@ describe("WindowComponent", () => {
     await fixture.whenStable();
 
     expect(tags).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-startup", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu", "nol-selection-menu", "nol-page-menu", "div"]);
-    expect(DomFixture.one(root, ".nol-shortcut-announcement").getAttribute("role")).toBe("status");
     expect(cardBox).toEqual(workspaceBox);
     expect(announced).toEqual(["Starting Noldova Desktop Sample…", true]);
     expect(root.querySelector("nol-workspace")).toBe(workspace);
@@ -365,7 +390,6 @@ describe("WindowComponent", () => {
     expect([covered.isLast, covered.isInert, covered.isHit, announced, isKept]).toEqual([true, true, true, "Starting Noldova Desktop Sample…", true]);
     expect(moved.top).toBeGreaterThan(workspace.top);
     expect(tags).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu", "nol-selection-menu", "nol-page-menu", "div"]);
-    expect(DomFixture.one(root, ".nol-shortcut-announcement").getAttribute("role")).toBe("status");
     expect([CoveringFixture.read(name).cover, CoveringFixture.read(name).isInert]).toEqual([null, false]);
     expect(document.activeElement).toBe(name);
     expect(name.value).toBe("A name not saved yet");
@@ -519,7 +543,6 @@ describe("WindowComponent", () => {
     expect(wasCovering).toBe(true);
     expect(TestBed.inject(OverlayContainer).getContainerElement().querySelector(".nol-window-covering")).toBeNull();
     expect([...root.children].map(t => t.tagName.toLowerCase())).toEqual(["nol-window-row", "nol-toolbar-band", "nol-workspace", "nol-startup", "nol-status-bar", "nol-toasts", "nol-page-full-screen-notice", "nol-field-menu", "nol-link-menu", "nol-selection-menu", "nol-page-menu", "div"]);
-    expect(DomFixture.one(root, ".nol-shortcut-announcement").getAttribute("role")).toBe("status");
   });
 
   it("answers an update's save request with what did not save and stops listening when destroyed", async () => {

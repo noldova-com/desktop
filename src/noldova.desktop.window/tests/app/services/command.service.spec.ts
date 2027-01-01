@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 
 import { DialogService } from "@noldova/ui.components.angular";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
@@ -180,6 +180,46 @@ describe("CommandService", () => {
     expect(service.shortcutHint()).toBeNull();
   });
 
+  it("consumes a composing second press without running its physical key", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    for (const flags of [{ key: "d", isComposing: true }, { key: "Process" }, { key: "Dead" }, { key: "d", keyCode: 229 }]) {
+      service.dispatch(new KeyboardEvent("keydown", { key: "e", code: "KeyE", ctrlKey: true }), true);
+      const second = new KeyboardEvent("keydown", { code: "KeyD", cancelable: true, ...flags });
+      service.dispatch(second, true);
+      expect([second.defaultPrevented, service.shortcutHint(), service.shortcutAnnouncement()]).toEqual([true, null, "No command on that key."]);
+    }
+    expect(runs).toEqual([]);
+  });
+
+  it("leaves a composing or repeated first press alone", () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    for (const flags of [{ isComposing: true }, { repeat: true }])
+      expect(service.findWindowCommands(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true, ...flags }))).toEqual([]);
+  });
+
+  for (const tag of ["input", "textarea", "button"] as const)
+    it("protects only editable fields during a composing second key on " + tag, async () => {
+      const service = start("win32");
+      service.setCommands([command("notes.newNote", "Mod+E D")]);
+      const field = document.createElement(tag);
+      added.push(field);
+      document.body.append(field);
+      field.focus();
+      const stroke = { code: "KeyA", key: "Process", windowsVirtualKeyCode: 229 };
+      for (const readOnly of [false, true]) {
+        field.toggleAttribute("readonly", readOnly);
+        await userEvent.keyboard("{Control>}e{/Control}");
+        expect(service.shortcutHint()).toBe("Ctrl+E, …");
+        await cdp().send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...stroke });
+        expect(field.hasAttribute("readonly")).toBe(readOnly || tag !== "button");
+        await cdp().send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+        expect(field.hasAttribute("readonly")).toBe(readOnly);
+        expect(service.shortcutHint()).toBeNull();
+      }
+    });
+
   it("captures the second press, its repeats and release before the field and cancels the next wait on a click", async () => {
     const service = start("win32");
     service.setCommands([command("notes.newNote", "Mod+E D")]);
@@ -222,8 +262,28 @@ describe("CommandService", () => {
     expect([service.shortcutHint(), service.shortcutAnnouncement(), runs]).toEqual([null, "Shortcut cancelled.", []]);
   });
 
+  it("still stops agent control when the stop key reaches the window during a wait", async () => {
+    const service = start("win32");
+    service.setCommands([
+      command("desktop.stopAgentControl", "Mod+Shift+Period"),
+      command("notes.newNote", "Mod+E Mod+Shift+Period")
+    ]);
+    service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
+    expect(service.shortcutHint()).toBe("Ctrl+E, …");
+
+    const stop = new KeyboardEvent("keydown", { code: "Period", key: ">", ctrlKey: true, shiftKey: true, cancelable: true });
+    service.dispatch(stop, true);
+
+    expect(stop.defaultPrevented).toBe(true);
+    expect(service.shortcutHint()).toBeNull();
+    await vi.waitFor(() => expect(runs).toEqual(["desktop.stopAgentControl null"]));
+  });
+
   it("checks the binding again before running a second press and routes Close tab to the pop-up", () => {
     const service = start("win32");
+    const layout = TestBed.inject(LayoutService);
+    layout.setRegistry(LayoutFixture.createRegistry());
+    layout.openDocument(LayoutFixture.plan);
     service.setCommands([command("notes.newNote", "Mod+E D")]);
     const begin = () => service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
     const finish = () => service.completeShortcut(new KeyboardEvent("keydown", { code: "KeyD", key: "d" }), true);

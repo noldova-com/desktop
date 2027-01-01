@@ -55,7 +55,7 @@ test.describe("key bindings", () => {
 
   for (const { tag, ...stroke } of [
     { tag: "input", key: "Dead", code: "Quote", windowsVirtualKeyCode: 222 },
-    { tag: "input", key: "Process", code: "KeyA", windowsVirtualKeyCode: 229 },
+    { tag: "input", key: "Process", code: "KeyD", windowsVirtualKeyCode: 229 },
     { tag: "textarea", key: "Process", code: "KeyA", windowsVirtualKeyCode: 229 },
     { tag: "input", key: "é", code: "Digit2", windowsVirtualKeyCode: 50 }
   ] as const) {
@@ -80,6 +80,7 @@ test.describe("key bindings", () => {
         await session.send("Input.imeSetComposition", { text: "あ", selectionStart: 1, selectionEnd: 1 });
       await session.send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
       await expect(hint).toBeHidden();
+      await expect(note(window, 3)).toHaveCount(0);
       await expect(field).toBeFocused();
       expect(await field.inputValue()).toBe("abc");
       await expect(field).toBeEditable();
@@ -88,6 +89,27 @@ test.describe("key bindings", () => {
       await session.detach();
     });
   }
+
+  test("records two presses by their letters when a German layout swaps Y and Z", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const session = await window.context().newCDPSession(window);
+    const key = keyOf(window, "notes.newNote");
+    const pressAsync = async (): Promise<void> => {
+      const stroke = { key: "z", code: "KeyY", windowsVirtualKeyCode: 90 };
+      await session.send("Input.dispatchKeyEvent", { type: "keyDown", ...stroke, text: "z" });
+      await session.send("Input.dispatchKeyEvent", { type: "keyUp", ...stroke });
+    };
+    await openShortcutsAsync(window);
+    await recordAsync(window, "notes.newNote", "ControlOrMeta+KeyE");
+    await pressAsync();
+    await expect(key).toHaveText(label("Ctrl+E, Z", "⌘E, Z"));
+    await window.locator("[data-fixture-content=notes-list]").click();
+    await window.keyboard.press("ControlOrMeta+KeyE");
+    await expect(window.locator(".nol-shortcut-hint")).toBeVisible();
+    await pressAsync();
+    await expect(note(window, 3)).toBeVisible();
+    await session.detach();
+  });
 
   test("records two presses and waits for the second without moving the window", async ({ mainProcess }, testInfo) => {
     const window = mainProcess.window;

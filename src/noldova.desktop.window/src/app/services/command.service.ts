@@ -251,7 +251,7 @@ export class CommandService {
   }
 
   private startingWith(event: KeyboardEvent): readonly (readonly [KeyChord, string])[] {
-    if (event.isComposing || event.repeat || event.defaultPrevented)
+    if (KeyBindings.isComposing(event) || event.repeat || event.defaultPrevented)
       return [];
     return this.shortcuts().pairs.filter(([key, name]) => !Object.isNull(key.second) && key.first.matches(event, this.bridge.platform)
       && !Object.isNull(this.enabledShortcut(name)));
@@ -263,7 +263,7 @@ export class CommandService {
     if (event.repeat || Resources.modifierKeys.includes(event.key))
       return true;
     const stop = this.commandOf(event);
-    const match = this.waiting().find(([key, name]) => key.second?.matches(event, this.bridge.platform)
+    const match = KeyBindings.isComposing(event) ? undefined : this.waiting().find(([key, name]) => key.second?.matches(event, this.bridge.platform)
       && this.shortcuts().keyOf(name)?.isSameOn(key, this.bridge.platform));
     this.waiting.set([]);
     const command = stop?.name === Resources.stopAgentControlCommand ? stop : this.enabledShortcut(match?.[1]);
@@ -288,7 +288,7 @@ export class CommandService {
   }
 
   private commandOf(event: KeyboardEvent): CommandContribution | null {
-    if (event.isComposing)
+    if (KeyBindings.isComposing(event))
       return null;
     return this.enabledShortcut(this.nameOf(event) ?? this.undoNameOf(event));
   }
