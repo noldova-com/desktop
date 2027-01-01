@@ -73,7 +73,8 @@ export class CloseCoordinator {
   }
 
   public get isLeftToPerson(): boolean {
-    return !Object.isUndefined(this.question) || this.pending.size > 0 && this.losesText && this.unacceptedLosses.length === 0 || [...this.pending.keys()].some(t => !this.timers.has(t));
+    const hasAgreed = this.losesText && this.unacceptedLosses.length === 0;
+    return !Object.isUndefined(this.question) || hasAgreed && (this.pending.size > 0 || this.attempt.isWaiting) || [...this.pending.keys()].some(t => !this.timers.has(t));
   }
 
   public get failures(): readonly SaveFailure[] {

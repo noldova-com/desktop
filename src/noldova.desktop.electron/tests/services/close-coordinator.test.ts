@@ -298,12 +298,20 @@ export class CloseCoordinatorTests {
     const saving = coordinator.requestAsync(CloseRequestKind.Save);
     states.push(coordinator.isLeftToPerson);
     await saving;
+    const last = coordinator.askLastTextAsync();
+    states.push(coordinator.isLeftToPerson);
+    await last;
+    states.push(coordinator.isLeftToPerson);
     coordinator.setUnsavedText(true);
     const later = coordinator.requestAsync(CloseRequestKind.Save);
     states.push(coordinator.isLeftToPerson);
     await later;
+    const lastOfNew = coordinator.askLastTextAsync();
+    coordinator.setUnsavedText(true);
+    states.push(coordinator.isLeftToPerson);
+    await lastOfNew;
 
-    Assert.areEqual("false,false,true,true,false,true,false", states.join(","));
+    Assert.areEqual("false,false,true,true,false,true,true,false,false,false", states.join(","));
   }
 
   @TestMethod

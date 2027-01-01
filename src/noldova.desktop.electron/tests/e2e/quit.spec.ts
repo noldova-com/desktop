@@ -571,16 +571,15 @@ test.describe("a blocked page at close", () => {
           };
           const debug = win.webContents.debugger;
           debug.attach();
-          await debug.sendCommand("Debugger.enable");
-          const paused = new Promise<void>(resolve => debug.on("message", (_event, method) => {
-            if (method === "Debugger.paused")
+          const blocked = new Promise<void>(resolve => win.webContents.on("console-message", event => {
+            if (event.message === "blocked")
               resolve();
           }));
-          void debug.sendCommand("Runtime.evaluate", { expression: "debugger;" }).catch(() => undefined);
-          await paused;
+          void debug.sendCommand("Runtime.evaluate", { expression: "console.debug('blocked'); for (;;);" }).catch(() => undefined);
+          await blocked;
           win.on("close", event => {
             if (!event.defaultPrevented && debug.isAttached())
-              debug.detach();
+              void debug.sendCommand("Runtime.terminateExecution").catch(() => undefined);
           });
         });
         const closeAsync = async (): Promise<void> => {
@@ -605,6 +604,8 @@ test.describe("a blocked page at close", () => {
         if (!Object.isNull(exit))
           expect(await exit).toBe(0);
         mainProcess.acceptFailures(quitNow);
+        if (!draft)
+          mainProcess.acceptFailures(endedRuntime);
         const choices = mainProcess.acceptFailures(/^main: \S+ The person chose (?:Keep open|Close anyway)\.$/);
         expect(choices.map(t => t.replace(/^main: \S+ The person chose /, ""))).toEqual(draft ? ["Keep open.", "Close anyway."] : []);
         expect(Date.now() - started, limit).toBeGreaterThanOrEqual(5_000);

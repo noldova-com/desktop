@@ -545,9 +545,13 @@ export class QuitTextsTests {
       await windows.answerAsync(windows.second, "Save", 1);
       await Condition.waitAsync(() => QuittingWindows.requestsOf(windows.second, "Keep").length === 1);
       await windows.answerAsync(windows.first, "Keep", 1);
+      windows.type(windows.first);
       mock.timers.tick(2_000);
       await Condition.waitAsync(() => windows.numbers.length > 0);
       Assert.isTrue(windows.choose("Cancel"));
+      for (let turn = 0; turn < 10; turn++)
+        await setImmediate();
+      mock.timers.tick(10_000);
       for (let turn = 0; turn < 10; turn++)
         await setImmediate();
       const asked = [windows.first, windows.second].map(t => QuittingWindows.requestsOf(t, "Keep").length).join(",");

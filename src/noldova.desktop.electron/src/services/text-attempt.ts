@@ -30,8 +30,12 @@ export class TextAttempt {
     this.timer = undefined;
   }
 
+  public get isWaiting(): boolean {
+    return !Object.isUndefined(this.waiting);
+  }
+
   public get isSettled(): boolean {
-    return !Object.isNull(this.requestId) && Object.isUndefined(this.waiting);
+    return !Object.isNull(this.requestId) && !this.isWaiting;
   }
 
   public get isDue(): boolean {
