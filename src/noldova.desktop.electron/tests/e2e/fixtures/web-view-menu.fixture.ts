@@ -263,8 +263,7 @@ export class WebViewMenuFixture {
   public async openPageAsync(path: string, title: string): Promise<void> {
     await PageBridgeFixture.payloadAsync(this.window, "pages.navigate", { view: 0, url: `${this.origin}${path}` });
     await expect(this.window.locator("[data-fixture-content=pages-view-0]")).toHaveText(title);
-    await expect.poll(() => this.readAsync("performance.getEntriesByName(\"first-contentful-paint\").length"),
-      { message: "Until a new page is painted, the window can get a press in it instead of the page." }).toBeGreaterThan(0);
+    await new ViewPressFixture(this.mainProcess).expectPaintedAsync(0);
   }
 
   public actAsync(action: string, suggestion?: string): Promise<boolean> {
