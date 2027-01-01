@@ -1423,7 +1423,8 @@ describe("SettingsComponent", () => {
       gapAfter(DomFixture.one(element(), "nol-settings-page-host"), DomFixture.one(element(), ".nol-settings-column > .nol-settings-group"))];
     await searchAsync("reminder");
     const found = [texts(".nol-settings-result-title"), texts(".nol-settings-result-group"), texts(".nol-settings-result .nol-setting-row-title"),
-      element().querySelectorAll(".nol-settings-result button").length, element().querySelectorAll("nol-settings-page-host").length];
+      DomFixture.all(element(), ".nol-settings-result button").filter(t => t.checkVisibility({ visibilityProperty: true })).length,
+      element().querySelectorAll("nol-settings-page-host").length];
 
     expect(apart).toBeGreaterThan(0);
     expect(shown).toEqual([["Appearance", "Notifications", "Keyboard shortcuts", "Clock", "Account", "About"], ["Tasks"], apart]);
@@ -1751,7 +1752,7 @@ describe("SettingsComponent", () => {
 
     await page.getByRole("treeitem", { name: "Keyboard shortcuts" }).click();
     fixture.detectChanges();
-    const rows = [...element().querySelectorAll("tbody tr")].map(t => [t.getAttribute("data-command"), ...[...t.querySelectorAll("td")].map(u => u.textContent?.trim())]);
+    const rows = [...element().querySelectorAll("tbody tr")].map(t => [t.getAttribute("data-command"), ...[...t.querySelectorAll("td")].map(u => u.innerText.replaceAll("\n", String.empty).trim())]);
 
     expect(texts("th")).toEqual(["Command", "From", "Key", String.empty]);
     expect(rows.filter(t => t[0]?.startsWith("clock."))).toEqual([
@@ -1770,7 +1771,7 @@ describe("SettingsComponent", () => {
       new CommandContribution("clock.openAlarm", "Open alarm", null, null, () => Promise.resolve(null), always, null, always, true)
     ]);
     const rows = (): readonly (readonly (string | null | undefined)[])[] => [...element().querySelectorAll("tr[data-command^='clock.']")]
-      .map(t => [t.getAttribute("data-command"), ...[...t.querySelectorAll("td")].slice(2).map(u => u.textContent?.trim())]);
+      .map(t => [t.getAttribute("data-command"), ...[...t.querySelectorAll("td")].slice(2).map(u => u.innerText.replaceAll("\n", String.empty).trim())]);
     render();
     await page.getByRole("treeitem", { name: "Keyboard shortcuts" }).click();
     fixture.detectChanges();

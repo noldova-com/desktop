@@ -19,7 +19,9 @@
 }
 
 .nol-shortcut-title {
+  position: relative;
   display: flex;
+  padding-inline-start: calc(var(--nol-setting-marker) + var(--nol-space-2));
   align-items: center;
   gap: var(--nol-space-2);
   min-height: var(--nol-button-height);
@@ -37,8 +39,13 @@
   margin-block-start: var(--nol-space-1);
 }
 
+.nol-shortcut-reserved {
+  visibility: hidden;
+}
+
 .nol-shortcut-marker {
-  flex: none;
+  position: absolute;
+  inset-inline-start: 0;
   color: var(--nol-accent);
   font-size: var(--nol-setting-marker);
   font-variation-settings: "FILL" 1;

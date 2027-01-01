@@ -86,7 +86,8 @@ describe("ShortcutsComponent", () => {
   const element = (): HTMLElement => DomFixture.host(fixture);
   const row = (command: string): HTMLElement => DomFixture.one(element(), `[data-command='${command}']`);
   const keyOf = (command: string): HTMLButtonElement => DomFixture.oneOf(row(command), ".nol-shortcut-key", HTMLButtonElement);
-  const cells = (command: string): readonly string[] => [...row(command).querySelectorAll("td")].map(t => t.textContent?.trim() ?? String.empty);
+  const cells = (command: string): readonly string[] => [...row(command).querySelectorAll("td")].map(t =>
+    t.innerText.replaceAll("\n", String.empty).trim());
   const notice = (command: string): string | null => row(command).querySelector(".nol-shortcut-notice-text")?.textContent ?? null;
 
   async function renderAsync(platform: string = "linux", bindings: JsonValue = {}): Promise<void> {
