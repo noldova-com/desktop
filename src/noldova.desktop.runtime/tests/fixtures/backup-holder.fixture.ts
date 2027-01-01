@@ -31,6 +31,9 @@ export class BackupHolderFixture implements AsyncDisposable {
   public static async startAsync(folder: string): Promise<BackupHolderFixture> {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), folder], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
     child.stdout.setEncoding("utf8");
+    const end = (): boolean => child.kill("SIGKILL");
+    process.once("exit", end);
+    child.once("exit", () => process.off("exit", end));
     const reading = BackupHolderFixture.readReportAsync(child, child.stdout);
     return new BackupHolderFixture(child, await new TestStepFixture().runAsync("starting the process that holds the backup guard", () => reading));
   }
