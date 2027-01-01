@@ -347,6 +347,8 @@ Each target is packaged through electron-builder for its platform and processor,
   It expects the window title to start with `Administrator: ` before the product or page name.
   The app still receives `data` at launch and adds the suffix itself.
 - A Windows package's smoke first removes what an earlier run left installed, its install folder and its command on the user's Path, and `package-app.yml` removes it again after a smoke that failed or was cancelled, with `package-smoke --remove-leftover`, so a later run on that runner starts clean.
+  After that cleanup and before installation, the smoke checks for the app's shortcut directly in the user's Start menu and in the app's former menu folder.
+  If either entry remains, the check leaves it alone, names the file and the program it starts, and stops.
 - On macOS, the smoke test uses the login keychain when the package report says the app was signed for the target under test.
   Unsigned packages and local smoke runs without a report use `--use-mock-keychain` so Chromium leaves the login keychain alone.
   GitHub Actions and `release-install` require a report.

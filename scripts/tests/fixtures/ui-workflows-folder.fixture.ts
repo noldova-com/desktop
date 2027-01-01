@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
@@ -28,6 +29,9 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
   public readonly captured: string[] = [];
   public readonly tracked: string[] = [];
   public readonly timeouts: (number | null)[] = [];
+  public shortcut: string | null = null;
+  public createdTarget: string | null = null;
+  public hadShortcutAtLaunch: boolean = false;
   public stalled: UiWorkflowBuild | null = null;
   public readonly binary: PreparedBinaryFixture;
   private readonly output: PassThrough = new PassThrough();
@@ -36,6 +40,7 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
     super();
     this.root = root;
     this.binary = new PreparedBinaryFixture(root, this);
+    this.binary.program = path.join(root, "development-app", "Sample App.exe");
   }
 
   public static async createAsync(): Promise<UiWorkflowsFolderFixture> {
@@ -61,20 +66,28 @@ export class UiWorkflowsFolderFixture extends ProcessRunner implements AsyncDisp
   }
 
   public async runWorkflowsAsync(commandArguments: readonly string[]): Promise<number> {
-    return await new UiWorkflows(this.root, this, this.output, this.binary).runAsync(commandArguments);
+    return await new UiWorkflows(this.root, this, this.output, this.binary, { APPDATA: this.root }, "win32").runAsync(commandArguments);
   }
 
   public readOutput(): string {
     return String(this.output.read(this.output.readableLength));
   }
 
-  public override captureAsync(command: string, commandArguments: readonly string[]): Promise<ProcessResult> {
+  public override async captureAsync(command: string, commandArguments: readonly string[], _directory: string, _timeout: number, environment?: NodeJS.ProcessEnv): Promise<ProcessResult> {
+    const link = environment?.["NOLDOVA_DESKTOP_SHORTCUT"];
+    if (!Object.isUndefined(link))
+      return new ProcessResult(0, await readFile(link, "utf8"), String.empty);
     this.captured.push(this.format(command, commandArguments));
-    return Promise.resolve(new ProcessResult(0, commandArguments === Resources.repositoryFilesListArguments ? this.tracked.join(Resources.repositoryFilesEntrySeparator) : String.empty, String.empty));
+    return new ProcessResult(0, commandArguments === Resources.repositoryFilesListArguments ? this.tracked.join(Resources.repositoryFilesEntrySeparator) : String.empty, String.empty);
   }
 
   public override async runAsync(command: string, commandArguments: readonly string[], _directory: string, _environment?: NodeJS.ProcessEnv,
     _watch?: (text: string) => void, timeout?: number): Promise<number | null> {
+    if (!Object.isNull(this.shortcut) && commandArguments.includes(UiWorkflowsResources.testCommand)) {
+      this.hadShortcutAtLaunch = existsSync(this.shortcut);
+      if (!Object.isNull(this.createdTarget))
+        await writeFile(this.shortcut, this.createdTarget, { flag: "wx" });
+    }
     this.ran.push(this.format(command, commandArguments));
     this.timeouts.push(timeout ?? null);
     const build = UiWorkflowsResources.builds.find(t => t.buildArguments.join(" ") === commandArguments.slice(2).join(" "));

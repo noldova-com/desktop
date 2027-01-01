@@ -7,6 +7,9 @@
  */
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, it } from "node:test";
 
 import "@noldova/context.core";
@@ -25,6 +28,29 @@ function formatRun(folder: UiWorkflowsFolderFixture, ...filters: readonly string
     folder.format(process.execPath, [UiWorkflowsResources.playwrightCli.join("/"), UiWorkflowsResources.testCommand, UiWorkflowsResources.configOption, UiWorkflowsResources.playwrightConfig, ...filters])
   ];
 }
+
+describe("the Windows test app's Start menu entry", () => {
+  for (const own of [true, false]) {
+    it(own ? "cleans up after an interrupted run and again after the full run" : "keeps another program's entry of the same name", async () => {
+      await using folder = await UiWorkflowsFolderFixture.createAsync();
+      const program = folder.binary.program;
+      const shortcut = path.join(folder.root, "Microsoft", "Windows", "Start Menu", "Programs", "Sample App.lnk");
+      const target = own ? program : path.join(folder.root, "other", "Sample App.exe");
+      await mkdir(path.dirname(shortcut), { recursive: true });
+      await writeFile(shortcut, target);
+      folder.shortcut = shortcut;
+      folder.createdTarget = own ? program : null;
+
+      assert.equal(await folder.runWorkflowsAsync([]), 0);
+
+      assert.equal(folder.hadShortcutAtLaunch, !own);
+      if (own)
+        assert.equal(existsSync(shortcut), false);
+      else
+        assert.equal(await readFile(shortcut, "utf8"), target);
+    });
+  }
+});
 
 describe("the UI workflows' build-only run", () => {
   it("builds the test build and every variant, a spec's own too, each within its limit, and prepares the development binary without a type check or a spec, so a later run of one spec that requires current builds builds nothing, as a flake proof's runs after its prepare step", async () => {

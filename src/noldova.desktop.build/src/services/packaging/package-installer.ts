@@ -175,6 +175,7 @@ export class PackageInstaller {
     for (const entry of installFolders.map(t => path.join(t, Resources.commandFolder)))
       if (await userPath.removeAsync(entry))
         removed.push(Resources.formatUserPathEntry(entry));
+    await this.createStartMenuEntry(product, product.installFolder, folder).requireVacantAsync();
     return removed.length === 0 ? null : Resources.formatLeftoverRemoved(removed);
   }
 

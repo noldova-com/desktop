@@ -23,6 +23,54 @@ export class StartMenuEntryTests {
   private static readonly PROGRAM: string = "C:\\Programs\\Sample App.exe";
 
   @TestMethod
+  public async removesOnlyTheExactTestProgramAndSkipsAnAbsentShortcutAsync(): Promise<void> {
+    await StartMenuEntryTests.withFolderAsync(async folder => {
+      const shortcut = path.join(StartMenuEntryTests.locatePrograms(folder), "Sample App.lnk");
+      const program = path.join(folder, "Sample App.exe");
+      const runner = new SmokeRunnerFixture();
+      const environment = { APPDATA: path.join(folder, "roaming") };
+      let target = path.join(folder, "other", "Sample App.exe");
+      runner.answer = () => new ProcessResult(0, `${target}\r\n`, String.empty);
+
+      await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);
+      Assert.areEqual("shortcut", await readFile(shortcut, "utf8"));
+
+      target = program;
+      await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);
+      Assert.areEqual(0, (await StartMenuEntryTests.listAsync(folder)).length);
+      await StartMenuEntry.removeTestShortcutAsync(runner, environment, folder, program);
+      Assert.areEqual(2, runner.captured.length);
+    });
+  }
+
+  @TestMethod
+  public async leavesAnUnreadableTestShortcutInPlaceAsync(): Promise<void> {
+    await StartMenuEntryTests.withFolderAsync(async folder => {
+      const shortcut = path.join(StartMenuEntryTests.locatePrograms(folder), "Sample App.lnk");
+      const program = path.join(folder, "Sample App.exe");
+      const runner = new SmokeRunnerFixture();
+      runner.answer = () => new ProcessResult(1, String.empty, "no shell");
+
+      const error = await Assert.throwsAsync(() => StartMenuEntry.removeTestShortcutAsync(runner, { APPDATA: path.join(folder, "roaming") }, folder, program), BuildException);
+
+      Assert.areEqual(`${shortcut} could not be read: powershell.exe exited with 1:\nno shell`, error.message);
+      Assert.areEqual("shortcut", await readFile(shortcut, "utf8"));
+    });
+  }
+
+  @TestMethod
+  public async refusesToLookForTestShortcutsWithoutAnAbsoluteStartMenuLocationAsync(): Promise<void> {
+    const runner = new SmokeRunnerFixture();
+
+    for (const environment of [{}, { APPDATA: "relative" }]) {
+      const error = await Assert.throwsAsync(() => StartMenuEntry.removeTestShortcutAsync(runner, environment, process.cwd(), process.execPath), BuildException);
+
+      Assert.areEqual("APPDATA must name the folder that holds the user's Start menu.", error.message);
+    }
+    Assert.areEqual(0, runner.captured.length);
+  }
+
+  @TestMethod
   public async placesNoEarlierShortcutForAnAppThatNamesNoFolderAsync(): Promise<void> {
     await StartMenuEntryTests.withFolderAsync(async folder => {
       const runner = new SmokeRunnerFixture();

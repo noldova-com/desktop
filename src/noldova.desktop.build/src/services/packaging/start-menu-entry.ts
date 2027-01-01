@@ -46,6 +46,21 @@ export class StartMenuEntry {
     return Object.isNull(this.earlier) ? [this.shortcut] : [this.shortcut, this.earlier];
   }
 
+  public static async removeTestShortcutAsync(runner: ProcessRunner, environment: NodeJS.ProcessEnv, folder: string, program: string): Promise<void> {
+    const appData = environment[Resources.appDataVariable];
+    if (Object.isUndefined(appData) || !path.isAbsolute(appData))
+      throw new BuildException(Resources.appDataMissing);
+    const entry = new StartMenuEntry(runner, environment, appData, path.basename(program, Resources.windowsProgramExtension), null, folder, program);
+    if (existsSync(entry.shortcut) && await entry.readTargetAsync(entry.shortcut) === program)
+      await rm(entry.shortcut);
+  }
+
+  public async requireVacantAsync(): Promise<void> {
+    for (const shortcut of this.shortcuts)
+      if (existsSync(shortcut))
+        throw new BuildException(Resources.formatShortcutOccupied(shortcut, await this.readTargetAsync(shortcut)));
+  }
+
   public async placeEarlierAsync(): Promise<void> {
     if (Object.isNull(this.earlier))
       return;
@@ -179,11 +194,15 @@ export class StartMenuEntry {
       throw new BuildException(Resources.formatInstalledFilesMissing([this.shortcut]));
   }
 
-  private async requireTargetAsync(shortcut: string, program: string): Promise<void> {
+  private async readTargetAsync(shortcut: string): Promise<string> {
     const result = await this.runAsync(Resources.shortcutScript, { [Resources.shortcutVariable]: shortcut });
     if (!result.isSuccessful)
       throw new BuildException(Resources.formatShortcutReadFailed(shortcut, result.exitCode, result.text));
-    const target = result.output.trim();
+    return result.output.trim();
+  }
+
+  private async requireTargetAsync(shortcut: string, program: string): Promise<void> {
+    const target = await this.readTargetAsync(shortcut);
     if (target.toUpperCase() !== program.toUpperCase())
       throw new BuildException(Resources.formatShortcutElsewhere(shortcut, target, program));
   }

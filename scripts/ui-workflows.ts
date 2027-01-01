@@ -16,6 +16,7 @@ import { DevelopmentBinary } from "../src/noldova.desktop.build/src/services/des
 import { BuildRecord } from "../src/noldova.desktop.build/src/models/packages/build-record.ts";
 import { ProcessTimeoutException } from "../src/noldova.desktop.build/src/exceptions/process-timeout.exception.ts";
 import { ContentHash } from "../src/noldova.desktop.build/src/services/packages/content-hash.ts";
+import { StartMenuEntry } from "../src/noldova.desktop.build/src/services/packaging/start-menu-entry.ts";
 import { ProcessRunner } from "../src/noldova.desktop.build/src/services/processes/process-runner.ts";
 import { Git } from "../src/noldova.desktop.build/src/services/repository/git.ts";
 import { Resources } from "./resources.ts";
@@ -30,13 +31,18 @@ export class UiWorkflows {
   private readonly files: RepositoryFiles;
   private readonly output: Writable;
   private readonly binary: DevelopmentBinary;
+  private readonly environment: NodeJS.ProcessEnv;
+  private readonly platform: string;
 
-  public constructor(root: string, runner: ProcessRunner, output: Writable, binary: DevelopmentBinary) {
+  public constructor(root: string, runner: ProcessRunner, output: Writable, binary: DevelopmentBinary,
+    environment: NodeJS.ProcessEnv = process.env, platform: string = process.platform) {
     this.root = root;
     this.runner = runner;
     this.files = new RepositoryFiles(root, new Git(root, runner));
     this.output = output;
     this.binary = binary;
+    this.environment = environment;
+    this.platform = platform;
   }
 
   public async runAsync(commandArguments: readonly string[]): Promise<number> {
@@ -62,14 +68,25 @@ export class UiWorkflows {
       }
       await (await this.hashOutputsAsync(builds, inputs)).writeAsync(recordFile);
     }
-    await this.binary.prepareAsync(this.output);
+    const program = await this.binary.prepareAsync(this.output);
     if (isBuildOnly)
       return Resources.successExitCode;
 
     const typeScript = await this.runner.runAsync(process.execPath, [path.join(this.root, ...UiWorkflowsResources.typeScriptCli), UiWorkflowsResources.projectOption, UiWorkflowsResources.endToEndProject], this.root);
     if (typeScript !== Resources.successExitCode)
       return typeScript ?? Resources.failedExitCode;
-    return await this.runner.runAsync(process.execPath, [...this.playwright(), ...playwrightArguments], this.root) ?? Resources.failedExitCode;
+    await this.cleanShortcutAsync(program);
+    try {
+      return await this.runner.runAsync(process.execPath, [...this.playwright(), ...playwrightArguments], this.root) ?? Resources.failedExitCode;
+    }
+    finally {
+      await this.cleanShortcutAsync(program);
+    }
+  }
+
+  private async cleanShortcutAsync(program: string): Promise<void> {
+    if (this.platform === Resources.windowsPlatform)
+      await StartMenuEntry.removeTestShortcutAsync(this.runner, this.environment, this.root, program);
   }
 
   private async buildAsync(build: UiWorkflowBuild, isBuildOnly: boolean): Promise<number | null> {

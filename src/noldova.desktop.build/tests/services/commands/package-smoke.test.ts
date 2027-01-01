@@ -15,7 +15,7 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 
 import { FolderCreation } from "../../../src/services/files/folder-creation.js";
 import { BuildException } from "../../../src/exceptions/build.exception.js";
@@ -389,6 +389,32 @@ export class PackageSmokeTests {
 
     Assert.areEqual(0, result.exitCode, result.output);
     Assert.isTrue(result.output.includes(Resources.formatOutputLine(Resources.formatShortcutRestored(PackageSmokeTests.shortcutIn(parent.path))) + Resources.smokeMainQuit), result.output);
+  }
+
+  @TestMethod
+  @TestData(false, "")
+  @TestData(true, "")
+  @TestData(false, "--remove-leftover")
+  @TestData(true, "--running-app")
+  public async namesTheOtherProgramsStartMenuEntryBeforeInstallingAnythingAsync(isEarlier: boolean, option: string): Promise<void> {
+    await using app = await InstalledAppFixture.createAsync({ installFolder: "Sample Makers" });
+    await app.writeAppFileAsync("_build/package/electron-builder.json", JSON.stringify({ asarUnpack: [] }));
+    await app.writeAppFileAsync("_build/package/electron/ffmpeg.dll", "library");
+    await using parent = await PackageSmokeTests.createParentAsync();
+    const runner = new SmokeRunnerFixture();
+    runner.installFolder = "Sample Makers";
+    const direct = PackageSmokeTests.shortcutIn(parent.path);
+    const shortcut = isEarlier ? path.join(path.dirname(direct), runner.installFolder, path.basename(direct)) : direct;
+    const program = path.join(parent.path, "Other app", "Sample App.exe");
+    await mkdir(path.dirname(shortcut), { recursive: true });
+    await writeFile(shortcut, program);
+
+    const result = await PackageSmokeTests.smokeAsync(app, parent.path, "win32", runner, option.length === 0 ? [] : [option], PackageSmokeTests.windowsEnvironment(parent.path));
+
+    Assert.areEqual(1, result.exitCode);
+    Assert.areEqual(`The Start menu entry "${shortcut}" starts "${program}", so the package check stopped before installing the app.\n`, result.output);
+    Assert.isNull(runner.shortcut);
+    Assert.areEqual(program, await readFile(shortcut, "utf8"));
   }
 
   @TestMethod
