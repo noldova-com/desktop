@@ -1585,7 +1585,6 @@ Location stays refused, without a question.
   When the system says no, the page is refused, and the view raises `RequestRefused` with `systemPermission`, so the module can say where to change it.
 
 A page that looks first whether it may use something reads yes only where the person allowed it, and no in every other case, since the engine can't tell a page that the person will be asked.
-A page that asks anyway reaches the person.
 One that gives up at the no never asks, so a module should let the person allow a permission for a site themselves; the page reads yes once it's loaded again.
 In a view an agent has controlled, loading it again isn't enough: the page reads yes only once the person loads an address themselves, with `countsAsPress`.
 

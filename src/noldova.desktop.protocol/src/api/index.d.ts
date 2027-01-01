@@ -1047,7 +1047,7 @@ export declare enum WebViewEventKind {
 
   /**
    * A page asks for permissions the module declares in `webViews.json` and the person hasn't decided on; its details are the question's `id`, the site's `origin`, the `permissions` asked for together, `fromPress`, whether the person pressed in the page just before, and `canRemember`, whether an `Allow` is kept for the site: not in a page an agent has controlled, where it holds for this request only.
-   * Only the window part of the view's module gets it, and answers with `answerPermissionAsync`; the page waits until then.
+   * Only the window part of the view's module gets it, and answers with `answerPermissionAsync` while the question is open; the page waits for the answer, and leaving the page ends the question.
    * A module built before this kind ignores it, as it ignores any kind it doesn't know.
    */
   PermissionRequested = "PermissionRequested",
@@ -8084,8 +8084,8 @@ export declare class AppShortcut {
   public readonly command: string | null;
 
   /**
-   * Whether the key works while another app is in front, as the stop key does while agents act; the others work only
-   * while the app's window is focused.
+   * Whether the shortcut is meant for use while another app is in front too, as the stop key is; the others are for the
+   * app's own focused window. It doesn't say that the system has given the app the key.
    */
   public readonly isGlobal: boolean;
 
@@ -8094,7 +8094,7 @@ export declare class AppShortcut {
    *
    * @param key The key chord.
    * @param command The command's name, or null; not blank.
-   * @param isGlobal Whether the key works while another app is in front.
+   * @param isGlobal Whether the shortcut is meant for use while another app is in front too.
    * @throws ArgumentException synchronously when the command is blank.
    *
    * @example
@@ -8208,8 +8208,7 @@ export declare class AgentControlState {
   public readonly isStopped: boolean;
 
   /**
-   * Whether any agent session is open, from `openSession` until its `end`;
-   * the main process takes the stop key system-wide while it is.
+   * Whether any agent session is open, from `openSession` until its `end`.
    */
   public readonly isActing: boolean;
 
