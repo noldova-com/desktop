@@ -28,7 +28,8 @@ export class HeldShortcutRunnerFixture extends ProcessRunner {
 
   public createAsync(target: string, folder: string): Promise<void> {
     const script = HeldShortcutRunnerFixture.encode(Resources.shortcutCreateScript);
-    return this.requireAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, script], folder, Resources.shortcutTimeout, { ...process.env, NOLDOVA_DESKTOP_SHORTCUT_CREATED: this.shortcut, NOLDOVA_DESKTOP_SHORTCUT_TARGET: target });
+    return this.requireAsync(Resources.windowsPowershellCommand, [...Resources.powershellOptions, script], folder, Resources.shortcutTimeout,
+      { ...process.env, NOLDOVA_DESKTOP_SHORTCUT_CREATED: this.shortcut, NOLDOVA_DESKTOP_SHORTCUT_TARGET: target });
   }
 
   public override async captureAsync(command: string, commandArguments: readonly string[], directory: string, timeout: number,
@@ -45,7 +46,8 @@ export class HeldShortcutRunnerFixture extends ProcessRunner {
       ["delete", `[System.IO.File]::Delete(${link})`]];
     return [
       ...attempts.map(([name, action]) =>
-        `  try { ${action}; $answer = '${name} done' } catch { $answer = '${name} refused' }\n  [System.IO.File]::AppendAllText($env:NOLDOVA_DESKTOP_ATTEMPTS, "$answer\`n")`),
+        `  try { ${action}; $answer = '${name} done' } catch { $answer = '${name} refused' }\n`
+        + `  [System.IO.File]::AppendAllText($env:NOLDOVA_DESKTOP_ATTEMPTS, "$answer\`n")`),
       ...(this.isStopped ? ["  [System.Environment]::Exit(9)"] : []),
       HeldShortcutRunnerFixture.CHECK
     ].join("\n");
