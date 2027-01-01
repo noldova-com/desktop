@@ -303,44 +303,18 @@ export class WebViewPermissionGateTests {
   }
 
   @TestMethod
-  public async asksAboutProtectedContentWithoutAPressOnlyWhenItIsDeclaredAndNoAgentControlsThePage(): Promise<void> {
-    const content = [WebViewPermission.ProtectedContent];
-    const undeclared = new GateHarness([WebViewPermission.Camera]);
-    const controlled = new GateHarness();
-    controlled.choose(WebViewPermission.ProtectedContent, WebViewPermissionSetting.Allow);
-    controlled.take();
-    const harness = new GateHarness();
-    harness.isPressed = false;
-    harness.wasPressedAsync = () => Promise.resolve(false);
-
-    const asked = harness.askAsync(content);
-    await harness.waitForQuestionAsync();
-    harness.gate.answer("1", WebViewPermissionAnswer.Allow);
-
-    Assert.isTrue(await asked);
-    Assert.isTrue(harness.allows(content));
-    Assert.isFalse(await undeclared.askAsync(content));
-    Assert.isFalse(await controlled.askAsync(content));
-    Assert.areEqual("refused permission", undeclared.told.join("|"));
-    Assert.areEqual("refused permission", controlled.told.join("|"));
-    Assert.areEqual("PermissionRequested {\"id\":\"1\",\"origin\":\"https://example.com\",\"permissions\":[\"ProtectedContent\"],\"fromPress\":false,\"canRemember\":true}", harness.told.join("|"));
-  }
-
-  @TestMethod
   public async saysThatAPageHoldsDevicesUntilTheNextPage(): Promise<void> {
     const harness = new GateHarness();
-    for (const permission of [WebViewPermission.ClipboardRead, WebViewPermission.ProtectedContent, WebViewPermission.Camera])
+    for (const permission of [WebViewPermission.ClipboardRead, WebViewPermission.Camera])
       harness.choose(permission, WebViewPermissionSetting.Allow);
 
     await harness.askAsync(WebViewPermissionGateTests.READ);
     const afterRead = harness.gate.holdsDevices;
-    await harness.askAsync([WebViewPermission.ProtectedContent]);
-    const afterContent = harness.gate.holdsDevices;
     await harness.askAsync();
     const afterCamera = harness.gate.holdsDevices;
     harness.show("https://example.com/next");
 
-    Assert.areEqual("false,false,true,false", [afterRead, afterContent, afterCamera, harness.gate.holdsDevices].join(","));
+    Assert.areEqual("false,true,false", [afterRead, afterCamera, harness.gate.holdsDevices].join(","));
   }
 
   @TestMethod

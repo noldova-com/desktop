@@ -91,7 +91,7 @@ export class ElectronWebViewEngine implements IWebViewEngine {
   }
 
   public askSystemAsync(permission: WebViewPermission): Promise<boolean> {
-    if (permission === WebViewPermission.ClipboardRead || permission === WebViewPermission.ProtectedContent)
+    if (permission === WebViewPermission.ClipboardRead)
       return Promise.resolve(true);
     const device = permission === WebViewPermission.Camera ? "camera" : "microphone";
     if (process.platform === Resources.macPlatform)

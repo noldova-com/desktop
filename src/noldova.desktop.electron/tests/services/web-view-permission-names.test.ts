@@ -20,7 +20,6 @@ export class WebViewPermissionNamesTests {
   @TestData("media", "video,unknown", "")
   @TestData("media", "", "")
   @TestData("clipboard-read", "", "ClipboardRead")
-  @TestData("mediaKeySystem", "", "ProtectedContent")
   @TestData("geolocation", "", "")
   @TestData("notifications", "video", "")
   public readsWhatAPageAsksFor(permission: string, media: string, expected: string): void {

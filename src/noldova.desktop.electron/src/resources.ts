@@ -227,7 +227,6 @@ export class Resources {
   public static readonly localNetworkPermissions: readonly string[] = ["local-network", "loopback-network", "local-network-access"];
   public static readonly clipboardReadPermission: string = "clipboard-read";
   public static readonly mediaPermission: string = "media";
-  public static readonly protectedContentPermission: string = "mediaKeySystem";
   public static readonly componentsField: string = "components";
   public static readonly componentsReadyField: string = "whenReady";
   public static readonly componentErrorsField: string = "errors";

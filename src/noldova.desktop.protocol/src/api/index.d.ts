@@ -564,12 +564,7 @@ export declare enum WebViewPermission {
   /**
    * Starting its sound by itself, before the person pressed anything in it; no page asks for it, and while it is `Ask`, the host allows it on the sites the person played sound on.
    */
-  Autoplay = "Autoplay",
-
-  /**
-   * Playing protected content, such as a film of a streaming service, in an app whose engine can play it.
-   */
-  ProtectedContent = "ProtectedContent"
+  Autoplay = "Autoplay"
 }
 
 /**
