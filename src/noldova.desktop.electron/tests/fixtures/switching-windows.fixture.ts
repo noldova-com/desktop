@@ -39,7 +39,7 @@ export class SwitchingWindows {
   }
 
   public get steps(): readonly string[] {
-    return [...this.windows.flatMap((t, index) => t.steps.map(u => `${u} ${index}`)), "reload 1"];
+    return [...this.windows.flatMap((t, index) => t.steps.map(u => `${u} ${index}`)), ...this.windows.slice(1).some(t => t.isGone) ? [] : ["reload 1"]];
   }
 
   public takeProblems(): readonly string[] {
@@ -63,6 +63,8 @@ export class SwitchingWindows {
       window.forget();
       void this.invoke(window, "desktop:endSwitchTurn", false);
     }
+    else if (step === "exit")
+      this.exit(window);
     else if (step === "apply")
       this.apply(window);
     else
@@ -76,8 +78,11 @@ export class SwitchingWindows {
       await this.runAsync(step);
     if (this.windows.some(t => t.isBehind || t.isAsking))
       this.problems.push("a window waits at the end");
-    for (const window of this.windows)
+    for (const window of this.windows) {
+      if (window.isGone)
+        this.reload(window);
       window.clear();
+    }
   }
 
   private findEnding(): string | undefined {
@@ -98,13 +103,27 @@ export class SwitchingWindows {
   }
 
   private write(window: SwitchingWindow): void {
+    this.commit(window);
+    window.forget();
+    void this.invoke(window, "desktop:endSwitchTurn", true);
+  }
+
+  private commit(window: SwitchingWindow): void {
     if (this.invoke(window, "desktop:commitSwitch") !== true)
       this.problems.push("a switch can't be written in its own turn");
     for (const open of this.windows)
-      open.isBehind = true;
+      open.isBehind = !open.isGone;
     this.isTurningOff = window.isOff;
+  }
+
+  private exit(window: SwitchingWindow): void {
+    if (window.canWrite)
+      this.commit(window);
     window.forget();
-    void this.invoke(window, "desktop:endSwitchTurn", true);
+    window.isBehind = false;
+    window.isGone = true;
+    window.page = String.empty;
+    window.exit();
   }
 
   private apply(window: SwitchingWindow): void {
@@ -114,6 +133,7 @@ export class SwitchingWindows {
 
   private reload(window: SwitchingWindow): void {
     window.forget();
+    window.isGone = false;
     window.turn = null;
     this.openPage(window);
     window.isBehind = this.windows.some(t => t !== window && t.isBehind);

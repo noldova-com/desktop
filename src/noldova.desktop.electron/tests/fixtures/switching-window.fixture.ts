@@ -21,6 +21,7 @@ export class SwitchingWindow {
   public hasTurn: boolean = false;
   public hasStarted: boolean = false;
   public isBehind: boolean = false;
+  public isGone: boolean = false;
 
   public constructor(window: FakeMainProcessWindow) {
     this.window = window;
@@ -30,12 +31,17 @@ export class SwitchingWindow {
     return this.window.id;
   }
 
+  public get canWrite(): boolean {
+    return this.hasTurn && (!this.isOff || this.hasStarted);
+  }
+
   public get steps(): readonly string[] {
-    return [
+    return this.isGone ? ["reload"] : [
       ...this.isBehind && !Object.isNull(this.turn) ? ["apply"] : [],
       ...!this.isAsking ? ["off", "on"] : [],
       ...this.hasTurn && this.isOff && !this.hasStarted ? ["start"] : [],
-      ...this.hasTurn && (!this.isOff || this.hasStarted) ? ["write", "fail"] : []
+      ...this.canWrite ? ["write", "fail"] : [],
+      ...this.isAsking || this.isBehind ? ["exit"] : []
     ];
   }
 
@@ -52,6 +58,10 @@ export class SwitchingWindow {
   public get isHeld(): boolean {
     const sent = this.sentLast("desktop:holdInput");
     return sent === undefined ? this.heldBefore : sent === true;
+  }
+
+  public exit(): void {
+    this.window.webContents.goAway("clean-exit");
   }
 
   public forget(): void {
