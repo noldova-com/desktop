@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DOCUMENT, DestroyRef, type Signal, afterRenderEffect, computed, inject, untracked, viewChild } from "@angular/core";
+import { Component, DestroyRef, type Signal, afterRenderEffect, computed, inject, untracked, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
@@ -16,6 +16,7 @@ import type { MenuSection } from "../../models/menu-section.js";
 import type { PageMenu } from "../../models/page-menu.js";
 import { MenuService } from "../../services/menu.service.js";
 import { PageMenuService } from "../../services/page-menu.service.js";
+import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { WebViewFocusService } from "../../services/web-view-focus.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { Resources } from "../../../resources.js";
@@ -24,18 +25,15 @@ import { Resources } from "../../../resources.js";
   selector: "nol-page-menu",
   imports: [ContextMenuTriggerDirective, PlaceMenuComponent],
   templateUrl: "./page-menu.component.html",
-  styleUrl: "./page-menu.component.css",
-  host: {
-    "(window:blur)": "closeWithoutFocus()"
-  }
+  styleUrl: "./page-menu.component.css"
 })
 export class PageMenuComponent {
   private readonly trigger: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
   private readonly pages: PageMenuService = inject(PageMenuService);
   private readonly menus: MenuService = inject(MenuService);
   private readonly focus: WebViewFocusService = inject(WebViewFocusService);
-  private readonly document: Document = inject(DOCUMENT);
   private isRowPressed: boolean = false;
+  private followed: PageMenu | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly owner: Signal<string | null> = computed(() => this.pages.shown()?.handle.moduleId ?? null);
@@ -49,7 +47,12 @@ export class PageMenuComponent {
   });
 
   public constructor() {
-    inject(DestroyRef).onDestroy(this.menus.provideGroup(Resources.pageSpellingGroup, t => this.pages.suggestionsFor(t)));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(this.menus.provideGroup(Resources.pageSpellingGroup, t => this.pages.suggestionsFor(t)));
+    destroyRef.onDestroy(inject(PreloadBridgeService).onInFront(t => {
+      if (!t)
+        this.leaveWindow();
+    }));
     afterRenderEffect(() => {
       const shown = this.pages.shown();
       untracked(() => this.follow(shown));
@@ -70,12 +73,17 @@ export class PageMenuComponent {
     }));
   };
 
-  protected closeWithoutFocus(): void {
-    if (!this.document.hasFocus())
-      this.trigger().close();
+  private leaveWindow(): void {
+    this.trigger().close();
+    const shown = this.pages.shown();
+    if (Object.isNull(shown) || shown === this.followed)
+      return;
+    this.pages.end(shown.handle);
+    this.leave(shown);
   }
 
   private follow(shown: PageMenu | null): void {
+    this.followed = shown;
     const trigger = this.trigger();
     trigger.close();
     if (Object.isNull(shown) || this.sections().length === 0)
