@@ -32,6 +32,7 @@ export class DocumentHistoryService {
   private lastActive: Tab | null = null;
   private visit: number = 0;
   private arrivingVisit: number | null = null;
+  private readonly arrivals: Map<number, DocumentPlace> = new Map<number, DocumentPlace>();
 
   public readonly canGoBack: Signal<boolean> = computed(() => !Object.isNull(this.nearest(-1)));
   public readonly canGoForward: Signal<boolean> = computed(() => !Object.isNull(this.nearest(1)));
@@ -51,11 +52,13 @@ export class DocumentHistoryService {
 
   public recordPlace(place: DocumentPlace | ViewPlace): void {
     const hasChanged = this.follow();
-    if (place.equals(this.entries()[this.index()]) || !this.isKnown(place))
+    const isShown = (): boolean => place.equals(this.entries()[this.index()]);
+    if (!this.isKnown(place) || (place instanceof ViewPlace && isShown()))
       return;
     if (!hasChanged || !DocumentHistoryService.isOf(place, this.lastActive))
       this.noteOrigin(place);
-    this.record(place);
+    if (!isShown())
+      this.record(place);
   }
 
   public onPlaceShown(name: string, show: (place: string, instance: string | null) => unknown, options: IDocumentPlacesOptions): () => void {
@@ -76,10 +79,12 @@ export class DocumentHistoryService {
   }
 
   public forget(tab: DocumentTab): void {
+    this.withdraw(t => t.tab.equals(tab));
     this.remove(t => DocumentHistoryService.isOf(t, tab));
   }
 
   public forgetPlace(place: DocumentPlace | ViewPlace): void {
+    this.withdraw(t => t.equals(place));
     const current = this.entries()[this.index()];
     if (place instanceof DocumentPlace && place.equals(current))
       this.replaceCurrent(place.tab);
@@ -87,6 +92,7 @@ export class DocumentHistoryService {
   }
 
   public dropPlaces(isDropped: (tab: Tab) => boolean): void {
+    this.withdraw(t => isDropped(t.tab));
     this.entries.update(t => t.map(u => u instanceof DocumentPlace && isDropped(u.tab) ? u.tab : u));
     this.remove(t => t instanceof ViewPlace && isDropped(t.tab));
   }
@@ -128,8 +134,15 @@ export class DocumentHistoryService {
       this.record(here);
   }
 
+  private withdraw(isWithdrawn: (place: DocumentPlace) => boolean): void {
+    for (const [visit, place] of this.arrivals)
+      if (isWithdrawn(place))
+        this.arrivals.delete(visit);
+  }
+
   private record(entry: DocumentTab | DocumentPlace | ViewPlace): void {
     this.visit++;
+    this.withdraw(t => t.equals(entry));
     const current = this.entries()[this.index()];
     if (this.isNear(entry, current)) {
       this.replaceCurrent(entry);
@@ -197,10 +210,12 @@ export class DocumentHistoryService {
 
   private async arriveAsync(place: DocumentPlace, step: number, visit: number): Promise<void> {
     this.arrivingVisit = visit;
+    this.withdraw(t => t.equals(place));
+    this.arrivals.set(visit, place);
     const answers = await Promise.all(this.listenersOf(place.document).map(t => this.askAsync(() => t.show(place.place, place.instance))));
     if (this.arrivingVisit === visit)
       this.arrivingVisit = null;
-    if (!answers.includes(false))
+    if (!this.arrivals.delete(visit) || !answers.includes(false))
       return;
     this.follow();
     if (visit === this.visit)

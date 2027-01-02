@@ -2740,6 +2740,42 @@ describe("WindowPartHostService", () => {
     expect([before, asked, layout.layout().documents.active]).toEqual([["1 12", "2 12"], ["1 12", "2 12"], new DocumentTab("notes.note", "1")]);
   });
 
+  it("ignores a place recorded for a document whose open waits for the activation, also when that open is taken back, and keeps one recorded once it is open", async () => {
+    const asked: string[] = [];
+    const contexts: IWindowPartContext[] = [];
+    const part = new WindowPartFixture("notes", log, t => {
+      contexts.push(t);
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.onPlaceShown("notes.note", (place, instance) => asked.push(`${instance ?? "-"} ${place}`));
+      for (const instance of ["1", "2"]) {
+        t.openDocument("notes.note", instance, `Note ${instance}`);
+        t.recordPlace("notes.note", "12", instance);
+      }
+      t.closeDocument("notes.note", "2");
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    await vi.waitFor(() => expect(layout.layout().documents.tabs).toEqual([new DocumentTab("notes.note", "1")]));
+    TestBed.tick();
+    const history = TestBed.inject(DocumentHistoryService);
+    const visitAsync = async (): Promise<void> => {
+      contexts[0]?.openDocument("notes.note", "3", "Note 3");
+      TestBed.tick();
+      history.go(-1);
+      await vi.waitFor(() => expect(layout.layout().documents.active).toEqual(new DocumentTab("notes.note", "1")));
+      TestBed.tick();
+    };
+
+    const first = history.canGoBack();
+    await visitAsync();
+    const waiting = [...asked];
+    contexts[0]?.recordPlace("notes.note", "12", "1");
+    TestBed.tick();
+    await visitAsync();
+
+    expect([first, waiting, asked, errors]).toEqual([false, [], ["1 12"], []]);
+  });
+
   it("drops the places a part records before its activation fails, so its next activation can't reach them", async () => {
     const heard: string[] = [];
     let activations = 0;

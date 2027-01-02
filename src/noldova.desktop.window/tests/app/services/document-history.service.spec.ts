@@ -451,6 +451,25 @@ describe("DocumentHistoryService", () => {
       expect(scrolled).toEqual(["plan 90", "plan 400"]);
     });
 
+    it("returns to where the person scrolled before a jump to the place they came from last, and adds nothing for a jump that starts there", async () => {
+      follow();
+      scroll(plan, "5");
+      jump(plan, "90");
+      jump(plan, "90");
+      const still = [await moveAsync(-1), state(), await moveAsync(1)];
+      scroll(plan, "200");
+      jump(plan, "90");
+      const jumped = [await moveAsync(-1), await moveAsync(1), state()];
+      await moveAsync(-1);
+      scroll(plan, "300");
+      jump(plan, "200");
+      const again = [await moveAsync(-1), await moveAsync(1), state(), await moveAsync(-1), await moveAsync(-1), state()];
+
+      expect(still).toEqual(["plan 5", [false, true], "plan 90"]);
+      expect(jumped).toEqual(["plan 200", "plan 90", [true, false]]);
+      expect(again).toEqual(["plan 300", "plan 200", [true, false], "plan 300", "plan 5", [false, true]]);
+    });
+
     it("returns from a jump into another document to the place it started from, not to where that document was before", async () => {
       follow();
       open(todo);
@@ -661,6 +680,108 @@ describe("DocumentHistoryService", () => {
 
         expect([first, where(), state()]).toEqual([["plan 50", "plan 50"], "plan 5", [false, true]]);
       });
+    });
+
+    describe("whose answer is overtaken", () => {
+      let answers: ((isShown: boolean) => void)[];
+
+      beforeEach(async () => {
+        answers = [];
+        history.onPlaceShown(plan.name, (place, instance) => {
+          shown.push(`${instance ?? "-"} ${place}`);
+          return place === "50" ? new Promise<boolean>(resolve => answers.push(resolve)) : true;
+        }, {});
+        jump(plan, "5");
+        jump(plan, "50");
+        jump(plan, "90");
+        await moveAsync(-1);
+      });
+
+      it.each([[[1, 0]], [[0, 1]]])("keeps a place reached twice whose second visit shows it, with the answers in the order %s", async order => {
+        await moveAsync(1);
+        await moveAsync(-1);
+        for (const index of order) {
+          answers[index]?.(index === 1);
+          await settleAsync();
+        }
+        const stayed = state();
+        await moveAsync(1);
+        await moveAsync(-1);
+
+        expect([stayed, shown]).toEqual([[true, true], ["plan 50", "plan 90", "plan 50", "plan 90", "plan 50"]]);
+      });
+
+      it("keeps a place recorded again after the person went back from it", async () => {
+        await moveAsync(-1);
+        jump(plan, "50");
+        answers[0]?.(false);
+        await settleAsync();
+        await moveAsync(-1);
+        await moveAsync(1);
+
+        expect(shown).toEqual(["plan 50", "plan 5", "plan 5", "plan 50"]);
+      });
+
+      it.each<[string, () => void]>([
+        ["forgotten", () => history.forgetPlace(placeIn(plan, "50"))],
+        ["dropped with its module's part", () => history.dropPlaces(t => t.name === plan.name)]
+      ])("stays in the document, with the entries beside it, when the place was %s before the answer", async (_, take) => {
+        open(todo);
+        show(plan);
+        jump(plan, "50");
+        open(settings);
+        await moveAsync(-1);
+        take();
+        answers.forEach(t => t(false));
+        await settleAsync();
+
+        expect([layout.layout().documents.active?.key, go(-1), go(1), go(1)]).toEqual([plan.key, todo.key, plan.key, settings.key]);
+      });
+
+      it("does nothing once the document was forgotten", async () => {
+        open(todo);
+        await moveAsync(-1);
+        history.forget(plan);
+        answers.forEach(t => t(false));
+        await settleAsync();
+
+        expect([layout.layout().documents.active?.key, state(), go(1), go(-1)]).toEqual([plan.key, [false, true], todo.key, todo.key]);
+      });
+    });
+
+    it("asks where the person is once they left and came back while the place is still being shown, and keeps the place when the document can't tell yet", async () => {
+      const asked: string[] = [];
+      let here: string | undefined;
+      history.onPlaceShown(plan.name, (place, instance) => {
+        shown.push(`${instance ?? "-"} ${place}`);
+        return new Promise(() => undefined);
+      }, {
+        currentPlace: t => {
+          asked.push(t);
+          return t === plan.instance ? here : undefined;
+        }
+      });
+      jump(plan, "90");
+      open(todo);
+      asked.length = 0;
+      await moveAsync(-1);
+      show(todo);
+      const held = [...asked];
+      show(plan);
+      show(todo);
+      const left = [...asked];
+      await moveAsync(-1);
+      await moveAsync(-1);
+      await moveAsync(-1);
+      const kept = [...shown];
+      here = "300";
+      show(todo);
+      show(plan);
+      show(todo);
+      await moveAsync(-1);
+
+      expect([held.includes("plan"), left.includes("plan")]).toEqual([false, true]);
+      expect([new Set(kept), [...shown].at(-1)]).toEqual([new Set(["plan 90"]), "plan 300"]);
     });
 
     it("skips a forgotten place, keeps the tab of a forgotten current one, and forgets every place of a forgotten document", async () => {

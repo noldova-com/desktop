@@ -745,12 +745,14 @@ export interface IDocumentPlacesOptions {
    * Tells where the person is in an open document, in the form
    * {@link IWindowPartContext.recordPlace} takes. The window asks before the
    * person goes elsewhere: before Back or Forward, before a place is recorded
-   * and right after another tab took the document's place in front, and never
-   * while `show` still works on a place. Back then returns there.
+   * and right after another tab took the document's place in front, but not
+   * while the `show` that brought the person there still works. Back then
+   * returns there. Once the person went elsewhere, the window may ask again
+   * though an earlier `show` still works.
    *
    * @param instance Which of the document's instances.
    * @returns The place; undefined while the document has none to tell, such
-   * as while it still loads, and Back then returns to what the history holds,
+   * as while it still loads or doesn't show the place asked for yet, and Back then returns to what the history holds,
    * the place recorded last or only the document's tab.
    * @example
    * ```ts
@@ -4663,7 +4665,9 @@ export interface IWindowPartContext {
    * where Back returns to. For a jump to another document, open it and record
    * its place in the same turn. A place near the entry the person is on takes
    * that entry's place, and one of a document that is neither open nor in the
-   * history is ignored.
+   * history is ignored. That also holds for a document whose open still waits:
+   * while window parts activate, or while its tab moves between windows. Record
+   * its place then once its content first shows.
    *
    * @param name The view's or document's name, the module's.
    * @param place The place, a string the module chooses that is not blank,
@@ -4718,7 +4722,8 @@ export interface IWindowPartContext {
    * or the view in its dock, and then calls each listener with the place to
    * show. Back and Forward skip a view's place without a listener or whose
    * instance's tab is closed; they open a closed document again, as a
-   * preview, and a document's place without a listener is its tab alone.
+   * preview when Preview tabs is on, and a document's place without a
+   * listener is its tab alone.
    *
    * The window calls a document's listener at once, also when the document
    * was just opened and its content still loads: the module waits for its
@@ -4726,8 +4731,9 @@ export interface IWindowPartContext {
    * person moved on in the document. A listener that returns false, or a
    * promise of it, says the document no longer has the place: the window
    * drops it and goes on the same way, unless the person went elsewhere
-   * meanwhile. Any other answer, and any answer for a view's place, means
-   * nothing.
+   * meanwhile. An answer no longer counts once the same place was asked for
+   * or recorded again, or taken out with {@link forgetPlace}. Any other
+   * answer, and any answer for a view's place, means nothing.
    *
    * @param name The view's or document's name, the module's.
    * @param listener Called with the place and the instance it was recorded
