@@ -59,6 +59,7 @@ test.describe("Back and Forward within a document", () => {
 
     await pressBackAsync(window);
     await expectPlaceAsync(window, guide, 5);
+    await mainProcess.checkpointAsync("document-places-back");
     await pressForwardAsync(window);
     await expectPlaceAsync(window, guide, 20);
 
