@@ -54,6 +54,11 @@ test.describe("menus over docked developer tools", () => {
         await expect.poll(() => layer.readRowsAsync(menu)).toEqual([]);
         await expect.poll(async () => (await layer.readViewsAsync()).filter(t => t === "layer shown true")).toEqual([]);
       };
+      const typeAsync = async (key: string, expected: string): Promise<void> => {
+        await expect.poll(() => menus.readFocusAsync()).toBe(`${menus.origin}/fields`);
+        await layer.typeAsync(key);
+        await expect.poll(() => menus.readAsync(`${field}.value`)).toBe(expected);
+      };
       const chooseAsync = async (row: string, x: number, y: number): Promise<void> => {
         await showAsync(await findPointAsync(page, x, y));
         expect(await layer.readRowsAsync(label)).toContain(row);
@@ -73,7 +78,13 @@ test.describe("menus over docked developer tools", () => {
       await menus.readAsync(`${field}.focus(); ${field}.select()`);
       await copyAsync("seeds");
       await chooseAsync("Paste", 20, 12);
-      await expect.poll(() => menus.readAsync(`${field}.value`)).toBe("seeds");
+      await typeAsync("x", "seedsx");
+      await menus.readAsync(`${field}.select()`);
+      await showAsync(await findPointAsync(page, 20, 12));
+      await layer.pressAsync("Escape");
+      await expectClosedAsync();
+      await typeAsync("y", "y");
+      await menus.readAsync(`${field}.value = "seeds"`);
       await menus.readAsync(`${field}.setSelectionRange(0, 0)`);
       await chooseAsync("Select all", 20, 12);
       await expect.poll(() => menus.readAsync(`${field}.selectionEnd - ${field}.selectionStart`)).toBe(5);
@@ -93,11 +104,16 @@ test.describe("menus over docked developer tools", () => {
       await systemMouse.pressAsync(await findPointAsync(area));
       await expectClosedAsync();
 
+      await showAsync(await findPointAsync(page, 20, 80));
+      await layer.leaveWindowAsync();
+      await expectClosedAsync();
+
       await showAsync(await findPointAsync(window.locator("nol-tab[data-tab-key=\"view/notes.list\"]")));
       await layer.pressAsync("Right");
       await expect.poll(() => layer.readWholeAsync(menu)).toEqual([true, true]);
       await layer.pressAsync("Escape");
       await layer.pressAsync("Escape");
       await expectClosedAsync();
+      await mainProcess.checkpointAsync(`page-menu-over-tools-${dock.toLowerCase()}`);
     });
 });

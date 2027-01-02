@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DOCUMENT, DestroyRef, type Signal, afterRenderEffect, computed, inject, untracked, viewChild } from "@angular/core";
+import { Component, DestroyRef, type Signal, afterRenderEffect, computed, inject, untracked, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
@@ -15,10 +15,9 @@ import { ContextMenuTriggerDirective } from "@noldova/ui.components.angular";
 import type { MenuSection } from "../../models/menu-section.js";
 import type { PageMenu } from "../../models/page-menu.js";
 import { MenuService } from "../../services/menu.service.js";
-import { OverlayLayerService } from "../../services/overlay-layer.service.js";
 import { PageMenuService } from "../../services/page-menu.service.js";
+import { PreloadBridgeService } from "../../services/preload-bridge.service.js";
 import { WebViewFocusService } from "../../services/web-view-focus.service.js";
-import { WindowDocumentsService } from "../../services/window-documents.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { Resources } from "../../../resources.js";
 
@@ -33,8 +32,6 @@ export class PageMenuComponent {
   private readonly pages: PageMenuService = inject(PageMenuService);
   private readonly menus: MenuService = inject(MenuService);
   private readonly focus: WebViewFocusService = inject(WebViewFocusService);
-  private readonly layer: OverlayLayerService = inject(OverlayLayerService);
-  private readonly document: Document = inject(DOCUMENT);
   private isRowPressed: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
@@ -51,8 +48,10 @@ export class PageMenuComponent {
   public constructor() {
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(this.menus.provideGroup(Resources.pageSpellingGroup, t => this.pages.suggestionsFor(t)));
-    destroyRef.onDestroy(inject(WindowDocumentsService).follow((document, signal) =>
-      document.defaultView?.addEventListener(Resources.windowBlurEvent, () => this.closeWithoutFocus(document), { signal })));
+    destroyRef.onDestroy(inject(PreloadBridgeService).onInFront(t => {
+      if (!t)
+        this.trigger().close();
+    }));
     afterRenderEffect(() => {
       const shown = this.pages.shown();
       untracked(() => this.follow(shown));
@@ -72,12 +71,6 @@ export class PageMenuComponent {
       this.leave(shown);
     }));
   };
-
-  private closeWithoutFocus(left: Document): void {
-    const isLayer = left !== this.document;
-    if (isLayer === this.layer.hasKeyboard && !left.hasFocus())
-      this.trigger().close();
-  }
 
   private follow(shown: PageMenu | null): void {
     const trigger = this.trigger();

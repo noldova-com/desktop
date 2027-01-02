@@ -36,10 +36,6 @@ export class OverlayLayerService implements IOverlayLayer {
     });
   }
 
-  public get hasKeyboard(): boolean {
-    return this.menus.hasKeyboard;
-  }
-
   public show(place: DOMRectReadOnly, takesFocus: boolean, from: DOMRectReadOnly | null = null): IOverlayLayerHold | null {
     return this.menus.show(place, takesFocus, from);
   }

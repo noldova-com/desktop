@@ -456,11 +456,9 @@ describe("PageMenuComponent", () => {
     input("MenuEnded");
     await askAsync();
     await lookAsync();
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    window.dispatchEvent(new Event("blur"));
+    bridge.changeInFront(true);
     await lookAsync();
-    vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    window.dispatchEvent(new Event("blur"));
+    bridge.changeInFront(false);
     await lookAsync();
     await askAsync();
     const watch = Number(bridge.webViewCalls.filter(t => t.startsWith("dismissal")).at(-1)?.split(" ").at(-1));
@@ -476,18 +474,16 @@ describe("PageMenuComponent", () => {
     expect(TestBed.inject(PageMenuService).offersAddress({ view: id }, PageAddress.Page)).toBe(false);
   });
 
-  it("stays open in the layer over a native view as the layer takes the focus from the page, and closes once the window is left, from there or from the page", async () => {
+  it("stays open in the layer over a native view as the layer takes the focus from the page, and closes once the window is left, also before the layer got the focus", async () => {
     const frame = document.createElement("iframe");
     host.append(frame);
     const opened = frame.contentWindow;
     if (Object.isNull(opened))
       throw new Error("The frame has no window.");
     vi.spyOn(window, "open").mockReturnValue(opened);
-    const isPageFocused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    const isLayerFocused = vi.spyOn(opened.document, "hasFocus").mockReturnValue(true);
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
     const seen: (readonly [number, number])[] = [];
-    const leaveAsync = async (left: Window): Promise<void> => {
-      left.dispatchEvent(new Event("blur"));
+    const lookAsync = async (): Promise<void> => {
       await settledAsync();
       seen.push([opened.document.querySelectorAll("nol-menu").length, document.querySelectorAll(".cdk-overlay-container nol-menu").length]);
     };
@@ -500,20 +496,13 @@ describe("PageMenuComponent", () => {
     });
 
     await askAsync();
-    await leaveAsync(window);
-    await leaveAsync(opened);
-    isLayerFocused.mockReturnValue(false);
-    await leaveAsync(opened);
+    window.dispatchEvent(new Event("blur"));
+    await lookAsync();
+    bridge.changeInFront(false);
+    await lookAsync();
+    bridge.changeInFront(true);
+    await lookAsync();
 
-    bridge.cover();
-    await settledAsync();
-    await askAsync();
-    await leaveAsync(opened);
-    isPageFocused.mockReturnValue(true);
-    await leaveAsync(window);
-    isPageFocused.mockReturnValue(false);
-    await leaveAsync(window);
-
-    expect(seen).toEqual([[1, 0], [1, 0], [0, 0], [0, 1], [0, 1], [0, 0]]);
+    expect(seen).toEqual([[1, 0], [0, 0], [0, 0]]);
   });
 });

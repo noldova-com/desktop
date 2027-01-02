@@ -81,6 +81,18 @@ export class WindowLayerFixture {
     }, WindowLayerFixture.NAME);
   }
 
+  public async leaveWindowAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ BrowserWindow }) => {
+      const [window] = BrowserWindow.getAllWindows();
+      const left = new Promise<void>(resolve => void window?.once("blur", () => resolve()));
+      const other = new BrowserWindow({ width: 300, height: 200 });
+      other.focus();
+      await left;
+      other.destroy();
+      window?.focus();
+    });
+  }
+
   public findRowAsync(selector: string, text: string): Promise<IPoint> {
     return this.mainProcess.window.evaluate(([name, rows, wanted]) => {
       const rowsOf = [...globalThis.open("", name)?.document.querySelectorAll(rows) ?? []];
