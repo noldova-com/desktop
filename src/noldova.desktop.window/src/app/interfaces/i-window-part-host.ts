@@ -19,6 +19,7 @@ import type { DockSide } from "../enums/dock-side.js";
 import type { FileSaveOutcome } from "../enums/file-save-outcome.js";
 import type { Confirmation } from "../models/confirmation.js";
 import type { DocumentHeading } from "../models/document-heading.js";
+import type { DocumentPlace } from "../models/document-place.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import type { Tab } from "../models/layout/tab.js";
 import type { MenuItem } from "../models/menu-item.js";
@@ -28,6 +29,7 @@ import type { ViewPlace } from "../models/view-place.js";
 import type { TimeFormatService } from "../services/time-format.service.js";
 import type { IKeptTabGroup } from "./i-kept-tab-group.js";
 import type { ICommandKey } from "./i-command-key.js";
+import type { IDocumentPlacesOptions } from "./i-document-places-options.js";
 import type { IDocumentUpdate } from "./i-document-update.js";
 import type { IInAppBrowser } from "./i-in-app-browser.js";
 import type { ILinkOpenOptions } from "./i-link-open-options.js";
@@ -119,11 +121,11 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
 
-  recordPlace(place: ViewPlace): void;
+  recordPlace(place: DocumentPlace | ViewPlace): void;
 
-  forgetPlace(place: ViewPlace): void;
+  forgetPlace(place: DocumentPlace | ViewPlace): void;
 
-  onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void;
+  onPlaceShown(name: string, listener: (place: string, instance: string | null) => unknown, options: IDocumentPlacesOptions): () => void;
 
   showInDialogAsync(name: string, instance: string | null, title: string | null): Promise<void>;
 

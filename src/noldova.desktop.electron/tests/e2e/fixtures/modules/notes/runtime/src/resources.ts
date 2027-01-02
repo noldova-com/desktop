@@ -36,6 +36,7 @@ export class Resources {
   public static readonly boardMarker: string = "board";
   public static readonly mentionMarker: string = "mention";
   public static readonly wideMarker: string = "wide";
+  public static readonly sectionsMarker: string = "sections";
   public static readonly noDocumentMarker: string = "no-document";
   public static readonly closeWindowMarker: string = "close-window";
   public static readonly lastClosedFile: string = "last-closed.txt";

@@ -32,6 +32,7 @@ export class RuntimePart implements IRuntimePart {
     const hasBoard = existsSync(path.join(context.moduleFolder, Resources.boardMarker));
     const hasMention = existsSync(path.join(context.moduleFolder, Resources.mentionMarker));
     const hasWide = existsSync(path.join(context.moduleFolder, Resources.wideMarker));
+    const hasSections = existsSync(path.join(context.moduleFolder, Resources.sectionsMarker));
     const hasNoDocument = existsSync(path.join(context.moduleFolder, Resources.noDocumentMarker));
     const closesWindow = existsSync(path.join(context.moduleFolder, Resources.closeWindowMarker));
     const hasUndo = existsSync(path.join(context.moduleFolder, Resources.undoMarker));
@@ -49,7 +50,7 @@ export class RuntimePart implements IRuntimePart {
           this.isHolding = false;
           await new Promise<void>(resolve => this.held.push(resolve));
         }
-        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasMention, hasWide, hasNoDocument, closesWindow, hasUndo, hasTabRow, hasCancel, hasQuestion, runtime };
+        return { isMany, isLongCount, hasWelcome, hasSessions, hasFeed, hasBoard, hasMention, hasWide, hasSections, hasNoDocument, closesWindow, hasUndo, hasTabRow, hasCancel, hasQuestion, runtime };
       }
     });
     context.registerMethod(Resources.holdOptionsMethod, {

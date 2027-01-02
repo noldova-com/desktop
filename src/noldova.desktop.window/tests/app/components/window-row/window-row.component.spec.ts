@@ -1517,7 +1517,7 @@ describe("WindowRowComponent", () => {
     const layout = await useLayout();
     const history = TestBed.inject(DocumentHistoryService);
     const shown: string[] = [];
-    history.onPlaceShown(LayoutFixture.files.name, place => shown.push(place));
+    history.onPlaceShown(LayoutFixture.files.name, place => shown.push(place), {});
     const fixture = TestBed.createComponent(WindowRowComponent);
     fixture.detectChanges();
     await refresh(fixture);

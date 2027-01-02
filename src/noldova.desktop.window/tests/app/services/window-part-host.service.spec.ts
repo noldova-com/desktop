@@ -2709,6 +2709,36 @@ describe("WindowPartHostService", () => {
     expect([before, during, history.canGoBack(), activations, heard]).toEqual([true, [false], false, 2, []]);
   });
 
+  it("keeps only the tabs of a part's documents' places once it deactivates, so its next activation is asked for none of the earlier ones", async () => {
+    const asked: string[] = [];
+    const contexts: IWindowPartContext[] = [];
+    const part = new WindowPartFixture("notes", log, t => {
+      contexts.push(t);
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.onPlaceShown("notes.note", (place, instance) => asked.push(`${instance ?? "-"} ${place}`));
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const history = TestBed.inject(DocumentHistoryService);
+    for (const instance of ["1", "2"]) {
+      contexts[0]?.openDocument("notes.note", instance, `Note ${instance}`);
+      contexts[0]?.recordPlace("notes.note", "12", instance);
+      TestBed.tick();
+    }
+    history.go(-1);
+    history.go(1);
+    const before = [...asked];
+
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    bridge.publishStartup({ kind: "Connecting", details: [] });
+    bridge.publishStartup({ kind: "Ready", details: [] });
+    await vi.waitFor(() => expect(host.generation()).toBe(2));
+    TestBed.tick();
+    history.go(-1);
+
+    expect([before, asked, layout.layout().documents.active]).toEqual([["1 12", "2 12"], ["1 12", "2 12"], new DocumentTab("notes.note", "1")]);
+  });
+
   it("drops the places a part records before its activation fails, so its next activation can't reach them", async () => {
     const heard: string[] = [];
     let activations = 0;
