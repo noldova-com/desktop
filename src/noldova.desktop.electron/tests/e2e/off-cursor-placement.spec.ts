@@ -76,6 +76,23 @@ test.describe("the harness's move of the window off the real cursor", () => {
       expect(OffCursorPlacement.contains(result.placed, cursor)).toBe(false);
     });
 
+  for (const platform of ["darwin", "win32"])
+    test(`on ${platform}, where the system rounds the cursor's place, the window leaves a gap to a cursor beside or near any of its edges`, async () => {
+      const clearance = OffCursorPlacement.clearanceOn(platform);
+      const display: IRectangle = { x: 0, y: 0, width: 2560, height: 1600 };
+      for (const cursor of [{ x: 320, y: 400 }, { x: 1599, y: 400 }, { x: 900, y: 84 }, { x: 900, y: 883 }, { x: 1600, y: 449 }, { x: 319, y: 449 }]) {
+        const placed = await OffCursorPlacement.placeAsync(window, cursor, [display], t => Promise.resolve(t), false, clearance);
+
+        for (const [x, y] of [[-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5], [-4, 0], [4, 0], [0, -4], [0, 4]] as const)
+          expect(OffCursorPlacement.contains(placed, { x: cursor.x + x, y: cursor.y + y })).toBe(false);
+        expect(OffCursorPlacement.contains(placed, cursor, clearance)).toBe(false);
+      }
+    });
+
+  test("on Linux, where the cursor's place is exact, the window may touch the cursor, so a display twice its width has room for it", () => {
+    expect(OffCursorPlacement.clearanceOn("linux")).toBe(0);
+  });
+
   test("a shift that keeps the window whole on a display goes before a nearer one that takes it past the display's edge", async () => {
     const display: IRectangle = { x: 0, y: 0, width: 2560, height: 1440 };
     const centred: IRectangle = { x: 640, y: 300, width: 1280, height: 800 };

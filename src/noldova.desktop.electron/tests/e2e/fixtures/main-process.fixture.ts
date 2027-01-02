@@ -565,11 +565,9 @@ export class MainProcessFixture {
   }
 
   public async isCursorInsideAsync(): Promise<boolean> {
-    return await this.answerAsync("say whether the cursor is inside the window", this.application.evaluate(({ BrowserWindow, screen }) => {
-      const cursor = screen.getCursorScreenPoint();
-      const bounds = BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id)[0]?.getBounds();
-      return bounds !== undefined && cursor.x >= bounds.x && cursor.y >= bounds.y && cursor.x < bounds.x + bounds.width && cursor.y < bounds.y + bounds.height;
-    }));
+    const { cursor, bounds } = await this.answerAsync("read the cursor and the window's bounds", this.application.evaluate(({ BrowserWindow, screen }) => (
+      { cursor: screen.getCursorScreenPoint(), bounds: BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id)[0]?.getBounds() ?? null })));
+    return !Object.isNull(bounds) && OffCursorPlacement.contains(bounds, cursor, OffCursorPlacement.clearanceOn(process.platform));
   }
 
   private get hasFailure(): boolean {
@@ -994,7 +992,7 @@ export class MainProcessFixture {
             throw new Error("The window is gone.");
           window.setBounds(next);
           return window.getBounds();
-        }, target)), OffCursorPlacement.isFittingOnly(process.platform, process.env));
+        }, target)), OffCursorPlacement.isFittingOnly(process.platform, process.env), OffCursorPlacement.clearanceOn(process.platform));
       this.placement += ` After the move, the window was at ${OffCursorPlacement.describe(placed)}.`;
     }
     await expect.poll(() => this.isCursorInsideAsync(), { message: this.placement }).toBe(false);

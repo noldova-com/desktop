@@ -80,7 +80,7 @@ async function moveOffCursorAsync(mainProcess: MainProcessFixture): Promise<void
       throw new Error("The window is gone.");
     window.setBounds(next);
     return window.getBounds();
-  }, target), OffCursorPlacement.isFittingOnly(process.platform, process.env));
+  }, target), OffCursorPlacement.isFittingOnly(process.platform, process.env), OffCursorPlacement.clearanceOn(process.platform));
   await expect.poll(() => mainProcess.isCursorInsideAsync(), {
     message: `The window ${OffCursorPlacement.describe(state.bounds)} was moved to ${OffCursorPlacement.describe(placed)}, off the cursor at ${state.cursor.x},${state.cursor.y}, ` +
       `and the cursor stayed inside it. Displays: ${state.displays.map(t => OffCursorPlacement.describe(t)).join("; ")}.`
