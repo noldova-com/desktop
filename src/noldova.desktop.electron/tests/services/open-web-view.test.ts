@@ -5343,6 +5343,104 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("behind", "refused", "null,null,true,false")
+  @TestData("behind, and shown meanwhile", "refused", "null,true,true,false")
+  @TestData("shown, and asked meanwhile", "refused", "null,true,true,false")
+  @TestData("behind", "given", "null,false,false,true")
+  @TestData("behind, and shown meanwhile", "given", "null,false,false,true")
+  @TestData("shown, and asked meanwhile", "given", "null,false,false,true")
+  public async decidesOnAWaitingPdfOnceItIsKnownWhetherAnAgentGetsItsView(where: string, outcome: string, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents, open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    const taken = Promise.withResolvers<void>();
+    contents.debugger.replies.set("WebAuthn.enable", () => taken.promise);
+    const answers: boolean[] = [];
+    const ask = (): void => void OpenWebViewTests.allowsAsync(open, viewer).then(t => answers.push(t));
+    const readAnswerAsync = async (): Promise<boolean | null> => {
+      await OpenWebViewTests.drainAsync();
+      return answers[0] ?? null;
+    };
+    open.isShown = where.startsWith("shown");
+    if (!open.isShown)
+      ask();
+    await OpenWebViewTests.drainAsync();
+
+    const given = open.setControlledAsync(true);
+    await OpenWebViewTests.drainAsync();
+    if (open.isShown)
+      ask();
+    else if (where.endsWith("shown meanwhile"))
+      open.isShown = true;
+    const during = await readAnswerAsync();
+    if (outcome === "given")
+      taken.resolve();
+    else
+      taken.reject(new Error("The keys can't be taken."));
+    const isGiven = await given;
+    const after = await readAnswerAsync();
+    open.isShown = true;
+    const atLast = await readAnswerAsync();
+    const isHidden = harness.describe().split("|State ").at(-1)?.includes("\"isPdfHidden\":true") === true;
+
+    Assert.areEqual(outcome === "given", isGiven);
+    Assert.areEqual(expected, [String(during), String(after), String(atLast), isHidden].join(","));
+  }
+
+  @TestMethod
+  public async endsTheWaitOfAPdfWhenAnotherPageTakesItsViewBeforeThatPageShows(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    const answers: boolean[] = [];
+    const asked = OpenWebViewTests.allowsAsync(open, viewer).then(t => answers.push(t));
+    await OpenWebViewTests.drainAsync();
+    const next = new FakeWebViewContents(8);
+    next.loading = true;
+    next.staysOnPage = true;
+    const before = harness.describe().length;
+
+    await open.bindAsync(next);
+    await OpenWebViewTests.drainAsync();
+    const early = answers.join(",");
+    next.emit("did-start-loading");
+    const states = [...harness.describe().slice(before).matchAll(/"isLoading":(true|false)/gu)].map(t => t[1]);
+    open.isShown = true;
+    await asked;
+
+    Assert.areEqual("false", early);
+    Assert.areEqual("true", states.at(-1));
+    Assert.areEqual("false", answers.join(","));
+  }
+
+  @TestMethod
+  public async saysThatAPageLoadsAgainOnceItsPdfIsShownUntilTheViewerHasLoaded(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    contents.loading = true;
+    contents.staysOnPage = true;
+    contents.emit("did-start-loading");
+    const before = harness.describe().length;
+    const readLoading = (): string => [...harness.describe().slice(before).matchAll(/"isLoading":(true|false)/gu)].map(t => t[1]).join();
+
+    const asked = open.judgeRequestAsync(viewer);
+    await OpenWebViewTests.drainAsync();
+    const waiting = readLoading();
+    open.isShown = true;
+    const shown = readLoading();
+    open.isShown = false;
+    const asleep = await open.sleepAsync(() => true);
+    contents.loading = false;
+    contents.emit("did-stop-loading");
+    const loaded = readLoading();
+
+    Assert.isFalse((await asked).cancel);
+    Assert.areEqual("false|false,true|false,true,false", [waiting, shown, loaded].join("|"));
+    Assert.areEqual("NoPage", asleep);
+  }
+
+  @TestMethod
   public async leavesTheLoadOfAPageWhereNoPdfWaitsToItsOwnEnd(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const { contents } = harness;

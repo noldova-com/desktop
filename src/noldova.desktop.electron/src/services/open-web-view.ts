@@ -333,6 +333,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private file: SavedPageFile | null = null;
   private isControlled: boolean = false;
   private isControlAsked: boolean = false;
+  private isControlPending: boolean = false;
   private controlled: Promise<boolean> = Promise.resolve(true);
   private isFullScreenValue: boolean = false;
   private isFullScreenAllowed: boolean = false;
@@ -753,6 +754,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.favicon.close();
       this.filtering.endRequests();
       this.endCommits();
+      this.pdfViewer.endWaits(false);
       this.loadStop.end(previous);
       this.sizeWait.end(previous);
       this.endFind();
@@ -974,8 +976,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   public set isShown(isShown: boolean) {
     this.isInView = isShown;
-    if (isShown)
-      this.endPdfWaits(true);
+    this.settlePdfWaits();
   }
 
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
@@ -1003,10 +1004,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (isControlled && this.isPdf && !this.isPdfHidden)
       this.hidePdf();
     this.skipWorkers(isControlled);
-    const marked = this.printGuard.setControlledAsync(isControlled);
-    if (isControlled)
-      this.endPdfWaits(false);
-    let isHeld = await marked;
+    this.isControlPending = isControlled;
+    let isHeld = await this.printGuard.setControlledAsync(isControlled);
     if (isControlled && isHeld && !this.privacyGuard.skipsWorkers) {
       isHeld = false;
       await this.printGuard.setControlledAsync(false);
@@ -1017,8 +1016,18 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.markControlled(isHeld);
       this.isControlAsked = isHeld;
       this.takeDrops();
+      this.endPendingControl(isHeld);
     }
     return isHeld;
+  }
+
+  private endPendingControl(isHeld: boolean): void {
+    this.isControlPending = false;
+    if (!isHeld && this.isPdfHidden && this.pdfViewer.isWaiting) {
+      this.isPdfHidden = false;
+      this.reportState();
+    }
+    this.settlePdfWaits();
   }
 
   private skipWorkers(isSkipped: boolean): void {
@@ -2043,7 +2052,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.guest = null;
     this.endingPage?.resolve();
     this.forgetDeclined();
-    this.endPdfWaits(false);
+    this.pdfViewer.endWaits(false);
     this.endCommits();
     this.loadStop.end(null);
     this.sizeWait.end(null);
@@ -2267,7 +2276,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (!this.isBound(guest))
         return;
       this.cancelShortcut();
-      this.endPdfWaits(false);
+      this.pdfViewer.endWaits(false);
       this.isPdf = false;
       this.isPdfHidden = false;
       this.loads.noteDocument();
@@ -2452,7 +2461,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.favicon.close();
     this.filtering.endRequests();
     this.guest = null;
-    this.endPdfWaits(false);
+    this.pdfViewer.endWaits(false);
     this.sending.clear();
     guest.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.siteUse.forgetDocument();
@@ -4110,17 +4119,21 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private async admitsPdfAsync(request: IWebViewRequest): Promise<boolean> {
     const guest = this.guest;
-    if (this.printGuard.isAgents || Object.isNull(guest))
+    const isDocument = Resources.documentResources.includes(request.resourceType);
+    if (Object.isNull(guest) || this.printGuard.isAgents && !(isDocument && this.isControlPending))
       return false;
-    if (this.isShown || !Resources.documentResources.includes(request.resourceType))
+    if (!isDocument || this.isShown && !this.isControlPending)
       return true;
     const isShown = this.pdfViewer.waitAsync(request.id);
     void this.endLoadForPdfAsync(guest);
     return await isShown;
   }
 
-  private endPdfWaits(isShown: boolean): void {
-    this.pdfViewer.endWaits(isShown);
+  private settlePdfWaits(): void {
+    if (this.isControlPending || !this.pdfViewer.isWaiting || !this.isInView && !this.printGuard.isAgents)
+      return;
+    this.pdfViewer.endWaits(!this.printGuard.isAgents);
+    this.reportState();
   }
 
   private notePdf(): void {
