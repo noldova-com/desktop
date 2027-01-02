@@ -160,6 +160,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
   A maximized dock fills the workspace: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge.
+  The documents' pages stay in the window meanwhile, hidden and inert at the size they have beside the restored dock, so a web page doesn't load again.
   The button then restores the dock's size, its label and tooltip saying which it does, and the saved layout keeps the dock maximized across a reload.
   Hiding the dock, showing another dock, such as from its strip, or showing a document or a view in the documents area ends the maximize.
   While the row scrolls, the maximize button moves into "Show all tabs" with Panel actions, so the tabs keep the room.
@@ -188,7 +189,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   `prepareDocument` makes the page of one of the part's open documents while its tab stays behind, such as a web page the person opened in a tab behind.
   The page lies in its place at its full size, as hidden and inert as one the person has left, so a web view in it loads, and the tab in front keeps the focus; showing the tab shows the same page.
   Until then the page goes on rendering its changes, unlike one the person has left, since it may still be making its content.
-  While a dock is maximized the documents have no place, so the page is made once they show again.
+  While a dock is maximized the page is made too, out of sight where the documents show again.
   Closing the tab ends the call, so a tab opened again needs a new one.
   Without the call nothing is made before the tab shows, and tabs restored from last time are no exception.
   A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
@@ -236,6 +237,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When the last document closes and takes the focus with it, the focus moves to the placeholder's first focusable element once the placeholder shows; otherwise the placeholder leaves the focus where it is, at startup too.
   When a key or a menu closes the last tab, nothing has the focus after it and no window part registers a placeholder, the focus moves to the region that now stands where the closed tab's region stood, its group when that still has a stop, else the region F6 reaches next.
 - F6 and `Mod+F6`, `desktop.focusNextRegion`, and Shift+F6 and `Mod+Shift+F6`, `desktop.focusPreviousRegion`, move the focus through the window's regions in the order they stand in the page: the window row, the window's toolbar band, the docks' strips, each group and the status bar, and around again.
+  They pass over the documents' groups while a maximized dock hides them.
   The focus lands back on the element of the region that last had it, while that element is still in the region and can take the focus; otherwise it lands on the region's first element in the tab order, a group's in its active tab's content before its tab strip.
   A dock's sash is no stop, so an expanded dock is reached through its groups, and a region with no element in the tab order is passed over.
   In a group that shows a module's web view, the view is a stop of its own after the rest of the group, such as the pane's toolbar, so the focus moves between the page and its toolbar with the same keys; a view hidden behind another tab is no stop, and neither is one without a page yet.
@@ -298,6 +300,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The status's description and the marker's tooltip join the tab's accessible name, in that order, after its title.
   It may also have a tooltip of its own, for a short title whose place the person should still see: it shows even while the title fits, on the tab and on its row in the list of all tabs, and a screen reader reads it after the tab's name; it shows in place of a cut title's own tooltip, so it should say the title too; without one, the title is the tooltip, only while it is cut.
   It may be dimmed for a reason, such as "asleep" for a page that gave its memory back: its image, glyph and title are drawn at 60 %, its Close isn't, and the reason joins the tab's accessible name right after its title.
+  It may have a button before its Close, such as a speaker that mutes a page: a press runs a command of the module's for that tab, doesn't select the tab and starts no drag; what the button tells of the tab joins the tab's accessible name.
+  The module gives the command a row in the tab's menu too, by which the keyboard reaches it, and may keep the button's room while there is none, so nothing in the row moves when it comes or goes.
+  A folded panel of tabs, which shows their images alone, shows no button; the tab's accessible name keeps what the button tells.
   A layout that is restored brings no tab back dimmed.
   A working document's tab keeps Close at its end; a view's tab shows the spinner in Close's place.
 - A document may ask for the kit tab's work dot, `showsWorkDot` in its options, so its tabs show a 0.5rem dot before the title in place of the spinner and the waiting hand: pulsing in the ok colour while marked working, and still in the warning colour while marked waiting.
@@ -449,12 +454,14 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The window asks one such question at a time, and answers false to another one meanwhile.
 - An app that names no permissions module offers neither Stop agents nor Resume agents, in no menu, search or list of shortcuts, and their key is free for a module's command or the person's own binding.
   Everything below about the stop key is for an app that names one.
-- While any agent session is open, the main process takes the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
+- While any agent session is open, the main process of an app whose tray menu has the `agents` item, as the menu without a list does, asks the system for the stop key system-wide: the person's binding of `desktop.stopAgentControl`, `Ctrl+Shift+Period` by default.
   A change of the binding takes effect at once, and with the binding removed no key is taken.
+  Without that item the key works only inside the app, as [Tray](#tray) says, and the system is never asked for it.
 - A press of the stop key while none of the app's windows is in front shows a notification that agents are stopped, and so does each later press while they are; a click on it brings the app forward, where the bar with Resume is.
 - When the system refuses the stop key, because another program holds it, a notification says so once per key while the app runs, the tray's Stop agents says the key works only in the app, and the key still works inside the app.
-  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, on GNOME too, and the portal never tells the app the answer: GNOME asks the person once and KDE Plasma takes the key without asking.
-  When the person declined, or the desktop runs no portal, the key works only inside the app and no notice says so, while the tray's Stop agents always works.
+  On Linux under Wayland the main process asks the desktop's GlobalShortcuts portal for the key, and the portal never tells the app the answer.
+  When we tried it, GNOME asked the person once and KDE Plasma took the key without asking.
+  When the key isn't granted, it works only inside the app and no notice says so; Stop agents in the tray menu, where there is a tray icon and the menu has that item, needs no key.
 - A web page's menu opens on a right click in a [web view](WEB-VIEWS.md#a-views-context-menu), and with the menu key or Shift+F10 there; it is the `desktop.page` menu place, and Noldova Desktop draws it, so every module's pages have one.
   It offers what can be done at that point, and a row that can't do anything there is left out, not shown gray:
   - On a link, Copy link address.
@@ -756,8 +763,29 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It deactivates, dependents first, the window parts of the modules that are no longer active, and activates, in module order, those of the modules that became active; every other part stays as it is, without `reconnectAsync`, and a part that failed for its own reasons is not tried again.
   It also reads the runtime's commands again, and tells each part it kept, through `onDependencyChanged`, that an optional dependency turned off right after that dependency's part deactivates, or, for one without a window part, once the parts that stop have deactivated, and which turned on once every part is active.
 - Before it deactivates a part, the window runs the part's save steps, as on closing; a failed save is reported, and the part deactivates all the same, since the runtime has already turned its module off.
-- When the person turns a module off in the window, from its checkbox, Settings or a reset, the window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
-  When one fails, it writes nothing and the module stays on; the failure is reported as `desktop.saveFailed`.
+- When the person turns a module off in the window, from its checkbox, Settings or a reset, every open window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
+  A command of one of them that is still running there ends first, since it can still put a text back; one that doesn't end in time counts as a module that is still saving.
+  A module that still has unsaved text registered once its save steps are done counts as one that couldn't save.
+  While this saves and asks, no window takes any input, from before the first save step to the answer or the write, so nothing newer than the save can be typed: no click, key or menu command works in any part of a window, also in one that opens meanwhile, which starts no part before it knows this.
+  The main process holds this one state for every window, beside the one that holds them while the app quits; a cancelled quit ends only its own.
+  Switches to off and on, from any window, take turns in the main process: each gets its number there, and the next one starts only once the one before has ended.
+  Quitting doesn't wait for its turn: it takes an open question back once the window's saves end, with the module left on.
+  Only quitting, closing a window from the system and stopping agent control still work, and the question itself; a click in a window that takes no input, such as on its own close button, brings the window with the question to the front.
+  The modules' own code still runs meanwhile, such as their save steps, and the commands that code runs; a command of a module that turns off doesn't start for the code of a module that stays on.
+  When one fails or doesn't finish within 4 seconds, or a window doesn't answer within 5, the module stays on while the window asks: it names each module that couldn't save its text, with the reason the module gave, or that it is still saving, or the window that doesn't answer, and offers Cancel, first and focused, and Turn off anyway.
+  Turn off anyway turns the module off; for a window that doesn't answer, it covers whatever text that window holds.
+  A command that ends only after its module was named starts no save step any more.
+  When one of these modules registers text after its save in any window, such as from a timer, and the main process knows of it at the last check before the switch is sent, the module stays on, whatever the person answered: a notification says that it is still saving, and the person can turn it off again.
+  With more than one window open it also names the first window where that module couldn't save, without the app's name, and how many more there are.
+  Cancel, or closing or reloading the window where the module was turned off before it sends the switch, writes nothing: the module stays on, and every window takes input again.
+  A switch that can't be saved changes nothing: the runtime doesn't touch the module before the setting is saved, and every window takes input again at once.
+  Once a switch to off or on is saved, or its window is gone after it was sent, every open window applies it, and the switch ends when each has answered with its number, or 5 seconds later.
+  A window answers once the runtime says, with `desktop.switchesHandled`, that it has handled every switch so far, and the window has then finished all it was told of them: the last saves, every part that deactivates and every part that starts, dependents included.
+  A window that opens meanwhile counts as one that hasn't answered, and one that closes or reloads isn't waited for.
+  After a switch to off, all windows take input again together when it ends.
+  A switch from the command line doesn't take a turn, and saves nothing first.
+  While an update saves, a switch whose modules still save waits on, and an open question is taken back once its saves end, with the module left on.
+  While another question is open in the window, it doesn't ask: the module stays on, and the failure is reported as `desktop.saveFailed`.
   The window's checkbox shows the person's choice while the change runs, then the setting.
 
 ## Several windows
@@ -924,7 +952,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The style sheets are checked before the app starts, a font whenever it fails, and the icon when it fails.
 - A window whose page hasn't reported its first paint 10 seconds after it opened shows anyway, and the log says whether the page still loads, crashed or loaded without painting.
   When it has loaded, or once a load still going then ends, but its app never started, so its `nol-window` element is still empty, as when one of its files wasn't served, the window loads the page again, once, and the log says so; a page whose app started is left as it is, however slowly it paints.
-- When the page stops or stops responding, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
+- When the page stops unexpectedly, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
+  When the page stops responding, it shows the window and asks whether to wait, the default, or to reload.
+  While the window has unsaved text without a copy on the device, this question also says that a reload loses it.
 - When the main process meets an error it doesn't catch, it logs it and asks once, with the operating system's message box, whether to restart or quit.
 - A packaged app started from a terminal starts itself again apart from that terminal, so closing the terminal leaves the app running.
   On Windows the app asks for a visible window on this new start, while the runtime still starts hidden.
@@ -1027,7 +1057,8 @@ A web view needs no layer: it is a part of the page.
   It closes after 8 seconds whatever its severity, not while the pointer or the keyboard is on it, and one of the same kind and key takes its place and starts the time again.
   The 5 seconds between two of a kind don't hold it back, and it never waits for room: with three toasts standing it takes the place of the oldest that has neither the pointer nor the keyboard on it.
   While Do not disturb is on or its module is muted, it is dropped.
-- While no window is focused, the main process shows each new notification through the operating system instead, never for an update or for work in progress.
+- While no window is focused, the main process asks the operating system to show each new notification instead, where the system supports it.
+  It asks for none on a quiet device, of a muted module, for an update or for work in progress.
   Clicking it, or its row in the tray, brings the window that posted it forward, also from minimized, and runs the notification's command there; when that window is closed, or the runtime posted it, the window focused last does so, or a new window once its modules are ready when none is open.
   A notification names its window by its key, which a restart keeps; one posted again under the same key names the window of the later post, or none.
   Clicks here and in the tray run one at a time, as [Tray](#tray) says.

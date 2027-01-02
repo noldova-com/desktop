@@ -59,6 +59,17 @@ export class Resources {
   public static readonly forgetKeptTextChannel: string = "desktop:forgetKeptText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
+  public static readonly takeSwitchTurnChannel: string = "desktop:takeSwitchTurn";
+  public static readonly startTurnOffChannel: string = "desktop:startTurnOff";
+  public static readonly saveModulesChannel: string = "desktop:saveModules";
+  public static readonly commitSwitchChannel: string = "desktop:commitSwitch";
+  public static readonly endSwitchTurnChannel: string = "desktop:endSwitchTurn";
+  public static readonly applySwitchChannel: string = "desktop:applySwitch";
+  public static readonly noteSwitchAppliedChannel: string = "desktop:noteSwitchApplied";
+  public static readonly switchAppliedLimit: number = 5_000;
+  public static readonly readInputHoldChannel: string = "desktop:readInputHold";
+  public static readonly noteLateTextChannel: string = "desktop:noteLateText";
+  public static readonly showTurnOffChannel: string = "desktop:showTurnOff";
   public static readonly startupStateChannel: string = "desktop:startupState";
   public static readonly readStartupChannel: string = "desktop:readStartup";
   public static readonly startupActionChannel: string = "desktop:startupAction";
@@ -141,6 +152,7 @@ export class Resources {
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
+  public static readonly webViewMuteChannel: string = "desktop:webViewMute";
   public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
@@ -858,6 +870,9 @@ export class Resources {
   public static readonly webViewSoundSitesFile: string = "noldova-web-view-sound-sites.json";
   public static readonly webViewSoundSiteLimit: number = 1_000;
   public static readonly webViewSoundLearningTime: number = 7_000;
+  public static readonly webViewSoundPauseTime: number = 2000;
+  public static readonly isPlayingField: string = "isPlaying";
+  public static readonly isMutedField: string = "isMuted";
   public static readonly sitesField: string = "sites";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
@@ -1763,7 +1778,7 @@ export class Resources {
 })()`;
   public static readonly printWorld: string = "noldova.prints";
   public static readonly videoBindingParams: object = { [Resources.nameField]: Resources.videoBinding, [Resources.executionContextNameField]: Resources.printWorld };
-  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
+  public static readonly printRefusedText: string = "The print dialog stays closed: an agent controls this page, the page is out of sight, or this frame is from another site and nobody has pressed anything in it.";
   public static readonly addressParameter: string = "address";
   public static readonly linkRefused: string = "A link was not opened: only well-formed http, https and mailto links without credentials open.";
   public static readonly nullCharacter: string = "\u0000";
@@ -1803,6 +1818,7 @@ export class Resources {
   public static readonly secretValueParameter: string = "value";
   public static readonly windowShellMethods: readonly string[] = [
     ShellMethods.modules.text,
+    ShellMethods.switchesHandled.text,
     ShellMethods.commands.text,
     ShellMethods.runCommand.text,
     ShellMethods.agentControl.text,
@@ -1950,7 +1966,7 @@ export class Resources {
   public static readonly shipItNotFound: string = "macOS prepared the update, but nothing is waiting to install it.";
   public static readonly updateNotStagedInTime: string = "macOS didn't prepare the update for installing within 2 minutes.";
   public static readonly updateNotAuthorized: string = "The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again.";
-  public static readonly updateNeedsAdministratorTitle: string = "macOS will ask for an administrator's password";
+  public static readonly updateNeedsAdministratorTitle: string = "You may need an administrator's password";
   public static readonly continueButton: string = "Continue";
   public static readonly cancelButton: string = "Cancel";
   public static readonly osStatusErrorDomain: string = "NSOSStatusErrorDomain";
@@ -1997,6 +2013,7 @@ export class Resources {
   public static readonly textsField: string = "texts";
   public static readonly windowField: string = "window";
   public static readonly isKeptField: string = "isKept";
+  public static readonly isSavingField: string = "isSaving";
   public static readonly keptTextCountLimit: number = 100;
   public static readonly keptTextShownLimit: number = 5;
   public static readonly tooManyKeptTexts: string = "A module's unsaved texts were not kept on the device, since too many are kept there already.";
@@ -2286,6 +2303,16 @@ export class Resources {
     updateFailure: Resources.updateFailureChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
     updateSaveRequest: Resources.updateSaveRequestChannel,
+    takeSwitchTurn: Resources.takeSwitchTurnChannel,
+    startTurnOff: Resources.startTurnOffChannel,
+    saveModules: Resources.saveModulesChannel,
+    commitSwitch: Resources.commitSwitchChannel,
+    endSwitchTurn: Resources.endSwitchTurnChannel,
+    applySwitch: Resources.applySwitchChannel,
+    noteSwitchApplied: Resources.noteSwitchAppliedChannel,
+    readInputHold: Resources.readInputHoldChannel,
+    noteLateText: Resources.noteLateTextChannel,
+    showTurnOff: Resources.showTurnOffChannel,
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,
@@ -2323,6 +2350,7 @@ export class Resources {
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
     webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
+    webViewMute: Resources.webViewMuteChannel,
     webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
@@ -2716,6 +2744,7 @@ export class Resources {
   public static readonly quitQuestionHidden: string = "The window's page didn't show the question about work in progress within 5 s, so a message box asks it.";
   public static readonly closeAnywayButton: string = "Close anyway";
   public static readonly windowNotRespondingDetail: string = "You can wait for it or reload it.";
+  public static readonly windowNotRespondingLossDetail: string = `${Resources.windowNotRespondingDetail} Reloading loses text that isn't saved yet.`;
   public static readonly reloadButton: string = "Reload";
   public static readonly quitButton: string = "Quit";
   public static readonly waitButton: string = "Wait";
@@ -3219,8 +3248,8 @@ export class Resources {
   }
 
   public static formatUpdateNeedsAdministratorDetail(version: string): string {
-    return `This copy of ${Resources.applicationName} was installed for the whole Mac rather than for you, so only an administrator can replace it. `
-      + `When you continue, macOS asks for an administrator's name and password, then installs ${Resources.applicationName} ${version} and restarts it.`;
+    return `Your account can't replace this copy of ${Resources.applicationName}. When you continue, macOS may ask for an administrator's name and password `
+      + `before it installs ${Resources.applicationName} ${version} and restarts it.`;
   }
 
   public static get updateRelaunchFailedDetail(): string {
@@ -3424,6 +3453,10 @@ export class Resources {
 
   public static formatBarrierUnsettled(message: string): string {
     return `The launch barrier could not be settled: ${message}`;
+  }
+
+  public static formatModuleSaveUnanswered(window: string): string {
+    return `Window ${window} did not answer within 5 seconds before a module was turned off; the person is asked.`;
   }
 
   public static formatWindowSaveUnanswered(window: number): string {
@@ -4610,6 +4643,7 @@ export class Resources {
   const { getAttribute, removeAttribute, setAttribute } = Element.prototype;
   const { toLowerCase } = String.prototype;
   const { get: readState } = Reflect.getOwnPropertyDescriptor(Document.prototype, "readyState");
+  const { get: readHidden } = Reflect.getOwnPropertyDescriptor(Document.prototype, "hidden");
   const { get: readPrevented } = Reflect.getOwnPropertyDescriptor(Event.prototype, "defaultPrevented");
   const { adoptNode, execCommand: run } = Document.prototype;
   const show = globalThis.print;
@@ -4645,7 +4679,7 @@ export class Resources {
   offer();
   const { print, prompt, execCommand } = {
     print() {
-      if (apply(readState, document, []) === "complete")
+      if (apply(readState, document, []) === "complete" || apply(readHidden, document, []))
         ask();
       else if (!isWaiting) {
         isWaiting = true;
@@ -4955,7 +4989,7 @@ export class Resources {
   };
   const judge = event => {
     const rule = globalThis.noldovaPrintRule;
-    if (!rule.isControlled && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
+    if (!rule.isControlled && !document.hidden && (!needsPress(rule) || navigator.userActivation.hasBeenActive))
       event.preventDefault();
     else
       console.warn(${JSON.stringify(Resources.printRefusedText)});
@@ -5655,7 +5689,7 @@ export class Resources {
   }
 
   public static formatUpdateNeedsAdministrator(bundle: string): string {
-    return `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`;
+    return `This account can't write ${bundle} or its folder, so macOS may ask for an administrator's password to install the update.`;
   }
 
   public static formatStagedUpdateKept(error: string): string {

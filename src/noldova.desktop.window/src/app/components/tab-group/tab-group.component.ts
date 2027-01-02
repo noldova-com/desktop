@@ -61,11 +61,11 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
   styleUrl: "./tab-group.component.css",
   host: {
     "[attr.data-group]": "group().id",
-    "[hidden]": "isListOnly()",
+    "[class.nol-tab-group-concealed]": "isConcealed()",
     "[attr.data-side]": "frame().side",
     "[class.nol-tab-group-over]": "isOver()",
     "[attr.data-over]": "isOver() ? frame().side : null",
-    "[attr.inert]": "isLeaving() ? '' : null",
+    "[attr.inert]": "isLeaving() || isConcealed() ? '' : null",
     "(pointerenter)": "autoHide.enter(frame().side)",
     "(pointerleave)": "autoHide.leave(frame().side)",
     "[attr.data-edges]": "edges()",
@@ -79,7 +79,8 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
     "[style.--nol-dock-row-left.rem]": "isHeaderAtRow() ? rowInsets().left : null",
     "[style.--nol-dock-row-right.rem]": "isHeaderAtRow() ? rowInsets().right : null",
     "[style.left.rem]": "frame().bounds.x",
-    "[style.top.rem]": "frame().bounds.y",
+    "[style.--nol-window-row-height.rem]": "isConcealed() && isDocumentsAtRow() ? resources.sharedWindowRowRem : null",
+    "[style.top.rem]": "frame().bounds.y + (isConcealed() ? layout.geometry().restoredShift : 0)",
     "[style.width.rem]": "frame().bounds.width",
     "[style.height]": "resources.formatGroupHeight(frame().bounds.height, isAtWindowRow())",
     "(focusin)": "onFocus($event)",
@@ -136,6 +137,8 @@ export class TabGroupComponent {
   protected readonly isStripCut: Signal<boolean> = computed(() => this.translucency.isFaded() && !this.isBrowserStyle());
   protected readonly isSeeThrough: Signal<boolean> = computed(() => this.translucency.isSeeThrough(this.group().active));
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.holds(this.group().id));
+  protected readonly keepsBar: Signal<boolean> = computed(() => !Object.isNull(this.frame().side) || this.windowRowTabs.keepsBar(this.group().id));
+  protected readonly isBarAway: Signal<boolean> = computed(() => this.isInWindowRow() || !Object.isNull(this.listSide()));
   protected readonly isBrowserStyle: Signal<boolean> = computed(() => this.windowRowTabs.isBrowserStyle && Object.isNull(this.frame().side));
   protected readonly listSide: Signal<DockSide | null> = computed(() => Object.isNull(this.frame().side) ? this.windowRowTabs.listSide() : null);
   protected readonly isAcross: Signal<boolean> = computed(() => this.listSide() === DockSide.Bottom && this.windowRowTabs.isListFolded());
@@ -145,7 +148,7 @@ export class TabGroupComponent {
     const side = this.listSide();
     return Object.isNull(side) ? OverlaySide.below : Resources.dockStripTooltipSides[side];
   });
-  protected readonly isAtWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.isAtWindowTop(this.frame().bounds, this.frame().side));
+  protected readonly isAtWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.isGroupAtTop(this.frame()));
   protected readonly rowInsets: Signal<{ readonly left: number; readonly right: number }> = computed(() => this.windowRowTabs.insetsOf(this.frame().bounds, this.frame().side));
   protected readonly isHeaderAtRow: Signal<boolean> = computed(() => !Object.isNull(this.frame().side) && this.windowRowTabs.hasHeaderRoom(this.frame().bounds, this.frame().side));
   protected readonly isHeaderBelowRow: Signal<boolean> = computed(() => !Object.isNull(this.frame().side) && this.isAtWindowRow() && !this.isHeaderAtRow());
@@ -154,9 +157,9 @@ export class TabGroupComponent {
     const active = this.group().active;
     return this.isDocumentsAtRow() && !(active instanceof DocumentTab && this.layout.registry().drawsWindowRow(active.name));
   });
-  protected readonly rowStart: Signal<number> = computed(() => this.frame().bounds.x === this.layout.geometry().middle.x ? this.windowRowTabs.rowStart() : 0);
-  protected readonly rowEnd: Signal<number> = computed(() => this.frame().bounds.right === this.layout.geometry().middle.right ? this.windowRowTabs.rowEnd() : 0);
-  protected readonly edges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.edgesOf(this.frame().bounds, this.frame().side)));
+  protected readonly rowStart: Signal<number> = computed(() => this.frame().bounds.x === this.windowRowTabs.pagesPlace().geometry.middle.x ? this.windowRowTabs.rowStart() : 0);
+  protected readonly rowEnd: Signal<number> = computed(() => this.frame().bounds.right === this.windowRowTabs.pagesPlace().geometry.middle.right ? this.windowRowTabs.rowEnd() : 0);
+  protected readonly edges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.groupEdgesOf(this.frame())));
   protected readonly dockEdges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.dockEdgesOf(this.frame().bounds, this.frame().side)));
   protected readonly foldedRows: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.isBrowserStyle() ? [] : this.rowActions());
   protected readonly hasPanelActions: Signal<boolean> = computed(() => !this.isInWindowRow() || this.windowRowTabs.hasPanelActions);
@@ -181,7 +184,7 @@ export class TabGroupComponent {
   });
 
   public readonly frame = input.required<GroupFrame>();
-  public readonly isListOnly = input<boolean>(false);
+  public readonly isConcealed = input<boolean>(false);
 
   public constructor() {
     const strips = inject(TabStripService);
@@ -202,7 +205,9 @@ export class TabGroupComponent {
     });
     effect(() => {
       const [bar, list] = [this.barTemplate(), this.listTemplate()];
-      const shown = Object.isNull(this.listSide()) ? this.isInWindowRow() ? bar : null : list;
+      const isListed = !this.isConcealed() || this.windowRowTabs.isPanel();
+      const row = this.isInWindowRow() ? bar : null;
+      const shown = isListed ? Object.isNull(this.listSide()) ? row : list : null;
       for (const template of [bar, list].filter(t => t !== shown))
         this.windowRowTabs.withdraw(this.group().id, template);
       if (!Object.isNull(shown))
@@ -272,6 +277,10 @@ export class TabGroupComponent {
       if (hadFocus)
         this.focusAfterClose();
     });
+  }
+
+  protected pressButton(tab: Tab, command: string): void {
+    this.commands.run(command, { [Resources.tabArgument]: tab.key });
   }
 
   protected onTabDoubleClick(tab: Tab): void {

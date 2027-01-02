@@ -216,6 +216,7 @@ Windows keeps the record for this comparison only.
 - When its connection ends, the main process connects again at once; each further end within 30 seconds of being ready waits 1, 2, 4 and then 8 seconds first, and the sixth stops and shows why.
   Before each reconnection it writes a line to `logs/main.log` saying whether the runtime or the main process ended the connection.
 - `desktop.modules` answers each module's status in the order the runtime activated them, with the modules it optionally depends on as `optionalDependencies`, apart from its `dependencies` and only when it has some; an optional dependency never blocks a module, and the runtime's log names each one a module runs without and why, as [MODULES.md](MODULES.md#optional-dependencies) says.
+- `desktop.switchesHandled` answers `null` once the runtime has handled every change of a module's switch made so far; the `desktop.modulesChanged` events of these changes come before the answer.
 - Noldova Desktop checks the envelope without knowing modules' models.
   The runtime routes only methods that active parts registered, and the owning part checks the payload and reports failures as the organization's code standard, `https://github.com/noldova-com/.github/blob/main/standards/CODE.md`, says for data contracts.
 - A handler's error that is neither a method failure, a protocol error nor a JSON reading error is answered `Internal` with a fixed message, and the runtime writes the method and the error, with its stack, to its log.
@@ -563,13 +564,13 @@ A runtime part starts a program only through its context, and the runtime, not t
   Attaching and forgetting take that id: a host that has another one refuses before it does anything, with `PseudoTerminalHostChangedException`, and the module lists again.
   `stopAsync` on a lasting pseudo-terminal always names the host it was started or attached in.
   A lasting pseudo-terminal in the list that a module has nothing saved for isn't one the person closed, since another version may have started it, so a module doesn't end it for that.
-  A published host that can't be reached counts as running while its folder is locked, so a process that only got its ID later doesn't count.
   A host of another build, and one that holds a folder without a record that names a running process, are never contacted: calls go on without them, and `mayOthersRun` in the module's list says that one may run.
   A module that names no host gets `TerminalHostUnreachableException` in place of "not found" while such a host may run, and the plain list rejects with it when no host of this build runs either, since the key may be held there.
   An attach that is refused leaves the module's earlier attachment to the key as it was, unless the key is gone.
   When the runtime stops, it lets go of its lasting pseudo-terminals and they keep running, except that quitting the whole app ends them all and stops the terminal host, unless the device setting `desktop.keepTerminalsOnQuit` keeps them, and an update always does, whatever the setting, since the terminal host runs the installed program.
   The app's own Quit, from its menu, its tray or its last window, and `noldova-desktop quit` both quit the whole app: the main process's stop request carries `quitsAll`, and the runtime ends the terminals at the stop that request starts; a main process that connects again before the runtime stops cancels it, so a later restart keeps them.
-  The runtime also ends a module's lasting pseudo-terminals when it switches the module off, and as it starts, those of every module that isn't active, such as one that is off or no longer installed.
+  The runtime also tries to end a module's lasting pseudo-terminals when it switches the module off, and as it starts, those of every module that isn't active, such as one that is off or no longer installed.
+  It asks only the host of its own build, and its log says what it couldn't end.
 
 ## State
 
@@ -684,6 +685,7 @@ SQLite holds every durable record.
   The runtime reads each of these tables once, as it starts, and answers reads from memory; a table it can't read then is logged and read again when it is asked for, so it fails only its own requests.
   What a person or a module chose to keep, a setting, a secret or a remembered permission, is flushed by its own commit (FULL, with the drive's own cache on macOS), and is answered as saved only after that; so are two windows' layouts that a moved tab changes, which `writeWindowLayouts` saves together or not at all, while any other window's state and a recent command are answered at once.
   A setting is in effect at once, before it is saved; one that can't be saved goes back to the last saved value, its listeners hear that value, the request fails as `Internal`, and the runtime logs it.
+  Only a module's switch waits until it is saved ([MODULES.md](MODULES.md#lifecycle)), since a module that began to stop can't take that back.
   When a client asked for the change, the runtime also posts `desktop.settingNotSaved`, one error that names every such setting and goes away once a later change of each is saved.
   A secret reads as its last saved value until the new one is on the disk, and a save or removal that fails says so.
   Remembered permissions follow [PERMISSIONS.md](PERMISSIONS.md#remembered-answers).
@@ -811,7 +813,6 @@ SQLite holds every durable record.
   The missing pieces go to the module after each daily backup, and what it answers decides nothing: only the next day's comparison does.
   A new copy is published only when at most three others are needed, because each is a full copy of the database on the person's drive.
   That is never a reason to delete one: when more are needed, the new copy is thrown away, all of them stay, and the module can read since when, also after the folder was moved to another drive or computer, where no record fits its file any more; the next day tries again, or sooner once the person let one go or removed it.
-  So a protected module that stops giving a script has no new daily backup after three more days.
   A minute after a start, or later once nothing runs, the runtime reads the daily backups the same way when there is more than one, compared with the newest healthy one, so the module can read which are kept.
   A healthy one whose record matches goes before a newer one without such a record, so the last daily backup a restore can offer never goes for one it can't.
   Only where none has one, as after the folder was moved, is the newest healthy one enough; right before a daily backup whose record matches goes, the one that replaces it must have a matching record too, or it stays until the next time.

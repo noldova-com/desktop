@@ -84,6 +84,25 @@ export class SettingsServiceSavesTests {
   }
 
   @TestMethod
+  public async readsASavedValueOnlyAfterEveryWriteOfTheSettingIsSavedOrBackAndAtOnceWhenNoneIsPending(): Promise<void> {
+    using held = new HeldWriterFixture();
+    await using settings = await SettingsServiceSavesTests.createAsync();
+    const before = await settings.service.readSavedAsync(SettingsServiceSavesTests.KEY);
+    held.hold();
+
+    const first = SettingsServiceSavesTests.write(settings, "red");
+    const saved = settings.service.readSavedAsync(SettingsServiceSavesTests.KEY);
+    const isHeld = await held.waitUntilHeldAsync();
+    const second = SettingsServiceSavesTests.write(settings, "blue");
+    const isPending = await WaitFixture.isPendingAsync(saved);
+    held.fail(1, 1);
+    held.release();
+
+    Assert.areEqual("gray,true,true", [before, isHeld, isPending].join(","));
+    Assert.areEqual(`red,,${HeldWriterFixture.REASON}`, [await saved, await first, await second].join(","));
+  }
+
+  @TestMethod
   public async bringsBackTheDefaultWhenTheFirstValueCantBeSaved(): Promise<void> {
     using held = new HeldWriterFixture();
     await using settings = await SettingsServiceSavesTests.createAsync();
@@ -223,6 +242,6 @@ export class SettingsServiceSavesTests {
   }
 
   private static readStored(settings: SettingsFixture): string {
-    return settings.database.readAll("SELECT value FROM setting_values").map(t => String(t["value"])).join(",");
+    return settings.database.readAll("SELECT value FROM setting_values WHERE scope_name <> 'desktop.mark'").map(t => String(t["value"])).join(",");
   }
 }

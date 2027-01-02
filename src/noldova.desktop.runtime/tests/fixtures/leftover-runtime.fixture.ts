@@ -25,7 +25,7 @@ import { TemporaryFolderFixture } from "../../src/testing/models/temporary-folde
 import { OwnershipRecordFixture } from "./ownership-record.fixture.js";
 
 export class LeftoverRuntimeFixture implements AsyncDisposable {
-  public static readonly PROCESS_ID: number = 4_100;
+  public static readonly PROCESS_ID: number = 2_147_483_644;
   public static readonly PROGRAM: string = "/opt/app";
   private static readonly USER: number = userInfo().uid;
 

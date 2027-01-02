@@ -23,9 +23,9 @@ import { LayoutFit } from "./layout-fit.js";
 import type { LayoutMetrics } from "./layout-metrics.js";
 import type { SplitHandle } from "./split-handle.js";
 import type { ViewRegistry } from "./view-registry.js";
+import type { WindowRowRoom } from "./window-row-room.js";
 
 export class LayoutGeometry {
-  private readonly height: number;
   private readonly registry: ViewRegistry;
   private readonly layout: Layout;
   private readonly across: LayoutFit;
@@ -38,16 +38,18 @@ export class LayoutGeometry {
   private readonly overHandles: ReadonlyMap<SplitHandle, DockSide>;
   private readonly turns: ReadonlyMap<DockSide, DockTurn>;
   public readonly width: number;
+  public readonly height: number;
   public readonly metrics: LayoutMetrics;
   public readonly area: Bounds;
   public readonly middle: Bounds;
   public readonly frames: readonly GroupFrame[];
   public readonly pages: readonly GroupFrame[];
+  public readonly restored: LayoutGeometry | null;
   public readonly isMaximized: boolean;
   public readonly handles: readonly SplitHandle[];
 
   public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics, iconSides: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none,
-    turns: ReadonlyMap<DockSide, DockTurn> = new Map()) {
+    turns: ReadonlyMap<DockSide, DockTurn> = new Map(), room: WindowRowRoom | null = null) {
     const shown = layout.withVisibleTabs(registry);
     const maximized = shown.maximizedSide;
     const turned = new Map([...turns].filter(([t]) => Object.isNull(maximized) && shown.dock(t).isExpanded));
@@ -141,16 +143,34 @@ export class LayoutGeometry {
     this.middle = middle;
     this.frames = frames;
     this.pages = pages;
+    const restore = (length: number): LayoutGeometry => new LayoutGeometry(width, length, layout.withoutMaximized(), registry, metrics, iconSides, yielded, turns);
+    this.restored = isMaximized ? room?.arrange(restore) ?? restore(height) : null;
     this.isMaximized = isMaximized;
     this.handles = handles;
+  }
+
+  public get concealed(): readonly GroupFrame[] {
+    return this.restored?.pages ?? [];
+  }
+
+  public get restoredShift(): number {
+    return Object.isNull(this.restored) ? 0 : this.height - this.restored.height;
+  }
+
+  public get mounted(): readonly GroupFrame[] {
+    return [...this.frames, ...this.concealed];
   }
 
   public get closedSides(): ReadonlySet<DockSide> {
     return new Set([...this.across.collapsed, ...this.down.collapsed]);
   }
 
+  public get yieldedSides(): ReadonlySet<DockSide> {
+    return this.restored?.closedSides ?? this.closedSides;
+  }
+
   public get isKeeping(): boolean {
-    return this.across.isKeeping || this.down.isKeeping;
+    return this.restored?.isKeeping ?? (this.across.isKeeping || this.down.isKeeping);
   }
 
   public dock(side: DockSide): Bounds {

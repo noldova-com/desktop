@@ -68,4 +68,38 @@ export class UpdateSaveCoordinatorTests {
 
     Assert.areEqual("Window 1 did not finish saving within 5 seconds.", (await coordinator.requestAsync(1)).join("|"));
   }
+
+  @TestMethod
+  public async namesTheModulesItAsksAboutAndCountsOnlyAWindowThatIsStillThereAsNotSaved(): Promise<void> {
+    const asked: string[] = [];
+    const failure = { title: "Notes", text: "The disk is full.", isKept: false, isSaving: false };
+    const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator((t, u) => {
+      asked.push(JSON.stringify(u));
+      const answers: readonly unknown[] = Object.isNull(u) ? [["Notes couldn't save"]] : [null, ["Notes couldn't save"], [failure]];
+      return answers.map(v => coordinator.answer(t, v)).join(",").endsWith("true");
+    }, 60000);
+    const gone = new UpdateSaveCoordinator(() => false, 60000);
+    const silent = new UpdateSaveCoordinator(() => true, 1);
+
+    const problems = [await coordinator.requestModulesAsync(["notes", "tasks"]), await gone.requestModulesAsync(["notes"]), await silent.requestModulesAsync(["notes"])];
+    await coordinator.requestAsync(1);
+
+    Assert.areEqual(JSON.stringify([[failure], [], [{ title: "", text: "", isKept: false, isSaving: false }]]), JSON.stringify(problems));
+    Assert.areEqual("[\"notes\",\"tasks\"],null", asked.join(","));
+  }
+
+  @TestMethod
+  public async takesAFailureOfEachModuleItAskedAboutAndNoAnswerWithMore(): Promise<void> {
+    const failures = Array.from({ length: 7 }, (_t, u) => ({ title: `Notes ${u}`, text: "The disk is full.", isKept: false, isSaving: false }));
+    const taken: boolean[] = [];
+    const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(t => {
+      taken.push(coordinator.answer(t, failures), coordinator.answer(t, failures.slice(1)));
+      return true;
+    }, 60000);
+
+    const problems = await coordinator.requestModulesAsync(failures.slice(1).map(t => t.title));
+
+    Assert.areEqual("false,true", taken.join(","));
+    Assert.areEqual(JSON.stringify(failures.slice(1)), JSON.stringify(problems));
+  }
 }

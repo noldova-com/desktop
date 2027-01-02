@@ -603,6 +603,22 @@ export interface IDocumentOptions {
   readonly marker?: IDocumentMarker;
 
   /**
+   * A button the tab shows before its close button, such as a speaker that
+   * mutes the page. Left out, an open document keeps its button, and one that
+   * isn't open has none. The window doesn't keep it for the next start. A
+   * folded panel of tabs, which shows their images alone, shows no button, and
+   * the tab's accessible name keeps what the button tells.
+   */
+  readonly button?: IDocumentButton;
+
+  /**
+   * Whether the tab keeps the room for a button while it shows none, so the tab
+   * and its title don't move when one comes or goes. Left out, an open document
+   * keeps what it was given, and one that isn't open keeps no room.
+   */
+  readonly buttonRoom?: boolean;
+
+  /**
    * The tab's tooltip, for a title that doesn't say everything, such as a
    * short name whose tooltip tells where it belongs. It shows whenever the
    * pointer or the keyboard focus rests on the tab, and a screen reader reads
@@ -783,6 +799,44 @@ export interface IDocumentMarker {
 }
 
 /**
+ * A button a document's tab shows before its close button.
+ *
+ * @example
+ * A tab whose page plays sound offers to mute it:
+ * ```ts
+ * context.updateDocument("player.page", id, {
+ *   button: { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "player.toggleMute" }
+ * });
+ * ```
+ */
+export interface IDocumentButton {
+  /**
+   * The button's glyph, such as `volume_up`. It must not be blank.
+   */
+  readonly glyph: string;
+
+  /**
+   * What a press does, such as "Mute tab": the button's tooltip and its name
+   * for a screen reader. It must not be blank.
+   */
+  readonly label: string;
+
+  /**
+   * What the button tells of the tab, such as "playing sound", which joins the
+   * tab's accessible name. It must not be blank.
+   */
+  readonly description: string;
+
+  /**
+   * The command a press runs, with the tab's key as its `tab` argument, as a
+   * row of the tab's menu does; the press doesn't select the tab. The keyboard
+   * reaches the command by that menu, so give it a row there. It must not be
+   * blank.
+   */
+  readonly command: string;
+}
+
+/**
  * What {@link IWindowPartContext.updateDocument} changes about an open
  * document; what is left out stays as it is.
  */
@@ -831,6 +885,18 @@ export interface IDocumentUpdate {
    * removes it.
    */
   readonly marker?: IDocumentMarker | null;
+
+  /**
+   * The new button, as {@link IDocumentOptions.button} describes it; null
+   * removes it.
+   */
+  readonly button?: IDocumentButton | null;
+
+  /**
+   * Whether the tab keeps the room for a button, as
+   * {@link IDocumentOptions.buttonRoom} describes it.
+   */
+  readonly buttonRoom?: boolean;
 
   /**
    * The new tooltip, as {@link IDocumentOptions.tooltip} describes it; null
@@ -1828,6 +1894,29 @@ export interface IWebViewHandle {
   answerAppLinkAsync?(question: string, isOpened: boolean): Promise<boolean>;
 
   /**
+   * Mutes the view, or lets it be heard again, as the person chose. The mute
+   * holds for every page the view shows until it is taken back, and silences
+   * the view's pop-ups too. Letting it be heard again brings back only what
+   * the app lets a page play by its own rules. A `SoundChanged` event follows
+   * each change; {@link IWebViewOpenOptions.startsMuted} opens a view muted.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
+   * @param isMuted Whether the view is muted.
+   * @returns A promise of whether the view was still open.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function muteAsync(view: IWebViewHandle): Promise<boolean> {
+   *   return await view.setMutedAsync?.(true) ?? false;
+   * }
+   * ```
+   */
+  setMutedAsync?(isMuted: boolean): Promise<boolean>;
+
+  /**
    * Opens a page the person chose to open though its site's certificate isn't
    * trusted, in an app without agents. The choice holds for this site, its port
    * and this certificate, in every view of the module's profile, until the app
@@ -2236,8 +2325,7 @@ export interface ILinkOpenOptions {
   /**
    * Where the link opens, which the in-app browser is then not asked; left
    * out, the in-app browser places it by its gesture. It applies only to an
-   * http or https link while a part is the in-app browser: every other link,
-   * and every link while none is, opens in the system's application.
+   * http or https link while a part is the in-app browser.
    */
   readonly place?: LinkPlace;
 }
@@ -3021,6 +3109,21 @@ export interface IWindowPartContext {
    * A part whose steps open another view each time they run is saved at most
    * three times; then the reset stops as it does for a step that rejects.
    *
+   * When a person turns off the part's module, or one it depends on, in
+   * Noldova Desktop Sample, the same steps run first, in every open window,
+   * while the module still runs. No window takes input from then until the
+   * module is off or stays on. The module's commands that are still running
+   * end first; they and the steps have 4 seconds together. When a step
+   * rejects, or they are still running after that time, the person is asked
+   * whether to turn the module off anyway, and a command that ends later
+   * starts no step. Text registered with `registerUnsavedText` that is still
+   * registered once the steps are done counts as not saved. While another
+   * question is open in that window, the person isn't asked: the module stays
+   * on, and a notification says why. Once the module is off, the steps run
+   * again, right before the part deactivates, as they do for a module turned
+   * off in another way, such as from the command line; a step that rejects
+   * then is reported but doesn't keep the part.
+   *
    * @param save The step; it resolves once the state is saved.
    * @returns A function that removes the step; deactivation removes it too.
    * @example
@@ -3036,15 +3139,16 @@ export interface IWindowPartContext {
 
   /**
    * Reports unsaved text without sending the text to the main process.
-   * If the page fails to answer Close or Quit within five seconds while any
-   * registration remains, the person must confirm before the window closes.
+   * If the page fails to answer Close or Quit within five seconds, the person
+   * must confirm before the window closes when a reported text would be lost
+   * and they haven't accepted that yet.
    * Use {@link IWindowPartContext.registerSave} for the save step itself.
    * With `read`, a close or quit that has waited a second, or that ends with
-   * the text still unsaved, keeps the text on the device: the person reads that
-   * it's kept, and {@link IWindowPartContext.readKeptTextsAsync} gives it back
-   * at the next start. Without it, the text stays in the page.
-   * From then on the window keeps the text up to date on the device, also after
-   * the person cancelled the close, until it's released.
+   * the text still unsaved, tries to keep a copy of the text on the device. Use
+   * {@link IWindowPartContext.readKeptTextsAsync} at the next start to get back
+   * the copies it kept. Without `read`, the text stays in the page.
+   * From then on the window tries to keep the copy up to date, also after the
+   * person cancelled the close, until the text is released.
    * The text goes to a plain file: never pass `read` for a field that takes a
    * token, key or password.
    *
@@ -3052,7 +3156,8 @@ export interface IWindowPartContext {
    * part's module. It may run several times during one close. Of two
    * registrations with the same key in one window, only the first is kept.
    * @returns A function to call after saving or discarding the text. Calling
-   * it again has no effect. It also removes the text from the device.
+   * it again has no effect. It also asks for the copy on the device to be
+   * removed, which may still be going on when it returns.
    * Deactivating the part releases its registrations, and what is on the device
    * stays there, also when one of its views releases as it's destroyed; a part
    * that saves in its `deactivateAsync` calls
@@ -3783,8 +3888,8 @@ export interface IWindowPartContext {
    * keeps rendering its changes until then. Without this call a
    * document's page is made when its tab first shows. Nothing happens when the document
    * isn't open or its page is already made. While a dock is maximized, the
-   * page is made once the documents show again. Closing the document ends the
-   * call. Each page takes memory and
+   * page is made too, hidden where the documents show again. Closing the
+   * document ends the call. Each page takes memory and
    * time, so a module that opens many asks for a few at a time.
    *
    * @param name The document's name.
@@ -4690,14 +4795,13 @@ export interface IWindowPartContext {
    * in the in-app browser a part registered with
    * {@link IWindowPartContext.registerInAppBrowser} when the options' place
    * says so or, with no place, where that browser places it by the options'
-   * gesture; otherwise, and when the in-app browser fails, it opens in the
-   * system's own application, such as the person's browser, as does every
-   * other link, such as a new message in their mail app. The system opens
-   * only well-formed http, https and mailto links without credentials, and
-   * Noldova Desktop Sample never asks first. The in-app browser gets a link only
-   * when it passes the same check, and in its normalized form, so a link with
-   * credentials, over 32768 characters or that does not parse goes to the
-   * system, which refuses it. A click on a link in the window's
+   * gesture; otherwise, and when the in-app browser fails, the system is asked
+   * to open it in its own application, such as the person's browser, as it is
+   * for a mailto link.
+   * Noldova Desktop Sample checks each link first and never asks the person: it
+   * opens only well-formed http, https and mailto links without credentials, of
+   * at most 32768 characters, in their normalized form, and refuses any
+   * other. A click on a link in the window's
    * content opens it the same way, with the click's gesture, unless the part
    * handled the click itself.
    *
@@ -4911,7 +5015,7 @@ export interface IWindowPartContext {
    * not found; the part never learns the chosen path.
    *
    * @param name The suggested file name, a plain name without a folder, such
-   * as `photo.png`, that every system can hold: no reserved Windows name such
+   * as `photo.png`: no reserved Windows name such
    * as `CON`, no `\ / : * ? " < > |`, control or direction characters, no
    * dot or space at its end and at most 255 bytes in UTF-8.
    * @param bytes The file's contents, at most 512 MiB.
@@ -5502,6 +5606,13 @@ export interface IWebViewOpenOptions {
    * that is {@link IWebViewHandle.navigateAsync}'s.
    */
   readonly startAddress?: string;
+
+  /**
+   * Whether the view opens muted, such as one of a tab that was muted before it
+   * slept or moved to another window. {@link IWebViewHandle.setMutedAsync} lets
+   * it be heard. `false` when left out.
+   */
+  readonly startsMuted?: boolean;
 
   /**
    * Whether the person may open developer tools on the view's page: the page's
@@ -7129,8 +7240,8 @@ export declare class WindowPartTokens {
  * Writes dates and times in the person's formats, `desktop.timeFormat` and
  * `desktop.dateTimeFormat` from Settings → General, with the 12-hour
  * defaults, `h:mm a` and `MMM d, yyyy, h:mm a`, until the settings load.
- * Every module shows a date through it, never with `toLocaleString`,
- * `toLocaleDateString`, `toLocaleTimeString` or `Intl.DateTimeFormat`.
+ * Show dates and times through this service, so they follow the window's
+ * settings.
  *
  * It is a service of the window's root injector, which a window part's
  * components inject. Each method reads the formats as signals, so a template

@@ -29,6 +29,7 @@ import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-
 import { TabSet } from "../../../src/app/models/layout/tab-set";
 import { ToolbarLayout } from "../../../src/app/models/layout/toolbar-layout";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
+import { ShellViews } from "../../../src/app/models/shell-views";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
@@ -218,6 +219,50 @@ describe("LayoutService", () => {
 
     expect(widths).toEqual([[DockSide.Right], [DockSide.Right], [], [DockSide.Right, DockSide.Left]]);
   });
+
+  it("fits the bottom dock by the height under the row that the layout itself gives, whichever row stands there as it is measured, and keeps open the dock the person opened", async () => {
+    const { standard } = LayoutMetricsFixture;
+    const opened = Layout.createDefault(registry).openDocument(LayoutFixture.plan).openView(LayoutFixture.files, registry);
+    await loadAsync(opened.openView(ShellViews.tabsTab, registry, true, DockSide.Bottom).openView(LayoutFixture.search, registry, true, DockSide.Bottom));
+    service.setMetrics(new LayoutMetrics(standard.gap, standard.dockGap, standard.margin, standard.dockMinimum, standard.strip, standard.documentMinimum, standard.groupMinimums, standard.dockSizes, 0.5));
+    service.setRowSharing(true);
+    service.setViewport(40, 40);
+    const fitting = 40 - service.geometry().maximumSize(DockSide.Bottom) + service.layout().dock(DockSide.Bottom).minimumSize(standard);
+    for (const [height, isFolded] of [[40, false], [fitting, false], [fitting - 0.25, true], [fitting + 0.25, false]] as const) {
+      for (const isTall of [false, true]) {
+        service.setViewport(40, isTall ? height - 0.5 : height, isTall);
+        expect([service.geometry().closedSides.has(DockSide.Bottom), service.geometry().height]).toEqual([isFolded, isFolded ? height - 0.5 : height]);
+      }
+      service.keepOpen(DockSide.Left);
+      const before = [closed(), service.geometry().pages.map(t => t.bounds)];
+      service.toggleMaximized(DockSide.Left);
+      service.setViewport(40, height - 0.5, true);
+
+      expect([service.geometry().height, service.geometry().restoredShift]).toEqual([height - 0.5, isFolded ? 0 : -0.5]);
+      expect(service.geometry().concealed.map(t => t.bounds)).toEqual(before[1]);
+      service.toggleMaximized(DockSide.Left);
+      expect([closed(), service.geometry().pages.map(t => t.bounds)]).toEqual(before);
+    }
+  });
+
+  for (const [widths, folded] of [[[], [DockSide.Right]], [[51], [DockSide.Right]], [[60], []], [[60, 50], [DockSide.Right]]] as const)
+    it(`keeps the documents hidden behind a maximized dock where they show again beside a side dock the narrow window closed, with the widths ${widths.join(", ") || "unchanged"} meanwhile`, async () => {
+      await loadAsync(Layout.createDefault(registry).openDocument(LayoutFixture.plan));
+      for (const width of [50, 52])
+        service.setViewport(width, 40);
+      const before = closed();
+      service.toggleMaximized(DockSide.Left);
+      for (const width of widths) {
+        service.setViewport(width, 40);
+        service.geometry();
+      }
+      const concealed = service.geometry().concealed.map(t => t.bounds);
+
+      service.toggleMaximized(DockSide.Left);
+
+      expect([before, closed()]).toEqual([[DockSide.Right], folded]);
+      expect(concealed).toEqual(service.geometry().pages.map(t => t.bounds));
+    });
 
   it("keeps open the dock the person opens until the window grows so it would stay open anyway", async () => {
     await loadAsync(Layout.createDefault(registry));

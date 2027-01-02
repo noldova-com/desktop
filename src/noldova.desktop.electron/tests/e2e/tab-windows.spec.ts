@@ -12,6 +12,7 @@ import type { Rectangle } from "electron";
 
 import type { MainProcessFixture } from "./fixtures/main-process.fixture.ts";
 import { expect, test } from "./fixtures/main-process-test.fixture.ts";
+import { NewWindowFixture } from "./fixtures/new-window.fixture.ts";
 import type { IPoint } from "./fixtures/off-cursor-placement.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { SystemMouse } from "./fixtures/system-mouse.ts";
@@ -34,19 +35,8 @@ async function placeAsync(mainProcess: MainProcessFixture, window: Page, place: 
   }, place);
 }
 
-async function awaitWindowAsync(mainProcess: MainProcessFixture, openAsync: () => Promise<void>): Promise<Page> {
-  const before = new Set(mainProcess.application.windows());
-  const find = (): Page | undefined => mainProcess.application.windows().find(t => !before.has(t) && t.url() === mainProcess.window.url());
-  await openAsync();
-  await expect.poll(() => find() !== undefined, { timeout: 20_000 }).toBe(true);
-  const opened = find();
-  if (opened === undefined)
-    throw new Error("The new window closed before the test could use it.");
-  return opened;
-}
-
 async function openSecondAsync(mainProcess: MainProcessFixture): Promise<Page> {
-  const second = await awaitWindowAsync(mainProcess, () => mainProcess.window.keyboard.press("ControlOrMeta+Shift+N"));
+  const second = await NewWindowFixture.openAsync(mainProcess);
   await expect(TabDragFixture.tab(second, secondNote)).toBeVisible();
   return second;
 }
@@ -90,7 +80,7 @@ test.describe("a tab that moves to another window", () => {
     await fillAsync(window);
     const from = await TabDragFixture.centerOfAsync(TabDragFixture.tab(window, pageKey));
 
-    const second = await awaitWindowAsync(mainProcess, () => new SystemMouse(mainProcess).dragAsync(from, { x: area.width, y: 200 }));
+    const second = await NewWindowFixture.openAsync(mainProcess, () => new SystemMouse(mainProcess).dragAsync(from, { x: area.width, y: 200 }));
 
     await expect(TabDragFixture.tab(second, pageKey)).toBeVisible();
     await expect(TabDragFixture.tab(window, pageKey)).toHaveCount(0);

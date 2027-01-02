@@ -93,6 +93,7 @@ import { ModuleDeclarationReader } from "../modules/module-declaration.reader.js
 import { CommandsMethod } from "../modules/commands-method.js";
 import { ModuleHost } from "../modules/module-host.js";
 import { ModulesMethod } from "../modules/modules-method.js";
+import { SwitchesHandledMethod } from "../modules/switches-handled-method.js";
 import { RunCommandMethod } from "../modules/run-command-method.js";
 import { MicrophoneCenter } from "../microphone/microphone-center.js";
 import { MicrophoneMethod } from "../microphone/microphone-method.js";
@@ -316,6 +317,7 @@ export class RuntimeHost implements IIdleParticipant {
     this.methods.register(ShellMethods.quit, new QuitMethod(this.quit));
     this.methods.register(ShellMethods.quitAnswered, new QuitAnsweredMethod(this.quit));
     this.methods.register(ShellMethods.modules, new ModulesMethod(this.modules));
+    this.methods.register(ShellMethods.switchesHandled, new SwitchesHandledMethod(this.modules));
     this.methods.register(ShellMethods.work, new WorkMethod(this.work));
     this.methods.register(ShellMethods.awake, new WorkMethod(this.awake));
     this.methods.register(ShellMethods.launcherEntries, new LauncherEntriesMethod(this.launcherEntries));

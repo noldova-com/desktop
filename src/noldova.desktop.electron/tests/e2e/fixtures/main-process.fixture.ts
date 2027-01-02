@@ -70,6 +70,7 @@ export class MainProcessFixture {
   private static readonly EXECUTABLE_RECORD: string = path.resolve("_build", "development-app", "path.txt");
   private static readonly VIEWPORT_WIDTH: number = 1920;
   private static readonly VIEWPORT_HEIGHT: number = 1080;
+  private static readonly WHOLE_PIXEL_POINTS: number = 4;
   private static readonly PIXEL_RATIO_DIGITS: number = 6;
   private static readonly LAUNCH_ARGUMENTS: readonly string[] = [
     "--disable-gpu",
@@ -405,7 +406,7 @@ export class MainProcessFixture {
     const [width, height] = size ?? [];
     if (Object.isUndefined(width) || Object.isUndefined(height))
       throw new Error("No window is open, so the page can't take its size.");
-    await this.useViewportAsync(width, height);
+    await this.useViewportAsync(width - width % MainProcessFixture.WHOLE_PIXEL_POINTS, height - height % MainProcessFixture.WHOLE_PIXEL_POINTS);
   }
 
   public async useWindowAsync(width: number, height: number): Promise<void> {

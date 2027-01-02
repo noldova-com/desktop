@@ -19,6 +19,7 @@ import { TabSetColor } from "./app/enums/tab-set-color.js";
 import { DockSide } from "./app/enums/dock-side.js";
 import { PageAddress } from "./app/enums/page-address.js";
 import { PanelEdge } from "./app/enums/panel-edge.js";
+import { PartSaveOccasion } from "./app/enums/part-save-occasion.js";
 import { SplitAxis } from "./app/enums/split-axis.js";
 import { ToolbarMove } from "./app/enums/toolbar-move.js";
 
@@ -197,7 +198,7 @@ export class Resources {
   public static readonly contentFocusTimeout: number = 10000;
   public static readonly tabGroupSelector: string = "nol-tab-group";
   public static readonly tabGroupData: string = "group";
-  public static readonly tabCloseSelector: string = ".nol-tab-close";
+  public static readonly tabButtonSelector: string = ".nol-tab-close, .nol-tab-button";
   public static readonly selectedTabSelector: string = ".nol-tab-selected";
   public static readonly tabActionsWidthProperty: string = "--nol-tab-group-actions-width";
   public static readonly tabsWidthProperty: string = "--nol-tab-group-tabs-width";
@@ -476,7 +477,7 @@ export class Resources {
   public static readonly shortcutPaneNoteIdPrefix: string = "nol-shortcut-pane-note-";
   public static readonly shortcutNoticeIdPrefix: string = "nol-shortcut-notice-";
   public static readonly shortcutIdSeparator: string = "-";
-  public static readonly shortcutsExplanation: string = "The keys that run commands. Choose a key to record a new one; your keys apply on every device.";
+  public static readonly shortcutsExplanation: string = "The keys that run commands. Choose a key to record a new one.";
   public static readonly resetAllShortcutsLabel: string = "Reset all shortcuts";
   public static readonly removeKeyLabel: string = "Remove";
   public static readonly useKeyHereLabel: string = "Use it here";
@@ -763,6 +764,7 @@ export class Resources {
   public static readonly imageGlyphParameter: string = "imageGlyph";
   public static readonly statusParameter: string = "status";
   public static readonly markerParameter: string = "marker";
+  public static readonly buttonParameter: string = "button";
   public static readonly breadcrumbIconWithoutBreadcrumb: string = "A breadcrumb's glyph comes with the breadcrumb it goes before.";
   public static readonly breadcrumbSeparator: string = " / ";
   public static readonly textParameter: string = "text";
@@ -829,6 +831,9 @@ export class Resources {
   public static readonly extensionsField: string = "extensions";
   public static readonly folderField: string = "folder";
   public static readonly titleField: string = "title";
+  public static readonly failuresField: string = "failures";
+  public static readonly isKeptField: string = "isKept";
+  public static readonly isSavingField: string = "isSaving";
   public static readonly iconField: string = "icon";
   public static readonly showsField: string = "shows";
   public static readonly shownField: string = "shown";
@@ -972,6 +977,10 @@ export class Resources {
   public static readonly moveQuestionManyTitle: string = "Move the tabs to another window?";
   public static readonly moveQuestionManyText: string = "These tabs load again there:";
   public static readonly moveQuestionConfirm: string = "Move";
+  public static readonly sentenceEndPattern: RegExp = /[.!?]$/u;
+  public static readonly turnOffAnyway: string = "Turn off anyway";
+  public static readonly turnOffLoss: string = "If you turn it off anyway, that text can be lost.";
+  public static readonly turnOffUnfinishedLoss: string = "If you turn it off now, that text can be lost.";
   public static readonly moveDownloadQuestion: string = "This window closes once its last tab has moved, and a download that isn’t finished stops.";
   public static readonly moveLosses: ReadonlyMap<WebViewSleepAnswer, string> = new Map([
     [WebViewSleepAnswer.DevicesInUse, "A call or a recording in it ends."],
@@ -1023,6 +1032,8 @@ export class Resources {
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
   public static readonly truncatingSelector: string = "[data-truncates]";
   public static readonly windowRowClearRem: number = 1;
+  public static readonly sharedWindowRowRem: number = 2.5;
+  public static readonly windowRowHeightProperty: string = "--nol-window-row-height";
   public static readonly dockHeaderMinimumRem: number = 11;
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
@@ -1498,7 +1509,8 @@ export class Resources {
   public static readonly resumeAgentsLabel: string = "Resume";
   public static readonly resumeAgentControlCommand: string = "desktop.resumeAgentControl";
   public static readonly stopAgentControlCommand: string = "desktop.stopAgentControl";
-  public static readonly stopKeyWaylandNote: string = "Under Wayland the desktop decides whether the key works in other apps and never tells the app: GNOME asks once, and if it was declined, or the desktop can't share keys, the key works only here. The tray's Stop agents always works.";
+  public static readonly heldInputCommands: readonly string[] = [Resources.quitCommand, Resources.stopAgentControlCommand];
+  public static readonly stopKeyWaylandNote: string = "On Wayland, this key may work only in this app.";
   public static readonly moduleContributionKinds: readonly (readonly [string, string])[] = [
     [Resources.commandsKind, "Commands"],
     [Resources.settingsKind, "Settings"],
@@ -1885,16 +1897,15 @@ export class Resources {
     return `Its window part failed to save after ${productName} stopped waiting for it.`;
   }
 
-  public static formatWindowPartSaveUnfinished(productName: string): string {
-    return `Its window part did not finish saving within ${Resources.partSaveTimeout / 1000} seconds while ${productName} was closing; ${productName} closed without it.`;
+  public static formatWindowPartSaveUnfinished(occasion: PartSaveOccasion, productName: string): string {
+    const end = occasion === PartSaveOccasion.Close ? `while ${productName} was closing; ${productName} closed without it`
+      : occasion === PartSaveOccasion.Update ? `while ${productName} was preparing to install an update; the update stopped`
+      : "before a module was turned off; the person is asked";
+    return `Its window part did not finish saving within ${Resources.partSaveTimeout / 1000} seconds ${end}.`;
   }
 
   public static formatWindowPartSaveFailedForUpdate(productName: string): string {
     return `Its window part failed to save while ${productName} was preparing to install an update.`;
-  }
-
-  public static formatWindowPartSaveUnfinishedForUpdate(productName: string): string {
-    return `Its window part did not finish saving within ${Resources.partSaveTimeout / 1000} seconds while ${productName} was preparing to install an update; the update stopped.`;
   }
 
   public static formatLogFolderNotOpenedText(productName: string): string {
@@ -2203,6 +2214,32 @@ export class Resources {
     return `${moduleName} couldn't save, so nothing was turned off`;
   }
 
+  public static formatTurnOffProblem(moduleName: string, windows: readonly string[], reason: string): string {
+    const problem = `${moduleName} couldn't save its text${windows.length === 0 ? String.empty : ` in the window ${Resources.formatWindowNames(windows)}`}.`;
+    return String.isNullOrWhitespace(reason) ? problem : `${problem} ${reason}${Resources.sentenceEndPattern.test(reason) ? String.empty : "."}`;
+  }
+
+  public static formatTurnOffSaving(moduleName: string, windows: readonly string[]): string {
+    return `${moduleName} is still saving its text${windows.length === 0 ? String.empty : ` in the window ${Resources.formatWindowNames(windows)}`}.`;
+  }
+
+  public static formatTurnOffUnanswered(moduleName: string, windows: readonly string[]): string {
+    return `The window ${Resources.formatWindowNames(windows)} ${windows.length === 1 ? "doesn't" : "don't"} answer, so ${moduleName} may not have saved its text there.`;
+  }
+
+  public static formatWindowNames(windows: readonly string[]): string {
+    const others = windows.length - 1;
+    return `"${windows[0]}"${others > 0 ? ` and ${others} more ${others === 1 ? "window" : "windows"}` : String.empty}`;
+  }
+
+  public static formatTurnOffTitle(moduleName: string): string {
+    return `Turn off ${moduleName}?`;
+  }
+
+  public static formatTurnOffText(problems: readonly string[], hasFailed: boolean): string {
+    return `${problems.join(" ")} ${hasFailed ? Resources.turnOffLoss : Resources.turnOffUnfinishedLoss}`;
+  }
+
   public static formatPartSaveFailedBeforeStop(moduleName: string): string {
     return `${moduleName} couldn't save before it stopped`;
   }
@@ -2233,6 +2270,11 @@ export class Resources {
 
   public static formatWindowTitle(productName: string, title: string): string {
     return `${title} — ${productName}`;
+  }
+
+  public static formatWindowName(productName: string, windowTitle: string): string {
+    const end = Resources.formatWindowTitle(productName, String.empty);
+    return windowTitle.endsWith(end) ? windowTitle.slice(0, -end.length) : windowTitle;
   }
 
   public static formatMoreWork(count: number): string {

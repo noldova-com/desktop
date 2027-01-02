@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IDocumentButton } from "./i-document-button.js";
 import type { IDocumentMarker } from "./i-document-marker.js";
 import type { IDocumentStatus } from "./i-document-status.js";
 
@@ -17,6 +18,8 @@ export interface IDocumentOptions {
   readonly imageGlyph?: string;
   readonly status?: IDocumentStatus;
   readonly marker?: IDocumentMarker;
+  readonly button?: IDocumentButton;
+  readonly buttonRoom?: boolean;
   readonly tooltip?: string;
   readonly dimmed?: string;
   readonly underline?: string;

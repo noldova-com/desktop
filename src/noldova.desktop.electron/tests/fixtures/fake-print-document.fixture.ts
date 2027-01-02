@@ -13,7 +13,8 @@ export class FakePrintDocument extends EventTarget {
   private readonly elements: FakePrintElement[] = [];
   public readonly commands: string[] = [];
   public isDeaf: boolean;
-  public hidden: boolean = false;
+  public isHidden: boolean = false;
+  public isLoading: boolean = false;
   public exits: number = 0;
   public pictureInPictureElement: object | null = null;
 
@@ -23,7 +24,11 @@ export class FakePrintDocument extends EventTarget {
   }
 
   public get readyState(): string {
-    return "complete";
+    return this.isLoading ? "loading" : "complete";
+  }
+
+  public get hidden(): boolean {
+    return this.isHidden;
   }
 
   public override addEventListener(name: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void {
