@@ -60,6 +60,7 @@ async function openGalleryAsync(mainProcess: MainProcessFixture, menus: WebViewM
   await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/gallery` });
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Gallery");
   await expect.poll(() => menus.readAsync("[...document.images].map(t => t.naturalWidth).join()")).toBe("600,50,50");
+  await expect.poll(() => menus.readAsync("document.images[0].complete && document.images[0].naturalWidth", `${otherOrigin}/frame`)).toBe(50);
   await new ViewPressFixture(mainProcess).expectPaintedAsync(0);
 }
 
@@ -138,7 +139,7 @@ test.describe("web view pictures", () => {
       await saveAsync(mainProcess, menus, 20, 20, 1, "Completed"), await saveAsync(mainProcess, menus, 80, 20, 2, "Completed"),
       await saveAsync(mainProcess, menus, 140, 20, 3, "Completed"), await saveAsync(mainProcess, menus, 200, 20, 4, "Completed")
     ];
-    const asked = [...requests];
+    const asked = requests.filter(t => !t.startsWith("/favicon.ico"));
     await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: `${origin}/photo?size=2` });
     await expect.poll(() => menus.readAsync("location.pathname + String(document.images[0]?.naturalWidth)")).toBe("/photo600");
     await new ViewPressFixture(mainProcess).expectPaintedAsync(0);
