@@ -6133,6 +6133,44 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async holdsAKeyThatComesWhileTheEngineStillTellsOfADeclinedShortcut(): Promise<void> {
+    const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    const { contents } = harness;
+    let isHeld: boolean | null = null;
+    contents.on("before-input-event", () => {
+      if (!Object.isNull(isHeld))
+        return;
+      isHeld = false;
+      isHeld = contents.prevent("before-input-event", OpenWebViewTests.input("b", "KeyB", false));
+    });
+    contents.onInput = () => {
+      contents.onInput = () => undefined;
+      OpenWebViewTests.reportCopy(contents, "k", "KeyK");
+    };
+
+    harness.answers.forEach(t => t(false));
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(true, isHeld);
+    Assert.areEqual("k,a,b", OpenWebViewTests.readKeysDown(contents));
+    Assert.isFalse(contents.prevent("before-input-event", OpenWebViewTests.input("c", "KeyC", false)));
+    Assert.areEqual(0, harness.waits.count(1000));
+  }
+
+  @TestMethod
+  public async sendsTheKeysAfterADeclinedShortcutOnceWhenTheEngineTellsOfItAsTheWaitEnds(): Promise<void> {
+    const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
+    harness.answers.forEach(t => t(false));
+
+    OpenWebViewTests.reportCopy(harness.contents, "k", "KeyK");
+    harness.waits.elapse(1000);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual("k,a", OpenWebViewTests.readKeysDown(harness.contents));
+    Assert.areEqual(0, harness.waits.count(1000));
+  }
+
+  @TestMethod
   public async passesADeclinedShortcutTheEngineTellsOfAfterTheWaitToThePageWithoutAskingTheWindowAgain(): Promise<void> {
     const harness = await OpenWebViewTests.holdKeyBehindShortcutAsync();
     harness.answers.forEach(t => t(false));
@@ -6289,6 +6327,7 @@ export class OpenWebViewTests {
     const presses = harness.presses.join(",");
     harness.answers.forEach(t => t(false));
     const isSecondCopyPassed = !OpenWebViewTests.reportCopy(contents, "k", "KeyK");
+    await OpenWebViewTests.drainAsync();
 
     Assert.isTrue(holds.every(t => t));
     Assert.areEqual("k", beforeTheCopy);

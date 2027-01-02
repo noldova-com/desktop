@@ -4610,11 +4610,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
 
   private noteCopySeen(copy: IWebViewKeyEvent["modifiers"]): void {
     this.untoldCopies.set(copy, Math.max(0, this.countUntold(copy) - 1));
-    if (Object.isNull(this.declinedWait) || copy !== this.declinedCopy || this.isCopyDoubtful)
+    const wait = this.declinedWait;
+    if (Object.isNull(wait) || copy !== this.declinedCopy || this.isCopyDoubtful)
       return;
-    this.endDeclinedWait();
-    if (this.undeliveredInputs.length > 0)
-      setImmediate(() => this.deliverHeld());
+    setImmediate(() => {
+      if (this.declinedWait !== wait)
+        return;
+      this.endDeclinedWait();
+      this.deliverHeld();
+    });
   }
 
   private countUntold(copy: IWebViewKeyEvent["modifiers"]): number {
