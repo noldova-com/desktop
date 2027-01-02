@@ -1324,15 +1324,16 @@ export class WindowPartContext implements IWindowPartContext {
 
   private requirePlace(name: string, place: string, instance: string | undefined): DocumentPlace | ViewPlace {
     const isDocument = this.source.documentNames.includes(name);
+    const documentInstance = instance ?? String.empty;
     if (isDocument)
-      this.requireDocumentInstance(name, instance ?? String.empty);
+      this.requireDocumentInstance(name, documentInstance);
     else if (Object.isUndefined(instance))
       this.requirePlainView(name);
     else
       this.requireInstance(name, instance);
     if (String.isNullOrWhitespace(place))
       throw new ArgumentException(Resources.invalidPlace, Resources.placeParameter);
-    return isDocument ? new DocumentPlace(name, instance ?? String.empty, place) : new ViewPlace(name, instance ?? null, place);
+    return isDocument ? new DocumentPlace(name, documentInstance, place) : new ViewPlace(name, instance ?? null, place);
   }
 
   private requireOwnDocument(name: string): void {
