@@ -26,6 +26,7 @@ import { CorruptDatabaseFixture } from "../../fixtures/corrupt-database.fixture.
 import { EventSinkFixture } from "../../fixtures/event-sink.fixture.js";
 import { FileCloneFixture } from "../../fixtures/file-clone.fixture.js";
 import { FullDiskFixture } from "../../fixtures/full-disk.fixture.js";
+import { HeldWriterFixture } from "../../fixtures/held-writer.fixture.js";
 import { ModuleDatabaseFixture } from "../../fixtures/module-database.fixture.js";
 import { ModuleHostFixture } from "../../fixtures/module-host.fixture.js";
 import { ProgramRequestFixture } from "../../fixtures/program-request.fixture.js";
@@ -1047,6 +1048,33 @@ export class ModuleSwitchTests {
     Assert.areEqual("clock false,clock true", heard.join(","));
     const changes = events.broadcasts.filter(t => t.name.text === "desktop.modulesChanged").map(t => ModuleStatusList.fromJson(t.payload).modules.map(u => u.state).join(" "));
     Assert.areEqual("Off Active Blocked Active,Active Active Active Active", changes.join(","));
+    await host.deactivateAsync();
+  }
+
+  @TestMethod
+  @TestData(false, "deactivate tasks,deactivate clock", "Off,Active,Blocked,Active")
+  @TestData(true, "", "Active,Active,Active,Active")
+  public async doesNothingUntilASwitchIsSavedAndNothingAtAllWhenItCantBe(isFailing: boolean, after: string, states: string): Promise<void> {
+    using held = new HeldWriterFixture();
+    await using settings = await SettingsFixture.createAsync([ModuleSwitchTests.define(true)]);
+    const log: string[] = [];
+    const host = ModuleSwitchTests.create(log, []);
+    await host.activateAsync(settings.service, settings.processes);
+    log.splice(0);
+    held.hold();
+
+    ModuleSwitchTests.write(settings, false);
+    Assert.isTrue(await held.waitUntilHeldAsync());
+    Assert.isTrue(await WaitFixture.isPendingAsync(host.switching));
+    const during = log.join(",");
+    if (isFailing)
+      held.fail(1);
+    held.release();
+    await host.switching;
+
+    Assert.areEqual("", during);
+    Assert.areEqual(after, log.join(","));
+    Assert.areEqual(states, host.report.modules.map(t => t.state).join(","));
     await host.deactivateAsync();
   }
 

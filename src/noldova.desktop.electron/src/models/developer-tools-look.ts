@@ -55,9 +55,11 @@ export class DeveloperToolsLook {
   public toStyles(): string {
     const colors = [...Resources.developerToolsColors]
       .flatMap(([name, variables]) => variables.map(t => Resources.formatStyle(t, String(this.colors.get(name)))));
+    const overlay = Resources.formatOverlay(String(this.colors.get(Resources.textColor)));
+    const overlays = Resources.developerToolsOverlays.map(t => Resources.formatStyle(t, overlay));
     const fonts = Resources.developerToolsFonts.map(t => Resources.formatStyle(t, this.font));
     const codeFonts = Resources.developerToolsCodeFonts.map(t => Resources.formatStyle(t, this.codeFont));
     const sizes = Resources.developerToolsCodeSizes.map(t => Resources.formatStyle(t, Resources.developerToolsCodeSize));
-    return Resources.formatDeveloperToolsStyles([...colors, ...fonts, ...codeFonts, ...sizes]);
+    return Resources.formatDeveloperToolsStyles([...colors, ...overlays, ...fonts, ...codeFonts, ...sizes]);
   }
 }

@@ -24,10 +24,12 @@ import { RuntimeDisconnectedException } from "../../../src/app/exceptions/runtim
 import { RuntimeRequestException } from "../../../src/app/exceptions/runtime-request.exception";
 import type { FieldMenuRequest } from "../../../src/app/models/field-menu-request";
 import { IssuedFileGrants } from "../../../src/app/models/issued-file-grants";
+import { InputHold } from "../../../src/app/models/input-hold";
 import type { QuitQuestion } from "../../../src/app/models/quit-question";
 import { SaveFailure } from "../../../src/app/models/save-failure";
 import { WindowAppearance } from "../../../src/app/models/window-appearance";
 import { WindowPoint } from "../../../src/app/models/window-point";
+import { WindowSaveFailures } from "../../../src/app/models/window-save-failures";
 import { PreloadBridgeService } from "../../../src/app/services/preload-bridge.service";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
@@ -59,6 +61,15 @@ describe("PreloadBridgeService", () => {
     forgetKeptText: (): Promise<boolean> => Promise.resolve(true),
     onUpdateSaveRequest: (): (() => void) => () => undefined,
     answerUpdateSave: (): Promise<boolean> => Promise.resolve(true),
+    takeSwitchTurn: (): Promise<boolean> => Promise.resolve(true),
+    startTurnOff: (): Promise<boolean> => Promise.resolve(true),
+    saveModules: (): Promise<unknown> => Promise.resolve([]),
+    commitSwitch: (): Promise<boolean> => Promise.resolve(true),
+    endSwitchTurn: (): Promise<boolean> => Promise.resolve(true),
+    noteSwitchApplied: (): void => undefined,
+    readInputHold: (): Promise<unknown> => Promise.resolve({ isHeld: false, moduleIds: [], turn: null }),
+    noteLateText: (): void => undefined,
+    showTurnOff: (): void => undefined,
     readStartup: (): Promise<unknown> => Promise.resolve(null),
     onStartup: (): (() => void) => () => undefined,
     actOnStartup: (): Promise<boolean> => Promise.resolve(true),
@@ -99,6 +110,7 @@ describe("PreloadBridgeService", () => {
     onCommandWaiting: (): (() => void) => () => undefined,
     onFileDialogOpened: (): (() => void) => () => undefined,
     onHoldInput: (): (() => void) => () => undefined,
+    onApplySwitch: (): (() => void) => () => undefined,
     onQuitQuestion: (): (() => void) => () => undefined,
     onUpdateFailure: (): (() => void) => () => undefined,
     notifyQuitShown: (): void => undefined,
@@ -204,6 +216,15 @@ describe("PreloadBridgeService", () => {
     ["no forgetKeptText", { ...complete, forgetKeptText: null }],
     ["no onUpdateSaveRequest", { ...complete, onUpdateSaveRequest: null }],
     ["no answerUpdateSave", { ...complete, answerUpdateSave: null }],
+    ["no takeSwitchTurn", { ...complete, takeSwitchTurn: null }],
+    ["no startTurnOff", { ...complete, startTurnOff: null }],
+    ["no saveModules", { ...complete, saveModules: null }],
+    ["no commitSwitch", { ...complete, commitSwitch: null }],
+    ["no endSwitchTurn", { ...complete, endSwitchTurn: null }],
+    ["no noteSwitchApplied", { ...complete, noteSwitchApplied: null }],
+    ["no readInputHold", { ...complete, readInputHold: null }],
+    ["no noteLateText", { ...complete, noteLateText: null }],
+    ["no showTurnOff", { ...complete, showTurnOff: null }],
     ["no readStartup", { ...complete, readStartup: null }],
     ["no onStartup", { ...complete, onStartup: null }],
     ["no actOnStartup", { ...complete, actOnStartup: null }],
@@ -244,6 +265,7 @@ describe("PreloadBridgeService", () => {
     ["no onCommandWaiting", { ...complete, onCommandWaiting: null }],
     ["no onFileDialogOpened", { ...complete, onFileDialogOpened: null }],
     ["no onHoldInput", { ...complete, onHoldInput: null }],
+    ["no onApplySwitch", { ...complete, onApplySwitch: null }],
     ["no onQuitQuestion", { ...complete, onQuitQuestion: null }],
     ["no onUpdateFailure", { ...complete, onUpdateFailure: null }],
     ["no notifyQuitShown", { ...complete, notifyQuitShown: null }],
@@ -385,6 +407,49 @@ describe("PreloadBridgeService", () => {
     expect(await service.holdCloseAsync("quit")).toBe(true);
     expect(await service.setUnsavedTextAsync(true, ["1 0"])).toBe(true);
     expect([bridge.answers, bridge.holds, bridge.saveFailures]).toEqual([["first:false"], ["quit"], [[{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]]]);
+  });
+
+  it("asks for modules' saves in the other windows and refuses an answer that is no list of windows", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    bridge.moduleSaveProblems = [{ title: "Plan", failures: [{ title: "Notes", text: "The disk is full.", isKept: false, isSaving: true }] }, { title: "Note", failures: [] }];
+
+    expect(await service.saveModulesElsewhereAsync())
+      .toEqual([new WindowSaveFailures("Plan", [new SaveFailure("Notes", "The disk is full.", false, true)]), new WindowSaveFailures("Note", [])]);
+    bridge.moduleSaveProblems = null;
+    await expect(service.saveModulesElsewhereAsync()).rejects.toBeInstanceOf(PreloadBridgeException);
+    for (const failures of [null, [{ title: "Notes", text: "", isKept: false }]]) {
+      bridge.moduleSaveProblems = [{ title: "Plan", failures }];
+      await expect(service.saveModulesElsewhereAsync()).rejects.toThrow();
+    }
+    expect(bridge.turnOffCalls).toEqual(["save", "save", "save", "save"]);
+  });
+
+  it("starts, commits and ends a switch to off, and reads and hears which input is held, refusing an answer that is none", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const heard: InputHold[] = [];
+    bridge.turnOffAnswers.push(false);
+    bridge.commitAnswers.push(false);
+
+    const answers = [await service.takeSwitchTurnAsync(), await service.startTurnOffAsync(["notes", "tasks"]), await service.commitSwitchAsync(), await service.endSwitchTurnAsync(true)];
+    service.noteSwitchApplied(2);
+    service.noteLateText();
+    service.showTurnOff();
+    const stop = service.onHoldInput(t => heard.push(t));
+    bridge.holdInput(true, ["notes"]);
+    for (const wrong of [null, [1]])
+      expect(() => bridge.holdInput(true, wrong)).toThrow();
+    stop();
+    bridge.holdInput(false);
+    bridge.inputHold = Promise.resolve({ isHeld: true, moduleIds: ["clock"], turn: 3 });
+
+    expect([answers, bridge.turnOffCalls]).toEqual([[true, false, false, true], ["turn", "start notes,tasks", "commit", "end true", "applied 2", "late text", "show"]]);
+    expect([heard, await service.readInputHoldAsync()]).toEqual([[new InputHold(true, ["notes"])], new InputHold(true, ["clock"], 3)]);
+    for (const wrong of [null, { isHeld: true, moduleIds: [1], turn: null }]) {
+      bridge.inputHold = Promise.resolve(wrong);
+      await expect(service.readInputHoldAsync()).rejects.toThrow();
+    }
   });
 
   it("hands unsaved texts over, reads the kept ones and forgets one", async () => {

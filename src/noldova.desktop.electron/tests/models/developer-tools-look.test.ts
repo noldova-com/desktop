@@ -28,6 +28,8 @@ export class DeveloperToolsLookTests {
     Assert.isTrue(set.every(t => t[1]?.startsWith("--") === true && t[2]?.endsWith(" !important") === true));
     Assert.isTrue(styles.includes("--sys-color-cdt-base-container: rgb(16, 32, 48) !important;"));
     Assert.isTrue(styles.includes("--sys-color-token-keyword: rgba(200, 100, 50, 0.5) !important;"));
+    for (const name of ["hover-on-subtle", "hover-on-prominent", "focus-highlight"])
+      Assert.isTrue(styles.includes(`--sys-color-state-${name}: color-mix(in srgb, rgba(200, 100, 50, 0.5) 7%, transparent) !important;`));
     Assert.isTrue(styles.includes("--default-font-family: \"Garden Sans\", sans-serif !important;"));
     Assert.isTrue(styles.includes("--source-code-font-family: \"Garden Mono\", monospace !important;"));
     Assert.isTrue(styles.includes("--source-code-font-size: 12px !important;"));
@@ -35,7 +37,7 @@ export class DeveloperToolsLookTests {
 
   @TestMethod
   public setsEachVariableOfTheToolsOnce(): void {
-    const names = [...Resources.developerToolsColors.values(),
+    const names = [...Resources.developerToolsColors.values(), Resources.developerToolsOverlays,
       Resources.developerToolsFonts, Resources.developerToolsCodeFonts, Resources.developerToolsCodeSizes].flat();
 
     Assert.areEqual(names.length, new Set(names).size);

@@ -1589,7 +1589,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     }
     const [answer] = await Promise.all([
       isAdmitted ? { cancel: false } : this.filtering.judgeAsync(request, () => this.readPageAsync(guest, request), t => this.frameCommits.isShownAsync(t.frameTreeNodeId, request)),
-      isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request, isRedirect) : undefined
+      isPage && !Object.isNull(guest) && this.pageLoad?.id === request.id ? this.preparePageAsync(guest, request, isRedirect) : undefined,
+      isPage ? this.focus.pendingRelease : undefined
     ]);
     if (!answer.cancel && this.guest === guest && !this.check.isOwnEndpoint(request.url) && (isAdmitted || this.admits(request, isPage ? policy : this.policy, local)))
       return answer;

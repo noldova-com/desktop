@@ -637,6 +637,45 @@ export class Resources {
     Resources.powershellStopLine,
     `(Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($env:${Resources.shortcutVariable}).TargetPath`
   ].join(Resources.lineSeparator);
+  public static readonly removedShortcutVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_REMOVED";
+  public static readonly expectedTargetVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_EXPECTED";
+  public static readonly shortcutRemovedAnswer: string = "removed";
+  public static readonly shortcutRemoveScript: string = [
+    Resources.powershellStopLine,
+    "Microsoft.PowerShell.Utility\\Add-Type -TypeDefinition @'",
+    "using System.ComponentModel;",
+    "using System.Runtime.InteropServices;",
+    "using Microsoft.Win32.SafeHandles;",
+    "public static class ShellHeldFile {",
+    "  private const int Disposition = 4;",
+    "  [DllImport(\"kernel32.dll\", SetLastError = true)]",
+    "  [return: MarshalAs(UnmanagedType.Bool)]",
+    "  private static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, ref byte information, uint size);",
+    "  public static void Delete(SafeFileHandle file) {",
+    "    byte deletes = 1;",
+    "    if (!SetFileInformationByHandle(file, Disposition, ref deletes, 1))",
+    "      throw new Win32Exception(Marshal.GetLastWin32Error());",
+    "  }",
+    "}",
+    "'@",
+    "$rights = [System.Security.AccessControl.FileSystemRights]'Read, Delete'",
+    `$held = [System.IO.FileStream]::new($env:${Resources.removedShortcutVariable}, [System.IO.FileMode]::Open, $rights, [System.IO.FileShare]::Read, 4096,`,
+    "  [System.IO.FileOptions]::None)",
+    `$copy = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "$([guid]::NewGuid())${Resources.shortcutExtension}")`,
+    "try {",
+    "  $content = [System.IO.File]::Create($copy)",
+    "  try { $held.CopyTo($content) } finally { $content.Dispose() }",
+    "  $target = (Microsoft.PowerShell.Utility\\New-Object -ComObject WScript.Shell).CreateShortcut($copy).TargetPath",
+    `  if ($target -eq $env:${Resources.expectedTargetVariable}) {`,
+    "    [ShellHeldFile]::Delete($held.SafeFileHandle)",
+    `    '${Resources.shortcutRemovedAnswer}'`,
+    "  }",
+    "}",
+    "finally {",
+    "  $held.Dispose()",
+    "  [System.IO.File]::Delete($copy)",
+    "}"
+  ].join(Resources.lineSeparator);
   public static readonly heldShortcutVariable: string = "NOLDOVA_DESKTOP_SHORTCUT_HELD";
   public static readonly installerVariable: string = "NOLDOVA_DESKTOP_INSTALLER";
   public static readonly heldUpdateScript: string = [
@@ -3402,6 +3441,10 @@ export class Resources {
     return `An update or uninstall removed or changed ${shortcuts.join(Resources.listSeparator)}, though it started another program.`;
   }
 
+  public static formatShortcutLeft(shortcut: string): string {
+    return `${shortcut} changed during the check, so it stays.`;
+  }
+
   public static formatOtherShortcutsKept(shortcuts: readonly string[]): string {
     return `An update and an uninstall left ${shortcuts.join(Resources.listSeparator)}, which started another program under the app's name.`;
   }
@@ -3440,6 +3483,10 @@ export class Resources {
 
   public static formatMainEndedWithWindow(ending: string): string {
     return `the main process ended with the window: ${ending}`;
+  }
+
+  public static formatShortcutNotRemoved(shortcut: string, exitCode: number | null, output: string): string {
+    return `${shortcut} could not be checked and removed: ${Resources.windowsPowershellCommand} exited with ${exitCode}:${Resources.lineSeparator}${output}`;
   }
 
   public static formatShortcutReadFailed(shortcut: string, exitCode: number | null, output: string): string {

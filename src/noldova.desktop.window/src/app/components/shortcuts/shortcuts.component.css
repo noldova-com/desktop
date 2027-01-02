@@ -19,8 +19,10 @@
 }
 
 .nol-shortcut-title {
-  display: flex;
   position: relative;
+  display: flex;
+  width: fit-content;
+  padding-inline-end: calc(var(--nol-setting-marker) + var(--nol-space-2));
   align-items: center;
   min-height: var(--nol-button-height);
 }
@@ -37,13 +39,13 @@
   margin-block-start: var(--nol-space-1);
 }
 
-.nol-shortcut-marker + nol-highlighted-text {
-  margin-inline-start: calc(var(--nol-setting-marker) + var(--nol-space-2));
+.nol-shortcut-reserved {
+  visibility: hidden;
 }
 
 .nol-shortcut-marker {
   position: absolute;
-  inset-inline-start: 0;
+  inset-inline-end: 0;
   color: var(--nol-accent);
   font-size: var(--nol-setting-marker);
   font-variation-settings: "FILL" 1;

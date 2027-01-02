@@ -31,6 +31,14 @@ export class ModuleStatusService {
     this.modulesValue.set([...modules]);
   }
 
+  public reach(moduleId: string): ReadonlySet<string> {
+    const reached = new Set([moduleId]);
+    for (const other of this.modules())
+      if (other.dependencies.some(t => reached.has(t)))
+        reached.add(other.id);
+    return reached;
+  }
+
   public nameOf(owner: string): string {
     return owner === Resources.shellOwner ? ProductName.current : this.reportedValue().find(t => t.id === owner)?.displayName ?? owner;
   }

@@ -22,6 +22,7 @@ import type { IPoint } from "./fixtures/off-cursor-placement.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { PinchFixture } from "./fixtures/pinch.fixture.ts";
 import { ShellKeysFixture } from "./fixtures/shell-keys.fixture.ts";
+import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
 
 type Button = "back" | "forward";
 
@@ -40,7 +41,7 @@ const test = base.extend<{ server: Server }>({
       const title = request.url?.slice(1).split("?")[0] ?? String.empty;
       const frame = title === "frame" ? String.empty
         : `<iframe src="http://localhost:${request.socket.localPort}/frame" style="position:absolute;left:200px;top:0;width:200px;height:75px;border:0"></iframe>`;
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>${title}</title><body style="margin:0">${frame}<script>
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(`<!doctype html><title>${title}</title><body style="margin:0"><p style="margin:0">${title}</p>${frame}<script>
   globalThis.held = 0;
   const hold = event => {
     const isOther = event.shiftKey || event.ctrlKey;
@@ -111,7 +112,8 @@ async function visitAsync(mainProcess: MainProcessFixture, origin: string, view:
 
 async function expectShownAsync(mainProcess: MainProcessFixture, title: string, view: number = 0): Promise<void> {
   await expect(paneOf(mainProcess, view).locator("[data-fixture-content=pages-view-0]")).toHaveText(title);
-  await expect.poll(() => readFramesAsync(mainProcess, `document.readyState === "complete" && globalThis.held === 0 && (self !== top || document.title === "${title}")`, view)).toEqual([true, true]);
+  const isShown = `document.readyState === "complete" && globalThis.held === 0 && (self !== top || document.title === "${title}") && ${ViewPressFixture.PAINTED}`;
+  await expect.poll(() => readFramesAsync(mainProcess, isShown, view)).toEqual([true, true]);
 }
 
 function readFramesAsync(mainProcess: MainProcessFixture, script: string, view: number = 0): Promise<unknown[]> {
@@ -296,8 +298,7 @@ test.describe("a pane that moves through its own history", () => {
     await expectHearsAsync(mainProcess);
     await swipeInPageAsync(mainProcess, [-90, -90, -90, 90, 90]);
     await endSwipeAsync(mainProcess);
-    await readFramesAsync(mainProcess, "Object.assign(document.body.style, { width: \"4000px\", height: \"50px\" }); scrollTo(1000, 0)");
-    await expect.poll(() => readFramesAsync(mainProcess, "scrollX")).toEqual([1000, expect.any(Number)]);
+    await widenAsync(mainProcess, 1000);
     await swipeInPageAsync(mainProcess, [-90, -90, -90]);
     await expect.poll(() => readFramesAsync(mainProcess, "scrollX")).toEqual([730, expect.any(Number)]);
     await endSwipeAsync(mainProcess);

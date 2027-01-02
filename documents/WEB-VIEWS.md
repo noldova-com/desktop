@@ -1044,6 +1044,7 @@ A view opened with `developerTools: true` lets the person open Chromium's develo
   A press in the docked tools closes what a press in the page closes, such as an open pop-up of the module.
 - The tools take the app's colors and fonts, in Light and Dark, and follow a change at once.
   The host sets only the variables the tools have for them, so their layout and everything else stay the engine's; a variable a later engine no longer has leaves the engine's own color there.
+  What the tools draw over their own content, such as the fill of a button under the pointer, gets a light tint of the app's text color, so the icon and text under it stay visible.
 - The tools load nothing but themselves: their session refuses every address outside them and every permission.
   Each page's tools have a session of their own in memory, so what the person typed in the console is offered again only in the same page's tools, until the app ends.
   The engine keeps the tools' settings and the snippets the person saves in the profile of the inspected view, on the disk if that profile is.
@@ -1317,6 +1318,8 @@ The runtime part sends its views calls of the window's web engine's debugging pr
   The emulation is off while a page loads, since the engine's page process can crash when an earlier page is shown after a newer load began with the emulation on:
   - Before the host opens an address, goes back or forward, or reloads, it turns the emulation off and waits for the page's answer, for at most 250 ms, so a page that doesn't answer never keeps the load waiting longer.
   - When the page starts a load to another document itself, such as from a link or a script, the host turns the emulation off as soon as it sees the load.
+    The main frame's request waits for the release alongside its other checks, so the old page receives the blur.
+    If the release has already taken 250 ms, the request goes ahead and the next page can still receive the blur.
     A stated limit: such a load has already begun by then, so when another one follows within milliseconds, the page can still crash.
   - A call sent while a page loads goes to the page without the emulation, and the host turns it on once the page of the newest load is shown, or once loading stops; a load the host starts after the call forgets it.
   - With no such call, the emulation stays off until the next call that needs it, so the page left sees a `blur` when the person's focus isn't in it, and in the new page `document.hasFocus()` can read false until then.
@@ -1601,7 +1604,6 @@ Location stays refused, without a question.
   When the system says no, the page is refused, and the view raises `RequestRefused` with `systemPermission`, so the module can say where to change it.
 
 A page that looks first whether it may use something reads yes only where the person allowed it, and no in every other case, since the engine can't tell a page that the person will be asked.
-A page that asks anyway reaches the person.
 One that gives up at the no never asks, so a module should let the person allow a permission for a site themselves; the page reads yes once it's loaded again.
 In a view an agent has controlled, loading it again isn't enough: the page reads yes only once the person loads an address themselves, with `countsAsPress`.
 
@@ -1936,7 +1938,7 @@ The person scrolls, zooms, searches, selects and copies in it.
   A plain click comes with no `LinkPressed`.
 - The viewer's print button opens the system's print dialog.
 - Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
-  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site and while the PDF is out of sight, where the dialog opens over the page in front.
   The host's scripts are asked for before the viewer's frame starts, and when the engine takes longer than 2 seconds, they reach the open viewer later.
   A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
   A very low view shows the PDF without the viewer's toolbar.
@@ -2001,13 +2003,16 @@ The print dialog blocks its page until the person answers it, so the host decide
 
 | What asks | When the dialog opens |
 |---|---|
-| The page, or a frame of its site | Always, as in a browser. |
-| A frame of another site, where ads sit | Only after the person has pressed something in that frame; a press in the page or in another frame doesn't count. |
+| The visible page of a view the person controls, or a frame of its site | Always, as in a browser. |
+| A frame of another site in such a page, where ads sit | Only after the person has pressed something in that frame; a press in the page or in another frame doesn't count. |
 | Any page or frame of a view an agent controls | Never, whether a script or the agent's click asks. |
+| A hidden page, such as one in another tab, and its frames | Never, since the dialog would open over the page in front. A frame scrolled out of view in a visible page isn't hidden. |
 
 - A refused `print()` returns at once, and `document.execCommand("print")` answers `false`, so the page goes on.
   The host reports it as `RequestRefused` with `print` and the origin of the frame that asked, and the page's console says why.
-- A `print()` while the page loads waits for its load, as in a browser, and the rule is applied then, so an agent that takes the page in between gets no dialog.
+- The host keeps no refused `print()` for later, so a page that asked out of sight, such as a receipt that prints as it loads, has to be printed again once it is in front.
+- A `print()` of a hidden page is refused when the page asks, also while it loads, so showing the page before it has loaded opens no dialog.
+  A `print()` of a visible page that still loads waits for its load, as in a browser, and the whole rule is applied then: when an agent took the page in between, or the page is hidden by then, no dialog opens.
 - The runtime part awaits `setControlledAsync` before the agent's first call, and before the first navigation of a view the agent opens, so the rule holds before any script of the page runs.
   When that call fails, the agent doesn't have the view and makes no call in it; a later try may succeed, such as once a busy page answers again.
 - While a page waits for its next page's answer, the engine holds back everything sent to the page, the rule too, so `setControlledAsync` doesn't wait for it there (#956).

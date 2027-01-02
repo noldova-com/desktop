@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { PartSaveOccasion } from "../src/app/enums/part-save-occasion";
 import { Resources } from "../src/resources";
 
 describe("Resources", () => {
@@ -58,9 +59,9 @@ describe("Resources", () => {
   });
 
   it("states the wait for a window part's save in whole seconds of the save timeout", () => {
-    expect([Resources.partSaveTimeout, Resources.formatPartSaveUnfinishedText("Example Product"), Resources.formatWindowPartSaveUnfinished("Example Product"),
-      Resources.formatWindowPartSaveUnfinishedForUpdate("Example Product")]).toEqual([4000, "Example Product closed after waiting 4 seconds for it.",
+    expect([Resources.partSaveTimeout, Resources.formatPartSaveUnfinishedText("Example Product"), ...[PartSaveOccasion.Close, PartSaveOccasion.Update, PartSaveOccasion.TurnOff].map(t => Resources.formatWindowPartSaveUnfinished(t, "Example Product"))]).toEqual([4000, "Example Product closed after waiting 4 seconds for it.",
       "Its window part did not finish saving within 4 seconds while Example Product was closing; Example Product closed without it.",
-      "Its window part did not finish saving within 4 seconds while Example Product was preparing to install an update; the update stopped."]);
+      "Its window part did not finish saving within 4 seconds while Example Product was preparing to install an update; the update stopped.",
+      "Its window part did not finish saving within 4 seconds before a module was turned off; the person is asked."]);
   });
 });

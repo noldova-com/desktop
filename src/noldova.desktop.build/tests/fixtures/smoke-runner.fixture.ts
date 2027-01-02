@@ -112,6 +112,13 @@ export class SmokeRunnerFixture extends ProcessRunner {
       await this.installWindowsAsync(environment, []);
       return SmokeRunnerFixture.succeed(String.empty);
     }
+    const removed = environment?.["NOLDOVA_DESKTOP_SHORTCUT_REMOVED"];
+    if (!Object.isUndefined(removed)) {
+      const isExpected = (await readFile(removed, "utf8")).toUpperCase() === environment?.["NOLDOVA_DESKTOP_SHORTCUT_EXPECTED"]?.toUpperCase();
+      if (isExpected)
+        await rm(removed);
+      return SmokeRunnerFixture.succeed(isExpected ? "removed\r\n" : String.empty);
+    }
     if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_SHORTCUT"]))
       return SmokeRunnerFixture.succeed(`${await readFile(environment["NOLDOVA_DESKTOP_SHORTCUT"], "utf8")}\r\n`);
     if (!Object.isUndefined(environment?.["NOLDOVA_DESKTOP_SHORTCUT_CREATED"])) {

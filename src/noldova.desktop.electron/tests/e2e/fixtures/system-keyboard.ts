@@ -41,13 +41,20 @@ export class SystemKeyboard {
     }
     function press(keys) {
       const flags = { Control: 0x40000, Shift: 0x20000, Alt: 0x80000, Meta: 0x100000 };
-      const codes = { Tab: 48, a: 0, b: 11, c: 8, d: 2, e: 14, f: 3, g: 5, h: 4 };
+      const codes = { Tab: 48, a: 0, b: 11, c: 8, d: 2, e: 14, f: 3, g: 5, h: 4, p: 35 };
+      const holders = { Control: 59, Shift: 56, Alt: 58, Meta: 55 };
       const names = keys.split("+");
       const held = names.slice(0, -1).reduce((all, name) => all | flags[name], 0);
       for (const isDown of [true, false]) {
         const event = $.CGEventCreateKeyboardEvent($(), codes[names.at(-1)], isDown);
         $.CGEventSetFlags(event, held);
         $.CGEventPost(0, event);
+        delay(0.02);
+      }
+      for (const name of names.slice(0, -1)) {
+        const release = $.CGEventCreateKeyboardEvent($(), holders[name], false);
+        $.CGEventSetFlags(release, 0);
+        $.CGEventPost(0, release);
         delay(0.02);
       }
     }`;

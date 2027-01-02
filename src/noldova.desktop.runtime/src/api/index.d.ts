@@ -1539,17 +1539,17 @@ export declare class SystemCommand {
  */
 export declare class DailyBackupStatus {
   /**
-   * The newest daily backup that passed its check, or `null` when there is none.
+   * The newest daily backup that passed its check, or `null` when none could be found; {@link DailyBackupStatus.problem} then says why, if it is known.
    */
   public readonly file: string | null;
 
   /**
-   * When that backup was made, as an ISO 8601 time, or `null` when there is none.
+   * When that backup was made, as an ISO 8601 time, or `null` when none could be found.
    */
   public readonly madeAt: string | null;
 
   /**
-   * That backup's size in bytes, or `null` when there is none.
+   * That backup's size in bytes, or `null` when none could be found.
    */
   public readonly size: number | null;
 
@@ -17493,6 +17493,17 @@ export declare class SettingsService {
   public removeScope(scope: SettingScope): Promise<string | null>;
 
   /**
+   * Waits until no write or reset of a setting is still being saved, for any
+   * scope or device, and then reads the setting's value.
+   *
+   * @param key The setting, with its scope or device when it has one.
+   * @returns The value in effect then.
+   * @throws {SettingException} When no such setting is declared, or the
+   * setting does not list the key's scope.
+   */
+  public readSavedAsync(key: SettingKey): Promise<JsonValue>;
+
+  /**
    * Follows every change: each value set or reset, with the value then in
    * effect for its key, after the change commits.
    *
@@ -19407,7 +19418,8 @@ export declare class ProcessSupervisor {
    * pseudo-terminal couldn't be ended.
    *
    * @param moduleId The module.
-   * @returns A promise that resolves once the terminal host has let them go.
+   * @returns A promise that resolves once the attempt has ended, also when a
+   * pseudo-terminal still runs.
    * @example
    * ```ts
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";
@@ -19427,8 +19439,8 @@ export declare class ProcessSupervisor {
    * host can't be reached, and which pseudo-terminal couldn't be ended.
    *
    * @param moduleIds The modules whose lasting pseudo-terminals stay.
-   * @returns A promise that resolves once the terminal host has let the
-   * others go.
+   * @returns A promise that resolves once the attempt has ended, also when a
+   * pseudo-terminal still runs.
    * @example
    * ```ts
    * import type { ProcessSupervisor } from "@noldova/desktop.runtime";

@@ -10,6 +10,7 @@ import { Component, ElementRef, afterRenderEffect, inject, viewChild } from "@an
 
 import { ButtonComponent, ButtonVariant, DialogComponent } from "@noldova/ui.components.angular";
 
+import { FreshKeysDirective } from "../../directives/fresh-keys.directive.js";
 import { QuitChoice } from "../../enums/quit-choice.js";
 import { QuitService } from "../../services/quit.service.js";
 import { ProductName } from "../../models/product-name.js";
@@ -20,7 +21,7 @@ import { Resources } from "../../../resources.js";
   imports: [DialogComponent, ButtonComponent],
   templateUrl: "./quit-dialog.component.html",
   styleUrl: "./quit-dialog.component.css",
-  host: { "(keydown)": "refuseRepeated($event)" }
+  hostDirectives: [FreshKeysDirective]
 })
 export class QuitDialogComponent {
   private readonly cancel = viewChild.required(Resources.cancelReference, { read: ElementRef<HTMLButtonElement> });
@@ -46,10 +47,5 @@ export class QuitDialogComponent {
 
   protected answer(choice: QuitChoice): void {
     this.quit.answer(choice, this.number);
-  }
-
-  protected refuseRepeated(event: KeyboardEvent): void {
-    if (event.repeat && Resources.activatingKeys.includes(event.key))
-      event.preventDefault();
   }
 }

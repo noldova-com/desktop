@@ -25,15 +25,18 @@ import { CommandKey } from "../../../src/app/models/command-key";
 import { PersonPressService } from "../../../src/app/services/person-press.service";
 import { CommandService } from "../../../src/app/services/command.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
+import { InputHoldService } from "../../../src/app/services/input-hold.service";
 import { PaneKeysService } from "../../../src/app/services/pane-keys.service";
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
 import { ShellCommandsService } from "../../../src/app/services/shell-commands.service";
+import { RunningCommandsService } from "../../../src/app/services/running-commands.service";
 import { StartupService } from "../../../src/app/services/startup.service";
 import { UndoService } from "../../../src/app/services/undo.service";
 import { WindowDocumentsService } from "../../../src/app/services/window-documents.service";
 import { DomFixture } from "../../fixtures/dom.fixture";
 import { FailureFixture } from "../../fixtures/failure.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
+import { FullScreenFixture } from "../../fixtures/full-screen.fixture";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { ModuleStatusFixture } from "../../fixtures/module-status.fixture";
 import { ViewDialogFixture } from "../../fixtures/view-dialog.fixture";
@@ -403,6 +406,88 @@ describe("CommandService", () => {
     expect(runs).toEqual([]);
   });
 
+  it("starts no command but quitting and stopping agents while the window takes no input, from a key, a menu or a notification", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+Alt+Y"), command("desktop.stopAgentControl", "Mod+Alt+I")]);
+    const stop = TestBed.inject(InputHoldService).listen();
+    const names = ["notes.newNote", "desktop.stopAgentControl", "desktop.quit"];
+    const pressAll = (): void => {
+      for (const key of ["y", "i"])
+        press({ key, code: `Key${key.toUpperCase()}`, ctrlKey: true, altKey: true });
+    };
+
+    bridge.holdInput(true, ["clock"]);
+    pressAll();
+    const byKey = runs.splice(0);
+    const isEnabled = names.map(t => service.isEnabled(t));
+    const byMenu = await Promise.all(names.map(t => service.runAsync(t)));
+    runs.length = 0;
+    bridge.holdInput(false);
+    pressAll();
+    stop();
+
+    expect([byKey, isEnabled, byMenu]).toEqual([["desktop.stopAgentControl null"], [false, true, true], [null, "desktop.stopAgentControl", true]]);
+    expect([runs, bridge.windowActions]).toEqual([["notes.newNote null", "desktop.stopAgentControl null"], ["Quit"]]);
+  });
+
+  it("runs a command of a module that turns off only for the code of the modules that turn off with it, and every other module's for any code", async () => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", null), command("clock.tick", null)]);
+    await vi.waitFor(() => expect(TestBed.inject(StartupService).hasStarted()).toBe(true));
+    const stop = TestBed.inject(InputHoldService).listen();
+    bridge.holdInput(true, ["notes", "tasks"]);
+
+    const answers = await Promise.all([["notes", "notes.newNote"], ["tasks", "notes.newNote"], ["clock", "notes.newNote"], ["clock", "clock.tick"], ["notes", "clock.tick"]]
+      .map(([caller, name]) => service.runEnabledAsync(caller ?? String.empty, name ?? String.empty, 1).catch((error: unknown) => error instanceof CommandNotEnabledException ? "refused" : error)));
+    bridge.holdInput(false);
+    stop();
+
+    expect(answers).toEqual(["notes.newNote", "notes.newNote", "refused", "clock.tick", "clock.tick"]);
+  });
+
+  it.each([
+    ["runs", "once it has left", () => undefined, ["notes.newNote null"], "Shortcut complete."],
+    ["doesn't run", "when the window takes no input since", () => bridge.holdInput(true, ["clock"]), [], "No command on that key."],
+    ["doesn't run", "when its module's part was replaced since", (service: CommandService) => service.setCommands([command("notes.newNote", "Mod+E D")]), [], "No command on that key."]
+  ] as const)("%s a shortcut of two presses finished in full screen %s", async (_, __, change, expected, announcement) => {
+    const service = start("win32");
+    service.setCommands([command("notes.newNote", "Mod+E D")]);
+    const stop = TestBed.inject(InputHoldService).listen();
+    await vi.waitFor(() => expect(TestBed.inject(StartupService).hasStarted()).toBe(true));
+    const fullScreen = new FullScreenFixture();
+    service.dispatch(new KeyboardEvent("keydown", { code: "KeyE", key: "e", ctrlKey: true }), true);
+    service.completeShortcut(new KeyboardEvent("keydown", { code: "KeyD", key: "d" }), false);
+    const early = [...runs];
+
+    change(service);
+    await fullScreen.endAsync();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    stop();
+
+    expect([early, runs, service.shortcutAnnouncement()]).toEqual([[], expected, announcement]);
+  });
+
+  it.each([
+    ["a key", (): unknown => press({ key: "y", code: "KeyY", ctrlKey: true, altKey: true })],
+    ["a menu", (service: CommandService): unknown => service.run("notes.wait")],
+    ["the module's own code", (service: CommandService): unknown => service.runEnabledAsync("notes", "notes.wait", null)]
+  ])("counts a command from %s as running for its module until it ends", async (_, begin) => {
+    const service = start("win32");
+    const running = TestBed.inject(RunningCommandsService);
+    let end: () => void = () => undefined;
+    service.setCommands([new CommandContribution("notes.wait", "Wait", null, "Mod+Alt+Y", () => new Promise(resolve => {
+      end = () => resolve(null);
+    }))]);
+    await vi.waitFor(() => expect(TestBed.inject(StartupService).hasStarted()).toBe(true));
+
+    begin(service);
+    const during = ["notes", "clock"].map(t => running.has(t));
+    end();
+    await running.settleAsync("notes");
+
+    expect([during, running.has("notes")]).toEqual([[true, false], false]);
+  });
+
   it("runs a command only while it is enabled for its arguments, refuses it otherwise, when asking fails or while the runtime starts again", async () => {
     const service = start("win32");
     service.setCommands([
@@ -416,11 +501,11 @@ describe("CommandService", () => {
     ]);
     await vi.waitFor(() => expect(TestBed.inject(StartupService).hasStarted()).toBe(true));
 
-    const ran = await service.runEnabledAsync("notes.archive", { note: 1 });
-    const refused = await service.runEnabledAsync("notes.archive", null).catch((error: unknown) => error);
-    const failed = await service.runEnabledAsync("notes.sorting", null).catch((error: unknown) => error);
+    const ran = await service.runEnabledAsync("notes", "notes.archive", { note: 1 });
+    const refused = await service.runEnabledAsync("notes", "notes.archive", null).catch((error: unknown) => error);
+    const failed = await service.runEnabledAsync("notes", "notes.sorting", null).catch((error: unknown) => error);
     bridge.publishStartup({ kind: "Connecting", details: [] });
-    const whileStarting = await service.runEnabledAsync("notes.archive", { note: 2 }).catch((error: unknown) => error);
+    const whileStarting = await service.runEnabledAsync("notes", "notes.archive", { note: 2 }).catch((error: unknown) => error);
     bridge.publishStartup({ kind: "Ready", details: [] });
 
     expect(ran).toBe("archived");
