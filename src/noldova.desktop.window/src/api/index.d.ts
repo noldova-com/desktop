@@ -1384,6 +1384,12 @@ export interface IWebViewNavigateOptions {
    * without them.
    */
   readonly form?: string;
+
+  /**
+   * The new window event's record of a pressed link. Pass it once with the event's exact address and page origin
+   * on the new tab's first navigation. Do not save it with the tab or pass it again on a retry.
+   */
+  readonly linkPress?: string;
 }
 
 /**

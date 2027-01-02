@@ -24,7 +24,7 @@ The window part reaches its views through `context.webViews`.
 | `handle.show()`, `handle.hide()` | Shows or hides the view, at once; showing it hides the pane's other views, and the host also hides it while its pane is hidden, with its tab, in the frame that draws the tab chosen next ([WINDOW.md](WINDOW.md#workspace)). |
 | `handle.anchorName` | The CSS anchor name of the view's own box, for `position-anchor`: it places the part's own element, such as a popover, at the page's edge, below a line Desktop shows above the page. |
 | `handle.openLayerAsync(load)` | Shows the part's component over the live view, in the view's [layer](#layers-over-a-view); returns `{ componentRef, closed, close() }`. |
-| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable`, `isProxied` and `isAppPort`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person or another program opened this very address, which lets a [file handed to the browser](#saved-web-pages) open. `pageOrigin` and `form`, optional too, say that [a page chose it](#a-local-address-a-page-leads-to). A `Started` answer names [the load it started](#which-load-a-page-belongs-to). |
+| `handle.navigateAsync(url, { isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, linkPress })` | Loads an address, after the origin check; returns `Started` or `Refused` with the origin and, by the rule under [A refused page navigation](#a-refused-page-navigation), `isUnreachable`, `isProxied` and `isAppPort`. An address overtaken by a later one that has loaded loads nothing and returns `Started`. `isOpening`, optional, marks the navigation that fills a view the module just opened, which restores its [kept session](#a-kept-session) instead. `countsAsPress`, optional too, says that the person asked for the address, for a [file](#who-decides-on-a-download) it leads to and for [what the person allowed](#asking-the-person-for-a-page). `keepsAsking`, optional as well, says that what the person allowed [doesn't count yet](#asking-the-person-for-a-page). `opensLocal`, also optional, says that the person or another program opened this very address, which lets a [file handed to the browser](#saved-web-pages) open. `pageOrigin` and `form`, optional too, say that [a page chose it](#a-local-address-a-page-leads-to). A `Started` answer names [the load it started](#which-load-a-page-belongs-to). |
 | `handle.goBackAsync()`, `handle.goForwardAsync()`, `handle.reloadAsync()`, `handle.stopAsync()` | Move through the view's history, reload or stop it; returns `Started`, `Refused` with the origin, or `NoHistory`. Once the view's page is bound, a stop also ends an address, a move and a reload whose name is still looked up or that wait for a page that takes the view over, but not the [kept session](#a-kept-session) a view gets back; a newer address that loads, or a link the person pressed, ends a move and a reload too. Each of them then loads nothing, reports no refusal and returns `Started`. A reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) asks the person first. A `Started` answer names [the load it started](#which-load-a-page-belongs-to). |
 | `handle.isFullScreen`, `handle.leaveFullScreenAsync()` | Tells whether the view's page is in [full screen](#full-screen), and ends it; does nothing when it isn't. |
 | `handle.setDownloadsAsync(choice)` | Changes what the host does with the files the view's page [downloads](#downloads). |
@@ -615,7 +615,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 |---|---|
 | `list()` | Lists the module's open views, each with its id, pane and profile key. |
 | `navigateAsync(id, url)`, `actAsync(id, action)` | Load an address, or go back, go forward, reload or stop, with the same answers as the bridge. While an agent controls the view, a reload of [a page that came from a form](#reloading-the-page-of-a-sent-form) does nothing and returns `NoHistory`. |
-| `setAllowedOriginsAsync(id, origins, allowPublicNavigation?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
+| `setAllowedOriginsAsync(id, origins, allowPublicNavigation?, networkSites?)` | Sets the origins the view may load; the module sets them from the person's answers and the app's settings, never from a tool's arguments alone. |
 | `setControlledAsync(id, isControlled)` | Marks whether an agent controls the view, so the window [keeps it painted](#a-controlled-view-keeps-painting) while hidden and no page of it [opens the print dialog](#printing), moves a video into [the small window](#picture-in-picture) or asks for [a security key or a passkey](#security-keys-and-passkeys); it ends once the engine has the print rule in the open page and its frames, and closing the view ends the mark. When the engine refuses the rule or takes longer than 2 seconds, the view stays the person's and the call fails as `Unavailable`; a page that waits for its next page's answer [needs no such confirmation](#printing). |
 | `setDownloadsAsync(id, permit)` | Says whether the view may [download](#who-decides-on-a-download), beside the window part's choice. |
 | `leaveFullScreenAsync(id)` | Ends the [full screen](#full-screen) of the view's page; does nothing when it isn't in it. |
@@ -773,6 +773,7 @@ The load can still fail, and the event gives no permission to any destination al
 
 In an app with agents it also holds `isUnreachable`, always `true`, when the view may open the address's site, but its name wasn't found or leads to this computer or its network, so a module can say why the site didn't open.
 `isProxied`, always `true`, comes with it when this very request was refused since its name goes through a proxy, and stays away when the host can't tell the way, so a module can ask for the device's exact address instead.
+`isOnNetwork` comes with `isUnreachable` when a [site on the person's network](#a-site-on-the-persons-network) needs approval for its exact origin.
 The `Refused` answer to a load, a move through the history or a reload carries each of them by the same rule.
 A refusal without any had another reason, such as an address outside the view's allowed origins, also when they changed before the event went out, or a name of the local network, which the host doesn't look up unless they hold its origin.
 
@@ -1693,7 +1694,7 @@ These schemes never open an app and never ask:
   By default a page or frame may navigate only to one of the view's allowed origins.
   Passing `true` as the third argument to `setAllowedOriginsAsync` also permits public HTTP and HTTPS pages in that view alone, the frames in its pages and their `wss:` WebSockets to public sites included, since a page such as a shop's takes its payment or sign-in frame from another site.
   In an app with agents a `ws:` WebSocket still needs its site on the list, because nothing but a certificate shows that the server a socket reaches is the site's own.
-  There, an unlisted destination must also resolve to public addresses.
+  Except for [a site on the person's network](#a-site-on-the-persons-network), an unlisted destination must also resolve to public addresses.
   The list and mode change together.
   This adds no origin to the list and changes no other view, even one sharing the profile.
   A sign-in pop-up follows its view's list and mode, as each stands when the pop-up asks.
@@ -1719,7 +1720,7 @@ These schemes never open an app and never ask:
   When one of these pages blocks [third-party cookies](#privacy) for the request's site, the request goes without cookies, and its response sets none.
 - Every request of the profile, of every kind, a page's own navigation, a frame, a fetch and a WebSocket's handshake included, is also judged by the addresses its host resolves to through the view's profile, before it is sent.
   A [name of the local network](#a-name-of-the-local-network), such as one that ends in `.local`, is refused without a lookup, unless the allowed origins hold its origin.
-  When one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
+  Outside the network rule below, when one of them is loopback, private, link-local or unspecified, the request passes only when its host is that address or a loopback name, or its origin is one of the app's local entries, and the allowed origins name it exactly; so an allowed public name that the profile resolves to such an address when the request starts is refused, and its server sees no WebSocket upgrade.
 - Every response of the profile, including redirects and same-origin icons, is judged again by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads any of it; a refused page or frame shows the not-allowed page, as at the start.
   A known limit: the engine looks a name up again when it connects, and nothing judges that address before the request is sent.
   So a name whose answer changes to a local address after the first judgement gets that one request through to it: its server sees the request, a POST's body included, and only the answer is refused, so the page never reads it.
@@ -1735,6 +1736,43 @@ These schemes never open an app and never ask:
   The runtime sends those ports to the main process on each change, and gives a tool endpoint's address to anyone only after the main process has acknowledged its port; it takes a port off the list only after its endpoint has closed.
   A runtime endpoint on a Unix socket has no port, and a view can't reach a socket, so it isn't listed.
 - The app's shortcuts reach the window when the person presses them in a view, and the keys the module declares reach its window part, as [Keys from a view](#keys-from-a-view) says.
+
+### A site on the person's network
+
+In an app with agents, the browser module can open an ordinary name such as `office.example.com` when the person types it, chooses a bookmark or presses its link.
+The name must lead directly to private addresses only.
+The app's own ports stay closed.
+The rules for numbers, loopback and [local names](#a-name-of-the-local-network) stay the same.
+
+- The module marks the person's own choice with `opensLocal`, also when restoring that exact choice.
+  The host checks the address again for a reload, a move through history or a restart.
+  A sign-in can return once to the same origin in the same view within five minutes.
+- For a link the person pressed, the host checks the press and its destination.
+  For a new tab, pass the optional `linkPress` from `NewWindowRequested` once, on the first navigation, with `countsAsPress` and `pageOrigin`, even when the latter is `null`.
+  It expires one minute after the press, including time in the queue.
+  Never save it or pass it on a retry, a copy, a form or a restored tab.
+- The verified page can load its own frames and resources.
+  Another private site needs the person's approval for its exact scheme, host and port.
+  An open tab alone gives no approval.
+  The page itself can open a `wss:` socket to its own HTTPS origin after a fresh private lookup and the usual certificate check.
+  A plain `ws:` socket to the name stays refused.
+  The [lookup limit](https://github.com/noldova-com/desktop/issues/95) above applies here too.
+  A certificate confirms the name, not the address the engine finally connects to.
+- The fourth argument to `setAllowedOriginsAsync` replaces the view's list of approved network sites together with its ordinary origins.
+  An omitted list is empty.
+  The person's answer covers agents and requests from other eligible private pages of the profile until revoked.
+  An earlier answer for agents alone gives no such approval.
+  Unlike an ordinary change of origins, withdrawal ends dependent loads and connections across the profile.
+  Wait for the call to succeed before reporting the change.
+- An agent needs the exact approval on every hop, including redirects and new tabs.
+  On a refusal with `isOnNetwork`, the module can ask the person about the returned origin, set the lists and make a fresh attempt after a yes.
+  A failed lookup or an unknown route alone gives no reason to ask.
+- An agent cannot take over the person's open network page, even with approval.
+  `setControlledAsync` fails with `NetworkReopenRequired`, without an address.
+  Leave the person's tab alone.
+  The agent can open an address independently in its own workspace page, without the person's profile, sign-in, opener, form or saved session.
+  If the person used that workspace page for a network site, first navigate it to `about:blank` and wait for the new document to commit before asking for control.
+  A blank page leaves the workspace's own site data in place.
 
 ### An app without agents
 
@@ -1779,7 +1817,7 @@ It counts for every such app that shows web pages, also one that names no `brows
   A page's icon is asked for without them, also where the page's own icon address holds them, and the icon's site gets no `Authorization` header.
   A link from another app goes to the running app through the hand-over of its start, never through a file, and the module gets it whole, once, to open it: keep it nowhere.
 
-In an app with agents none of this holds, and the allowed origins decide on every address of this computer and its network, whoever asks.
+In an app with agents the allowed origins and the [network rule](#a-site-on-the-persons-network) apply instead.
 
 ### A certificate that isn't trusted
 

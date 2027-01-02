@@ -1119,6 +1119,9 @@ export declare enum WebViewEventKind {
    * link in a frame, a form and a second request for the same click. It can
    * be `true` when a handler's request took `fromPress` first. An event
    * without it is accepted until 0.1.0, read as `false`.
+   * `linkPress` names a verified press for the first navigation in a new tab.
+   * Pass it once with the exact address and origin, including a null origin.
+   * It expires one minute after the press. Never save it or pass it on a retry.
    * `form`: names what the page sends with the request, for the module to hand
    * back when it opens that address in another view: the user name and password
    * in the address, in an app without agents, and the form for an address on
@@ -1585,7 +1588,12 @@ export declare enum WebViewFailureKind {
   /**
    * The engine refused the call, with its code and message.
    */
-  Protocol = "Protocol"
+  Protocol = "Protocol",
+
+  /**
+   * An agent cannot take control of the person's network page. The failure carries no address.
+   */
+  NetworkReopenRequired = "NetworkReopenRequired"
 }
 
 /**
@@ -5872,6 +5880,11 @@ export declare class WebViewNavigation {
   public readonly isAppPort: boolean;
 
   /**
+   * Whether a direct lookup found only addresses on the network and the exact origin needs the person's approval.
+   */
+  public readonly isOnNetwork: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param kind The kind.
@@ -5880,6 +5893,7 @@ export declare class WebViewNavigation {
    * @param isProxied Whether a proxy was the reason, for an unreachable site only; `false` by default.
    * @param load The number of the load the call started, for a started one only; `null` by default.
    * @param isAppPort Whether the app uses the address's port itself, for a refused site that isn't unreachable only; `false` by default.
+   * @param isOnNetwork Whether the unreachable site needs network approval. Defaults to false.
    * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one, is unreachable or names the app's port, a
    * site that isn't unreachable is proxied, an unreachable one names the app's port, or a load isn't a whole number from 1 or comes with another kind than `Started`.
    *
@@ -5891,7 +5905,7 @@ export declare class WebViewNavigation {
    * ```
    */
   public constructor(kind: WebViewNavigationKind, origin?: string | null, isUnreachable?: boolean, isProxied?: boolean, load?: number | null,
-    isAppPort?: boolean);
+    isAppPort?: boolean, isOnNetwork?: boolean);
 
   /**
    * Reads an answer from its wire form.
@@ -6855,8 +6869,8 @@ export declare class WebViewCommand {
    * @param module The module's id.
    * @param action The action.
    * @param view The view's id, or `null`, the default, for `List`, `ClearProfile`, `SetPrivacy`, `ClearSiteData`, `FindStoredSites` and `RemoveKeptEntries`.
-   * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts for
-   * `setAllowedOrigins`, a profile key for `clearProfile`, which clears every kind, or an object of `profileKey` and `kinds`, at least one {@link WebViewDataKind} and none twice, and for `send` an object of `method`, `params` and
+   * @param value The action's value: an address of at most 32768 characters for `navigate`, an array of texts or an object with
+   * `origins` and `networkSites` arrays for `setAllowedOrigins` and `setPublicNavigation`, a profile key for `clearProfile`, which clears every kind, or an object of `profileKey` and `kinds`, at least one {@link WebViewDataKind} and none twice, and for `send` an object of `method`, `params` and
    * `timeoutMilliseconds` from 1 to 10000; a boolean for `setControlled` and `setFiltered`, an object of `profileKey` and
    * `privacy` for `setPrivacy`, of `profileKey` and `origin` for `clearSiteData` and of `profileKey` and 1 to 100 `origins` for `findStoredSites`; a profile key for `removeKeptEntries`, which takes all of them, or an object of `profileKey` and `entries`, whose `hosts` and `addresses` are 1 to 100 together; `null`, the default, for every other action.
    * @throws ArgumentException synchronously when a field is invalid or the value doesn't fit the action.

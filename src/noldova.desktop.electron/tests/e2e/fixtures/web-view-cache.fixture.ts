@@ -204,6 +204,10 @@ export class WebViewCacheFixture implements AsyncDisposable {
   }
 
   public static countAsPublicAsync(this: void, application: ElectronApplication): Promise<void> {
+    return WebViewCacheFixture.countAtAsync(application, WebViewCacheFixture.PUBLIC_ADDRESS);
+  }
+
+  public static countAtAsync(application: ElectronApplication, ip: string): Promise<void> {
     return application.evaluate(({ session }, address) => {
       const openSession = session.fromPartition.bind(session);
       const known = new WeakSet<object>();
@@ -232,7 +236,7 @@ export class WebViewCacheFixture implements AsyncDisposable {
           onRedirect(details => listener(report(details, details.fromCache))));
         return profile;
       };
-    }, WebViewCacheFixture.PUBLIC_ADDRESS);
+    }, ip);
   }
 
   private get view(): Locator {

@@ -51,7 +51,9 @@ export class RuntimePart implements IRuntimePart {
         const origins = Array.isArray(list) ? list.filter(Object.isString) : [];
         const view = RuntimePart.field(payload, Resources.viewField);
         const chosen = views.list().filter((_info, index) => !Number.isInteger(view) || index === view);
-        await Promise.all(chosen.map(t => views.setAllowedOriginsAsync(t.id, origins, Array.isArray(publicOrigins))));
+        const sites = RuntimePart.field(payload, Resources.networkSitesField);
+        const networkSites = Array.isArray(sites) ? sites.filter(Object.isString) : [];
+        await Promise.all(chosen.map(t => views.setAllowedOriginsAsync(t.id, origins, Array.isArray(publicOrigins), networkSites)));
         return null;
       }
     });
@@ -63,7 +65,7 @@ export class RuntimePart implements IRuntimePart {
         const view = Number(RuntimePart.field(request.payload, Resources.viewField));
         const url = String(RuntimePart.field(request.payload, Resources.urlField));
         const answer = await views.navigateAsync(RuntimePart.find(views, view), url);
-        return { kind: answer.kind, origin: answer.origin };
+        return { kind: answer.kind, origin: answer.origin, ...answer.isOnNetwork ? { isOnNetwork: true } : {} };
       }
     });
     context.registerMethod(Resources.clearMethod, {

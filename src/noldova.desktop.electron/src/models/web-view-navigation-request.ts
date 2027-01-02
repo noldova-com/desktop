@@ -23,10 +23,12 @@ export class WebViewNavigationRequest {
   public readonly ask: number;
   public readonly countsAsPress: boolean;
   public readonly controls: number | null;
+  public readonly windowLink: (() => boolean) | null;
   public readonly again: WebViewLoadAgain | null;
 
   public constructor(url: string, isOpening: boolean, policy: WebViewNavigationPolicy, ask: number, countsAsPress: boolean, controls: number | null,
-    again: WebViewLoadAgain | null = null) {
+    again: WebViewLoadAgain | null = null, windowLink: (() => boolean) | null = null) {
+    this.windowLink = windowLink;
     this.url = url;
     this.isOpening = isOpening;
     this.policy = policy;

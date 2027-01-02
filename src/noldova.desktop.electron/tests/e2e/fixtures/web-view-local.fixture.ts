@@ -330,6 +330,11 @@ export class WebViewLocalFixture implements AsyncDisposable {
   private serveRouter(request: IncomingMessage, response: ServerResponse): void {
     const path = request.url ?? String.empty;
     this.asked.push(request.method === "POST" ? `${path} by POST` : path);
+    if (path === "/to-reports") {
+      const origin = this.routerOrigin.replace("127.0.0.1", "reports.test");
+      response.writeHead(302, { Location: origin + "/next", "Cache-Control": "no-store" }).end();
+      return;
+    }
     if (path === "/sign") {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": ["own=1; SameSite=Strict", "linked=2; SameSite=Lax"] }).end("<!doctype html><title>Signed</title><body>Signed</body>");
       return;

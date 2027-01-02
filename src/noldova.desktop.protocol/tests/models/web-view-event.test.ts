@@ -38,7 +38,7 @@ export class WebViewEventTests {
     [WebViewEventKind.PermissionUsed, { origin: "https://example.com", permissions: ["Camera"] }],
     [WebViewEventKind.DevicesEnded, { origin: "https://example.com", permissions: ["Camera"] }],
     [WebViewEventKind.FilesGiven, { origin: "https://example.com" }],
-    [WebViewEventKind.NewWindowRequested, { address: "https://example.com/next", hadRecentInput: true, origin: "https://example.com", disposition: "background-tab", fromPress: true, fromLink: true }],
+    [WebViewEventKind.NewWindowRequested, { address: "https://example.com/next", hadRecentInput: true, origin: "https://example.com", disposition: "background-tab", fromPress: true, fromLink: true, linkPress: "click" }],
     [WebViewEventKind.Protocol, { method: "Page.loadEventFired", params: { timestamp: 1 }, isCut: false }],
     [WebViewEventKind.Dropped, { count: 3 }],
     [WebViewEventKind.Key, { name: "reload" }],
@@ -182,7 +182,8 @@ export class WebViewEventTests {
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: null },
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: null },
         { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: 1 },
-        { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: false, fromLink: "yes" }
+        { address: "https://example.com/next", hadRecentInput: false, origin: null, disposition: "default", fromPress: false, fromLink: "yes" },
+        { address: "https://example.com/next", hadRecentInput: true, origin: null, fromLink: true, linkPress: 1 }
       ]],
       [WebViewEventKind.PermissionRequested, [
         { id: "3", origin: "https://example.com", permissions: [], fromPress: true, canRemember: true },

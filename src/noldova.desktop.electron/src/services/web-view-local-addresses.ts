@@ -32,6 +32,10 @@ export class WebViewLocalAddresses {
     return isIP(plain) === Resources.ipv6Version ? WebViewIpv6.readHextets(plain).map(t => t.toString(Resources.hextetRadix)).join(Resources.ipv6Separator) : plain;
   }
 
+  public static arePrivate(addresses: readonly string[]): boolean {
+    return addresses.length > 0 && addresses.every(t => isIP(t) !== 0 && WebViewLocalAddresses.isLocal(WebViewLocalAddresses.plain(t)));
+  }
+
   public accepts(addresses: readonly string[]): boolean {
     const plain = addresses.map(t => WebViewLocalAddresses.plain(t));
     return plain.every(t => isIP(t) !== 0) && plain.some(t => WebViewLocalAddresses.isLocal(t)) && plain.every(t => WebViewLocalAddresses.isLocal(t) || this.isOwnSubnet(t));

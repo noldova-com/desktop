@@ -148,7 +148,8 @@ describe("WebViewHandle", () => {
     await Promise.all([view.navigateAsync("https://example.net/"), view.goBackAsync(), view.goForwardAsync(), view.reloadAsync(), view.stopAsync(),
       view.navigateAsync("https://example.net/home", { isOpening: true }), view.navigateAsync("https://example.net/typed", { countsAsPress: true }),
       view.navigateAsync("https://example.net/restored", { keepsAsking: true }), view.navigateAsync("http://192.168.1.1/", { opensLocal: true }),
-      view.navigateAsync("http://127.0.0.1:1455/", { pageOrigin: null }), view.navigateAsync("http://127.0.0.1:1455/", { pageOrigin: "https://example.com", form: "1" })]);
+      view.navigateAsync("http://127.0.0.1:1455/", { pageOrigin: null }), view.navigateAsync("http://127.0.0.1:1455/", { pageOrigin: "https://example.com", form: "1" }),
+      view.navigateAsync("https://example.net/link", { pageOrigin: null, countsAsPress: true, linkPress: "2" })]);
     await view.setDownloadsAsync(WebViewDownloads.Ask);
     const factors = await Promise.all([view.getZoomAsync(), view.setZoomAsync(1.5), view.zoomInAsync(), view.zoomOutAsync()]);
     await Promise.all([view.findAsync("plan"), view.findAsync("Plan", { matchCase: true }), view.findNextAsync(), view.findPreviousAsync()]);
@@ -158,7 +159,8 @@ describe("WebViewHandle", () => {
     expect(bridge.webViewCalls).toEqual([
       "navigate notes 1 https://example.net/", "act notes 1 Back", "act notes 1 Forward", "act notes 1 Reload", "act notes 1 Stop",
       "open-navigate notes 1 https://example.net/home", "navigate notes 1 https://example.net/typed pressed", "navigate notes 1 https://example.net/restored asking", "navigate notes 1 http://192.168.1.1/ local",
-      "navigate notes 1 http://127.0.0.1:1455/ of null", "navigate notes 1 http://127.0.0.1:1455/ of https://example.com with 1", "set-downloads notes 1 Ask", "zoom notes 1 null", "zoom notes 1 1.5", "zoom notes 1 in", "zoom notes 1 out",
+      "navigate notes 1 http://127.0.0.1:1455/ of null", "navigate notes 1 http://127.0.0.1:1455/ of https://example.com with 1",
+      "navigate notes 1 https://example.net/link pressed of null link 2", "set-downloads notes 1 Ask", "zoom notes 1 null", "zoom notes 1 1.5", "zoom notes 1 in", "zoom notes 1 out",
       "find notes 1 {\"text\":\"plan\",\"matchCase\":false}", "find notes 1 {\"text\":\"Plan\",\"matchCase\":true}", "find notes 1 \"next\"", "find notes 1 \"previous\"",
       "find notes 1 {\"text\":\"\",\"matchCase\":false}"
     ]);

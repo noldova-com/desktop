@@ -13746,6 +13746,21 @@ export declare class WebViewOriginCheck {
   public isOwnEndpoint(url: string): boolean;
 
   /**
+   * Checks whether an ordinary HTTP or HTTPS name can be considered for access on the person's network.
+   * The caller still checks the route, the addresses and the person's permission.
+   *
+   * @param url The parsed address.
+   * @returns True for an eligible name once the app's ports are known and do not include the destination port.
+   * @example
+   * ```ts
+   * import { WebViewOriginCheck } from "@noldova/desktop.electron";
+   *
+   * export const isEligible: boolean = new WebViewOriginCheck().allowsNetworkName(new URL("https://intranet.example.com/"));
+   * ```
+   */
+  public allowsNetworkName(url: URL): boolean;
+
+  /**
    * Whether an address is refused since the app itself uses its port, as {@link WebViewOriginCheck.isOwnEndpoint} judges it with known ports.
    *
    * @param url The address.

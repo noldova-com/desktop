@@ -2979,6 +2979,138 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData("link", true)
+  @TestData("no referrer", true)
+  @TestData("different press", false)
+  @TestData("one minute", true)
+  @TestData("expired", false)
+  @TestData("list at deadline", true)
+  @TestData("list after deadline", false)
+  @TestData("target previously controlled", false)
+  @TestData("keeps asking", false)
+  @TestData("missing", false)
+  @TestData("omitted origin", false)
+  @TestData("changed origin", false)
+  @TestData("other workspace", false)
+  @TestData("sixth press", false)
+  @TestData("no disposition", false)
+  @TestData("same view", false)
+  @TestData("changed during lookup", false)
+  @TestData("target controlled", false)
+  @TestData("canceled", false)
+  @TestData("competing", true)
+  @TestData("changed address", false)
+  @TestData("changed document", false)
+  @TestData("controlled", false)
+  @TestData("form", false)
+  @TestData("restored", false)
+  public async usesTheRecordedPressOnceForAnInternalLinkInANewTab(way: string, opens: boolean): Promise<void> {
+    const connection = new FakeRuntimeConnection();
+    const launcher = new FakeRuntimeLauncher(connection);
+    const process = new FakeMainProcessEnvironment("linux");
+    process.webViews = new Map([["browser", WebViewHostTests.NEW_WINDOWS]]);
+    const fake = new FakeElectron();
+    fake.browser = { moduleId: "browser", defaultsAsync: () => Promise.resolve([true, true]), listen: () => undefined };
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", launcher, fake, new FakeDeviceIdentity(), process);
+    const window = MainProcessStartFixture.firstWindow(electron);
+    const url = "https://intranet.example.com/report";
+    const origin = "https://example.com";
+    const event = MainProcessStartFixture.trustedEvent("linux");
+    await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: "first" });
+    await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", []);
+    const opener = WebViewHostTests.view(electron, 0).contents;
+    opener.show(origin + "/");
+    opener.onLink = code => Promise.resolve(code === `globalThis.noldovaTakePressedLink?.("${url}", 1)`);
+    opener.inputInPage("mouseDown");
+    if (way === "different press")
+      opener.inputInPage("mouseDown");
+    opener.openWindow(url, way === "no referrer" ? String.empty : origin + "/", way === "no disposition" ? null : "background-tab");
+    const find = (): JsonObject | undefined => WebViewHostTests.windowEvents(window).find(t => t["kind"] === "NewWindowRequested");
+    await Condition.waitAsync(() => !Object.isUndefined(find()));
+    const details = WebViewHostTests.details(find() ?? {});
+    const hasProof = way !== "different press" && way !== "no disposition";
+    Assert.areEqual(hasProof, details["fromLink"] === true);
+    Assert.isTrue(opener.links.includes("globalThis.noldovaNotePress?.(1)"));
+    const press = details["linkPress"];
+    Assert.areEqual(hasProof, Object.isString(press));
+    if (way === "sixth press") {
+      for (let number = 2; number <= 6; number += 1) {
+        electron.webViews.time += 1000;
+        opener.onLink = code => Promise.resolve(code === `globalThis.noldovaTakePressedLink?.("${url}", ${number})`);
+        opener.inputInPage("mouseDown");
+        opener.openWindow(url, origin + "/", "background-tab");
+        await Condition.waitAsync(() => WebViewHostTests.requested(WebViewHostTests.windowEvents(window)).length === number);
+      }
+    }
+    if (way === "changed document")
+      opener.show(origin + "/next");
+    if (way === "controlled")
+      await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "1", true);
+    await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: "second" });
+    if (way === "list at deadline" || way === "list after deadline")
+      electron.webViews.time += way === "list at deadline" ? 60_000 : 60_001;
+    await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "2", []);
+    if (way === "target previously controlled") {
+      await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "2", true);
+      await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "2", false);
+    }
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    const lookup = Promise.withResolvers<readonly string[]>();
+    const host = "intranet.example.com";
+    const addresses = ["192.168.1.21"];
+    session.addresses.set(host, addresses);
+    const held = ["changed during lookup", "target controlled", "canceled", "competing", "one minute", "expired"].includes(way);
+    if (held)
+      session.lookups.set(host, lookup.promise);
+    if (way === "competing")
+      await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: "third" });
+    const navigateAsync = async (first: boolean, view: string = "2"): Promise<string> => {
+      const target = first && way === "changed address" ? url + "/other" : url;
+      const source = first && way === "omitted origin" ? undefined : first && way === "changed origin" ? "https://else.example.com" : details["origin"];
+      const answer = await electron.ipcMain.invoke("desktop:webViewNavigate", event, "browser", view, target, first && way === "restored", true, first && way === "keeps asking", false, source,
+        first && way === "form" ? "form" : undefined, first && way === "missing" ? undefined : press);
+      return JsonReader.fromValue(answer).readString("kind");
+    };
+
+    if (way === "other workspace") {
+      await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: "other" }, "workspace-2");
+      await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "3", []);
+      electron.webViews.session("persist:browser.workspace-2").addresses.set(host, addresses);
+      Assert.areEqual("Refused", await navigateAsync(true, "3"));
+    }
+    if (way === "same view")
+      Assert.areEqual("Refused", await navigateAsync(true, "1"));
+    const first = navigateAsync(true);
+    if (held) {
+      await Condition.waitAsync(() => session.lookedUp.includes(host));
+      if (way === "changed during lookup")
+        opener.show(origin + "/next");
+      if (way === "target controlled") {
+        await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "2", true);
+        await this.commandAsync(launcher, connection, WebViewAction.SetControlled, "2", false);
+      }
+      if (way === "canceled")
+        await electron.ipcMain.invoke("desktop:webViewAct", event, "browser", "2", "Stop");
+      if (way === "one minute" || way === "expired")
+        electron.webViews.time += way === "one minute" ? 60_000 : 60_001;
+      session.lookups.delete(host);
+      if (way === "competing") {
+        await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "3", []);
+        Assert.areEqual("Refused", await navigateAsync(false, "3"));
+      }
+      lookup.resolve(addresses);
+    }
+    Assert.areEqual(opens || way === "canceled" ? "Started" : "Refused", await first);
+    Assert.areEqual(opens, WebViewHostTests.view(electron, 1).contents.calls.includes(`load ${url}`));
+    if (way === "keeps asking" || way === "changed address" || way === "omitted origin") {
+      await WebViewHostTests.openAsync(electron, { ...WebViewHostTests.PANE, instance: "retry" });
+      await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "3", []);
+      Assert.areEqual("Refused", await navigateAsync(false, "3"));
+    }
+    Assert.areEqual("Refused", await navigateAsync(false));
+  }
+
+  @TestMethod
   public async sendsAPagesFormFromAnotherViewAsThatPagesRequest(): Promise<void> {
     const connection = new FakeRuntimeConnection();
     const launcher = new FakeRuntimeLauncher(connection);
@@ -3227,6 +3359,250 @@ export class WebViewHostTests {
 
     Assert.areEqual(JSON.stringify({ call: this.calls, failure: { kind: "NotAllowed" } }), JSON.stringify(answer));
     Assert.isFalse(await request(1));
+  }
+
+  @TestMethod
+  @TestData("lookup")
+  @TestData("completed")
+  @TestData("headers")
+  @TestData("held headers")
+  @TestData("unrelated")
+  public async withdrawsASecondSiteInEveryViewThatUsedIt(stage: string): Promise<void> {
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.DECLARATION, "browser");
+    const first = await harness.openAsync(null);
+    const second = await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: "second" });
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const origin = "https://intranet.example.com";
+    const reports = "https://reports.example.com";
+    const url = origin + "/home";
+    const ip = "192.168.1.21";
+    const peer = "192.168.1.22";
+    session.addresses.set("intranet.example.com", [ip]);
+    session.addresses.set("reports.example.com", [peer]);
+    const replace = (view: string, networkSites: string[]): WebViewCommand =>
+      new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, view, { origins: [origin, reports], networkSites });
+    for (const view of ["1", "2"])
+      Assert.isNull((await harness.host.commandAsync(replace(view, [origin, reports]))).failure);
+    const load = await harness.host.commandAsync(new WebViewCommand(2, "browser", WebViewAction.Navigate, "2", url));
+    Assert.areEqual("Started", JsonReader.fromValue(load.value).readString("kind"));
+    const page = { id: 1, url, webContentsId: second.contents.id, resourceType: "mainFrame" };
+    Assert.isTrue(await session.requestAsync(page));
+    Assert.isTrue(await session.receiveAsync({ ...page, ip, statusCode: 200 }));
+    second.contents.show(url);
+    const part = { ...page, id: 2, url: reports + "/report", resourceType: "xhr", initiatorOrigin: origin, frame: new FakeWebViewFrame(1, origin) };
+    const lookup = Promise.withResolvers<readonly string[]>();
+    if (stage === "lookup")
+      session.lookups.set("reports.example.com", lookup.promise);
+    const pending = stage === "lookup" ? session.requestAsync(part) : null;
+    if (stage === "lookup")
+      await Condition.waitAsync(() => session.lookedUp.includes("reports.example.com"));
+    if (stage === "completed" || stage === "headers" || stage === "held headers")
+      Assert.isTrue(await session.requestAsync(part));
+    const before = session.lookedUp.length;
+    if (stage === "held headers")
+      session.lookups.set("reports.example.com", lookup.promise);
+    const headers = stage === "held headers" ? session.sendHeadersAsync({ ...part, requestHeaders: {} }) : null;
+    if (!Object.isNull(headers))
+      await Condition.waitAsync(() => session.lookedUp.length > before);
+    if (stage === "completed") {
+      Assert.isTrue(await session.sendHeadersAsync({ ...part, requestHeaders: {} }));
+      Assert.isTrue(await session.receiveAsync({ ...part, ip: peer, statusCode: 200 }));
+      session.endRequest(second.contents.id, part.id);
+    }
+
+    Assert.isNull((await harness.host.commandAsync(replace("1", [origin]))).failure);
+    Assert.isFalse(first.contents.calls.includes("load about:blank"));
+    Assert.areEqual(stage !== "unrelated", second.contents.calls.includes("load about:blank"));
+    Assert.isNull((await harness.host.commandAsync(replace("2", [origin, reports]))).failure);
+    lookup.resolve([peer]);
+    if (!Object.isNull(pending))
+      Assert.isFalse(await pending);
+    if (stage === "headers" || !Object.isNull(headers)) {
+      const sent = await (headers ?? session.sendHeadersAsync({ ...part, requestHeaders: {} }));
+      session.endRequest(second.contents.id, part.id, true);
+      Assert.isFalse(sent);
+    }
+  }
+
+  @TestMethod
+  public async refusesToConfirmWithdrawalWhenTheSessionCannotCloseConnections(): Promise<void> {
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.DECLARATION, "browser");
+    await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const site = "https://intranet.example.com";
+    const grant = { origins: [site], networkSites: [site] };
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, "1", grant));
+    Object.defineProperty(session, "closeConnectionsAsync", { value: undefined });
+
+    const answer = await harness.host.commandAsync(new WebViewCommand(2, "browser", WebViewAction.SetAllowedOrigins, "1", []));
+
+    Assert.areEqual(WebViewFailureKind.Unavailable, answer.failure?.kind);
+  }
+
+  @TestMethod
+  @TestData("none")
+  @TestData("connection")
+  @TestData("document")
+  @TestData("both")
+  public async withdrawsANetworkSiteFromOtherViewsBeforeAnsweringAndRetriesAFailedClose(failure: string): Promise<void> {
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.DECLARATION, "browser");
+    const first = await harness.openAsync(null);
+    const second = await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: "second" });
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const origin = "https://intranet.example.com";
+    const url = origin + "/report";
+    const ip = "192.168.1.21";
+    session.addresses.set("intranet.example.com", [ip]);
+    const grant = { origins: [origin], networkSites: [origin] };
+    for (const view of ["1", "2"])
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, view, grant));
+    const navigate = new WebViewCommand(2, "browser", WebViewAction.Navigate, "2", url);
+    const load = await harness.host.commandAsync(navigate);
+    Assert.areEqual("Started", JsonReader.fromValue(load.value).readString("kind"));
+    const page = { id: 1, url, webContentsId: second.contents.id, resourceType: "mainFrame" };
+    Assert.isTrue(await session.requestAsync(page));
+    Assert.isTrue(await session.receiveAsync({ ...page, ip, statusCode: 200 }));
+    second.contents.show(url);
+    const held = Promise.withResolvers<void>();
+    session.clearHold = held.promise;
+    if (failure === "connection" || failure === "both")
+      session.clearFailure = new ProfileNotClearedException();
+    if (failure === "document" || failure === "both")
+      second.contents.loadFailure = new Error("The page did not leave.");
+    const remove = new WebViewCommand(3, "browser", WebViewAction.SetAllowedOrigins, "1", [origin]);
+
+    let isAnswered = false;
+    const withdrawing = harness.host.commandAsync(remove).finally(() => {
+      isAnswered = true;
+    });
+    await Condition.waitAsync(() => session.connectionCloses === 1 || isAnswered);
+    const isEarly = isAnswered;
+    const refused = await harness.host.commandAsync(navigate);
+    const alsoRemoving = harness.host.commandAsync(new WebViewCommand(4, "browser", WebViewAction.SetAllowedOrigins, "2", [origin]));
+    const restoring = harness.host.commandAsync(new WebViewCommand(5, "browser", WebViewAction.SetAllowedOrigins, "1", grant));
+    held.resolve();
+    const result = await withdrawing;
+    session.clearFailure = null;
+    second.contents.loadFailure = null;
+
+    Assert.isFalse(isEarly);
+    Assert.isTrue(JsonReader.fromValue(refused.value).readBoolean("isOnNetwork"));
+    for (const answer of [result, await alsoRemoving])
+      Assert.areEqual(failure === "none" ? null : WebViewFailureKind.Unavailable, answer.failure?.kind ?? null);
+    Assert.areEqual(WebViewFailureKind.Unavailable, (await restoring).failure?.kind);
+    Assert.isNull((await harness.host.commandAsync(remove)).failure);
+    Assert.areEqual(failure === "none" ? 1 : 2, session.connectionCloses);
+    Assert.areEqual(failure === "document" || failure === "both" ? 2 : 1, second.contents.calls.filter(t => t === "load about:blank").length);
+    Assert.isFalse(first.contents.calls.includes("load about:blank"));
+    Assert.isTrue(JsonReader.fromValue((await harness.host.commandAsync(navigate)).value).readBoolean("isOnNetwork"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async finishesBothWithdrawalsWhenAnotherViewRemovesADifferentSiteDuringCleanup(failsFirst: boolean): Promise<void> {
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.DECLARATION, "browser");
+    await harness.openAsync(null);
+    await harness.openAsync(null, undefined, undefined, false, null, false, false, { name: "browser.pane", instance: "second" });
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const sites = ["https://intranet.example.com", "https://mail.example.com"];
+    const replace = (call: number, view: string, networkSites: string[]): WebViewCommand =>
+      new WebViewCommand(call, "browser", WebViewAction.SetAllowedOrigins, view, { origins: sites, networkSites });
+    for (const view of ["1", "2"])
+      Assert.isNull((await harness.host.commandAsync(replace(1, view, sites))).failure);
+    const held = Promise.withResolvers<void>();
+    session.clearHold = held.promise;
+
+    const first = harness.host.commandAsync(replace(2, "1", sites.slice(1)));
+    await Condition.waitAsync(() => session.connectionCloses === 1);
+    session.clearHold = Promise.resolve();
+    const second = harness.host.commandAsync(replace(3, "2", []));
+    await Condition.waitAsync(() => session.connectionCloses === 2);
+    if (failsFirst)
+      held.reject(new ProfileNotClearedException());
+    else
+      held.resolve();
+
+    for (const answer of await Promise.all([first, second]))
+      Assert.areEqual(failsFirst ? WebViewFailureKind.Unavailable : null, answer.failure?.kind ?? null);
+    Assert.isNull((await harness.host.commandAsync(replace(4, "1", []))).failure);
+    Assert.areEqual(failsFirst ? 3 : 2, session.connectionCloses);
+  }
+
+  @TestMethod
+  @TestData("direct")
+  @TestData("unknown route")
+  @TestData("proxy")
+  @TestData("public")
+  @TestData("loopback")
+  @TestData("changed peer")
+  @TestData("pending")
+  @TestData("already approved")
+  public async requiresAnIndependentTabForControlOfAPersonalNetworkPage(way: string): Promise<void> {
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.DECLARATION, "browser");
+    const view = await harness.openAsync(null);
+    const session = harness.engine.readSession(WebViewHostTests.PARTITION);
+    const origin = "https://intranet.example.com:8443";
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: origin + "/report", webContentsId: view.contents.id, resourceType: "mainFrame" };
+    session.addresses.set("intranet.example.com", [ip]);
+    const policy = { origins: [origin], networkSites: [origin] };
+    await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetPublicNavigation, "1", way === "already approved" ? policy : []));
+    await harness.host.navigateAsync(1, "browser", "1", page.url, false, true, false, true);
+    Assert.isTrue(await session.requestAsync(page));
+    if (way !== "pending") {
+      Assert.isTrue(await session.receiveAsync({ ...page, ip, statusCode: 200 }));
+      view.contents.show(page.url);
+    }
+    const take = new WebViewCommand(2, "browser", WebViewAction.SetControlled, "1", true);
+
+    if (way === "unknown route")
+      session.proxies.set("intranet.example.com", new Error("No route"));
+    if (way === "proxy")
+      session.proxies.set("intranet.example.com", "PROXY proxy.example.com:8080");
+    if (way === "public" || way === "loopback")
+      session.addresses.set("intranet.example.com", [way === "public" ? "93.184.216.34" : "127.0.0.1"]);
+    if (way === "changed peer")
+      session.addresses.set("intranet.example.com", ["192.168.1.22"]);
+    const before = session.freshLookups.length;
+    const refused = await harness.host.commandAsync(take);
+
+    Assert.areEqual(before, session.freshLookups.length);
+    Assert.areEqual('{"kind":"NetworkReopenRequired"}', JSON.stringify(refused.failure?.toJson()));
+    await harness.host.commandAsync(new WebViewCommand(3, "browser", WebViewAction.SetAllowedOrigins, "1", policy));
+    const second = await harness.host.commandAsync(take);
+    const read = await harness.host.commandAsync(new WebViewCommand(4, "browser", WebViewAction.Send, "1", {
+      method: "Page.captureScreenshot", params: {}, timeoutMilliseconds: 1000
+    }));
+
+    Assert.areEqual('{"kind":"NetworkReopenRequired"}', JSON.stringify(second.failure?.toJson()));
+    Assert.areEqual(WebViewFailureKind.NotAllowed, read.failure?.kind);
+    await harness.host.navigateAsync(1, "browser", "1", "about:blank");
+    Assert.areEqual(WebViewFailureKind.NetworkReopenRequired, (await harness.host.commandAsync(take)).failure?.kind);
+    view.contents.show("about:blank");
+    Assert.isNull((await harness.host.commandAsync(take)).failure);
+  }
+
+  @TestMethod
+  @TestData("https://*.example.com")
+  @TestData("https://internal.example.com/")
+  @TestData("https://internal.example.com:443")
+  @TestData("https://in*ternal.example.com")
+  public async clearsBothListsWhenANetworkSiteIsNotAnExactOrigin(site: string): Promise<void> {
+    const [electron, launcher, connection] = await WebViewHostTests.startAsync();
+    await WebViewHostTests.openAsync(electron);
+    const session = electron.webViews.session(WebViewHostTests.PARTITION);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    const webContentsId = WebViewHostTests.view(electron, 0).contents.id;
+    const request = (id: number): Promise<boolean> => session.requestAsync({ id, url: "https://example.com/", webContentsId, resourceType: "mainFrame" });
+    const origins = ["https://example.com"];
+    await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", { origins, networkSites: ["https://internal.example.com"] });
+    Assert.isTrue(await request(1));
+
+    const answer = await this.commandAsync(launcher, connection, WebViewAction.SetPublicNavigation, "1", { origins, networkSites: [site] });
+
+    Assert.areEqual(JSON.stringify({ call: this.calls, failure: { kind: "NotAllowed" } }), JSON.stringify(answer));
+    Assert.isFalse(await request(2));
   }
 
   @TestMethod

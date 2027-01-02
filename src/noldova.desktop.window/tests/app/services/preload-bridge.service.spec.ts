@@ -1067,6 +1067,18 @@ describe("PreloadBridgeService", () => {
       "navigate notes 1 https://example.com/ pressed", "act notes 1 Back", "navigate notes 1 https://example.org/ local"]);
   });
 
+  it("passes a link press without a referrer and returns the network site that needs approval", async () => {
+    const bridge = PreloadBridgeFixture.install();
+    const service = TestBed.inject(PreloadBridgeService);
+    const origin = "https://office.example.com";
+    bridge.webViewAnswer = { kind: "Refused", origin, isUnreachable: true, isOnNetwork: true };
+
+    const answer = await service.navigateWebViewAsync("notes", "1", origin + "/report", false, true, false, false, null, undefined, "press-1");
+
+    expect(bridge.webViewCalls).toEqual(["navigate notes 1 https://office.example.com/report pressed of null link press-1"]);
+    expect([answer?.kind, answer?.origin, answer?.isOnNetwork]).toEqual([WebViewNavigationKind.Refused, origin, true]);
+  });
+
   it("zooms and finds in a web view through the main process, reading only a finite factor, whole counts and a timed-out search", async () => {
     const bridge = PreloadBridgeFixture.install();
     const service = TestBed.inject(PreloadBridgeService);

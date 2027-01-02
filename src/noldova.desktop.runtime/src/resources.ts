@@ -100,6 +100,7 @@ export class Resources {
   public static readonly webViewPrivacyField: string = "privacy";
   public static readonly webViewOriginField: string = "origin";
   public static readonly webViewOriginsField: string = "origins";
+  public static readonly networkSitesField: string = "networkSites";
   public static readonly webViewKindsField: string = "kinds";
   public static readonly webViewEntriesField: string = "entries";
   public static readonly webViewHostsField: string = "hosts";

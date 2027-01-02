@@ -162,6 +162,7 @@ export class WebViewHost {
   private hasReportedWrongProfile = false;
   private readonly offeredFiles = new Set<SavedPageBatch>();
   private readonly localModule: string | null;
+  private readonly browserModule: string | null;
   private readonly findCommand: (windowId: number, stroke: IKeyStroke) => string | null;
   private readonly noteFocus: (windowId: number) => void;
   private readonly inspectable: WeakSet<OpenWebView> = new WeakSet();
@@ -183,6 +184,8 @@ export class WebViewHost {
   private readonly pressOrders: Map<number, WebViewPressOrder> = new Map();
   private readonly windowCloses: Map<number, number> = new Map();
   private readonly lastFullScreens: Map<number, OpenWebView> = new Map();
+  private readonly networkClosing: Map<string, Promise<boolean>> = new Map();
+  private readonly networkRevocations: Map<string, ReadonlySet<string>> = new Map();
   private readonly profileClears: Map<string, number> = new Map();
   private readonly openings: Set<WebViewOpening> = new Set();
   private readonly closed: WebViewClosedSessions = new WebViewClosedSessions();
@@ -229,7 +232,9 @@ export class WebViewHost {
     localModule: string | null,
     findCommand: (windowId: number, stroke: IKeyStroke) => string | null,
     noteFocus: (windowId: number) => void,
-    cancelShortcut: (windowId: number) => void) {
+    cancelShortcut: (windowId: number) => void,
+    browserModule: string | null = localModule) {
+    this.browserModule = browserModule;
     this.cancelShortcut = cancelShortcut;
     this.engine = engine;
     this.check = check;
@@ -315,7 +320,7 @@ export class WebViewHost {
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
       this.smallWindow, this.appShell, this.certificateBookOf(owner, key, session), () => this.cancelShortcut(windowId),
-      declaration.permissions.includes(WebViewPermission.Autoplay) ? new WebViewSoundRule(permissions, sounds) : null, kept.startAddress);
+      declaration.permissions.includes(WebViewPermission.Autoplay) ? new WebViewSoundRule(permissions, sounds) : null, kept.startAddress, owner === this.browserModule);
     const instance = info.pane.instance;
     if (owner === this.localModule && !Object.isNull(instance)) {
       const batch = [...this.offeredFiles].find(t => t.windowId === windowId && t.has(instance));
@@ -396,14 +401,17 @@ export class WebViewHost {
   }
 
   public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false,
-    keepsAsking: unknown = false, opensLocal: unknown = false, pageOrigin: unknown = undefined, form: unknown = undefined): Promise<JsonObject | null> {
+    keepsAsking: unknown = false, opensLocal: unknown = false, pageOrigin: unknown = undefined, form: unknown = undefined, linkPress: unknown = undefined): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open) || !Object.isString(url))
       return null;
     const isLed = Object.isNull(pageOrigin) || Object.isString(pageOrigin);
+    const proof = Object.isString(linkPress) ? this.takeWindowLink(open, linkPress, url, isLed ? pageOrigin : null) : null;
+    const link = !Object.isNull(proof) && isLed && isOpening === false && countsAsPress === true && keepsAsking === false && Object.isUndefined(form)
+      ? open.bindWindowLink(proof) : null;
     const kept = isLed ? this.takeForm(open, form, url) : null;
-    return open.navigateAsync(kept?.loginUrl ?? url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true,
-      isLed ? new WebViewPageLead(pageOrigin, kept?.form ?? null) : null);
+    return open.navigateAsync(kept?.loginUrl ?? url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true && Object.isUndefined(linkPress),
+      isLed ? new WebViewPageLead(pageOrigin, kept?.form ?? null) : null, link);
   }
 
   public setDownloads(windowId: number, module: unknown, view: unknown, downloads: unknown): boolean {
@@ -851,21 +859,27 @@ export class WebViewHost {
       }
       case WebViewAction.SetAllowedOrigins:
       case WebViewAction.SetPublicNavigation: {
-        const origins = WebViewHost.readStrings(command.value);
-        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t))) {
-          open.setAllowedOrigins([]);
+        const policy = Array.isArray(command.value) ? null : JsonReader.fromValue(command.value);
+        const origins = WebViewHost.readStrings(Object.isNull(policy) ? command.value : policy.readValue(Resources.originsField));
+        const sites = Object.isNull(policy) ? [] : WebViewHost.readStrings(policy.readValue(Resources.networkSitesField));
+        if (Object.isNull(origins) || !origins.every(t => WebViewOriginCheck.isEntry(t)) || Object.isNull(sites)
+          || !sites.every(t => WebViewOriginCheck.isSiteOrigin(t) && !t.includes(Resources.webViewWildcard))) {
+          await this.replaceOriginsAsync(open, [], false, []);
           return WebViewHost.fail(command.call, WebViewFailureKind.NotAllowed);
         }
-        open.setAllowedOrigins(origins, command.action === WebViewAction.SetPublicNavigation);
-        return new WebViewAnswered(command.call);
+        return await this.replaceOriginsAsync(open, origins, command.action === WebViewAction.SetPublicNavigation, sites)
+          ? new WebViewAnswered(command.call) : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
       }
-      case WebViewAction.SetControlled:
+      case WebViewAction.SetControlled: {
         if (await open.setControlledAsync(command.value === true))
           return new WebViewAnswered(command.call);
+        if (command.value === true && open.needsNetworkReopen)
+          return WebViewHost.fail(command.call, WebViewFailureKind.NetworkReopenRequired);
         if (!Object.isNull(open.unsavedPdfReason))
           return WebViewHost.fail(command.call, WebViewFailureKind.UnsavedPdf, open.unsavedPdfReason);
         return open.permissions.holdsDevices ? WebViewHost.fail(command.call, WebViewFailureKind.DevicesInUse, Resources.devicesInUse)
           : WebViewHost.fail(command.call, WebViewFailureKind.Unavailable);
+      }
       case WebViewAction.LeaveFullScreen:
         open.leaveFullScreen();
         return new WebViewAnswered(command.call);
@@ -912,6 +926,58 @@ export class WebViewHost {
       return;
     for (const batch of this.offeredFiles)
       batch.remove(removal);
+  }
+
+  private async replaceOriginsAsync(open: OpenWebView, origins: readonly string[], isPublic: boolean, sites: readonly string[]): Promise<boolean> {
+    const id = WebViewProfile.idOf(open.partition);
+    const previous = this.networkRevocations.get(id);
+    const removed = new Set(previous);
+    for (const site of open.navigationPolicy.networkSites.keys())
+      if (!sites.includes(site))
+        removed.add(site);
+    if (removed.size === 0) {
+      open.setAllowedOrigins(origins, isPublic, sites);
+      return true;
+    }
+
+    const pending = this.networkClosing.get(id);
+    const kept = sites.filter(t => !removed.has(t));
+    if (!Object.isUndefined(pending) && previous?.size === removed.size) {
+      open.setAllowedOrigins(origins, isPublic, kept);
+      return await pending && kept.length === sites.length;
+    }
+
+    this.networkRevocations.set(id, removed);
+    const views = this.viewsOf(open.info.module, open.info.profileKey);
+    const startsCleanup = Object.isUndefined(pending);
+    const additional = startsCleanup ? removed : new Set([...removed].filter(t => !previous?.has(t)));
+    const withdrawals = views.map(t => t.withdrawNetworkAsync(additional, startsCleanup));
+    if (!Object.isUndefined(pending))
+      withdrawals.push(pending);
+    open.setAllowedOrigins(origins, isPublic, kept);
+    const closing = this.closeNetworkAsync(id, removed, withdrawals);
+    this.networkClosing.set(id, closing);
+    try {
+      return await closing && kept.length === sites.length;
+    }
+    finally {
+      if (this.networkClosing.get(id) === closing)
+        this.networkClosing.delete(id);
+    }
+  }
+
+  private async closeNetworkAsync(id: string, removed: ReadonlySet<string>, withdrawals: readonly Promise<boolean>[]): Promise<boolean> {
+    const sessions = [...this.caches].filter(([partition]) => WebViewProfile.idOf(partition) === id).map(([, cache]) => cache.session);
+    const closes = sessions.map(t => {
+      const close = t.closeConnectionsAsync?.bind(t);
+      return Object.isUndefined(close) ? false : WebViewHost.clearsAsync(close);
+    });
+    const results = await Promise.all([...withdrawals, ...closes]);
+    if (results.includes(false))
+      return false;
+    if (this.networkRevocations.get(id) === removed)
+      this.networkRevocations.delete(id);
+    return true;
   }
 
   private async clearProfileAsync(command: WebViewCommand): Promise<WebViewAnswered> {
@@ -1099,6 +1165,15 @@ export class WebViewHost {
       && Object.isNumber(request.webContentsId) && [...this.storageReaders].some(t => t.contentsId === request.webContentsId);
   }
 
+  private takeWindowLink(open: OpenWebView, id: string, url: string, origin: string | null): (() => boolean) | null {
+    for (const view of this.views.values()) {
+      const check = view.takeWindowLink(id, url, origin);
+      if (!Object.isNull(check))
+        return view !== open && view.windowId === open.windowId && view.info.module === open.info.module && view.partition === open.partition ? check : null;
+    }
+    return null;
+  }
+
   private takeForm(open: OpenWebView, form: unknown, url: string): WebViewKeptForm | null {
     if (!Object.isString(form))
       return null;
@@ -1120,13 +1195,13 @@ export class WebViewHost {
   }
 
   private async handOverAsync<T extends { readonly cancel: boolean }>(partition: string, request: IWebViewRequest, answer: T,
-    callback: (answer: T | { readonly cancel: true }) => void, refuse?: () => void): Promise<void> {
+    callback: (answer: T | { readonly cancel: true }) => void, refuse?: () => void, keepsAccess?: () => boolean): Promise<void> {
     if (!answer.cancel && this.check.isOwnEndpoint(request.url))
       await this.check.isPastEndpointsAsync(request.url);
     const isRefused = this.check.isOwnEndpoint(request.url);
     if (isRefused && !answer.cancel)
       refuse?.();
-    callback(isRefused || this.refusesUntrusted(partition, request) ? { cancel: true } : answer);
+    callback(isRefused || keepsAccess?.() === false || this.refusesUntrusted(partition, request) ? { cancel: true } : answer);
   }
 
   private refusesUntrusted(partition: string, request: IWebViewRequest): boolean {
@@ -1224,7 +1299,9 @@ export class WebViewHost {
     });
     session.setDevicePermissionHandler(() => false);
     session.setDisplayMediaRequestHandler((_contentsId, refuse) => refuse());
+    const networkChecks = new Map<number, () => boolean>();
     session.onBeforeRequest((request, callback) => {
+      networkChecks.delete(request.id);
       const owner = this.findByContents(request.webContentsId);
       const access = owner?.savedPage?.access;
       if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
@@ -1258,7 +1335,8 @@ export class WebViewHost {
         void this.workerRequests.judgeRequestAsync(request, this.findWorkerPages(partition, session, request)).then(t => this.handOverAsync(partition, request, t, callback));
       else {
         const refuse = open.prepareRefusal(request);
-        void open.judgeRequestAsync(request).then(t => this.handOverAsync(partition, request, t, callback, refuse));
+        void open.judgeRequestAsync(request, check => networkChecks.set(request.id, check))
+          .then(t => this.handOverAsync(partition, request, t, callback, refuse, networkChecks.get(request.id)));
       }
     });
     session.onBeforeSendHeaders((request, callback) => {
@@ -1269,8 +1347,10 @@ export class WebViewHost {
         return;
       }
       const refuse = open?.prepareRefusal(request);
+      const keepsAccess = networkChecks.get(request.id);
       void this.judgeHeadersAsync(partition, session, request)
-        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(partition, request, t, callback, refuse));
+        .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true))
+        .then(t => this.handOverAsync(partition, request, t, callback, refuse, keepsAccess));
     });
     session.onHeadersReceived((request, answer) => {
       if (request.url.startsWith(`${Resources.savedPageScheme}:`)) {
@@ -1281,8 +1361,9 @@ export class WebViewHost {
       const popUp = this.findPopUp(request.webContentsId);
       const open = this.findByContents(request.webContentsId);
       const refuse = open?.prepareRefusal(request);
+      const keepsAccess = networkChecks.get(request.id);
       const callback = (response: IWebViewResponseAnswer): void => void cache.judgeAsync(request, !response.cancel)
-        .then(() => this.handOverAsync(partition, request, this.serviceWorkerScripts.guard(request, response), answer, refuse));
+        .then(() => this.handOverAsync(partition, request, this.serviceWorkerScripts.guard(request, response), answer, refuse, keepsAccess));
       if (!Object.isNull(popUp))
         void popUp.judgeResponseAsync(request).then(callback);
       else if (Object.isNull(open) && (this.allowsIconRequest(partition, request) || this.isStoragePage(request)))
@@ -1306,6 +1387,7 @@ export class WebViewHost {
       (this.findPopUp(redirect.webContentsId) ?? this.findByContents(redirect.webContentsId) ?? this.workerRequests).noteRedirect(redirect);
     });
     session.onRequestEnded?.((contentsId, requestId, isAborted = false, isBlocked = false, error = null) => {
+      networkChecks.delete(requestId);
       void cache.endAsync(requestId, error);
       this.workerRequests.endRequest(requestId);
       this.serviceWorkerScripts.endRequest(requestId);

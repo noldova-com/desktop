@@ -214,8 +214,8 @@ class Preload {
       openUntrustedWebView: (moduleId: string, view: string, question: string): Promise<boolean> => this.askAsync("webViewUntrustedOpen", moduleId, view, question),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
       navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean,
-        opensLocal?: boolean, pageOrigin?: string | null, form?: string): Promise<unknown> =>
-        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form),
+        opensLocal?: boolean, pageOrigin?: string | null, form?: string, linkPress?: string): Promise<unknown> =>
+        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, linkPress),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),

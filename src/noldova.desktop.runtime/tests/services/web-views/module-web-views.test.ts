@@ -44,7 +44,7 @@ export class ModuleWebViewsTests {
     const filtering = context.webViews.setFilteredAsync("1", false);
     const clearing = context.webViews.clearProfileAsync("workspace-1");
     const sending = context.webViews.relay.sendAsync("1", "Page.captureScreenshot", { format: "png" }, 5000);
-    const browsing = context.webViews.setAllowedOriginsAsync("1", [], true);
+    const browsing = context.webViews.setAllowedOriginsAsync("1", [], true, ["https://internal.example.com"]);
     const choosing = context.webViews.clearProfileAsync("workspace-1", [WebViewDataKind.SiteData]);
     const removing = [
       context.webViews.removeKeptEntriesAsync("workspace-1"),
@@ -86,7 +86,7 @@ export class ModuleWebViewsTests {
       "{\"call\":8,\"module\":\"notes\",\"action\":\"SetFiltered\",\"view\":\"1\",\"value\":false}",
       "{\"call\":9,\"module\":\"notes\",\"action\":\"ClearProfile\",\"value\":\"workspace-1\"}",
       "{\"call\":10,\"module\":\"notes\",\"action\":\"Send\",\"view\":\"1\",\"value\":{\"method\":\"Page.captureScreenshot\",\"params\":{\"format\":\"png\"},\"timeoutMilliseconds\":5000}}",
-      JSON.stringify({ call: 11, module: "notes", action: "SetPublicNavigation", view: "1", value: [] }),
+      JSON.stringify({ call: 11, module: "notes", action: "SetPublicNavigation", view: "1", value: { origins: [], networkSites: ["https://internal.example.com"] } }),
       JSON.stringify({ call: 12, module: "notes", action: "ClearProfile", value: { profileKey: "workspace-1", kinds: ["SiteData"] } }),
       JSON.stringify({ call: 13, module: "notes", action: "RemoveKeptEntries", value: "workspace-1" }),
       JSON.stringify({ call: 14, module: "notes", action: "RemoveKeptEntries", value: { profileKey: "workspace-1", entries: { hosts: ["example.com"], addresses: [] } } }),
@@ -95,9 +95,10 @@ export class ModuleWebViewsTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async clearsPermissionsBeforeRejectingABlankEntryOrANullListFromJavaScript(isNullList: boolean): Promise<void> {
+  @TestData("blank")
+  @TestData("origins")
+  @TestData("network sites")
+  public async clearsPermissionsBeforeRejectingABlankEntryOrANullListFromJavaScript(invalid: string): Promise<void> {
     await using settings = await SettingsFixture.createAsync();
     const sink = new EventSinkFixture();
     const center = new WebViewCenter(new TextOutputFixture(), new EventRegistry(sink).declare(ShellEvents.webViewCommand));
@@ -105,8 +106,9 @@ export class ModuleWebViewsTests {
     const context = ModuleContextFixture.create(
       settings, new MethodRegistry(), new EventRegistry(new EventSinkFixture()), new ServiceRegistry(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, center);
 
-    const source = "export class RuntimePart { async activateAsync(context) { await context.webViews.setAllowedOriginsAsync('1', null, true); } async deactivateAsync() {} }";
-    const changing = isNullList
+    const lists = invalid === "origins" ? "null, true" : "[], true, null";
+    const source = `export class RuntimePart { async activateAsync(context) { await context.webViews.setAllowedOriginsAsync('1', ${lists}); } async deactivateAsync() {} }`;
+    const changing = invalid !== "blank"
       ? (await new PackageRuntimePartLoader().loadAsync("data:text/javascript," + encodeURIComponent(source))).activateAsync(context)
       : context.webViews.setAllowedOriginsAsync("1", [" "]);
     center.answer(7, new WebViewAnswered(1, []));

@@ -204,6 +204,14 @@ A page in a module's web view uses the camera, the microphone or the clipboard's
 The module shows the question in its own window part, and the host remembers the answer for the site, apart from the answers above; no agent can answer for the person.
 [WEB-VIEWS.md](WEB-VIEWS.md#asking-the-person-for-a-page) says how.
 
+## Sites on the person's network
+
+In an app with agents the person can open a named site on their network in the browser.
+An agent needs approval for the exact origin in its workspace, even after a redirect.
+The same approval lets other private pages of that profile request the site until the person takes it back.
+The agent cannot take over the person's open network page.
+[The network rule](WEB-VIEWS.md#a-site-on-the-persons-network) covers the address checks and the limit when a name changes its address between the lookup and the connection.
+
 ## A link that opens an app
 
 A link in a module's web view opens another app only when the module's `webViews.json` says `"appLinks": true` and the person pressed it themselves.
