@@ -510,10 +510,10 @@ export class WindowPartContext implements IWindowPartContext {
       else if (name === Resources.maximizeDockCommand)
         this.requireOwnTab(WindowPartContext.tabKeyOf(commandArguments));
       else if (Resources.moduleSplitCommands.includes(name))
-        return this.host.runCommandAsync(name, { [Resources.tabArgument]: this.readOwnTab(name, commandArguments) });
+        return this.host.runCommandAsync(this.moduleId, name, { [Resources.tabArgument]: this.readOwnTab(name, commandArguments) });
       else if (name === Resources.restoreDatabaseCommand)
         this.requireOwnDatabase(name, commandArguments);
-      return this.host.runCommandAsync(name, commandArguments);
+      return this.host.runCommandAsync(this.moduleId, name, commandArguments);
     });
   }
 
@@ -1301,7 +1301,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   private noteLookIcons(look: IDocumentUpdate): void {
-    for (const name of [look.imageGlyph, look.status?.glyph, look.marker?.glyph])
+    for (const name of [look.imageGlyph, look.status?.glyph, look.marker?.glyph, look.button?.glyph])
       this.noteIcon(name ?? null);
   }
 

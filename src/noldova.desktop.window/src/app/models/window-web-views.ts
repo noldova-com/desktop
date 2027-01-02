@@ -36,7 +36,7 @@ export class WindowWebViews implements IWindowWebViews {
   public async openAsync(pane: WebViewPane, profileKey: string, options?: IWebViewOpenOptions): Promise<IWebViewHandle> {
     const downloads = new WebViewDownloadRules(options?.downloads, options?.downloadsWait, options?.downloadsNeedPermit);
     const history = new WebViewHistoryRules(options?.sessionKey, options?.keepsFormText, options?.historyOf, options?.startsFresh,
-      options?.keepsClosedHistory, options?.startAddress);
+      options?.keepsClosedHistory, options?.startAddress, options?.startsMuted);
     const handle = await this.open(pane, profileKey, options?.name ?? null, downloads, history, options?.developerTools ?? false);
     if (this.isWithdrawn) {
       handle.withdraw();

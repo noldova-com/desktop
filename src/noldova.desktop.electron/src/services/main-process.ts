@@ -74,6 +74,7 @@ import { DeviceSettingFollower } from "./device-setting-follower.js";
 import { DeviceState } from "./device-state.js";
 import { FileOriginStorage } from "./file-origin-storage.js";
 import { GraphicsStarts } from "./graphics-starts.js";
+import { InputHold } from "./input-hold.js";
 import { InstallFolderMove } from "./install-folder-move.js";
 import { IpcRouter } from "./ipc-router.js";
 import { KeepAwakeController } from "./keep-awake-controller.js";
@@ -199,11 +200,13 @@ export class MainProcess {
     this.placement = new WindowPlacement(createWindowState, this.startup, this.device, t => log.write(t));
     this.list = new WindowList(options.createDeviceFile(options.deviceFolder, Resources.formatInstanceFile(Resources.windowListFile, settings.isElevated)), t => log.write(t),
       settings.isManyWindows);
+    const inputHold = new InputHold(this.windows);
     this.quits = new QuitControl({
       startup: this.startup,
       runtime: this.runtime,
       phase: this.phase,
       windows: this.windows,
+      inputHold,
       dialog: electron.dialog,
       keepsRunningWithoutWindows: () => this.keepsRunningWithoutWindows(),
       findPromptAsync: () => this.findPromptAsync(),
@@ -287,6 +290,7 @@ export class MainProcess {
       log: t => log.write(t)
     });
     this.router = new IpcRouter(electron.ipcMain, this.windows, {
+      inputHold,
       appearance: this.appearance,
       spelling: options.spelling,
       trayHosts: this.trays.hosts,

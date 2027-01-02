@@ -353,7 +353,12 @@ export class Resources {
     "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES (?, ?, ?, ?) ON CONFLICT (scope_name, scope_id) DO UPDATE SET parent_name = excluded.parent_name, parent_id = excluded.parent_id";
   public static readonly removeScopeParentStatement: string = "DELETE FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
   public static readonly readAllScopeParentsStatement: string = "SELECT scope_name, scope_id, parent_name, parent_id FROM setting_scopes";
-  public static readonly readAllSettingValuesStatement: string = "SELECT name, scope_name, scope_id, device, value FROM setting_values";
+  public static readonly settingMarkScope: string = "desktop.mark";
+  public static readonly readAllSettingValuesStatement: string = `SELECT name, scope_name, scope_id, device, value FROM setting_values WHERE scope_name <> '${Resources.settingMarkScope}'`;
+  public static readonly markSettingStatement: string =
+    `INSERT INTO setting_values (name, scope_name, scope_id, device, value) SELECT ?, '${Resources.settingMarkScope}', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM json_each(?) AS same WHERE json_extract(same.value, '$[0]') IS (SELECT value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device = ?) AND json_extract(same.value, '$[1]') IS (SELECT value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device = ?)) ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value`;
+  public static readonly readSavedSettingStatement: string =
+    `SELECT name, scope_name, value FROM setting_values WHERE name IN (?, ?) AND scope_name IN ('', '${Resources.settingMarkScope}') AND scope_id = '' AND device = ?`;
   public static readonly settingsFromArgument: string = "--settings-from";
   public static readonly removeScopeValuesStatement: string = "DELETE FROM setting_values WHERE scope_name = ? AND scope_id = ?";
   public static readonly deviceColumn: string = "device";

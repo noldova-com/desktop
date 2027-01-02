@@ -44,12 +44,12 @@ describe("WindowWebViews", () => {
   it("opens a web view in the pane with the profile, the name the module gives its pages or none, and its choice for downloads or their refusal, what it does with the history or nothing, and developer tools only when asked for, and hands it back", async () => {
     const webViews = views();
     const handle: IWebViewHandle = await webViews.openAsync(list, "workspace-1");
-    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask, downloadsWait: true, downloadsNeedPermit: true, sessionKey: "tab-1", keepsFormText: true, historyOf: "7", startsFresh: true, keepsClosedHistory: true, startAddress: "https://example.com/" });
+    await webViews.openAsync(list, "workspace-2", { name: "Notes' browser", downloads: WebViewDownloads.Ask, downloadsWait: true, downloadsNeedPermit: true, sessionKey: "tab-1", keepsFormText: true, historyOf: "7", startsFresh: true, keepsClosedHistory: true, startAddress: "https://example.com/", startsMuted: true });
     await webViews.openAsync(list, "workspace-3", {});
     await webViews.openAsync(list, "workspace-4", { developerTools: true });
 
-    expect(opens).toEqual(["notes.list workspace-1 null Refuse/false/false /false//false/false/", "notes.list workspace-2 Notes' browser Ask/true/true tab-1/true/7/true/true/https://example.com/",
-      "notes.list workspace-3 null Refuse/false/false /false//false/false/", "notes.list workspace-4 null Refuse/false/false /false//false/false/ with developer tools"]);
+    expect(opens).toEqual(["notes.list workspace-1 null Refuse/false/false /false//false/false//false", "notes.list workspace-2 Notes' browser Ask/true/true tab-1/true/7/true/true/https://example.com//true",
+      "notes.list workspace-3 null Refuse/false/false /false//false/false//false", "notes.list workspace-4 null Refuse/false/false /false//false/false//false with developer tools"]);
     expect(handle).toBe(opened[0]);
   });
 

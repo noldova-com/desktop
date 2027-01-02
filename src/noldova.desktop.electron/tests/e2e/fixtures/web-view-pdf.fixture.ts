@@ -20,6 +20,7 @@ export class WebViewPdfFixture {
   public static readonly VIEWER: string = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
   private static readonly PAGE: string = "/plain";
   private static readonly DOWNLOADS: string = "saved";
+  private static readonly WIDTH: string = "700px";
   private static readonly HEIGHT: string = "400px";
   private static readonly FIND: string = `const find = (root, isWanted) => [...root.querySelectorAll("*")].reduce((found, t) => found ?? (isWanted(t) ? t : t.shadowRoot ? find(t.shadowRoot, isWanted) : null), null);
     const toolbar = find(document, t => t.localName === "viewer-toolbar");`;
@@ -221,10 +222,11 @@ export class WebViewPdfFixture {
   }
 
   private async showToolbarAsync(): Promise<void> {
-    await this.mainProcess.window.locator("[data-fixture-content=pages-content]").evaluate((place, height) => {
+    await this.mainProcess.window.locator("[data-fixture-content=pages-content]").evaluate((place, [width, height]) => {
+      place.style.setProperty("width", width);
       place.style.setProperty("height", height);
-    }, WebViewPdfFixture.HEIGHT);
-    await expect.poll(() => this.pages.readAsync("`${innerHeight}px`")).toBe(WebViewPdfFixture.HEIGHT);
+    }, [WebViewPdfFixture.WIDTH, WebViewPdfFixture.HEIGHT] as const);
+    await expect.poll(() => this.pages.readAsync("[`${innerWidth}px`, `${innerHeight}px`]")).toEqual([WebViewPdfFixture.WIDTH, WebViewPdfFixture.HEIGHT]);
   }
 
   private async findButtonAsync(id: string): Promise<readonly number[]> {

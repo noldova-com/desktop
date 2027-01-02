@@ -82,6 +82,7 @@ export class WebViewEvent {
       [Resources.idField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.schemeField, WebViewEvent.TEXT], [Resources.appField, WebViewEvent.TEXT]
     ]),
     [WebViewEventKind.AppLinkSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.SoundChanged]: new Map([[Resources.isPlayingField, WebViewEvent.FLAG], [Resources.isMutedField, WebViewEvent.FLAG]]),
     [WebViewEventKind.PermissionUsed]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),
     [WebViewEventKind.DevicesEnded]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),
     [WebViewEventKind.FilesGiven]: new Map([[Resources.originField, WebViewEvent.TEXT]]),

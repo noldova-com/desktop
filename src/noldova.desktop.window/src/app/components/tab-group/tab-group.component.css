@@ -613,6 +613,19 @@
   overflow: hidden;
 }
 
+.nol-tab-group-list-folded .nol-tab-group-strip > nol-tab {
+  position: relative;
+}
+
+.nol-tab-group-list-folded .nol-tab-group-strip > nol-tab::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: calc((var(--nol-tab-pill) - var(--nol-icon)) / 2);
+}
+
 .nol-tab-group-list-across,
 .nol-tab-group-list-across :is(.nol-tab-group-strip, .nol-tab-group-list-actions) {
   flex-direction: row;

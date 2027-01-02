@@ -553,6 +553,9 @@ describe("WindowComponent", () => {
 
     bridge.requestUpdateSave("request");
     await vi.waitFor(() => expect(bridge.updateSaveAnswers).toEqual(["request:"]));
+    vi.spyOn(TestBed.inject(ClosingService), "saveHereToTurnOffAsync").mockImplementation(t => Promise.resolve([...t].map(u => new SaveFailure(u, "Why?", false))));
+    bridge.requestUpdateSave("modules", ["notes", "tasks"]);
+    await vi.waitFor(() => expect(bridge.updateSaveAnswers).toEqual(["request:", "modules:{\"title\":\"notes\",\"text\":\"Why?\",\"isKept\":false,\"isSaving\":false}|{\"title\":\"tasks\",\"text\":\"Why?\",\"isKept\":false,\"isSaving\":false}"]));
     fixture.destroy();
 
     expect(bridge.updateSaveListenerCount).toBe(0);
