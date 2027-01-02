@@ -6052,6 +6052,24 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  @TestData(0, 1)
+  @TestData(1, 0)
+  public async hearsFromTheViewsOwnWindowAloneThatItsTabIsSelected(otherWindow: number, renewals: number): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async fake => {
+      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Autoplay"] }) }, "linux", fake);
+      const window = MainProcessStartFixture.firstWindow(electron);
+      const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+      await electron.ipcMain.invoke("desktop:webViewPermissionSet", trusted, "browser", "workspace-1", { origin: "https://example.com", permission: "Autoplay", setting: "Allow" });
+      await WebViewHostTests.openAsync(electron);
+
+      electron.ipcMain.send("desktop:webViewSelected", MainProcessStartFixture.trustedEvent("linux", window.id + otherWindow), "browser", "1", true);
+      void electron.ipcMain.invoke("desktop:webViewNavigate", trusted, "browser", "1", "https://example.com/", false, true, false, false, undefined, undefined, true);
+
+      Assert.areEqual(renewals, window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("Renew")).length);
+    });
+  }
+
+  @TestMethod
   public async answersWhatAMoveWouldLoseOnlyToATrustedPage(): Promise<void> {
     const [electron] = await WebViewHostTests.startAsync();
     await WebViewHostTests.openAsync(electron);
