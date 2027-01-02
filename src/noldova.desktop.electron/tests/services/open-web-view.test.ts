@@ -5323,11 +5323,11 @@ export class OpenWebViewTests {
     const asked = open.judgeRequestAsync(viewer);
     await OpenWebViewTests.drainAsync();
     if (when.startsWith("asked before")) {
-      contents.emit("did-finish-load");
+      contents.emit("did-frame-finish-load", {}, true, 1, 1);
       contents.staysOnPage = true;
     }
     if (when.startsWith("shown")) {
-      contents.emit("did-finish-load");
+      contents.emit("did-frame-finish-load", {}, true, 1, 1);
       contents.staysOnPage = true;
       open.isShown = true;
     }
@@ -5441,6 +5441,108 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("before", "finished", "|false")
+  @TestData("after", "finished", "false,true|false,true,false")
+  @TestData("after", "failed", "false,true|false,true,false")
+  @TestData("after", "without a page", "false,true|false,true,false")
+  @TestData("after", "a download", "false,true|false,true,false")
+  @TestData("after", "aborted", "false,true|false,true,false")
+  @TestData("after", "refused", "false,true|false,true,false")
+  @TestData("after", "gone before its request", "false,true|false,true,false")
+  @TestData("after", "stopped", "false,true|false,true,false")
+  public async countsAFrameThatLoadsBesideAWaitingPdfUntilItsLoadEnds(order: string, ending: string, expected: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    const frame = new FakeWebViewFrame(3, "https://example.com", new FakeWebViewFrame(1, "https://example.com"));
+    const request: IWebViewRequest = { id: 5, url: "https://example.com/frame", resourceType: "subFrame", frame };
+    contents.frames = [1, 2, 3];
+    contents.loading = true;
+    contents.staysOnPage = true;
+    contents.emit("did-start-loading");
+    const before = harness.describe().length;
+    const readLoading = (): string => [...harness.describe().slice(before).matchAll(/"isLoading":(true|false)/gu)].map(t => t[1]).join();
+    const startAsync = async (): Promise<void> => {
+      contents.emit("did-start-navigation", { url: request.url, isMainFrame: false, isSameDocument: false, frame, initiator: null });
+      if (ending !== "gone before its request")
+        await open.judgeRequestAsync(request);
+    };
+
+    if (order === "before")
+      await startAsync();
+    const asked = open.judgeRequestAsync(viewer);
+    await OpenWebViewTests.drainAsync();
+    if (order === "after")
+      await startAsync();
+    await OpenWebViewTests.drainAsync();
+    const during = [readLoading(), await open.sleepAsync(() => true)];
+    switch (ending) {
+      case "finished":
+        contents.emit("did-frame-finish-load", {}, false, FakeWebViewContents.PROCESS, 3);
+        break;
+      case "failed":
+        contents.emit("did-fail-load", {}, -324, "ERR_EMPTY_RESPONSE", request.url, false, FakeWebViewContents.PROCESS, 3);
+        break;
+      case "without a page":
+        await open.judgeResponseAsync({ ...request, statusCode: 204 });
+        break;
+      case "a download":
+        await open.judgeResponseAsync({ ...request, statusCode: 200 });
+        open.noteRequestEnd(request.id, false);
+        open.noteDownload(request.url);
+        break;
+      case "aborted":
+        open.noteRequestEnd(request.id, true);
+        break;
+      case "refused":
+        contents.navigateFrame("https://refused.example/", false, frame);
+        break;
+      case "gone before its request":
+        contents.frames = [1, 2];
+        open.noteRequestEnd(6, true);
+        break;
+      case "stopped":
+        contents.emit("did-stop-loading");
+        break;
+    }
+    await OpenWebViewTests.drainAsync();
+    const after = [readLoading(), await open.sleepAsync(() => true)];
+    open.isShown = true;
+    const { cancel } = await asked;
+
+    Assert.areEqual(expected, [during[0], after[0]].join("|"));
+    Assert.areEqual("NoPage,Question", [during[1], after[1]].join(","));
+    Assert.isFalse(cancel);
+  }
+
+  @TestMethod
+  public async keepsAFrameThatLoadsBesideAWaitingPdfPendingWhileAnotherFrameFinishes(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    const page = new FakeWebViewFrame(1, "https://example.com");
+    contents.frames = [1, 2, 3, 4];
+    contents.loading = true;
+    contents.staysOnPage = true;
+    contents.emit("did-start-loading");
+    const asked = open.judgeRequestAsync(viewer);
+    await OpenWebViewTests.drainAsync();
+    for (const number of [3, 4])
+      contents.emit("did-start-navigation", { url: "https://example.com/frame", isMainFrame: false, isSameDocument: false, frame: new FakeWebViewFrame(number, "https://example.com", page), initiator: null });
+
+    contents.emit("did-frame-finish-load", {}, false, FakeWebViewContents.PROCESS, 3);
+    await OpenWebViewTests.drainAsync();
+    const first = await open.sleepAsync(() => true);
+    contents.emit("did-frame-finish-load", {}, false, FakeWebViewContents.PROCESS, 4);
+    await OpenWebViewTests.drainAsync();
+    const second = await open.sleepAsync(() => true);
+    open.isShown = true;
+    await asked;
+
+    Assert.areEqual("NoPage,Question", [first, second].join(","));
+  }
+
+  @TestMethod
   public async leavesTheLoadOfAPageWhereNoPdfWaitsToItsOwnEnd(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync();
     const { contents } = harness;
@@ -5450,7 +5552,7 @@ export class OpenWebViewTests {
     const scripts = contents.isolated.length;
     const before = harness.describe().length;
 
-    contents.emit("did-finish-load");
+    contents.emit("did-frame-finish-load", {}, true, 1, 1);
     await OpenWebViewTests.drainAsync();
 
     Assert.areEqual(scripts, contents.isolated.length);

@@ -1917,9 +1917,11 @@ The person scrolls, zooms, searches, selects and copies in it.
   A PDF can open the print dialog by itself or by a button of its own, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
 - A PDF in a view the person controls gets its viewer only once the view is shown.
   In a tab behind another it waits, as the page itself, in a frame or in an embed, and opens once the person goes to the tab, so a PDF there that prints itself opens its dialog in front of the person and not over another page.
-  The page around it loads as any other, and `State` says that it has loaded while only the PDF waits.
+  The page around it loads as any other, and `State` says that it has loaded while only PDFs wait: another frame that loads still counts, also for [sleep](#a-sleeping-view).
   The title of a PDF that is the page itself is its address until its viewer opens and names it.
-  The wait ends without a viewer once an agent takes the view, the page leaves, or the view closes.
+  The wait ends without a viewer once an agent has the view, the page leaves, another page takes the view, or the view closes.
+  A view an agent asked for and didn't get keeps its PDF waiting, or opens it when the view shows.
+  Once the view is shown, `State` says that the page loads until the viewer has.
   A PDF that opened while its view was shown stays open when the person goes to another tab.
 - The viewer's download button follows the view's [download](#downloads) rules, also for a form the person filled in, which is saved with what they typed, and for a file attached to the PDF.
   The engine would save those two with a dialog of its own and then refuse to write, which leaves the chosen file empty, so the host turns them into a download.

@@ -6,7 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ServerResponse } from "node:http";
+
 import type { JSHandle, Locator } from "@playwright/test";
+import type { OnErrorOccurredListenerDetails } from "electron";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -23,6 +26,12 @@ const unprotected = /This system protects no secrets, so no web view's session i
 const front = "document/pages.page/keeping";
 const behind = "document/pages.page/behind";
 const framing = (tag: string): string => `<!doctype html><title>Around</title><${tag} src="${PdfDocument.PATH}" style="width:400px;height:300px"></${tag}>`;
+const addition = (id: string, address: string): string => `{
+  const frame = document.createElement("iframe");
+  frame.id = ${JSON.stringify(id)};
+  frame.src = ${JSON.stringify(address)};
+  document.body.append(frame);
+}`;
 const grabbing = `<!doctype html><title>Behind</title><input id="field" autofocus><script>
   globalThis.grabs = 0;
   const grab = () => { focus(); document.getElementById("field").focus(); grabs++; };
@@ -37,14 +46,18 @@ const asking = `<!doctype html><title>Asking</title><script>
 class BehindPage {
   private readonly mainProcess: MainProcessFixture;
   private readonly events: JSHandle<unknown[]>;
+  private readonly ended: JSHandle<string[]>;
+  private readonly held: readonly ServerResponse[];
   public readonly sessions: WebViewSessionsFixture;
   public readonly asked: readonly string[];
   public readonly content: Locator;
   public readonly title: Locator;
 
-  private constructor(mainProcess: MainProcessFixture, sessions: WebViewSessionsFixture, asked: readonly string[], events: JSHandle<unknown[]>) {
+  private constructor(mainProcess: MainProcessFixture, sessions: WebViewSessionsFixture, asked: readonly string[], events: JSHandle<unknown[]>, ended: JSHandle<string[]>, held: readonly ServerResponse[]) {
     this.mainProcess = mainProcess;
     this.events = events;
+    this.ended = ended;
+    this.held = held;
     this.sessions = sessions;
     this.asked = asked;
     this.content = mainProcess.window.locator(`[data-tab-content="${behind}"]`);
@@ -53,11 +66,17 @@ class BehindPage {
 
   public static async startAsync(mainProcess: MainProcessFixture, html: string): Promise<BehindPage> {
     const asked: string[] = [];
+    const held: ServerResponse[] = [];
+    const ended = await BehindPage.watchEndsAsync(mainProcess);
     const sessions = await WebViewSessionsFixture.startAsync(mainProcess, (request, response) => {
       const pdf = PdfDocument.find(request.url);
       if (!Object.isNull(pdf)) {
         asked.push(PdfDocument.PATH);
         response.writeHead(200, { "Content-Type": "application/pdf" }).end(pdf);
+        return true;
+      }
+      if (request.url === "/slow") {
+        held.push(response);
         return true;
       }
       if (request.url?.split("?")[0] !== "/behind")
@@ -73,12 +92,34 @@ class BehindPage {
         globalThis.desktop?.onWebViewEvent(t => kept.push(t));
         return kept;
       });
-      return new BehindPage(mainProcess, sessions, asked, events);
+      return new BehindPage(mainProcess, sessions, asked, events, ended, held);
     }
     catch (error) {
       await sessions.stopAsync();
       throw error;
     }
+  }
+
+  private static watchEndsAsync(mainProcess: MainProcessFixture): Promise<JSHandle<string[]>> {
+    return mainProcess.application.evaluateHandle(({ session }) => {
+      const ended: string[] = [];
+      const known = new WeakSet<object>();
+      const openSession = session.fromPartition.bind(session);
+      session.fromPartition = (partition, options) => {
+        const profile = openSession(partition, options);
+        if (known.has(profile))
+          return profile;
+        known.add(profile);
+        const requests = profile.webRequest;
+        const onError = requests.onErrorOccurred.bind(requests);
+        Reflect.set(requests, "onErrorOccurred", (listener: (details: OnErrorOccurredListenerDetails) => void) => onError(details => {
+          listener(details);
+          ended.push(details.url);
+        }));
+        return profile;
+      };
+      return ended;
+    });
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
@@ -110,6 +151,29 @@ class BehindPage {
     const states = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t)).filter(t => t.readString("kind") === "State").map(t => t.readObject("details"));
     const last = states.filter(t => t.readString("address") === `${this.sessions.origin}${address}`).at(-1);
     return last?.readBoolean("isLoading") === false ? last.readString("title") : null;
+  }
+
+  public async readStatesAsync(): Promise<readonly boolean[]> {
+    const states = (await this.events.jsonValue()).map(t => JsonReader.fromValue(t)).filter(t => t.readString("kind") === "State").map(t => t.readObject("details"));
+    return states.filter(t => t.readString("address") === `${this.sessions.origin}/behind`).map(t => t.readBoolean("isLoading"));
+  }
+
+  public async countEndedViewersAsync(): Promise<number> {
+    return (await this.ended.jsonValue()).filter(t => t.startsWith(WebViewPdfFixture.VIEWER)).length;
+  }
+
+  public countFramesAsync(): Promise<number> {
+    return this.mainProcess.application.evaluate(({ webContents }, url) =>
+      webContents.getAllWebContents().find(t => t.getURL() === url)?.mainFrame.framesInSubtree.length ?? 0, `${this.sessions.origin}/behind`);
+  }
+
+  public isLoadingAsync(): Promise<boolean> {
+    return this.mainProcess.application.evaluate(({ webContents }, url) => webContents.getAllWebContents().find(t => t.getURL() === url)?.isLoading() === true, `${this.sessions.origin}/behind`);
+  }
+
+  public answerSlow(): void {
+    for (const response of this.held)
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Slow</title>");
   }
 
   public readPdfPagesAsync(): Promise<readonly unknown[]> {
@@ -240,4 +304,67 @@ test("a tab closes while its PDF waits to be shown, and the next one opens its P
   await page.openAsync(PdfDocument.PATH);
   await page.showAsync();
   await expect.poll(() => page.readPdfPagesAsync()).toEqual([2]);
+});
+
+test("a page with a PDF that waits behind another tab counts as loading while another frame of it loads, whichever came first", async ({ mainProcess }) => {
+  await using page = await BehindPage.startAsync(mainProcess, "<!doctype html><title>Around</title><body></body>");
+  await page.openAsync();
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+  await page.readAsync(addition("pdf", PdfDocument.PATH));
+  await expect.poll(() => page.countFramesAsync()).toBe(3);
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+
+  await page.readAsync(addition("slow", "/slow"));
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBeNull();
+  const before = (await page.readStatesAsync()).length;
+  await page.readAsync(addition("second", PdfDocument.LINK_PATH));
+  await expect.poll(() => page.countFramesAsync()).toBe(6);
+  await page.readAsync("new Promise(resolve => setTimeout(resolve))");
+  const during = (await page.readStatesAsync()).slice(before);
+  page.answerSlow();
+
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+  expect(during.filter(t => !t)).toEqual([]);
+  expect(await page.isLoadingAsync()).toBe(true);
+  await page.showAsync();
+  await expect.poll(() => page.readPdfPagesAsync()).toEqual([2, 2]);
+});
+
+for (const [way, code] of [["is removed", "document.getElementById(\"first\").remove()"], ["goes to another page", "void (document.getElementById(\"first\").src = \"/first\")"]] as const)
+  test(`one of two PDFs that wait behind another tab ${way}, and its viewer's request ends before the other opens once its tab is shown`, async ({ mainProcess }) => {
+    await using page = await BehindPage.startAsync(mainProcess, `<!doctype html><title>Around</title><iframe id="first" src="${PdfDocument.PATH}"></iframe><iframe id="second" src="${PdfDocument.LINK_PATH}"></iframe>`);
+    await page.openAsync();
+    await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+    await expect.poll(() => page.countFramesAsync()).toBe(5);
+    const before = await page.countEndedViewersAsync();
+
+    await page.readAsync(code);
+    await expect.poll(() => page.countEndedViewersAsync()).toBe(1);
+    const waiting = [await page.isLoadingAsync(), (await page.readPdfPagesAsync()).length];
+    await page.showAsync();
+
+    await expect.poll(() => page.readPdfPagesAsync()).toEqual([2]);
+    expect(before).toBe(0);
+    expect(waiting).toEqual([true, 0]);
+    expect(await page.countEndedViewersAsync()).toBe(1);
+  });
+
+test("the last PDF that waits behind another tab is removed, its viewer's request ends, and a later one there waits and opens", async ({ mainProcess }) => {
+  await using page = await BehindPage.startAsync(mainProcess, framing("iframe"));
+  await page.openAsync();
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+  await expect.poll(() => page.countFramesAsync()).toBe(3);
+
+  await page.readAsync("document.querySelector(\"iframe\").remove()");
+  await expect.poll(() => page.countEndedViewersAsync()).toBe(1);
+  await expect.poll(() => page.isLoadingAsync()).toBe(false);
+  await page.readAsync(addition("later", PdfDocument.PATH));
+  await expect.poll(() => page.isLoadingAsync()).toBe(true);
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+  const waiting = await page.readPdfPagesAsync();
+  await page.showAsync();
+
+  await expect.poll(() => page.readPdfPagesAsync()).toEqual([2]);
+  expect(waiting).toEqual([]);
+  expect(await page.countEndedViewersAsync()).toBe(1);
 });

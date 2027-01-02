@@ -12,5 +12,6 @@ export interface IWindowNavigation {
   readonly url: string;
   readonly isMainFrame: boolean;
   readonly isSameDocument: boolean;
+  readonly frame?: IWebViewFrame | null;
   readonly initiator?: IWebViewFrame | null;
 }
