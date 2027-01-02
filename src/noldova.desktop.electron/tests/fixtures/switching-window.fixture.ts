@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import type { IIpcEvent } from "../../src/interfaces/i-ipc-event.js";
 import type { FakeMainProcessWindow } from "./fake-main-process-window.fixture.js";
 
 export class SwitchingWindow {
@@ -15,6 +16,7 @@ export class SwitchingWindow {
   private heldBefore: boolean = false;
   private readTurn: number | null = null;
 
+  public readonly event: IIpcEvent;
   public page: string = String.empty;
   public isAsking: boolean = false;
   public isOff: boolean = false;
@@ -22,12 +24,9 @@ export class SwitchingWindow {
   public hasStarted: boolean = false;
   public isBehind: boolean = false;
 
-  public constructor(window: FakeMainProcessWindow) {
+  public constructor(window: FakeMainProcessWindow, event: IIpcEvent) {
     this.window = window;
-  }
-
-  public get id(): number {
-    return this.window.id;
+    this.event = event;
   }
 
   public get steps(): readonly string[] {
