@@ -5516,6 +5516,48 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("before the download", "false,true", "NoPage")
+  @TestData("after the download", "false,true,false,true", "Question")
+  public async countsAFrameBesideAWaitingPdfThatShowsItsPageWhenItsAddressIsDownloadedToo(order: string, expected: string, duringDownload: string): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
+    const { contents, open } = harness;
+    const viewer = await OpenWebViewTests.answerPdfAsync(harness);
+    const frame = new FakeWebViewFrame(3, "https://example.com", new FakeWebViewFrame(1, "https://example.com"));
+    const request: IWebViewRequest = { id: 5, url: "https://example.com/report", resourceType: "subFrame", frame };
+    contents.frames = [1, 2, 3];
+    contents.loading = true;
+    contents.staysOnPage = true;
+    contents.emit("did-start-loading");
+    const before = harness.describe().length;
+    const asked = open.judgeRequestAsync(viewer);
+    await OpenWebViewTests.drainAsync();
+    contents.emit("did-start-navigation", { url: request.url, isMainFrame: false, isSameDocument: false, frame, initiator: null });
+    await open.judgeRequestAsync(request);
+    await open.judgeResponseAsync({ ...request, statusCode: 200 });
+    const showPage = (): void => {
+      contents.emit("did-frame-navigate", {}, request.url, 200, "OK", false, FakeWebViewContents.PROCESS, 3);
+    };
+
+    if (order === "before the download")
+      showPage();
+    open.noteDownload(request.url);
+    await OpenWebViewTests.drainAsync();
+    const during = await open.sleepAsync(() => true);
+    if (order === "after the download")
+      showPage();
+    await OpenWebViewTests.drainAsync();
+    const states = [...harness.describe().slice(before).matchAll(/"isLoading":(true|false)/gu)].map(t => t[1]).join();
+    const shown = await open.sleepAsync(() => true);
+    contents.emit("did-frame-finish-load", {}, false, FakeWebViewContents.PROCESS, 3);
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(expected, states);
+    Assert.areEqual(`${duringDownload},NoPage,Question`, [during, shown, await open.sleepAsync(() => true)].join(","));
+    open.isShown = true;
+    Assert.isFalse((await asked).cancel);
+  }
+
+  @TestMethod
   public async keepsAFrameThatLoadsBesideAWaitingPdfPendingWhileAnotherFrameFinishes(): Promise<void> {
     const harness = await OpenWebViewTests.showAsync(OpenWebViewTests.DECLARATION, true);
     const { contents, open } = harness;

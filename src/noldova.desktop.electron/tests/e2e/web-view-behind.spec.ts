@@ -79,6 +79,15 @@ class BehindPage {
         held.push(response);
         return true;
       }
+      if (request.url === "/report") {
+        const isFirst = !asked.includes(request.url);
+        asked.push(request.url);
+        if (isFirst)
+          response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end("<!doctype html><title>Report</title><img src=\"/slow\">");
+        else
+          response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=report.bin" }).end("report");
+        return true;
+      }
       if (request.url?.split("?")[0] !== "/behind")
         return false;
       asked.push(request.url);
@@ -169,6 +178,10 @@ class BehindPage {
 
   public isLoadingAsync(): Promise<boolean> {
     return this.mainProcess.application.evaluate(({ webContents }, url) => webContents.getAllWebContents().find(t => t.getURL() === url)?.isLoading() === true, `${this.sessions.origin}/behind`);
+  }
+
+  public async waitForSlowAsync(): Promise<void> {
+    await expect.poll(() => this.held.length).toBe(1);
   }
 
   public answerSlow(): void {
@@ -312,6 +325,7 @@ test("a page with a PDF that waits behind another tab counts as loading while an
   await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
 
   await page.readAsync(addition("slow", "/slow"));
+  await page.waitForSlowAsync();
   await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBeNull();
   const before = (await page.readStatesAsync()).length;
   await page.readAsync(addition("second", PdfDocument.LINK_PATH));
@@ -325,6 +339,30 @@ test("a page with a PDF that waits behind another tab counts as loading while an
   expect(await page.isLoadingAsync()).toBe(true);
   await page.showAsync();
   await expect.poll(() => page.readPdfPagesAsync()).toEqual([2, 2]);
+});
+
+test("a page with a PDF that waits behind another tab counts as loading while a frame of it loads whose address another frame downloads", async ({ mainProcess }) => {
+  await using page = await BehindPage.startAsync(mainProcess, "<!doctype html><title>Around</title><body></body>");
+  await page.openAsync();
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+  await page.readAsync(addition("pdf", PdfDocument.PATH));
+  await expect.poll(() => page.countFramesAsync()).toBe(3);
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+
+  await page.readAsync(addition("report", "/report"));
+  await page.waitForSlowAsync();
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBeNull();
+  const before = (await page.readStatesAsync()).length;
+  await page.readAsync(addition("copy", "/report"));
+  await expect.poll(() => page.readRefusedAsync()).toContain(`download ${page.sessions.origin}`);
+  await page.readAsync("new Promise(resolve => setTimeout(resolve))");
+  const during = (await page.readStatesAsync()).slice(before);
+  page.answerSlow();
+
+  await expect.poll(() => page.readLoadedTitleAsync("/behind")).toBe("Around");
+  expect(during.filter(t => !t)).toEqual([]);
+  await page.showAsync();
+  await expect.poll(() => page.readPdfPagesAsync()).toEqual([2]);
 });
 
 for (const [way, code] of [["is removed", "document.getElementById(\"first\").remove()"], ["goes to another page", "void (document.getElementById(\"first\").src = \"/first\")"]] as const)

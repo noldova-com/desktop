@@ -10,19 +10,32 @@ import "@noldova/context.core";
 
 import type { IWebViewFrame } from "../interfaces/i-web-view-frame.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
+import { WebViewFrameLoad } from "../models/web-view-frame-load.js";
 import { Resources } from "../resources.js";
 
 export class WebViewFrameLoads {
-  private readonly loads: Map<number, IWebViewRequest | null> = new Map();
+  private readonly loads: Map<number, WebViewFrameLoad> = new Map();
 
   public start(frame: IWebViewFrame): void {
-    this.loads.set(frame.frameTreeNodeId, null);
+    this.loads.set(frame.frameTreeNodeId, new WebViewFrameLoad());
   }
 
   public noteRequest(request: IWebViewRequest): void {
     const frame = request.frame?.frameTreeNodeId;
-    if (Resources.documentResources.includes(request.resourceType) && !Object.isUndefined(frame) && this.loads.has(frame))
-      this.loads.set(frame, request);
+    if (Resources.documentResources.includes(request.resourceType) && !Object.isUndefined(frame))
+      this.loads.get(frame)?.ask(request);
+  }
+
+  public noteDocument(frame: number | null): void {
+    if (!Object.isNull(frame))
+      this.loads.get(frame)?.noteDocument();
+  }
+
+  public noteDownload(url: string): boolean {
+    const downloads = [...this.loads.values()].filter(t => t.mayDownload(url));
+    for (const load of downloads)
+      load.noteDownload();
+    return downloads.length > 0;
   }
 
   public end(frame: number | null | undefined): boolean {
@@ -30,11 +43,10 @@ export class WebViewFrameLoads {
   }
 
   public endRequest(request: number, frames: readonly number[]): boolean {
-    return this.endWhere((t, frame) => t?.id === request || !frames.includes(frame));
-  }
-
-  public endDownload(url: string): boolean {
-    return this.endWhere(t => t?.url === url);
+    const ended = [...this.loads].filter(([frame, load]) => load.isOf(request) || !frames.includes(frame));
+    for (const [frame] of ended)
+      this.loads.delete(frame);
+    return ended.length > 0;
   }
 
   public clear(): void {
@@ -42,13 +54,6 @@ export class WebViewFrameLoads {
   }
 
   public isLoading(frames: readonly number[]): boolean {
-    return frames.some(t => this.loads.has(t));
-  }
-
-  private endWhere(isOver: (request: IWebViewRequest | null, frame: number) => boolean): boolean {
-    const ended = [...this.loads].filter(([frame, request]) => isOver(request, frame));
-    for (const [frame] of ended)
-      this.loads.delete(frame);
-    return ended.length > 0;
+    return frames.some(t => this.loads.get(t)?.isLoading === true);
   }
 }

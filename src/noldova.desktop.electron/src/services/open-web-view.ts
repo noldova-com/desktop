@@ -1744,6 +1744,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.frameCommits.end(frame);
   }
 
+  private noteFrameDocument(guest: IWebViewContents, processId: number, routingId: number): void {
+    if (!this.isBound(guest))
+      return;
+    this.frameLoads.noteDocument(guest.readFrameId(processId, routingId));
+    if (this.pdfViewer.isWaiting && this.isLoading(guest))
+      this.reportState();
+  }
+
   private endFrameLoad(guest: IWebViewContents, processId: number, routingId: number): void {
     if (this.isBound(guest))
       this.frameLoads.end(guest.readFrameId(processId, routingId));
@@ -1841,7 +1849,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public noteDownload(url: string): void {
-    this.followFrameLoads(this.guest, this.frameLoads.endDownload(url));
+    this.followFrameLoads(this.guest, this.frameLoads.noteDownload(url));
     const page = this.commit.findLoad(url);
     const frames = this.frameCommits.findFrames(url);
     if (frames.length + Number(!Object.isNull(page)) !== 1)
@@ -2327,8 +2335,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     guest.on(Resources.didFrameNavigateEvent, (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
       if (this.isBound(guest))
         this.link.noteDocument(isMainFrame);
-      if (!isMainFrame)
+      if (!isMainFrame) {
         this.endFrameCommit(guest, processId, routingId);
+        this.noteFrameDocument(guest, processId, routingId);
+      }
       if (!this.isBound(guest))
         return;
       this.menu.noteNavigation(processId, routingId);

@@ -43,13 +43,31 @@ export class WebViewFrameLoadsTests {
     this.start(1, 2, 3);
     this.ask(10, 2, "subFrame", "/a");
 
-    const answers = [this.loads.end(null), this.loads.end(9), this.loads.end(1), this.loads.end(1), this.loads.endDownload("https://example.com/b"), this.loads.endDownload("https://example.com/a")];
+    const answers = [this.loads.end(null), this.loads.end(9), this.loads.end(1), this.loads.end(1), this.loads.noteDownload("https://example.com/b"), this.loads.noteDownload("https://example.com/a")];
     const before = this.loads.isLoading([1, 2, 3]);
     const gone = this.loads.isLoading([1, 2]);
     const isOver = this.loads.endRequest(99, [1, 2]);
 
     Assert.areEqual("false,false,true,false,false,true", answers.join(","));
     Assert.areEqual("true,false,true,false", [before, gone, isOver, this.loads.isLoading([1, 2, 3])].join(","));
+  }
+
+  @TestMethod
+  public endsEveryLoadOfADownloadsAddressWithoutItsPageAndCountsOneAgainOnceItsPageComes(): void {
+    this.start(1, 2, 3, 4);
+    for (const [index, path] of ["/a", "/a", "/a", "/b"].entries())
+      this.ask(10 + index, index + 1, "subFrame", path);
+    const describe = (): string => [1, 2, 3, 4].map(t => this.loads.isLoading([t])).join(",");
+
+    this.loads.noteDocument(1);
+    this.loads.noteDocument(null);
+    const isEnded = this.loads.noteDownload("https://example.com/a");
+    const during = describe();
+    const isEndedAgain = this.loads.noteDownload("https://example.com/a");
+    this.loads.noteDocument(3);
+
+    Assert.areEqual("true,false", [isEnded, isEndedAgain].join(","));
+    Assert.areEqual("true,false,false,true|true,false,true,true", [during, describe()].join("|"));
   }
 
   @TestMethod
