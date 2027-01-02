@@ -605,7 +605,8 @@ export interface IDocumentOptions {
   /**
    * A button the tab shows before its close button, such as a speaker that
    * mutes the page. Left out, an open document keeps its button, and one that
-   * isn't open has none. The window doesn't keep it for the next start.
+   * isn't open has none. The window doesn't keep it for the next start. A
+   * folded panel of tabs, which shows their images alone, shows no button.
    */
   readonly button?: IDocumentButton;
 
