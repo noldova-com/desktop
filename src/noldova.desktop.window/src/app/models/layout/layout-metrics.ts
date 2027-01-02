@@ -51,6 +51,6 @@ export class LayoutMetrics {
       read(Resources.dockStripLook), read(Resources.documentMinimumLook),
       { [SplitAxis.Horizontal]: read(minimums[SplitAxis.Horizontal]), [SplitAxis.Vertical]: read(minimums[SplitAxis.Vertical]) },
       { [DockSide.Left]: read(sizes[DockSide.Left]), [DockSide.Right]: read(sizes[DockSide.Right]), [DockSide.Bottom]: read(sizes[DockSide.Bottom]) },
-      String.isNullOrWhiteSpace(row) ? 0 : Resources.sharedWindowRowRem - lengthOf(row));
+      String.isNullOrWhitespace(row) ? 0 : Resources.sharedWindowRowRem - lengthOf(row));
   }
 }
