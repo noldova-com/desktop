@@ -111,6 +111,7 @@ test.describe("a tab that moves to another window", () => {
   test("takes no click and no key in its page while a move is decided, and the first of each once it stays", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await sessions.showTwoPagesAsync();
+    await sessions.waitForFirstPaintAsync();
     const second = await openSecondAsync(mainProcess);
     const place = await sessions.runAsync<IPoint>("(() => { const box = document.getElementById('note').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()");
     const box = await window.locator("webview").first().boundingBox() ?? { x: 0, y: 0 };

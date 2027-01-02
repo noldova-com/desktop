@@ -85,7 +85,7 @@ export class WebViewFormsFixture {
   }
 
   public async pressAsync(element: string): Promise<void> {
-    await expect.poll(() => this.sessions.runAsync("performance.getEntriesByName('first-paint').length > 0"), "The engine drops a press before the page's first paint.").toBe(true);
+    await this.sessions.waitForFirstPaintAsync();
     const [x, y] = await this.sessions.runAsync<readonly [number, number]>(
       `(() => { const box = ${element}.getBoundingClientRect(); return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]; })()`);
     expect(await new ViewPressFixture(this.mainProcess).pressAsync(null, x, y, "left")).toBe(true);
