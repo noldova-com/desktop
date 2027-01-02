@@ -5343,6 +5343,23 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async leavesTheLoadOfAPageWhereNoPdfWaitsToItsOwnEnd(): Promise<void> {
+    const harness = await OpenWebViewTests.showAsync();
+    const { contents } = harness;
+    contents.loading = true;
+    contents.emit("did-start-loading");
+    await OpenWebViewTests.drainAsync();
+    const scripts = contents.isolated.length;
+    const before = harness.describe().length;
+
+    contents.emit("did-finish-load");
+    await OpenWebViewTests.drainAsync();
+
+    Assert.areEqual(scripts, contents.isolated.length);
+    Assert.areEqual(before, harness.describe().length);
+  }
+
+  @TestMethod
   public async letsTheRefusedPageItLetThroughLoadOnceInItsFrameButNeverByARedirectOrBeforeItsNavigation(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     harness.open.setAllowedOrigins(["https://example.com"]);
