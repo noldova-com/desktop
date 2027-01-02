@@ -19,6 +19,7 @@ import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-po
 import { Resources } from "../../src/resources.js";
 import { WebViewFiltering } from "../../src/services/web-view-filtering.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
+import { WebViewMute } from "../../src/services/web-view-mute.js";
 import { WebViewPopUp } from "../../src/services/web-view-pop-up.js";
 import { WebViewPopUpFilter } from "../../src/services/web-view-pop-up-filter.js";
 import { WebViewPrintGuard } from "../../src/services/web-view-print-guard.js";
@@ -80,7 +81,7 @@ class PopUpHarness {
         this.answers.push(answer);
       }, "linux", new WebViewPrivacyGuard("4's pop-up", () => this.privacy, waitAsync, log), new WebViewPrintGuard("4's pop-up", "key-4", waitAsync, log, true),
       new WebViewPopUpFilter(this.contents, new WebViewFiltering("4", new WebViewFilterDeclaration(true, true, true), this.caller, log, true), () => true, waitAsync, true),
-      new WebViewSiteUse(true, t => this.uses.push(t), new WebViewSound(this.usedHosts)), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
+      new WebViewSiteUse(true, t => this.uses.push(t), new WebViewSound(this.usedHosts, new WebViewMute())), () => this.filterScript, t => this.addresses.push(t), t => this.refusals.push(t), () => {
         this.closings += 1;
       }, log, new WebViewSmallVideo("pop-up 21", this.smallWindow, waitAsync, () => false, () => undefined, log), new WebViewSecurityKey("4", true, () => false, () => undefined, waitAsync, () => 0, log), this.offersLocal,
       () => undefined, t => this.presses.push(t.key));

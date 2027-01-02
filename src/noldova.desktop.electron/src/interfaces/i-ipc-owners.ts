@@ -14,6 +14,7 @@ import type { ClipboardCopier } from "../services/clipboard-copier.js";
 import type { CommandInstaller } from "../services/command-installer.js";
 import type { FileDialogs } from "../services/file-dialogs.js";
 import type { FileOriginStorage } from "../services/file-origin-storage.js";
+import type { InputHold } from "../services/input-hold.js";
 import type { KeptTexts } from "../services/kept-texts.js";
 import type { LayoutKeeper } from "../services/layout-keeper.js";
 import type { MicrophoneControl } from "../services/microphone-control.js";
@@ -37,6 +38,7 @@ export interface IIpcOwners {
   readonly spelling: SpellChecker;
   readonly trayHosts: TrayHostWatcher;
   readonly notificationBlock: NotificationBlock;
+  readonly inputHold: InputHold;
   readonly controls: WindowControls;
   readonly textLog: WindowTextLog;
   readonly startup: RuntimeStartup;

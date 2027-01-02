@@ -16,6 +16,7 @@ export class ShellMethodsTests {
     Assert.areEqual("desktop.stop", ShellMethods.stop.text);
     Assert.areEqual("desktop.moveAside", ShellMethods.moveAside.text);
     Assert.areEqual("desktop.modules", ShellMethods.modules.text);
+    Assert.areEqual("desktop.switchesHandled", ShellMethods.switchesHandled.text);
     Assert.isTrue(ShellMethods.stop.isShell && ShellMethods.moveAside.isShell && ShellMethods.modules.isShell);
   }
 

@@ -1223,6 +1223,26 @@ export declare class FakeModuleSettings extends Fake<IModuleSettings> implements
   public readonly read: IModuleSettings["read"];
 
   /**
+   * Stands in for {@link IModuleSettings.readSaved}. Records each call, which
+   * {@link Fake.callsOf} reads, and returns the result of the callback
+   * configured with {@link Fake.answer}.
+   *
+   * @throws {UnansweredCallException} Synchronously, naming the member, while
+   * the test has given it no answer.
+   *
+   * @example
+   * ```ts
+   * import type { SavedSetting } from "@noldova/desktop.runtime";
+   * import type { FakeModuleSettings } from "@noldova/desktop.runtime/testing";
+   *
+   * export function answerReadSaved(fake: FakeModuleSettings, saved: SavedSetting): void {
+   *   fake.answer("readSaved", () => saved);
+   * }
+   * ```
+   */
+  public readonly readSaved: IModuleSettings["readSaved"];
+
+  /**
    * Stands in for {@link IModuleSettings.write}. Records each call, which
    * {@link Fake.callsOf} reads, and calls the answer that {@link Fake.answer}
    * gives; while unanswered, it only records the call.
@@ -1278,6 +1298,23 @@ export declare class FakeModuleSettings extends Fake<IModuleSettings> implements
    * ```
    */
   public readonly onChanged: IModuleSettings["onChanged"];
+
+  /**
+   * Stands in for {@link IModuleSettings.onSaved}. Records each listener, which
+   * {@link FakeModuleSettings.raiseSaved} calls and {@link Fake.activeCallsOf}
+   * lists; like the interface, it gives no way to remove it, and it takes no
+   * answer.
+   *
+   * @example
+   * ```ts
+   * import type { FakeModuleSettings } from "@noldova/desktop.runtime/testing";
+   *
+   * export function activeOnSaved(fake: FakeModuleSettings): number {
+   *   return fake.activeCallsOf("onSaved").length;
+   * }
+   * ```
+   */
+  public readonly onSaved: IModuleSettings["onSaved"];
 
   /**
    * Stands in for {@link IModuleSettings.onDeviceKnown}. Records each
@@ -1423,6 +1460,28 @@ export declare class FakeModuleSettings extends Fake<IModuleSettings> implements
    * ```
    */
   public raiseChanged(name: string, change: SettingChange): void;
+
+  /**
+   * Tells each listener of {@link IModuleSettings.onSaved} for the setting that
+   * a save ended. It changes no answer: give `readSaved` its new value with
+   * {@link Fake.answer} first.
+   *
+   * It calls the listeners as {@link FakeModuleSettings.raiseChanged} does.
+   *
+   * @param name The setting's name.
+   *
+   * @example
+   * ```ts
+   * import { SavedSetting } from "@noldova/desktop.runtime";
+   * import type { FakeModuleSettings } from "@noldova/desktop.runtime/testing";
+   *
+   * export function save(settings: FakeModuleSettings, value: string, mark: string): void {
+   *   settings.answer("readSaved", () => new SavedSetting(value, mark, false));
+   *   settings.raiseSaved("terminal.theme");
+   * }
+   * ```
+   */
+  public raiseSaved(name: string): void;
 }
 
 /**

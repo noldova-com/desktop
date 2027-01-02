@@ -28,8 +28,17 @@ export interface IPreloadBridge {
   keepTexts(texts: unknown, isComplete: boolean, drafts: readonly string[]): Promise<boolean>;
   readKeptTexts(moduleId: string): Promise<unknown>;
   forgetKeptText(moduleId: string, key: string): Promise<boolean>;
-  onUpdateSaveRequest(listener: (requestId: string) => void): () => void;
-  answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean>;
+  onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void;
+  answerUpdateSave(requestId: string, problems: readonly unknown[]): Promise<boolean>;
+  takeSwitchTurn(): Promise<boolean>;
+  startTurnOff(moduleIds: readonly string[]): Promise<boolean>;
+  saveModules(): Promise<unknown>;
+  commitSwitch(): Promise<boolean>;
+  endSwitchTurn(isWritten: boolean): Promise<boolean>;
+  noteSwitchApplied(turn: number): void;
+  readInputHold(): Promise<unknown>;
+  noteLateText(): void;
+  showTurnOff(): void;
   readStartup(): Promise<unknown>;
   onStartup(listener: (state: unknown) => void): () => void;
   actOnStartup(action: string): Promise<boolean>;
@@ -72,7 +81,8 @@ export interface IPreloadBridge {
   takeBrowserLinks(moduleId: string): Promise<unknown>;
   onCommandWaiting(listener: () => void): () => void;
   onFileDialogOpened(listener: () => void): () => void;
-  onHoldInput(listener: (isHeld: boolean) => void): () => void;
+  onHoldInput(listener: (isHeld: boolean, moduleIds: unknown) => void): () => void;
+  onApplySwitch(listener: (turn: number) => void): () => void;
   onQuitQuestion(listener: (question: unknown) => void): () => void;
   onUpdateFailure(listener: (reason: unknown) => void): () => void;
   notifyQuitShown(): void;
@@ -116,6 +126,7 @@ export interface IPreloadBridge {
   setWebViewPermission(moduleId: string, profileKey: string, choice: unknown): Promise<boolean>;
   clearWebViewPermissions(moduleId: string, profileKey: string, origin: string | null): Promise<boolean>;
   answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean>;
+  muteWebView(moduleId: string, view: string, isMuted: boolean): Promise<boolean>;
   openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,

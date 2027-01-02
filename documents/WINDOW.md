@@ -298,6 +298,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The status's description and the marker's tooltip join the tab's accessible name, in that order, after its title.
   It may also have a tooltip of its own, for a short title whose place the person should still see: it shows even while the title fits, on the tab and on its row in the list of all tabs, and a screen reader reads it after the tab's name; it shows in place of a cut title's own tooltip, so it should say the title too; without one, the title is the tooltip, only while it is cut.
   It may be dimmed for a reason, such as "asleep" for a page that gave its memory back: its image, glyph and title are drawn at 60 %, its Close isn't, and the reason joins the tab's accessible name right after its title.
+  It may have a button before its Close, such as a speaker that mutes a page: a press runs a command of the module's for that tab, doesn't select the tab and starts no drag; what the button tells of the tab joins the tab's accessible name.
+  The module gives the command a row in the tab's menu too, by which the keyboard reaches it, and may keep the button's room while there is none, so nothing in the row moves when it comes or goes.
+  A folded panel of tabs, which shows their images alone, shows no button; the tab's accessible name keeps what the button tells.
   A layout that is restored brings no tab back dimmed.
   A working document's tab keeps Close at its end; a view's tab shows the spinner in Close's place.
 - A document may ask for the kit tab's work dot, `showsWorkDot` in its options, so its tabs show a 0.5rem dot before the title in place of the spinner and the waiting hand: pulsing in the ok colour while marked working, and still in the warning colour while marked waiting.
@@ -758,8 +761,29 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It deactivates, dependents first, the window parts of the modules that are no longer active, and activates, in module order, those of the modules that became active; every other part stays as it is, without `reconnectAsync`, and a part that failed for its own reasons is not tried again.
   It also reads the runtime's commands again, and tells each part it kept, through `onDependencyChanged`, that an optional dependency turned off right after that dependency's part deactivates, or, for one without a window part, once the parts that stop have deactivated, and which turned on once every part is active.
 - Before it deactivates a part, the window runs the part's save steps, as on closing; a failed save is reported, and the part deactivates all the same, since the runtime has already turned its module off.
-- When the person turns a module off in the window, from its checkbox, Settings or a reset, the window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
-  When one fails, it writes nothing and the module stays on; the failure is reported as `desktop.saveFailed`.
+- When the person turns a module off in the window, from its checkbox, Settings or a reset, every open window first runs the save steps of the module and of every module that depends on it, as on closing, without asking.
+  A command of one of them that is still running there ends first, since it can still put a text back; one that doesn't end in time counts as a module that is still saving.
+  A module that still has unsaved text registered once its save steps are done counts as one that couldn't save.
+  While this saves and asks, no window takes any input, from before the first save step to the answer or the write, so nothing newer than the save can be typed: no click, key or menu command works in any part of a window, also in one that opens meanwhile, which starts no part before it knows this.
+  The main process holds this one state for every window, beside the one that holds them while the app quits; a cancelled quit ends only its own.
+  Switches to off and on, from any window, take turns in the main process: each gets its number there, and the next one starts only once the one before has ended.
+  Quitting doesn't wait for its turn: it takes an open question back once the window's saves end, with the module left on.
+  Only quitting, closing a window from the system and stopping agent control still work, and the question itself; a click in a window that takes no input, such as on its own close button, brings the window with the question to the front.
+  The modules' own code still runs meanwhile, such as their save steps, and the commands that code runs; a command of a module that turns off doesn't start for the code of a module that stays on.
+  When one fails or doesn't finish within 4 seconds, or a window doesn't answer within 5, the module stays on while the window asks: it names each module that couldn't save its text, with the reason the module gave, or that it is still saving, or the window that doesn't answer, and offers Cancel, first and focused, and Turn off anyway.
+  Turn off anyway turns the module off; for a window that doesn't answer, it covers whatever text that window holds.
+  A command that ends only after its module was named starts no save step any more.
+  When one of these modules registers text after its save in any window, such as from a timer, and the main process knows of it at the last check before the switch is sent, the module stays on, whatever the person answered: a notification says that it is still saving, and the person can turn it off again.
+  With more than one window open it also names the first window where that module couldn't save, without the app's name, and how many more there are.
+  Cancel, or closing or reloading the window where the module was turned off before it sends the switch, writes nothing: the module stays on, and every window takes input again.
+  A switch that can't be saved changes nothing: the runtime doesn't touch the module before the setting is saved, and every window takes input again at once.
+  Once a switch to off or on is saved, or its window is gone after it was sent, every open window applies it, and the switch ends when each has answered with its number, or 5 seconds later.
+  A window answers once the runtime says, with `desktop.switchesHandled`, that it has handled every switch so far, and the window has then finished all it was told of them: the last saves, every part that deactivates and every part that starts, dependents included.
+  A window that opens meanwhile counts as one that hasn't answered, and one that closes or reloads isn't waited for.
+  After a switch to off, all windows take input again together when it ends.
+  A switch from the command line doesn't take a turn, and saves nothing first.
+  While an update saves, a switch whose modules still save waits on, and an open question is taken back once its saves end, with the module left on.
+  While another question is open in the window, it doesn't ask: the module stays on, and the failure is reported as `desktop.saveFailed`.
   The window's checkbox shows the person's choice while the change runs, then the setting.
 
 ## Several windows

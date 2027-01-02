@@ -32,6 +32,7 @@ import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewTab } from "../../../../src/app/models/layout/view-tab";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
 import type { TabSet } from "../../../../src/app/models/layout/tab-set";
+import { DocumentLook } from "../../../../src/app/models/document-look";
 import { MenuDeclarations } from "../../../../src/app/models/menu-declarations";
 import { MenuSection } from "../../../../src/app/models/menu-section";
 import { ShellViews } from "../../../../src/app/models/shell-views";
@@ -40,6 +41,7 @@ import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
+import { TabLabelService } from "../../../../src/app/services/tab-label.service";
 import { TabSetService } from "../../../../src/app/services/tab-set.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
@@ -380,6 +382,76 @@ describe("The document tabs of a window with browser-style tabs", () => {
     }
     expect(DomFixture.one(root, "nol-tab-list [role=tablist]").getAttribute("aria-orientation")).toBe("vertical");
   });
+
+  async function giveButtonAsync(tab: DocumentTab): Promise<HTMLElement> {
+    const button = { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "notes.new" };
+    TestBed.inject(TabLabelService).setLook(tab, DocumentLook.none.updated({ imageGlyph: "public", button, buttonRoom: true }));
+    await settleAsync();
+    return DomFixture.tabOf(root, tab);
+  }
+
+  async function expectSpokenAsync(tab: DocumentTab, told: string): Promise<void> {
+    await expect.element(DomFixture.tabOf(root, tab)).toHaveAccessibleName(`${TestBed.inject(TabLabelService).of(tab).title}, ${told}`);
+    for (const description of ["Preview", "Garden, Beds"])
+      await expect.element(DomFixture.tabOf(root, tab)).toHaveAccessibleDescription(expect.stringContaining(description));
+  }
+
+  function pressedAt(shown: HTMLElement, place: number): Element | null {
+    const { top, height } = shown.getBoundingClientRect();
+    return document.elementFromPoint(place, top + height / 2)?.closest("button, nol-tab") ?? null;
+  }
+
+  for (const [choice, count, size] of [["Top", 2, 26], ["Top", 14, 26], ["Panel", 2, 26], ["Panel", 2, 10]] as const)
+    it(`gives a tab's button and its Close each its own place to press, and moves nothing when the button goes, with ${count} tabs ${choice === "Top" ? "on top" : `in a panel ${size} rem wide`}`, async () => {
+      await renderAsync(choice === "Top" ? notes(count) : inPanel(notes(count), DockSide.Left, size), "win32", choice);
+      const tab = note(`note ${count - 1}`);
+      const shown = await giveButtonAsync(tab);
+      const [button, close] = [".nol-tab-button", ".nol-tab-close"].map(t => DomFixture.one(shown, t));
+      const bounds = shown.getBoundingClientRect();
+      const targets = [button, close].map(t => DomFixture.present(t).getBoundingClientRect());
+      const pressed = targets.map(t => [pressedAt(shown, t.left + 1), pressedAt(shown, t.right - 1)]);
+      const places = (): readonly number[] => [...DomFixture.all(root, "nol-tab"), DomFixture.one(shown, ".nol-tab-label")].flatMap((t, index, all) => {
+        const { left, right, top } = t.getBoundingClientRect();
+        return index === all.length - 1 ? [left, top] : [left, right, top];
+      });
+      const before = places();
+      const labels = TestBed.inject(TabLabelService);
+      labels.changeLook(tab, labels.lookOf(tab), { button: null });
+      await settleAsync();
+
+      expect(pressed).toEqual([[button, button], [close, close]]);
+      for (const target of targets) {
+        expect(target.width).toBeGreaterThanOrEqual(24);
+        expect(target.left).toBeGreaterThanOrEqual(bounds.left - 0.5);
+        expect(target.right).toBeLessThanOrEqual(bounds.right + 0.5);
+      }
+      expect(DomFixture.maybe(shown, ".nol-tab-button")).toBeNull();
+      expect(places()).toEqual(before);
+      expect(errors).toEqual([]);
+    });
+
+  for (const side of [DockSide.Left, DockSide.Bottom])
+    it(`gives every press on a tab's image in the panel folded at ${side} to the tab, never to its button, and names what the button tells beside the tab's own descriptions, as it changes and in the open panel`, async () => {
+      await renderAsync(inPanel(notes(1), side, 16).openDocument(note("note 1"), true).toggleDock(side));
+      const tab = note("note 1");
+      const shown = await giveButtonAsync(tab);
+      const labels = TestBed.inject(TabLabelService);
+      labels.changeLook(tab, labels.lookOf(tab), { tooltip: "Garden, Beds" });
+      await settleAsync();
+      const { left, right } = shown.getBoundingClientRect();
+      const places = Array.from({ length: Math.floor(right - left) - 1 }, (_, index) => left + 1 + index);
+
+      expect(places.length).toBeGreaterThan(20);
+      expect(places.filter(t => pressedAt(shown, t) !== shown)).toEqual([]);
+      await expectSpokenAsync(tab, "playing sound");
+      const muted = { glyph: "volume_off", label: "Unmute tab", description: "muted", command: "notes.new" };
+      labels.changeLook(tab, labels.lookOf(tab), { button: muted });
+      await settleAsync();
+      await expectSpokenAsync(tab, "muted");
+      layout.toggleDock(side);
+      await settleAsync();
+      await expectSpokenAsync(tab, "muted");
+    });
 
   it("lays a folded bottom panel's tabs beside each other, and leaves the row to the pages", async () => {
     await renderAsync(inPanel(notes(3), DockSide.Bottom, 16).toggleDock(DockSide.Bottom));

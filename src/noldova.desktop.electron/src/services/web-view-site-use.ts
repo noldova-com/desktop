@@ -46,6 +46,7 @@ export class WebViewSiteUse {
   public forgetDocument(): void {
     this.unused = null;
     this.learning?.stop();
+    this.sound.noteGone();
   }
 
   public noteTouch(type: string, isPersons: boolean): void {

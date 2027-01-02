@@ -91,6 +91,16 @@ export interface IPreloadChannels {
   readonly updateFailure: string;
   readonly updateSaveAnswer: string;
   readonly updateSaveRequest: string;
+  readonly takeSwitchTurn: string;
+  readonly startTurnOff: string;
+  readonly saveModules: string;
+  readonly commitSwitch: string;
+  readonly endSwitchTurn: string;
+  readonly applySwitch: string;
+  readonly noteSwitchApplied: string;
+  readonly readInputHold: string;
+  readonly noteLateText: string;
+  readonly showTurnOff: string;
   readonly updateState: string;
   readonly webViewAct: string;
   readonly webViewAttach: string;
@@ -110,6 +120,7 @@ export interface IPreloadChannels {
   readonly webViewPermissionSet: string;
   readonly webViewPermissionsClear: string;
   readonly webViewAppLinkAnswer: string;
+  readonly webViewMute: string;
   readonly webViewUntrustedOpen: string;
   readonly webViewEvent: string;
   readonly webViewFind: string;

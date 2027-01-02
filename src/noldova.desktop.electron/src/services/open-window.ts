@@ -19,6 +19,7 @@ import type { IDisplayHost } from "../interfaces/i-display-host.js";
 import type { IQuitPrompt } from "../interfaces/i-quit-prompt.js";
 import type { IWindowCover } from "../interfaces/i-window-cover.js";
 import type { QuitQuestion } from "../models/quit-question.js";
+import type { SaveFailure } from "../models/save-failure.js";
 import type { WindowAppearance } from "../models/window-appearance.js";
 import { Resources } from "../resources.js";
 import { CloseCoordinator } from "./close-coordinator.js";
@@ -68,7 +69,7 @@ export class OpenWindow implements IQuitPrompt {
     this.guard = guard;
     this.coordinator = new CloseCoordinator((t, u) => this.sendCloseRequest(t, u), Resources.closeAnswerTimeout);
     this.coordinator.onTextReported(() => guard.refresh(this));
-    this.updateSaves = new UpdateSaveCoordinator(t => this.sendRequest(Resources.updateSaveRequestChannel, t), Resources.closeAnswerTimeout);
+    this.updateSaves = new UpdateSaveCoordinator((t, u) => this.sendRequest(Resources.updateSaveRequestChannel, t, ...Object.isNull(u) ? [] : [u]), Resources.closeAnswerTimeout);
     this.bounds = new WindowBoundsKeeper(window, displays, Resources.boundsSaveDelay, log, platform === Resources.windowsPlatform, isWayland);
     this.pageFullScreen = new PageFullScreen(window, this.bounds, platform, cover);
     this.closing = undefined;
@@ -226,6 +227,13 @@ export class OpenWindow implements IQuitPrompt {
     return true;
   }
 
+  public async saveModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]> {
+    const failures = !this.isPainted && !this.coordinator.hasUnsavedText ? [] : await this.updateSaves.requestModulesAsync(moduleIds);
+    if (failures.some(t => t.title.length === 0))
+      this.log.write(Resources.formatModuleSaveUnanswered(this.key));
+    return failures;
+  }
+
   public coverAsync(signal: AbortSignal): Promise<boolean> {
     return this.guard.coverAsync(this, signal);
   }
@@ -328,7 +336,7 @@ export class OpenWindow implements IQuitPrompt {
     return (this.isPainted || this.coordinator.hasUnsavedText) && this.sendRequest(Resources.closeRequestChannel, requestId, kind);
   }
 
-  private sendRequest(channel: string, requestId: string, ...values: readonly string[]): boolean {
+  private sendRequest(channel: string, requestId: string, ...values: readonly unknown[]): boolean {
     if (this.window.isDestroyed() || this.window.webContents.isCrashed())
       return false;
     this.window.webContents.send(channel, requestId, ...values);

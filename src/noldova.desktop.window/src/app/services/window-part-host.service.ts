@@ -103,6 +103,7 @@ import { DocumentHistoryService } from "./document-history.service.js";
 import { DocumentInstancesService } from "./document-instances.service.js";
 import { DocumentOpenerService } from "./document-opener.service.js";
 import { EditTargetService } from "./edit-target.service.js";
+import { InputHoldService } from "./input-hold.service.js";
 import { LayoutService } from "./layout.service.js";
 import { LinkService } from "./link.service.js";
 import { LiveViewService } from "./live-view.service.js";
@@ -170,6 +171,7 @@ export class WindowPartHostService implements IWindowPartHost {
   private readonly unsavedTexts: UnsavedTextsService = inject(UnsavedTextsService);
   private readonly confirmations: ConfirmationService = inject(ConfirmationService);
   private readonly injector: Injector = inject(Injector);
+  private readonly input: InputHoldService = inject(InputHoldService);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly sources: readonly WindowPartSource[] = inject(BuildTokens.sources);
   private readonly hostLayout: HostLayout = new HostLayout(inject(BuildTokens.layout));
@@ -232,6 +234,7 @@ export class WindowPartHostService implements IWindowPartHost {
     destroyRef.onDestroy(this.bridge.onStartup(t => this.follow(t)));
     destroyRef.onDestroy(this.bridge.onEvent((name, payload) => this.receiveCommands(name, payload)));
     destroyRef.onDestroy(this.bridge.onNamedEvent(ShellEvents.modulesChanged.text, t => this.followModules(t)));
+    this.input.passTurnsTo(t => void this.applyTurnAsync(t));
     void this.bridge.readStartupAsync().then(t => this.follow(t));
   }
 
@@ -642,8 +645,8 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.runtimeCommands.some(t => t.name === name) || this.activations.some(t => t.context.commands.some(u => u.name === name));
   }
 
-  public async runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
-    const result = await this.commands.runEnabledAsync(name, commandArguments);
+  public async runCommandAsync(moduleId: string, name: string, commandArguments: JsonValue): Promise<JsonValue> {
+    const result = await this.commands.runEnabledAsync(moduleId, name, commandArguments);
     if (Resources.moduleSplitCommands.includes(name))
       this.enterTab(commandArguments);
     return result;
@@ -831,6 +834,17 @@ export class WindowPartHostService implements IWindowPartHost {
     this.reloading = this.reloading.then(() => this.reloadAsync(connection, ModuleStatusList.fromJson(payload))).catch((error: unknown) => this.errors.handleError(error));
   }
 
+  private async applyTurnAsync(turn: number): Promise<void> {
+    try {
+      await this.bridge.requestAsync(ShellMethods.switchesHandled.text, null);
+      this.reloading = this.reloading.then(() => this.bridge.noteSwitchApplied(turn));
+    }
+    catch (error) {
+      if (!RuntimeDisconnectedException.isIn(error))
+        this.errors.handleError(error);
+    }
+  }
+
   private isConnected(connection: number): boolean {
     return this.isReady && this.connection === connection;
   }
@@ -891,7 +905,7 @@ export class WindowPartHostService implements IWindowPartHost {
   }
 
   private async activateReportedAsync(connection: number): Promise<boolean> {
-    await this.settings.loadAsync();
+    await Promise.all([this.settings.loadAsync(), this.input.loadAsync()]);
     this.markStartup(Resources.startupSettingsLoaded);
     const report = ModuleStatusList.fromJson(await this.bridge.requestAsync(ShellMethods.modules.text, null));
     this.markStartup(Resources.startupModulesRead);
@@ -915,7 +929,8 @@ export class WindowPartHostService implements IWindowPartHost {
       .flatMap(t => held.filter(u => u.id === t.id))
       .map(t => [t.id, t] as const));
     this.statuses.report(report.modules);
-    const commands = CommandList.fromJson(await this.bridge.requestAsync(ShellMethods.commands.text, null));
+    const [answer] = await Promise.all([this.bridge.requestAsync(ShellMethods.commands.text, null), this.input.loadAsync()]);
+    const commands = CommandList.fromJson(answer);
     if (!this.isConnected(connection))
       return false;
     this.takeRuntimeCommands(commands);

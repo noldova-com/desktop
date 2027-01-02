@@ -67,7 +67,7 @@ export class TabDragService {
   }
 
   public begin(tab: Tab, event: PointerEvent, setId: string | null = null): void {
-    if (event.button !== Resources.primaryButton || (event.target instanceof Element && !Object.isNull(event.target.closest(Resources.tabCloseSelector))))
+    if (event.button !== Resources.primaryButton || (event.target instanceof Element && !Object.isNull(event.target.closest(Resources.tabButtonSelector))))
       return;
     this.stop();
     const startX = event.clientX;

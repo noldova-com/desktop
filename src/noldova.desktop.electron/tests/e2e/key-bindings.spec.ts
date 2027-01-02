@@ -204,7 +204,7 @@ test.describe("key bindings", () => {
       expect(mainProcess.acceptFailures(skipped)).toHaveLength(1);
       const database = new DatabaseSync(file, { readOnly: true });
       try {
-        const row = database.prepare("SELECT value FROM setting_values WHERE name = 'desktop.keyBindings'").get();
+        const row = database.prepare("SELECT value FROM setting_values WHERE name = 'desktop.keyBindings' AND scope_name = ''").get();
         expect(JsonReader.parse(String(row?.["value"])).toJson()).toEqual({ ...bindings, "clock.tick": "F7" });
       }
       finally {

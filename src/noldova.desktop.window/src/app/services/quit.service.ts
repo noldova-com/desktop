@@ -60,7 +60,7 @@ export class QuitService {
     }
     this.focused = focused;
     this.questionValue.set(question);
-    this.hold.setAsking(!Object.isNull(question));
+    this.hold.setAsking(this, !Object.isNull(question));
     if (Object.isNull(question) || !Object.isNull(this.dialog))
       return;
     this.numberValue = question.number;
