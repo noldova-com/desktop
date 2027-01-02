@@ -1039,6 +1039,7 @@ A web view needs no layer: it is a part of the page.
   A press while a menu or a dialog has the keyboard is never sent on.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.
+  A web page's menu closes when the person leaves the window, but not when the page only loses the keyboard to the layer.
   While a list under a field is open, the person goes on typing in the page, and a press in the list gives the keyboard back as the button is let go.
   A window that isn't in front gets it back when the person returns to it, and is never brought to the front for it.
 - The layer closes when the page reloads, crashes or goes, and the page opens a new one when it needs it.

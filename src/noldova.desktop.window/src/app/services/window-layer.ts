@@ -38,6 +38,10 @@ export class WindowLayer {
     this.passed = passed;
   }
 
+  public get hasKeyboard(): boolean {
+    return [...this.holds].some(t => t.takesFocus);
+  }
+
   public open(): void {
     if (this.hasOpened)
       return;
@@ -112,10 +116,6 @@ export class WindowLayer {
       return;
     this.told = text;
     this.bridge.placeLayer(this.name, place);
-  }
-
-  private get hasKeyboard(): boolean {
-    return [...this.holds].some(t => t.takesFocus);
   }
 
   private get bounds(): DOMRectReadOnly {

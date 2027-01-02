@@ -15,8 +15,10 @@ import { ContextMenuTriggerDirective } from "@noldova/ui.components.angular";
 import type { MenuSection } from "../../models/menu-section.js";
 import type { PageMenu } from "../../models/page-menu.js";
 import { MenuService } from "../../services/menu.service.js";
+import { OverlayLayerService } from "../../services/overlay-layer.service.js";
 import { PageMenuService } from "../../services/page-menu.service.js";
 import { WebViewFocusService } from "../../services/web-view-focus.service.js";
+import { WindowDocumentsService } from "../../services/window-documents.service.js";
 import { PlaceMenuComponent } from "../place-menu/place-menu.component.js";
 import { Resources } from "../../../resources.js";
 
@@ -24,16 +26,14 @@ import { Resources } from "../../../resources.js";
   selector: "nol-page-menu",
   imports: [ContextMenuTriggerDirective, PlaceMenuComponent],
   templateUrl: "./page-menu.component.html",
-  styleUrl: "./page-menu.component.css",
-  host: {
-    "(window:blur)": "closeWithoutFocus()"
-  }
+  styleUrl: "./page-menu.component.css"
 })
 export class PageMenuComponent {
   private readonly trigger: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
   private readonly pages: PageMenuService = inject(PageMenuService);
   private readonly menus: MenuService = inject(MenuService);
   private readonly focus: WebViewFocusService = inject(WebViewFocusService);
+  private readonly layer: OverlayLayerService = inject(OverlayLayerService);
   private readonly document: Document = inject(DOCUMENT);
   private isRowPressed: boolean = false;
 
@@ -49,7 +49,10 @@ export class PageMenuComponent {
   });
 
   public constructor() {
-    inject(DestroyRef).onDestroy(this.menus.provideGroup(Resources.pageSpellingGroup, t => this.pages.suggestionsFor(t)));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(this.menus.provideGroup(Resources.pageSpellingGroup, t => this.pages.suggestionsFor(t)));
+    destroyRef.onDestroy(inject(WindowDocumentsService).follow((document, signal) =>
+      document.defaultView?.addEventListener(Resources.windowBlurEvent, () => this.closeWithoutFocus(document), { signal })));
     afterRenderEffect(() => {
       const shown = this.pages.shown();
       untracked(() => this.follow(shown));
@@ -70,8 +73,9 @@ export class PageMenuComponent {
     }));
   };
 
-  protected closeWithoutFocus(): void {
-    if (!this.document.hasFocus())
+  private closeWithoutFocus(left: Document): void {
+    const isLayer = left !== this.document;
+    if (isLayer === this.layer.hasKeyboard && !left.hasFocus())
       this.trigger().close();
   }
 

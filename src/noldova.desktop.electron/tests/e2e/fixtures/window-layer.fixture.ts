@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { expect } from "@playwright/test";
 import type { Rectangle, WebContentsView as ContentsView } from "electron";
 
 import type { MainProcessFixture } from "./main-process.fixture.ts";
+import type { IPoint } from "./off-cursor-placement.ts";
 
 export class WindowLayerFixture {
   private static readonly NAME: string = "desktop-menus";
@@ -70,12 +72,26 @@ export class WindowLayerFixture {
     }, WindowLayerFixture.NAME);
   }
 
-  public async pressRowAsync(selector: string, text: string): Promise<void> {
-    const place = await this.mainProcess.window.evaluate(([name, rows, wanted]) => {
-      const row = [...globalThis.open("", name)?.document.querySelectorAll(rows) ?? []].find(t => t.textContent.includes(wanted));
+  public async waitForKeyboardAsync(): Promise<void> {
+    await expect.poll(() => this.readViewsAsync()).toEqual(expect.arrayContaining(["page false", "layer shown true"]));
+    await this.mainProcess.window.evaluate(async name => {
+      const layer = globalThis.open("", name);
+      for (const shown of [globalThis, layer, globalThis, layer])
+        await new Promise(resolve => shown?.requestAnimationFrame(resolve));
+    }, WindowLayerFixture.NAME);
+  }
+
+  public findRowAsync(selector: string, text: string): Promise<IPoint> {
+    return this.mainProcess.window.evaluate(([name, rows, wanted]) => {
+      const rowsOf = [...globalThis.open("", name)?.document.querySelectorAll(rows) ?? []];
+      const row = rowsOf.find(t => t.textContent.trim() === wanted) ?? rowsOf.find(t => t.textContent.includes(wanted));
       const { left, top, width, height } = row?.getBoundingClientRect() ?? new DOMRect();
       return { x: Math.round(left + width / 2), y: Math.round(top + height / 2) };
     }, [WindowLayerFixture.NAME, selector, text] as const);
+  }
+
+  public async pressRowAsync(selector: string, text: string): Promise<void> {
+    const place = await this.findRowAsync(selector, text);
     await this.mainProcess.application.evaluate(({ BrowserWindow }, { x, y }) => {
       const views = BrowserWindow.getAllWindows()[0]?.contentView.children ?? [];
       const layer = views.map(t => (t as ContentsView).webContents).find((t, index) => index > 0 && t.getURL() === "about:blank");

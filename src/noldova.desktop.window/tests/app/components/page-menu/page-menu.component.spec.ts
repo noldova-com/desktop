@@ -7,11 +7,12 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler, Injector, signal } from "@angular/core";
+import { Component, ErrorHandler, Injector, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { QualifiedName, WebViewDownloadRules, WebViewHistoryRules, WebViewPane } from "@noldova/desktop.protocol";
+import { provideOverlayLayer } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { PageMenuComponent } from "../../../../src/app/components/page-menu/page-menu.component";
@@ -28,6 +29,7 @@ import type { WebViewHandle } from "../../../../src/app/models/web-view-handle";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LiveViewService } from "../../../../src/app/services/live-view.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { OverlayLayerService } from "../../../../src/app/services/overlay-layer.service";
 import { PageMenuService } from "../../../../src/app/services/page-menu.service";
 import { WebViewService } from "../../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
@@ -75,6 +77,7 @@ describe("PageMenuComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: WindowPartHostService, useValue: parts },
+        provideOverlayLayer(() => inject(OverlayLayerService)),
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         {
           provide: BuildTokens.menus, useValue: [
@@ -471,5 +474,46 @@ describe("PageMenuComponent", () => {
     expect(last).toEqual(["Copy link address"]);
     expect(seen).toEqual([1, 0, 1, 1, 0, 0, 0]);
     expect(TestBed.inject(PageMenuService).offersAddress({ view: id }, PageAddress.Page)).toBe(false);
+  });
+
+  it("stays open in the layer over a native view as the layer takes the focus from the page, and closes once the window is left, from there or from the page", async () => {
+    const frame = document.createElement("iframe");
+    host.append(frame);
+    const opened = frame.contentWindow;
+    if (Object.isNull(opened))
+      throw new Error("The frame has no window.");
+    vi.spyOn(window, "open").mockReturnValue(opened);
+    const isPageFocused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const isLayerFocused = vi.spyOn(opened.document, "hasFocus").mockReturnValue(true);
+    const seen: (readonly [number, number])[] = [];
+    const leaveAsync = async (left: Window): Promise<void> => {
+      left.dispatchEvent(new Event("blur"));
+      await settledAsync();
+      seen.push([opened.document.querySelectorAll("nol-menu").length, document.querySelectorAll(".cdk-overlay-container nol-menu").length]);
+    };
+    const layer = TestBed.inject(OverlayLayerService);
+    bridge.cover({ x: 0, y: 150, width: 320, height: 50 });
+    await vi.waitFor(() => {
+      const hold = layer.show(new DOMRect(0, 0, 1, 1), false);
+      expect(hold).not.toBeNull();
+      hold?.close();
+    });
+
+    await askAsync();
+    await leaveAsync(window);
+    await leaveAsync(opened);
+    isLayerFocused.mockReturnValue(false);
+    await leaveAsync(opened);
+
+    bridge.cover();
+    await settledAsync();
+    await askAsync();
+    await leaveAsync(opened);
+    isPageFocused.mockReturnValue(true);
+    await leaveAsync(window);
+    isPageFocused.mockReturnValue(false);
+    await leaveAsync(window);
+
+    expect(seen).toEqual([[1, 0], [1, 0], [0, 0], [0, 1], [0, 1], [0, 0]]);
   });
 });
