@@ -15,6 +15,7 @@ import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class WebViewPdfViewer {
   private documents: readonly number[] = [];
+  private opening: readonly (number | null)[] = [];
 
   public static allowsNavigation(navigation: IFrameNavigation): boolean {
     const initiator = navigation.initiator ?? null;
@@ -37,6 +38,7 @@ export class WebViewPdfViewer {
     const frame = request.frame?.frameTreeNodeId;
     if (Object.isUndefined(frame) || !Resources.documentResources.includes(request.resourceType))
       return;
+    this.opening = this.opening.filter(t => t !== frame);
     const others = this.documents.filter(t => t !== frame);
     this.documents = WebViewPdfViewer.isDocument(request) ? [...others.slice(1 - Resources.pdfDocumentLimit), frame] : others;
   }
@@ -45,11 +47,25 @@ export class WebViewPdfViewer {
     if (isRedirect || !WebViewPdfViewer.isOwnRequest(request))
       return false;
     if (!Resources.documentResources.includes(request.resourceType))
-      return WebViewFrameValues.readOne(() => request.frame?.origin) === Resources.pdfViewerOrigin;
+      return this.takesFile(request);
     const document = WebViewFrameValues.readOne(() => request.frame?.parent?.frameTreeNodeId);
     if (Object.isNull(document) || request.resourceType !== Resources.subFrameResource || request.url !== Resources.pdfViewerPage || !this.documents.includes(document))
       return false;
     this.documents = this.documents.filter(t => t !== document);
+    const frame = WebViewPdfViewer.readFrame(request);
+    this.opening = [...this.opening.filter(t => t !== frame).slice(1 - Resources.pdfDocumentLimit), frame];
     return true;
+  }
+
+  private takesFile(request: IWebViewRequest): boolean {
+    const frame = WebViewPdfViewer.readFrame(request);
+    if (WebViewFrameValues.readOne(() => request.frame?.origin) !== Resources.pdfViewerOrigin)
+      return !Object.isNull(frame) && this.opening.includes(frame);
+    this.opening = this.opening.filter(t => t !== frame);
+    return true;
+  }
+
+  private static readFrame(request: IWebViewRequest): number | null {
+    return WebViewFrameValues.readOne(() => request.frame?.frameTreeNodeId);
   }
 }

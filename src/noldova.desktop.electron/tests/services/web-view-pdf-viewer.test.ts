@@ -89,6 +89,36 @@ export class WebViewPdfViewerTests {
   }
 
   @TestMethod
+  public letsInTheViewersFilesWhileItsFrameStillHasTheOriginOfThePageBefore(): void {
+    const { VIEWER, SITE, PAGE } = WebViewPdfViewerTests;
+    const frame = new FakeWebViewFrame(9, SITE, this.document);
+    const other = new FakeWebViewFrame(10, SITE, this.document);
+    const takesFile = (from: IWebViewFrame, url: string = `${VIEWER}/main.js`): boolean => this.takes(url, "script", from);
+    this.answer("mainFrame", { "Content-Type": ["application/pdf"] });
+
+    const before = takesFile(frame);
+    this.takesPage();
+    const opening = [takesFile(frame), takesFile(frame, "chrome://resources/js/load_time_data.js"), takesFile(other), takesFile(this.document), takesFile(frame, `${SITE}/a.js`), this.takes(PAGE, "subFrame", frame)];
+    const shown = [takesFile(this.shown), takesFile(frame)];
+    this.answer("mainFrame", { "Content-Type": ["application/pdf"] });
+    this.takesPage();
+    this.answer("subFrame", { "Content-Type": ["text/html"] }, frame);
+
+    Assert.areEqual("false|true,true,false,false,false,false|true,false|false", [before, opening.join(","), shown.join(","), takesFile(frame)].join("|"));
+  }
+
+  @TestMethod
+  public keepsOnlyTheLast64FramesWhoseViewerOpens(): void {
+    const frames = Array.from({ length: 65 }, (_, index) => new FakeWebViewFrame(index + 20, WebViewPdfViewerTests.SITE, this.document));
+    for (const frame of frames) {
+      this.answer("mainFrame", { "Content-Type": ["application/pdf"] });
+      this.takes(WebViewPdfViewerTests.PAGE, "subFrame", frame);
+    }
+
+    Assert.areEqual("false,true,true", [frames[0], frames[1], frames[64]].map(t => this.takes(`${WebViewPdfViewerTests.VIEWER}/main.js`, "script", t ?? null)).join(","));
+  }
+
+  @TestMethod
   public forgetsAPdfOnceItsFrameGetsAnotherDocumentAndKeepsOnlyTheLast64(): void {
     this.answer("mainFrame", { "Content-Type": ["application/pdf"] });
     this.viewer.noteResponse(WebViewPdfViewerTests.request(WebViewPdfViewerTests.SITE, "subFrame", null));
