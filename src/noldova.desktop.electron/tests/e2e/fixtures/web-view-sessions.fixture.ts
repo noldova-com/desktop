@@ -136,6 +136,10 @@ export class WebViewSessionsFixture {
     }, [script, place] as const);
   }
 
+  public async waitForFirstPaintAsync(): Promise<void> {
+    await expect.poll(() => this.runAsync("performance.getEntriesByName('first-paint').length > 0"), "The engine drops a press before the page's first paint.").toBe(true);
+  }
+
   public readStateAsync(place: number = 0): Promise<IPageState> {
     return this.runAsync<IPageState>("({ title: document.title, scroll: Math.round(scrollY), text: document.getElementById('note')?.value ?? '' })", place);
   }
