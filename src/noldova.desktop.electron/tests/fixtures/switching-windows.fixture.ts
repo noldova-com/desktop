@@ -23,7 +23,7 @@ export class SwitchingWindows {
 
   private constructor(electron: FakeElectron) {
     this.electron = electron;
-    this.windows = electron.windows.map(t => new SwitchingWindow(t));
+    this.windows = electron.windows.map(t => new SwitchingWindow(t, MainProcessStartFixture.trustedEvent("linux", t.id)));
     for (const window of this.windows)
       this.openPage(window);
   }
@@ -67,7 +67,7 @@ export class SwitchingWindows {
       this.apply(window);
     else
       this.reload(window);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => process.nextTick(resolve));
     this.check();
   }
 
@@ -138,10 +138,10 @@ export class SwitchingWindows {
   }
 
   private send(window: SwitchingWindow, channel: string, value: unknown): void {
-    this.electron.ipcMain.send(channel, MainProcessStartFixture.trustedEvent("linux", window.id), value);
+    this.electron.ipcMain.send(channel, window.event, value);
   }
 
   private invoke(window: SwitchingWindow, channel: string, ...values: readonly unknown[]): unknown {
-    return this.electron.ipcMain.invoke(channel, MainProcessStartFixture.trustedEvent("linux", window.id), ...values);
+    return this.electron.ipcMain.invoke(channel, window.event, ...values);
   }
 }
