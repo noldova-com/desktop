@@ -17,6 +17,7 @@ export enum WebViewMenuAction {
   SelectAll = "SelectAll",
   ReplaceMisspelling = "ReplaceMisspelling",
   AddToDictionary = "AddToDictionary",
+  SaveImage = "SaveImage",
   CopyImage = "CopyImage",
   PlayMedia = "PlayMedia",
   PauseMedia = "PauseMedia",

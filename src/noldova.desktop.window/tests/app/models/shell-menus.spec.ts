@@ -25,7 +25,7 @@ describe("ShellMenus", () => {
       .toEqual([["desktop.selectionCopy", ["desktop.copy", "desktop.copyAsMarkdown"]]]);
     expect(mac.groups.filter(t => t.place === "desktop.page").map(t => [t.name, t.isDynamic, t.items.map(u => u.command)])).toEqual([
       ["desktop.pageLink", false, ["desktop.copyLinkAddress"]],
-      ["desktop.pagePicture", false, ["desktop.copyPicture", "desktop.copyPictureAddress"]],
+      ["desktop.pagePicture", false, ["desktop.savePicture", "desktop.copyPicture", "desktop.copyPictureAddress"]],
       ["desktop.pageMedia", false, ["desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia", "desktop.loopMedia", "desktop.stopLoopingMedia",
         "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.openPictureInPicture"]],
       ["desktop.pageMediaAddress", false, ["desktop.copyVideoAddress", "desktop.copySoundAddress"]],

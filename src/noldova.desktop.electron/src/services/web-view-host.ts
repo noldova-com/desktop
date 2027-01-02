@@ -1285,6 +1285,7 @@ export class WebViewHost {
         callback(Object.isNullOrUndefined(ticket) ? { cancel: true } : { cancel: false, requestHeaders: { [Resources.savedPageTicket]: ticket } });
         return;
       }
+      open?.pictures.note(request);
       const refuse = open?.prepareRefusal(request);
       void this.judgeHeadersAsync(partition, session, request)
         .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(partition, request, t, callback, refuse));
@@ -1345,9 +1346,9 @@ export class WebViewHost {
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
       (open ?? this.findPopUp(contentsId))?.noteDownload(item.getURL());
-      const verdict = open?.downloads.take(item.getURL()) ?? WebViewDownloadVerdict.Refuse;
+      const verdict = open?.downloads.take(item.getURL(), item.getURLChain()[0]) ?? WebViewDownloadVerdict.Refuse;
       if (!Object.isNull(open) && verdict !== WebViewDownloadVerdict.Refuse
-        && this.downloads.start(open.windowId, open.info.module, open.info.id, item, open.downloads.choice, verdict === WebViewDownloadVerdict.Wait))
+        && this.downloads.start(open.windowId, open.info.module, open.info.id, item, open.downloads.choice, verdict))
         return;
       event.preventDefault();
       open?.refuse(Resources.downloadRequest);

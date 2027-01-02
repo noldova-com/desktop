@@ -9,5 +9,6 @@
 export enum WebViewDownloadVerdict {
   Refuse = "Refuse",
   Wait = "Wait",
-  Start = "Start"
+  Start = "Start",
+  Picture = "Picture"
 }

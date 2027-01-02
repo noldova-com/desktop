@@ -8,6 +8,7 @@
 
 export interface IWebViewDownloadItem {
   getURL(): string;
+  getURLChain(): readonly string[];
   getFilename(): string;
   getMimeType(): string;
   getReceivedBytes(): number;
