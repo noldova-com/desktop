@@ -37,6 +37,10 @@ export class WebViewFocusHold {
     return !Object.isNull(this.hold);
   }
 
+  public get pendingRelease(): Promise<void> | null {
+    return this.ending;
+  }
+
   public async holdAsync(guest: IWebViewContents): Promise<void> {
     const hold = Symbol(Resources.focusEmulationMethod);
     this.hold = hold;
