@@ -2194,19 +2194,21 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
 
   /**
    * Tells each listener of {@link IWindowPartContext.onPlaceShown} for the
-   * view that Back or Forward reached one of its places.
+   * view or document that Back or Forward reached one of its places. What a
+   * listener answers is not read, and its options are in the call that
+   * {@link Fake.callsOf} reads.
    *
    * As Noldova Desktop's own dispatch does, it calls each listener in place when
    * the call starts: one that an earlier one removes during the call is still
    * called, and one that throws stops no other: {@link Fake.errors} keeps what
    * it threw, where Noldova Desktop reports it in a place a test can't read.
    *
-   * @param view The view's name.
+   * @param name The view's or document's name.
    *
    * @param place The place reached.
    *
-   * @param instance The view's instance the place was recorded for; null,
-   * the default, for a view without instances.
+   * @param instance The instance the place was recorded for; null, the
+   * default, for a view without instances.
    *
    * @example
    * ```ts
@@ -2217,7 +2219,7 @@ export declare class FakeWindowPartContext extends Fake<IWindowPartContext> impl
    * }
    * ```
    */
-  public raisePlaceShown(view: string, place: string, instance?: string | null): void;
+  public raisePlaceShown(name: string, place: string, instance?: string | null): void;
 
   /**
    * Tells each listener of {@link IWindowPartContext.onEvent} for the event

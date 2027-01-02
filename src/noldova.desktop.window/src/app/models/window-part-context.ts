@@ -32,6 +32,7 @@ import type { IKeptTabGroup } from "../interfaces/i-kept-tab-group.js";
 import type { IWindowPartContext } from "../interfaces/i-window-part-context.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
 import type { IDocumentOptions } from "../interfaces/i-document-options.js";
+import type { IDocumentPlacesOptions } from "../interfaces/i-document-places-options.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
@@ -56,6 +57,7 @@ import type { Confirmation } from "./confirmation.js";
 import type { DocumentContribution } from "./document-contribution.js";
 import { DocumentHeading } from "./document-heading.js";
 import { DocumentLook } from "./document-look.js";
+import { DocumentPlace } from "./document-place.js";
 import { IssuedFileGrants } from "./issued-file-grants.js";
 import { DocumentTab } from "./layout/document-tab.js";
 import type { Tab } from "./layout/tab.js";
@@ -825,30 +827,30 @@ export class WindowPartContext implements IWindowPartContext {
     }));
   }
 
-  public recordPlace(view: string, place: string, instance?: string): void {
+  public recordPlace(name: string, place: string, instance?: string): void {
     return untracked(() => {
-      this.requirePlace(view, place, instance);
+      const recorded = this.requirePlace(name, place, instance);
       if (!this.isWithdrawn)
-        this.host.recordPlace(new ViewPlace(view, instance ?? null, place));
+        this.host.recordPlace(recorded);
     });
   }
 
-  public forgetPlace(view: string, place: string, instance?: string): void {
+  public forgetPlace(name: string, place: string, instance?: string): void {
     return untracked(() => {
-      this.requirePlace(view, place, instance);
+      const forgotten = this.requirePlace(name, place, instance);
       if (!this.isWithdrawn)
-        this.host.forgetPlace(new ViewPlace(view, instance ?? null, place));
+        this.host.forgetPlace(forgotten);
     });
   }
 
-  public onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void {
+  public onPlaceShown(name: string, listener: (place: string, instance: string | null) => unknown, options: IDocumentPlacesOptions = {}): () => void {
     return WindowPartContext.untrack(untracked(() => {
-      this.requireOwn(view);
-      if (!this.knownViews.some(t => t.name === view))
-        throw new ContributionNotDeclaredException(this.moduleId, view, Resources.viewKind);
+      this.requireOwn(name);
+      if (!this.knownViews.some(t => t.name === name) && !this.source.documentNames.includes(name))
+        throw new ContributionNotDeclaredException(this.moduleId, name, Resources.viewKind);
       if (this.isWithdrawn)
         return WindowPartContext.ignore;
-      const unsubscribe = this.host.onPlaceShown(view, listener);
+      const unsubscribe = this.host.onPlaceShown(name, listener, options);
       return this.keep(unsubscribe);
     }));
   }
@@ -1320,13 +1322,18 @@ export class WindowPartContext implements IWindowPartContext {
       throw new ArgumentException(Resources.invalidInstance, Resources.instanceParameter);
   }
 
-  private requirePlace(view: string, place: string, instance: string | undefined): void {
-    if (Object.isUndefined(instance))
-      this.requirePlainView(view);
+  private requirePlace(name: string, place: string, instance: string | undefined): DocumentPlace | ViewPlace {
+    const isDocument = this.source.documentNames.includes(name);
+    const documentInstance = instance ?? String.empty;
+    if (isDocument)
+      this.requireDocumentInstance(name, documentInstance);
+    else if (Object.isUndefined(instance))
+      this.requirePlainView(name);
     else
-      this.requireInstance(view, instance);
+      this.requireInstance(name, instance);
     if (String.isNullOrWhitespace(place))
       throw new ArgumentException(Resources.invalidPlace, Resources.placeParameter);
+    return isDocument ? new DocumentPlace(name, documentInstance, place) : new ViewPlace(name, instance ?? null, place);
   }
 
   private requireOwnDocument(name: string): void {

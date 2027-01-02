@@ -36,6 +36,7 @@ export type { IDocumentContributionOptions } from "../app/interfaces/i-document-
 export type { IDocumentButton } from "../app/interfaces/i-document-button.js";
 export type { IDocumentMarker } from "../app/interfaces/i-document-marker.js";
 export type { IDocumentOptions } from "../app/interfaces/i-document-options.js";
+export type { IDocumentPlacesOptions } from "../app/interfaces/i-document-places-options.js";
 export type { IDocumentStatus } from "../app/interfaces/i-document-status.js";
 export type { IDocumentUpdate } from "../app/interfaces/i-document-update.js";
 export type { IFileChoiceOptions } from "../app/interfaces/i-file-choice-options.js";

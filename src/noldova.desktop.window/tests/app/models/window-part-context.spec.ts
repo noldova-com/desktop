@@ -970,7 +970,7 @@ describe("WindowPartContext", () => {
     let part: WindowPartContext;
 
     beforeEach(() => {
-      part = new WindowPartContext(new WindowPartSource("notes", [], ["notes.list", "notes.panel"], [], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused"))), host);
+      part = new WindowPartContext(new WindowPartSource("notes", [], ["notes.list", "notes.panel"], ["notes.note"], [], [], [], [], () => Promise.reject<IWindowPart>(new Error("unused"))), host);
       part.registerView(instanceView());
       part.registerView(view("notes.panel"));
       host.calls.length = 0;
@@ -983,6 +983,19 @@ describe("WindowPartContext", () => {
       part.forgetPlace("notes.list", "/home", "1");
 
       expect(host.calls).toEqual(["place notes.panel - note-1", "place notes.list 1 /home", "forget place notes.panel - note-1", "forget place notes.list 1 /home"]);
+    });
+
+    it("records, forgets and hears its own documents' places through the host, with what it tells about them", () => {
+      const heard: string[] = [];
+      const options = { currentPlace: (instance: string) => `line of ${instance}` };
+      part.recordPlace("notes.note", "12", "1");
+      part.forgetPlace("notes.note", "12", "1");
+      part.onPlaceShown("notes.note", (place, instance) => heard.push(`${place} ${instance ?? "-"}`), options);
+      part.onPlaceShown("notes.note", () => false);
+      const answers = [...host.placeListeners].map(t => t.listener("12", "1"));
+
+      expect(host.calls).toEqual(["place of document notes.note 1 12", "forget place of document notes.note 1 12"]);
+      expect([heard, answers, host.placeOptions]).toEqual([["12 1"], [1, false], [options, {}]]);
     });
 
     it("hears Back and Forward reach its own views' places until it stops listening or is withdrawn", () => {
@@ -1013,6 +1026,8 @@ describe("WindowPartContext", () => {
       expect(() => part.recordPlace("notes.panel", "note-1", "1")).toThrowError("The module notes does not declare the view with instances notes.panel.");
       expect(() => part.recordPlace("notes.list", "/home")).toThrowError("The module notes does not declare the view without instances notes.list.");
       expect(() => part.recordPlace("notes.list", "/home", " ")).toThrowError("An instance is a string that is not blank.");
+      expect(() => part.recordPlace("notes.note", "12")).toThrowError("An instance is a string that is not blank.");
+      expect(() => part.forgetPlace("notes.note", " ", "1")).toThrowError("A place is a string that is not blank.");
       expect(() => part.recordPlace("notes.panel", " ")).toThrowError("A place is a string that is not blank.");
       expect(() => part.forgetPlace("notes.list", String.empty, "1")).toThrowError("A place is a string that is not blank.");
       expect(() => part.forgetPlace("clock.face", "note-1")).toThrowError(WindowPartAccessException);

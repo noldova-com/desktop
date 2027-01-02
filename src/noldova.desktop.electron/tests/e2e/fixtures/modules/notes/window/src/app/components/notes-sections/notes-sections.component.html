@@ -1,0 +1,15 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<button type="button" (click)="jump(instance(), 20)">Go to section 20</button>
+<button type="button" (click)="jump('plan', 30)">Go to section 30 of the plan</button>
+<div tabindex="0" role="region" aria-label="Sections" [style.block-size.rem]="18" [style.overflow]="'auto'" #list>
+  @for (section of sections; track section) {
+    <div [style.block-size.rem]="6">Section {{ section }}</div>
+  }
+</div>

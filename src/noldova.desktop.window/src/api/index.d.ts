@@ -736,6 +736,54 @@ export declare enum DocumentTone {
 }
 
 /**
+ * What {@link IWindowPartContext.onPlaceShown} may ask about a document's
+ * places. Each answer is read at once, and an error thrown is reported and
+ * counts as no answer.
+ */
+export interface IDocumentPlacesOptions {
+  /**
+   * Tells where the person is in an open document, in the form
+   * {@link IWindowPartContext.recordPlace} takes. The window asks before the
+   * person goes elsewhere: before Back or Forward, before a place is recorded
+   * and right after another tab took the document's place in front, but not
+   * while the `show` that brought the person there still works. Back then
+   * returns there. Once the person jumped or went elsewhere, or the place was
+   * taken out, the window may ask again though that `show` still works.
+   *
+   * @param instance Which of the document's instances.
+   * @returns The place; undefined while the document has none to tell, such
+   * as while it still loads or doesn't show the place asked for yet, and Back then returns to what the history holds,
+   * the place recorded last or only the document's tab.
+   * @example
+   * ```ts
+   * import type { IDocumentPlacesOptions } from "@noldova/desktop.window";
+   *
+   * export function lineOptions(lineOf: (note: string) => number | undefined): IDocumentPlacesOptions {
+   *   return { currentPlace: instance => lineOf(instance)?.toString() };
+   * }
+   * ```
+   */
+  currentPlace?(instance: string): string | undefined;
+
+  /**
+   * Tells whether two places of one instance are so near each other that
+   * they count as one, such as two lines on the same screen. Equal places
+   * always do, and without this only they do.
+   *
+   * @param place One place.
+   * @param other The other place.
+   * @returns Whether they count as one.
+   * @example
+   * ```ts
+   * import type { IDocumentPlacesOptions } from "@noldova/desktop.window";
+   *
+   * export const options: IDocumentPlacesOptions = { isNear: (place, other) => Math.abs(Number(place) - Number(other)) < 10 };
+   * ```
+   */
+  isNear?(place: string, other: string): boolean;
+}
+
+/**
  * A status a document's tab shows before its title, in place of its image.
  */
 export interface IDocumentStatus {
@@ -4634,23 +4682,34 @@ export interface IWindowPartContext {
   onViewClosed(name: string, listener: (instance: string) => void): () => void;
 
   /**
-   * Adds a place the view shows, such as a list's item or a pane's page, to
-   * Back and Forward, after the entry the person is on: the same history as
-   * the documents shown in the middle, whose entries ahead it drops and whose
-   * 50-entry limit it shares. A place equal to the entry the person is on is
-   * ignored, so a view can record each place it shows, including one it shows
-   * because Back or Forward reached it. While the part is inactive, the call
-   * does nothing.
+   * Adds a place a view or a document shows, such as a list's item, a pane's
+   * page or a line of a file, to Back and Forward, after the entry the person
+   * is on: the same history as the documents shown in the middle, whose
+   * entries ahead it drops and whose 50-entry limit it shares. A place equal
+   * to the entry the person is on is ignored, so a view can record each place
+   * it shows, including one it shows because Back or Forward reached it. While
+   * the part is inactive, the call does nothing.
    *
-   * @param view The view's name, the module's.
+   * A document records only jumps, such as a link followed or a search result
+   * opened, and not scrolling: once for each jump, right before it moves, so
+   * that the window can first ask {@link IDocumentPlacesOptions.currentPlace}
+   * where Back returns to. For a jump to another document, open it and record
+   * its place in the same turn. A place near the entry the person is on takes
+   * that entry's place, and one of a document that is neither open nor in the
+   * history is ignored. When the open itself may wait, as while window parts
+   * activate or the document's tab moves between windows, record the place once
+   * the document shows.
+   *
+   * @param name The view's or document's name, the module's.
    * @param place The place, a string the module chooses that is not blank,
-   * such as an item's id or a page's address; the same view, instance and
+   * such as an item's id or a page's address; the same name, instance and
    * place make the same place.
-   * @param instance The view's instance, given for a view with instances and
-   * left out for one without.
-   * @throws Error synchronously when the view belongs to another module, is
-   * not a registered view, gets an instance it doesn't have or lacks one it
-   * has, or the place or instance is blank.
+   * @param instance The instance, given for a document and for a view with
+   * instances, and left out for a view without.
+   * @throws Error synchronously when the view or document belongs to another
+   * module, the view is not registered or the document not declared, it gets
+   * an instance it doesn't have or lacks one it has, or the place or instance
+   * is blank.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -4658,18 +4717,24 @@ export interface IWindowPartContext {
    * export function showNote(context: IWindowPartContext, id: string): void {
    *   context.recordPlace("notes.list", id);
    * }
+   *
+   * export function followLink(context: IWindowPartContext, note: string, title: string, heading: string): void {
+   *   context.openDocument("notes.note", note, title);
+   *   context.recordPlace("notes.note", heading, note);
+   * }
    * ```
    */
-  recordPlace(view: string, place: string, instance?: string): void;
+  recordPlace(name: string, place: string, instance?: string): void;
 
   /**
    * Takes a place the module no longer has out of Back and Forward, such as
-   * a deleted item. While the part is inactive, the call does nothing; the
-   * window drops a module's places when its part deactivates.
+   * a deleted item. While the part is inactive, the call does nothing; when
+   * the part deactivates, the window drops its views' places and keeps its
+   * documents' tabs in place of their places.
    *
-   * @param view The view's name, the module's.
+   * @param name The view's or document's name, the module's.
    * @param place The place, as {@link recordPlace} gave it.
-   * @param instance The view's instance, as {@link recordPlace} gave it.
+   * @param instance The instance, as {@link recordPlace} gave it.
    * @throws Error synchronously as {@link recordPlace} does.
    * @example
    * ```ts
@@ -4680,20 +4745,35 @@ export interface IWindowPartContext {
    * }
    * ```
    */
-  forgetPlace(view: string, place: string, instance?: string): void;
+  forgetPlace(name: string, place: string, instance?: string): void;
 
   /**
-   * Listens for Back or Forward reaching one of the view's places. The window
-   * shows the view first, the instance's tab or the view in its dock, and
-   * then calls each listener with the place to show. Back and Forward skip a
-   * place whose view has no listener or whose instance's tab is closed.
+   * Listens for Back or Forward reaching one of a view's or a document's
+   * places. The window shows the view or document first, the instance's tab
+   * or the view in its dock, and then calls each listener with the place to
+   * show. Back and Forward skip a view's place without a listener or whose
+   * instance's tab is closed; they open a closed document again, as a
+   * preview when Preview tabs is on, and a document's place without a
+   * listener is its tab alone.
    *
-   * @param view The view's name, the module's.
+   * The window calls a document's listener at once, also when the document
+   * was just opened and its content still loads: the module waits for its
+   * content and shows only the place it was asked for last, and none once the
+   * person moved on in the document. A listener that returns false, or a
+   * promise of it, says the document no longer has the place: the window
+   * drops it and goes on the same way, unless the person went elsewhere
+   * meanwhile. An answer no longer counts once the same place was asked for
+   * or recorded again, or taken out with {@link forgetPlace}. Any other
+   * answer, and any answer for a view's place, means nothing.
+   *
+   * @param name The view's or document's name, the module's.
    * @param listener Called with the place and the instance it was recorded
    * for, or null for a view without instances.
+   * @param options For a document, where the person is in it and which of its
+   * places count as one; not used for a view.
    * @returns A function that removes the listener.
-   * @throws Error synchronously when the view belongs to another module or
-   * is not a registered view.
+   * @throws Error synchronously when the view or document belongs to another
+   * module, the view is not registered or the document not declared.
    * @example
    * ```ts
    * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -4701,9 +4781,16 @@ export interface IWindowPartContext {
    * export function followHistory(context: IWindowPartContext, show: (id: string) => void): () => void {
    *   return context.onPlaceShown("notes.list", show);
    * }
+   *
+   * export function followLines(context: IWindowPartContext, show: (note: string | null, line: number) => Promise<boolean>, lineOf: (note: string) => number | undefined): () => void {
+   *   return context.onPlaceShown("notes.note", (place, instance) => show(instance, Number(place)), {
+   *     currentPlace: instance => lineOf(instance)?.toString(),
+   *     isNear: (place, other) => Math.abs(Number(place) - Number(other)) < 10
+   *   });
+   * }
    * ```
    */
-  onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void;
+  onPlaceShown(name: string, listener: (place: string, instance: string | null) => unknown, options?: IDocumentPlacesOptions): () => void;
 
   /**
    * Shows a view or document in a large modal dialog. One already open in a

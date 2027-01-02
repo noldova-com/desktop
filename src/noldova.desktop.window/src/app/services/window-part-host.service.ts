@@ -32,6 +32,7 @@ import { WindowPartLoadFailedException } from "../exceptions/window-part-load-fa
 import { WindowPartReconnectionFailedException } from "../exceptions/window-part-reconnection-failed.exception.js";
 import type { IKeptTabGroup } from "../interfaces/i-kept-tab-group.js";
 import type { ICommandKey } from "../interfaces/i-command-key.js";
+import type { IDocumentPlacesOptions } from "../interfaces/i-document-places-options.js";
 import type { IDocumentUpdate } from "../interfaces/i-document-update.js";
 import type { IFileChoiceOptions } from "../interfaces/i-file-choice-options.js";
 import type { IFilePathChoiceOptions } from "../interfaces/i-file-path-choice-options.js";
@@ -57,6 +58,7 @@ import { ContributionMatch } from "../models/contribution-match.js";
 import type { DocumentContribution } from "../models/document-contribution.js";
 import type { DocumentHeading } from "../models/document-heading.js";
 import { DocumentLook } from "../models/document-look.js";
+import type { DocumentPlace } from "../models/document-place.js";
 import type { IssuedFileGrants } from "../models/issued-file-grants.js";
 import { KnownIcon } from "../models/known-icon.js";
 import { DocumentTab } from "../models/layout/document-tab.js";
@@ -564,16 +566,16 @@ export class WindowPartHostService implements IWindowPartHost {
     return this.instances.onClosed(name, listener);
   }
 
-  public recordPlace(place: ViewPlace): void {
+  public recordPlace(place: DocumentPlace | ViewPlace): void {
     this.history.recordPlace(place);
   }
 
-  public forgetPlace(place: ViewPlace): void {
+  public forgetPlace(place: DocumentPlace | ViewPlace): void {
     this.history.forgetPlace(place);
   }
 
-  public onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void {
-    return this.history.onPlaceShown(view, listener);
+  public onPlaceShown(name: string, listener: (place: string, instance: string | null) => unknown, options: IDocumentPlacesOptions): () => void {
+    return this.history.onPlaceShown(name, listener, options);
   }
 
   public async showInDialogAsync(name: string, instance: string | null, title: string | null): Promise<void> {
@@ -1232,7 +1234,7 @@ export class WindowPartHostService implements IWindowPartHost {
       this.activatingModules.delete(status.id);
       this.activations.splice(this.activations.indexOf(activation), 1);
       this.labels.dropLooks(t => WindowPartHostService.owns(activation.context, t));
-      this.history.dropPlaces(t => WindowPartHostService.owns(activation.context, new ViewTab(t)));
+      this.history.dropPlaces(t => WindowPartHostService.owns(activation.context, t));
       activation.context.withdraw();
       this.dropPending(status.id);
       if (RuntimeDisconnectedException.isIn(error))
@@ -1250,7 +1252,7 @@ export class WindowPartHostService implements IWindowPartHost {
     for (const activation of [...activations].reverse()) {
       activation.context.leave();
       this.liveViews.destroy(t => WindowPartHostService.owns(activation.context, t));
-      this.history.dropPlaces(t => WindowPartHostService.owns(activation.context, new ViewTab(t)));
+      this.history.dropPlaces(t => WindowPartHostService.owns(activation.context, t));
       this.activations.splice(this.activations.indexOf(activation), 1);
       this.changedModules.add(activation.context.moduleId);
       try {
@@ -1261,7 +1263,7 @@ export class WindowPartHostService implements IWindowPartHost {
       }
       finally {
         this.labels.dropLooks(t => WindowPartHostService.owns(activation.context, t));
-        this.history.dropPlaces(t => WindowPartHostService.owns(activation.context, new ViewTab(t)));
+        this.history.dropPlaces(t => WindowPartHostService.owns(activation.context, t));
         activation.context.withdraw();
         this.dropPending(activation.context.moduleId);
         this.announceWithdrawn(t => t === activation.context.moduleId);
