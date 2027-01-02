@@ -3882,8 +3882,8 @@ export interface IWindowPartContext {
    * keeps rendering its changes until then. Without this call a
    * document's page is made when its tab first shows. Nothing happens when the document
    * isn't open or its page is already made. While a dock is maximized, the
-   * page is made once the documents show again. Closing the document ends the
-   * call. Each page takes memory and
+   * page is made too, hidden where the documents show again. Closing the
+   * document ends the call. Each page takes memory and
    * time, so a module that opens many asks for a few at a time.
    *
    * @param name The document's name.

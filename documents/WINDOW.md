@@ -160,6 +160,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
   A maximized dock fills the workspace: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge.
+  The documents' pages stay in the window meanwhile, hidden and inert at the size they have beside the restored dock, so a web page doesn't load again.
   The button then restores the dock's size, its label and tooltip saying which it does, and the saved layout keeps the dock maximized across a reload.
   Hiding the dock, showing another dock, such as from its strip, or showing a document or a view in the documents area ends the maximize.
   While the row scrolls, the maximize button moves into "Show all tabs" with Panel actions, so the tabs keep the room.
@@ -188,7 +189,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   `prepareDocument` makes the page of one of the part's open documents while its tab stays behind, such as a web page the person opened in a tab behind.
   The page lies in its place at its full size, as hidden and inert as one the person has left, so a web view in it loads, and the tab in front keeps the focus; showing the tab shows the same page.
   Until then the page goes on rendering its changes, unlike one the person has left, since it may still be making its content.
-  While a dock is maximized the documents have no place, so the page is made once they show again.
+  While a dock is maximized the page is made too, out of sight where the documents show again.
   Closing the tab ends the call, so a tab opened again needs a new one.
   Without the call nothing is made before the tab shows, and tabs restored from last time are no exception.
   A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
@@ -236,6 +237,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When the last document closes and takes the focus with it, the focus moves to the placeholder's first focusable element once the placeholder shows; otherwise the placeholder leaves the focus where it is, at startup too.
   When a key or a menu closes the last tab, nothing has the focus after it and no window part registers a placeholder, the focus moves to the region that now stands where the closed tab's region stood, its group when that still has a stop, else the region F6 reaches next.
 - F6 and `Mod+F6`, `desktop.focusNextRegion`, and Shift+F6 and `Mod+Shift+F6`, `desktop.focusPreviousRegion`, move the focus through the window's regions in the order they stand in the page: the window row, the window's toolbar band, the docks' strips, each group and the status bar, and around again.
+  They pass over the documents' groups while a maximized dock hides them.
   The focus lands back on the element of the region that last had it, while that element is still in the region and can take the focus; otherwise it lands on the region's first element in the tab order, a group's in its active tab's content before its tab strip.
   A dock's sash is no stop, so an expanded dock is reached through its groups, and a region with no element in the tab order is passed over.
   In a group that shows a module's web view, the view is a stop of its own after the rest of the group, such as the pane's toolbar, so the focus moves between the page and its toolbar with the same keys; a view hidden behind another tab is no stop, and neither is one without a page yet.
