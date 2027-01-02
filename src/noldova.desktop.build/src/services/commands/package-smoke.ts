@@ -24,6 +24,7 @@ import { OtherUserAccount } from "../packaging/other-user-account.ts";
 import { PackageInstaller } from "../packaging/package-installer.ts";
 import { PackageLayout } from "../packaging/package-layout.ts";
 import { PackagedArchitecture } from "../packaging/packaged-architecture.ts";
+import { PackagedBackgroundProgram } from "../packaging/packaged-background-program.ts";
 import { PackagedBundles } from "../packaging/packaged-bundles.ts";
 import { PackagedModules } from "../packaging/packaged-modules.ts";
 import { PackagedLastingTerminal } from "../packaging/packaged-lasting-terminal.ts";
@@ -247,6 +248,8 @@ export class PackageSmoke {
           kill: t => this.runner.kill(t),
           pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
         })));
+      if (fixtures.length > 0)
+        await this.checkBackgroundProgramAsync(installed, target, declared, version, folder);
       const found = await PackageSmoke.readRuntimeIdAsync(data);
       if (Object.isNull(found))
         throw new BuildException(Resources.formatSmokeDiscoveryNamesNoProcess(path.join(data, ...Resources.runtimeDiscoverySegments)));
@@ -509,6 +512,25 @@ export class PackageSmoke {
     this.checkStarted(status.output, version, data, Resources.smokeMomentLink);
   }
 
+  private async checkBackgroundProgramAsync(installed: InstalledPackage, target: PackageTarget, declared: readonly PackedModule[], version: string, folder: string): Promise<void> {
+    const program = path.join(installed.resources, Resources.backgroundProgramFolder, target.nameBackgroundProgram(this.slug));
+    const data = path.join(folder, Resources.smokeBackgroundDataFolder);
+    const log = path.join(folder, Resources.smokeBackgroundLogFile);
+    const logs = [log, path.join(data, ...Resources.smokeRuntimeLogSegments)];
+    const answer = await PackagedBackgroundProgram.verifyAsync({
+      polls: Resources.smokeStartPolls,
+      limit: Resources.smokeQuitLimit,
+      startAsync: t => this.runner.startAsync(program, [...t, Resources.dataDirectoryOption, data], folder, log),
+      runAsync: (t, environment) => this.runner.captureAsync(program, t.includes(Resources.smokeStatusCommand) ? PackageSmoke.formatArguments(t, data, folder) : t, folder,
+        Resources.smokeCommandLimit, { ...this.environment, ...environment }),
+      readTailAsync: () => PackageSmoke.readTailAsync(logs),
+      findAddonFailureAsync: () => PackageSmoke.findLineAsync(logs, t => Resources.smokeBackgroundAddonFailure.test(t)),
+      pauseAsync: () => timers.setTimeout(Resources.smokePollInterval)
+    });
+    this.checkStarted(answer, version, data, Resources.smokeMomentBackgroundProgram);
+    this.output.write(Resources.formatOutputLine(PackagedModules.verify(SmokeAnswer.read(answer, t => t.toJson()), declared, target.platform)));
+  }
+
   private async checkWindowlessCommandAsync(command: string, commandArguments: readonly string[], moment: string, version: string, data: string, folder: string): Promise<void> {
     const environment = Object.fromEntries(Object.entries(this.environment).filter(([name]) => !Resources.displayVariables.includes(name)));
     const status = await this.runner.captureAsync(command, PackageSmoke.formatArguments([...commandArguments, ...Resources.smokeStatusArguments], data, folder), folder,
@@ -687,22 +709,22 @@ export class PackageSmoke {
   }
 
   private static async requireFingersHeardAsync(logs: readonly string[]): Promise<string> {
-    const line = await PackageSmoke.findLineAsync(logs, Resources.smokeFingersNotHeard);
+    const line = await PackageSmoke.findLineAsync(logs, t => t.includes(Resources.smokeFingersNotHeard));
     if (!Object.isUndefined(line))
       throw new BuildException(Resources.formatSmokeFingersNotHeard(line));
     return Resources.smokeFingersHeard;
   }
 
   private static async requireNotificationsReadAsync(logs: readonly string[]): Promise<string> {
-    const line = await PackageSmoke.findLineAsync(logs, Resources.smokeNotificationsNotRead);
+    const line = await PackageSmoke.findLineAsync(logs, t => t.includes(Resources.smokeNotificationsNotRead));
     if (!Object.isUndefined(line))
       throw new BuildException(Resources.formatSmokeNotificationsNotRead(line));
     return Resources.smokeNotificationsRead;
   }
 
-  private static async findLineAsync(logs: readonly string[], text: string): Promise<string | undefined> {
+  private static async findLineAsync(logs: readonly string[], isSought: (line: string) => boolean): Promise<string | undefined> {
     const texts = await Promise.all(logs.map(t => PackageSmoke.readOptionalAsync(t)));
-    return texts.flatMap(t => t?.split(Resources.lineSeparator) ?? []).find(t => t.includes(text));
+    return texts.flatMap(t => t?.split(Resources.lineSeparator) ?? []).find(isSought);
   }
 
   private static readFuse(binary: string, content: Buffer, fuse: number): boolean {

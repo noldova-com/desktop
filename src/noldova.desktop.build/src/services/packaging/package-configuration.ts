@@ -85,7 +85,7 @@ export class PackageConfiguration {
     return this.target.listFileNames(this.product.name, this.version);
   }
 
-  public toJson(unpackedFiles: readonly string[]): Record<string, unknown> {
+  public toJson(unpackedFiles: readonly string[], backgroundProgram: string | null = null): Record<string, unknown> {
     const product = this.product;
     return {
       appId: product.applicationId,
@@ -100,16 +100,17 @@ export class PackageConfiguration {
       nodeGypRebuild: false,
       buildDependenciesFromSource: false,
       electronFuses: this.fuses,
-      extraResources: this.listLicenses(),
+      extraResources: [...this.listLicenses(), ...Object.isNull(backgroundProgram) ? []
+        : [{ from: backgroundProgram, to: Resources.formatPackagedBackgroundProgramPath(path.basename(backgroundProgram)) }]],
       publish: null,
       ...(this.isSigned ? { forceCodeSigning: true } : {}),
       ...this.describePlatform()
     };
   }
 
-  public async writeAsync(file: string, unpackedFiles: readonly string[] = []): Promise<void> {
+  public async writeAsync(file: string, unpackedFiles: readonly string[] = [], backgroundProgram: string | null = null): Promise<void> {
     await FolderCreation.createAsync(path.dirname(file));
-    await writeFile(file, Resources.formatJsonFile(this.toJson(unpackedFiles)));
+    await writeFile(file, Resources.formatJsonFile(this.toJson(unpackedFiles, backgroundProgram)));
     if (this.target.platform === Resources.windowsTarget) {
       await FolderCreation.createAsync(path.dirname(this.windowsCommand));
       await writeFile(this.windowsCommand, this.describeWindowsCommand());
