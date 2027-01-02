@@ -1061,7 +1061,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (isOpening && this.isStarted)
       return OpenWebView.started();
     const passed = isOpening && !Object.isNull(this.guest) && this.passed?.guest === this.guest ? this.passed.waiting : null;
-    const empty = this.startsAnew(url) ? this.guest : null;
+    const empty = this.startsAnew(url, countsAsPress) ? this.guest : null;
     if (!Object.isNull(empty) && (this.isReady || !Object.isNull(this.documentReady)))
       this.renew(empty, url);
     if (Object.isNull(this.guest) || this.isSavedPending || !Object.isNull(passed) || !Object.isNull(empty)) {
@@ -1133,8 +1133,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return OpenWebView.started(answered);
   }
 
-  private startsAnew(url: string): boolean {
-    return this.isEmpty && this.isShown && Object.isUndefined(this.committedUrl) && this.sound.needsNewStart(url);
+  private startsAnew(url: string, countsAsPress: boolean): boolean {
+    return this.isEmpty && (this.isShown || countsAsPress) && Object.isUndefined(this.committedUrl) && this.sound.needsNewStart(url);
   }
 
   private renew(guest: IWebViewContents, url: string): void {

@@ -103,6 +103,10 @@ export class PageComponent {
       .catch((error: unknown) => this.failure.set(`The address failed: ${String(error)}`));
   }
 
+  protected showFirst(): void {
+    this.handles[0]?.show();
+  }
+
   protected showSecond(): void {
     this.handles[0]?.hide();
     this.handles[1]?.show();

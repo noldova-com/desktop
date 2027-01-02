@@ -1539,7 +1539,7 @@ Without it, [the host's default](#the-hosts-defaults) holds for every site.
   `SiteData` clears them with the profile, and `clearSiteDataAsync` clears the one it names.
 - The setting goes by the page the view shows: a player inside it, whatever its site, starts as the page does.
 - The engine fixes at a view's start whether its pages may start their sound, so the host decides it by `startAddress`, or for a view that comes back by the page it showed.
-  An empty view, which was asked for no address yet and has no kept session, gets a new engine page for its first address when it shows and that site's sound may start by itself; the address is asked of the site once, from the new page, and the keyboard stays where it is.
+  An empty view, which was asked for no address yet and has no kept session, gets a new engine page for its first address when that site's sound may start by itself and the view shows or the person asked for the address, which the module says with `countsAsPress`; the address is asked of the site once, from the new page, and the keyboard stays where it is.
   A view that started at a site whose sound may start by itself keeps that, and the host silences it everywhere else:
   - Once it starts to load a site whose sound waits, it is silent, also for a redirect to one, and the page it still shows with it.
     Nothing gives the sound back while a load waits, neither a press in the old page, a changed setting nor another load that takes its place; the page that shows then decides, or the old one once the load ended without a page.

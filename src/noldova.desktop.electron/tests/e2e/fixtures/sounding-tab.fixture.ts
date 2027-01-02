@@ -64,6 +64,16 @@ export class SoundingTabFixture {
     return await this.view.getAttribute("data-view") ?? String.empty;
   }
 
+  public async hideViewAsync(): Promise<void> {
+    await this.content.locator("[data-fixture-button=pages-show-second]").click();
+    await expect(this.page).toBeHidden();
+  }
+
+  public async showViewAsync(): Promise<void> {
+    await this.content.locator("[data-fixture-button=pages-show-first]").click();
+    await expect(this.page).toBeVisible();
+  }
+
   public async typeAsync(address: string): Promise<void> {
     await this.address.fill(address);
     await this.address.press("Enter");

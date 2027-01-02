@@ -210,6 +210,23 @@ for (const isTypedAtOnce of [true, false])
     await tab.address.fill(`${sites.known}/typed`);
   });
 
+test("an empty tab whose module hides its view until there is a page starts the sound of an allowed site typed there, and asks for it once", async ({ mainProcess }) => {
+  await using sites = await SoundingSitesFixture.openAsync(mainProcess);
+  const setup = await sites.openTabAsync("about:blank");
+  await sites.setAsync(setup, sites.known, "Allow");
+  const tab = await sites.openTabAsync("about:blank");
+  await expect.poll(() => tab.readConnectedAsync()).toBe("about:blank");
+  await tab.hideViewAsync();
+
+  await tab.typeAsync(`${sites.known}/typed`);
+  await tab.waitAsync(`${sites.known}/typed`);
+  await expect(tab.address).toBeFocused();
+  await tab.showViewAsync();
+
+  await expect.poll(() => tab.readAsync()).toEqual(STARTED);
+  expect(sites.countOf("/typed")).toBe(1);
+});
+
 test("an empty tab that had the keyboard after another tab's page keeps it at an allowed site", async ({ mainProcess }) => {
   await using sites = await SoundingSitesFixture.openAsync(mainProcess);
   const setup = await sites.openTabAsync("about:blank");

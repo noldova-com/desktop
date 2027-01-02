@@ -336,6 +336,24 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async startsAHiddenEmptyViewAnewForAnAddressThePersonAskedFor(): Promise<void> {
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      await harness.chooseSoundAsync("https://example.com", "Allow");
+      const view = await harness.openEmptyAsync(false);
+      const empty = await harness.attachSoundAsync(view);
+
+      const typed = harness.host.navigateAsync(1, "browser", view, "https://example.com/watch", false, true);
+      empty.guest.contents.endPage();
+      const fresh = await harness.attachSoundAsync(view);
+
+      Assert.isNotNull(await typed);
+      Assert.areEqual(`${view} Renew`, harness.inputs.join(","));
+      Assert.areEqual("false,true", [empty.startsSound, fresh.startsSound].join(","));
+      Assert.areEqual("|load https://example.com/watch", [empty, fresh].map(t => SoundHostHarness.loadsOf(t.guest)).join("|"));
+    });
+  }
+
+  @TestMethod
   @TestData(false, "https://example.com/watch", "https://example.com/next")
   @TestData(true, "https://example.net/", "https://example.com/watch")
   public async keepsThePageOfAViewThatIsHiddenOrWasAskedForAnotherSiteFirst(isShown: boolean, first: string, second: string): Promise<void> {
