@@ -55,8 +55,6 @@ nol-workspace,
 }
 
 :host(.nol-window-sharing-row) {
-  --nol-window-row-height: 2.5rem;
-
   position: relative;
 }
 

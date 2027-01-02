@@ -56,6 +56,7 @@ export class WindowRowTabsService {
   public readonly pagesGeometry: Signal<LayoutGeometry> = computed(() => this.layout.geometry().restored ?? this.layout.geometry());
   public readonly isListFolded: Signal<boolean> = computed(() => !Object.isNull(this.foldedSide()));
   public readonly isRowShared: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && !this.toolbars.hasContent());
+  public readonly hiddenRise: Signal<number> = computed(() => this.isRowShared() && Object.isNull(this.pagesListSide()) ? this.layout.geometry().metrics.rowGrowth : 0);
   public readonly documentsStart: Signal<number> = computed(() => this.layout.geometry().isMaximized ? this.layout.geometry().width : this.layout.geometry().middle.x);
   public readonly listEnd: Signal<number> = computed(() => {
     const geometry = this.layout.geometry();
@@ -172,7 +173,7 @@ export class WindowRowTabsService {
   }
 
   public groupEdgesOf(frame: GroupFrame): readonly PanelEdge[] {
-    return this.isBrowserStyle ? frame.bounds.sharedEdges(this.layout.geometry().area).filter(t => Resources.windowEdges.includes(t) || this.isGroupAtTop(frame)) : [];
+    return this.isBrowserStyle ? frame.bounds.sharedEdges(this.pagesGeometry().area).filter(t => Resources.windowEdges.includes(t) || this.isGroupAtTop(frame)) : [];
   }
 
   public dockEdgesOf(bounds: Bounds, side: DockSide | null): readonly PanelEdge[] {
@@ -180,14 +181,14 @@ export class WindowRowTabsService {
       return [];
     const geometry = this.layout.geometry();
     const edges = Object.isNull(side) ? bounds.sharedEdges(this.pagesGeometry().middle).filter(t => Resources.windowEdges.includes(t)) : bounds.sharedEdges(geometry.dock(side));
-    const inner = this.innerOf(bounds, edges);
+    const inner = this.innerOf(bounds, edges, Object.isNull(side) ? this.pagesGeometry().area : geometry.area);
     return !Object.isNull(side) && geometry.isOver(side) && !geometry.isTurned(side) && this.isAtWindowTop(bounds) ? [...inner, PanelEdge.Top] : inner;
   }
 
   public stripEdgesOf(bounds: Bounds): readonly PanelEdge[] {
     if (!this.isBrowserStyle)
       return [];
-    const edges = this.innerOf(bounds, Object.values(PanelEdge));
+    const edges = this.innerOf(bounds, Object.values(PanelEdge), this.layout.geometry().area);
     return this.isTopTaken(bounds) ? [...edges, PanelEdge.Top] : edges;
   }
 
@@ -201,8 +202,8 @@ export class WindowRowTabsService {
       ?? (this.isPanel() ? geometry.frames.find(t => !Object.isNull(t.side) && ShellViews.tabsTab.equals(t.group.active))?.side ?? null : null);
   }
 
-  private innerOf(bounds: Bounds, edges: readonly PanelEdge[]): readonly PanelEdge[] {
-    const windowEdges = bounds.sharedEdges(this.layout.geometry().area).filter(t => t !== PanelEdge.Top || this.isAtWindowTop(bounds));
+  private innerOf(bounds: Bounds, edges: readonly PanelEdge[], area: Bounds): readonly PanelEdge[] {
+    const windowEdges = bounds.sharedEdges(area).filter(t => t !== PanelEdge.Top || this.isAtWindowTop(bounds));
     return edges.filter(t => !windowEdges.includes(t));
   }
 

@@ -83,7 +83,8 @@ export class WorkspaceComponent {
     });
     effect(() => {
       const rem = appearance.typography().rootSize;
-      this.layout.setViewport(this.width() / rem, this.height() / rem);
+      const height = this.height() / rem;
+      this.layout.setViewport(this.width() / rem, height, height + this.documentTabs.hiddenRise());
     });
     afterRenderEffect(() => {
       this.generation();

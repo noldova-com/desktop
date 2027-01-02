@@ -48,7 +48,7 @@ export class LayoutGeometry {
   public readonly handles: readonly SplitHandle[];
 
   public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics, iconSides: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none,
-    turns: ReadonlyMap<DockSide, DockTurn> = new Map()) {
+    turns: ReadonlyMap<DockSide, DockTurn> = new Map(), restoredHeight: number = height) {
     const shown = layout.withVisibleTabs(registry);
     const maximized = shown.maximizedSide;
     const turned = new Map([...turns].filter(([t]) => Object.isNull(maximized) && shown.dock(t).isExpanded));
@@ -142,7 +142,7 @@ export class LayoutGeometry {
     this.middle = middle;
     this.frames = frames;
     this.pages = pages;
-    this.restored = isMaximized ? new LayoutGeometry(width, height, layout.withoutMaximized(), registry, metrics, iconSides, yielded, turns) : null;
+    this.restored = isMaximized ? new LayoutGeometry(width, restoredHeight, layout.withoutMaximized(), registry, metrics, iconSides, yielded, turns) : null;
     this.isMaximized = isMaximized;
     this.handles = handles;
   }

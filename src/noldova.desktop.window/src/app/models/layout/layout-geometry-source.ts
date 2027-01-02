@@ -22,9 +22,10 @@ export class LayoutGeometrySource {
   public readonly kept: DockSide | null;
   public readonly wanted: number | null;
   public readonly turns: ReadonlyMap<DockSide, DockTurn>;
+  public readonly restoredHeight: number;
 
   public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics | null, iconSides: ReadonlySet<DockSide>, kept: DockSide | null,
-    wanted: number | null, turns: ReadonlyMap<DockSide, DockTurn>) {
+    wanted: number | null, turns: ReadonlyMap<DockSide, DockTurn>, restoredHeight: number) {
     this.width = width;
     this.height = height;
     this.layout = layout;
@@ -34,5 +35,6 @@ export class LayoutGeometrySource {
     this.kept = kept;
     this.wanted = wanted;
     this.turns = turns;
+    this.restoredHeight = restoredHeight;
   }
 }

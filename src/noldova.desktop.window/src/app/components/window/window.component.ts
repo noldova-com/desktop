@@ -59,7 +59,8 @@ import { Resources } from "../../../resources.js";
     "[class.nol-window-see-through]": "translucency.isTranslucent()",
     "[class.nol-window-faded]": "translucency.isFaded()",
     "[class.nol-window-without-status-bar]": "!hasStatusBar",
-    "[class.nol-window-sharing-row]": "documentTabs.isRowShared()"
+    "[class.nol-window-sharing-row]": "documentTabs.isRowShared()",
+    "[style.--nol-window-row-height.rem]": "documentTabs.isRowShared() ? resources.sharedWindowRowRem : null"
   }
 })
 export class WindowComponent {

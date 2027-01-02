@@ -22,9 +22,10 @@ export class LayoutMetrics {
   public readonly documentMinimum: number;
   public readonly groupMinimums: Readonly<Record<SplitAxis, number>>;
   public readonly dockSizes: Readonly<Record<DockSide, number>>;
+  public readonly rowGrowth: number;
 
   public constructor(gap: number, dockGap: number, margin: number, dockMinimum: number, strip: number, documentMinimum: number,
-    groupMinimums: Readonly<Record<SplitAxis, number>>, dockSizes: Readonly<Record<DockSide, number>>) {
+    groupMinimums: Readonly<Record<SplitAxis, number>>, dockSizes: Readonly<Record<DockSide, number>>, rowGrowth: number = 0) {
     this.gap = gap;
     this.dockGap = dockGap;
     this.margin = margin;
@@ -33,19 +34,23 @@ export class LayoutMetrics {
     this.documentMinimum = documentMinimum;
     this.groupMinimums = groupMinimums;
     this.dockSizes = dockSizes;
+    this.rowGrowth = rowGrowth;
   }
 
   public static measure(probe: HTMLElement, rootSize: number, isEdgeToEdge: boolean): LayoutMetrics {
-    const read = (name: string): number => {
-      probe.style.width = Resources.formatLookValue(name);
+    const lengthOf = (value: string): number => {
+      probe.style.width = value;
       return probe.getBoundingClientRect().width / rootSize;
     };
+    const read = (name: string): number => lengthOf(Resources.formatLookValue(name));
+    const row = getComputedStyle(probe.ownerDocument.documentElement).getPropertyValue(Resources.windowRowHeightProperty);
     const minimums = Resources.groupMinimumLooks;
     const sizes = Resources.dockSizeLooks;
     const gap = read(Resources.panelGapLook);
     return new LayoutMetrics(gap, isEdgeToEdge ? 0 : gap, isEdgeToEdge ? 0 : read(Resources.panelMarginLook), read(Resources.dockMinimumLook),
       read(Resources.dockStripLook), read(Resources.documentMinimumLook),
       { [SplitAxis.Horizontal]: read(minimums[SplitAxis.Horizontal]), [SplitAxis.Vertical]: read(minimums[SplitAxis.Vertical]) },
-      { [DockSide.Left]: read(sizes[DockSide.Left]), [DockSide.Right]: read(sizes[DockSide.Right]), [DockSide.Bottom]: read(sizes[DockSide.Bottom]) });
+      { [DockSide.Left]: read(sizes[DockSide.Left]), [DockSide.Right]: read(sizes[DockSide.Right]), [DockSide.Bottom]: read(sizes[DockSide.Bottom]) },
+      String.isNullOrWhiteSpace(row) ? 0 : Resources.sharedWindowRowRem - lengthOf(row));
   }
 }
