@@ -41,11 +41,19 @@ LICENSE file in the root directory of this source tree.
     <button type="button" (click)="replyToLink(question, false)">Cancel</button>
   </p>
 }
+@for (question of signIns(); track question) {
+  <p data-fixture-content="pages-sign-in" [attr.data-view]="question.view" [attr.data-host]="question.host" [attr.data-asked]="question.asked">
+    <input #name type="text" aria-label="Name" autocomplete="off">
+    <input #password type="password" aria-label="Password" autocomplete="off">
+    <button type="button" (click)="signIn(question, null, null)">Cancel</button>
+    <button type="button" (click)="signIn(question, name.value, password.value)">Sign in</button>
+  </p>
+}
 <input #choice aria-label="Permission" data-fixture-content="pages-permission" [attr.data-choices]="choices()" (change)="choose(choice.value)">
 <button type="button" data-fixture-button="pages-watch" [attr.data-dismissals]="dismissals()" (click)="watch()">Watch</button>
 <button type="button" data-fixture-button="pages-watch-links" [attr.data-links]="links()" [attr.data-place]="linkPlace()" (click)="watchLinks()">Watch links</button>
 <button type="button" data-fixture-button="pages-show-second" (click)="showSecond()">Show the second view</button>
 <button type="button" data-fixture-button="pages-show-first" (click)="showFirst()">Show the first view</button>
 <button type="button" data-fixture-button="pages-open-handed" (click)="openHanded()">Open the handed link</button>
-<input #address type="url" aria-label="Address" data-fixture-content="pages-address" (change)="goTo(address.value)">
+<input #address type="url" aria-label="Address" data-fixture-content="pages-address" (keydown.enter)="goTo(address.value)">
 <p class="nol-pages-page-failure" data-fixture-content="pages-failure" [attr.data-layer]="layer()">{{ failure() }}</p>

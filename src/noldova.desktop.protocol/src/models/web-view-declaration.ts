@@ -25,7 +25,7 @@ export class WebViewDeclaration {
   private static readonly FIELDS: readonly string[] = [Resources.methodsField, Resources.eventsField, Resources.keysField, Resources.newWindowsField, Resources.loadingKeysField,
     Resources.watchedKeysField, Resources.filterField, Resources.webViewPrivacyField, Resources.popUpsField, Resources.browserField, Resources.fileUploadsField, Resources.permissionsField,
     Resources.historyField, Resources.videoButtonField, Resources.securityKeysField, Resources.savedPageProfileField, Resources.magnifyField,
-    Resources.appLinksField];
+    Resources.appLinksField, Resources.signInsField];
   private static readonly PERMISSIONS: readonly WebViewPermission[] = Object.values(WebViewPermission);
 
   public readonly methods: readonly WebViewMethod[];
@@ -47,13 +47,14 @@ export class WebViewDeclaration {
   public readonly hasInvalidSavedPageProfile: boolean;
   public readonly magnify: boolean;
   public readonly appLinks: boolean;
+  public readonly signIns: boolean;
 
   public constructor(methods: readonly WebViewMethod[] = [], events: readonly string[] = [], keys: readonly WebViewKey[] = [], newWindows: boolean = false,
     loadingKeys: readonly WebViewKey[] = [], watchedKeys: readonly WebViewWatchedKey[] = [],
     filter: WebViewFilterDeclaration | null = null, privacy: WebViewPrivacyDeclaration | null = null, popUps: boolean = false,
     browser: WebViewBrowser | null = null, fileUploads: boolean = false, permissions: readonly WebViewPermission[] = [],
     history: boolean = false, videoButton: boolean = false, securityKeys: boolean = false, savedPageProfile: string | null = null,
-    magnify: boolean = true, appLinks: boolean = false) {
+    magnify: boolean = true, appLinks: boolean = false, signIns: boolean = false) {
     if (new Set(methods.map(t => t.name)).size !== methods.length)
       throw new ArgumentException(Resources.webViewNamesRepeated, Resources.methodsField);
     if (events.some(t => !Resources.webViewMethodPattern.test(t)))
@@ -87,6 +88,7 @@ export class WebViewDeclaration {
     this.hasInvalidSavedPageProfile = !Object.isNull(savedPageProfile) && !Resources.profileKeyPattern.test(savedPageProfile);
     this.magnify = magnify;
     this.appLinks = appLinks;
+    this.signIns = signIns;
     this.savedPageProfile = this.hasInvalidSavedPageProfile ? null : savedPageProfile;
   }
 
@@ -112,7 +114,8 @@ export class WebViewDeclaration {
       reader.hasField(Resources.securityKeysField) ? reader.readBoolean(Resources.securityKeysField) : false,
       Object.isUndefined(profile) ? null : Object.isString(profile) ? profile : String.empty,
       reader.hasField(Resources.magnifyField) ? reader.readBoolean(Resources.magnifyField) : true,
-      reader.hasField(Resources.appLinksField) ? reader.readBoolean(Resources.appLinksField) : false));
+      reader.hasField(Resources.appLinksField) ? reader.readBoolean(Resources.appLinksField) : false,
+      reader.hasField(Resources.signInsField) ? reader.readBoolean(Resources.signInsField) : false));
   }
 
   public allows(method: string, parameters: unknown): boolean {
@@ -151,7 +154,8 @@ export class WebViewDeclaration {
       ...this.securityKeys ? { [Resources.securityKeysField]: true } : {},
       ...Object.isNull(this.savedPageProfile) ? {} : { [Resources.savedPageProfileField]: this.savedPageProfile },
       ...this.magnify ? {} : { [Resources.magnifyField]: false },
-      ...this.appLinks ? { [Resources.appLinksField]: true } : {}
+      ...this.appLinks ? { [Resources.appLinksField]: true } : {},
+      ...this.signIns ? { [Resources.signInsField]: true } : {}
     };
   }
 

@@ -40,6 +40,21 @@ export class KeyOrderFixture {
     return new KeyOrderFixture(mainProcess, atHost);
   }
 
+  public async sendDuringCopyAsync(shortcut: string, key: string): Promise<void> {
+    await this.mainProcess.application.evaluate(({ webContents }, [copied, sent]) => {
+      const [first] = webContents.getAllWebContents().filter(t => t.getType() === "webview").sort((a, b) => a.id - b.id);
+      let presses = 0;
+      first?.on("before-input-event", (_event, input) => {
+        if (input.type !== "keyDown" || input.key.toUpperCase() !== copied)
+          return;
+        presses += 1;
+        if (presses === 2)
+          for (const type of ["keyDown", "keyUp"] as const)
+            first.sendInputEvent({ type, keyCode: sent });
+      });
+    }, [shortcut, key] as const);
+  }
+
   public async readAsync(): Promise<string> {
     const atHost = await this.atHost.evaluate(entries => entries.map(t => `${t.name} at ${String(t.time)}`));
     const inPage = await this.mainProcess.application.evaluate(async ({ webContents }) => {

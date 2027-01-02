@@ -48,6 +48,7 @@ export class WorkspaceComponent {
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly width: WritableSignal<number> = signal(0);
   private readonly height: WritableSignal<number> = signal(0);
+  private readonly isBelowSharedRow: WritableSignal<boolean> = signal(false);
   private readonly tabFocus: TabFocusService = inject(TabFocusService);
   private readonly focusTraps: FocusTrapFactory = inject(FocusTrapFactory);
   private readonly host: WindowPartHostService = inject(WindowPartHostService);
@@ -73,6 +74,7 @@ export class WorkspaceComponent {
       for (const entry of entries) {
         this.width.set(entry.contentRect.width);
         this.height.set(entry.contentRect.height);
+        this.isBelowSharedRow.set(parseFloat(getComputedStyle(this.element).marginTop) > 0);
       }
     });
     observer.observe(this.element);
@@ -83,8 +85,9 @@ export class WorkspaceComponent {
     });
     effect(() => {
       const rem = appearance.typography().rootSize;
-      this.layout.setViewport(this.width() / rem, this.height() / rem);
+      this.layout.setViewport(this.width() / rem, this.height() / rem, this.isBelowSharedRow());
     });
+    effect(() => this.layout.setRowSharing(this.documentTabs.isRowShareable()));
     afterRenderEffect(() => {
       this.generation();
       if (!this.startup.isReconnecting())

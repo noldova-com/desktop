@@ -128,6 +128,7 @@ export interface IPreloadBridge {
   answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean>;
   muteWebView(moduleId: string, view: string, isMuted: boolean): Promise<boolean>;
   openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean>;
+  answerWebViewSignIn(moduleId: string, view: string, question: string, name: string | null, password: string | null): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
     pageOrigin?: string | null, form?: string, isTyped?: boolean): Promise<unknown>;

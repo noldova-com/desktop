@@ -160,6 +160,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   A tab is never wider than the row's room before those buttons, even as buttons come and go, so a longer title ends with an ellipsis and shows whole as its tooltip.
 - A dock's tab row ends with Panel actions, a button that maximizes the dock and a button that hides it.
   A maximized dock fills the workspace: the documents area hides, keeping its tabs, and each other open dock folds to its strip on its edge.
+  The documents' pages stay in the window meanwhile, hidden and inert at the size they have beside the restored dock, so a web page doesn't load again.
   The button then restores the dock's size, its label and tooltip saying which it does, and the saved layout keeps the dock maximized across a reload.
   Hiding the dock, showing another dock, such as from its strip, or showing a document or a view in the documents area ends the maximize.
   While the row scrolls, the maximize button moves into "Show all tabs" with Panel actions, so the tabs keep the room.
@@ -188,7 +189,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   `prepareDocument` makes the page of one of the part's open documents while its tab stays behind, such as a web page the person opened in a tab behind.
   The page lies in its place at its full size, as hidden and inert as one the person has left, so a web view in it loads, and the tab in front keeps the focus; showing the tab shows the same page.
   Until then the page goes on rendering its changes, unlike one the person has left, since it may still be making its content.
-  While a dock is maximized the documents have no place, so the page is made once they show again.
+  While a dock is maximized the page is made too, out of sight where the documents show again.
   Closing the tab ends the call, so a tab opened again needs a new one.
   Without the call nothing is made before the tab shows, and tabs restored from last time are no exception.
   A ready tab whose component an earlier tab has already loaded shows its page in the frame that selects it, also when it shows for the first time.
@@ -236,6 +237,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   When the last document closes and takes the focus with it, the focus moves to the placeholder's first focusable element once the placeholder shows; otherwise the placeholder leaves the focus where it is, at startup too.
   When a key or a menu closes the last tab, nothing has the focus after it and no window part registers a placeholder, the focus moves to the region that now stands where the closed tab's region stood, its group when that still has a stop, else the region F6 reaches next.
 - F6 and `Mod+F6`, `desktop.focusNextRegion`, and Shift+F6 and `Mod+Shift+F6`, `desktop.focusPreviousRegion`, move the focus through the window's regions in the order they stand in the page: the window row, the window's toolbar band, the docks' strips, each group and the status bar, and around again.
+  They pass over the documents' groups while a maximized dock hides them.
   The focus lands back on the element of the region that last had it, while that element is still in the region and can take the focus; otherwise it lands on the region's first element in the tab order, a group's in its active tab's content before its tab strip.
   A dock's sash is no stop, so an expanded dock is reached through its groups, and a region with no element in the tab order is passed over.
   In a group that shows a module's web view, the view is a stop of its own after the rest of the group, such as the pane's toolbar, so the focus moves between the page and its toolbar with the same keys; a view hidden behind another tab is no stop, and neither is one without a page yet.
@@ -300,7 +302,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It may be dimmed for a reason, such as "asleep" for a page that gave its memory back: its image, glyph and title are drawn at 60 %, its Close isn't, and the reason joins the tab's accessible name right after its title.
   It may have a button before its Close, such as a speaker that mutes a page: a press runs a command of the module's for that tab, doesn't select the tab and starts no drag; what the button tells of the tab joins the tab's accessible name.
   The module gives the command a row in the tab's menu too, by which the keyboard reaches it, and may keep the button's room while there is none, so nothing in the row moves when it comes or goes.
-  A folded panel of tabs, which shows their images alone, shows no button; the tab's accessible name keeps what the button tells.
+  A folded panel of tabs, which shows their images alone, shows no button but its glyph, small and on a round ground at the lower right corner of the tab's image, or the lower left one in a right-to-left window; it only tells, so a press there selects the tab, and the tab's accessible name keeps what the button tells.
   A layout that is restored brings no tab back dimmed.
   A working document's tab keeps Close at its end; a view's tab shows the spinner in Close's place.
 - A document may ask for the kit tab's work dot, `showsWorkDot` in its options, so its tabs show a 0.5rem dot before the title in place of the spinner and the waiting hand: pulsing in the ok colour while marked working, and still in the warning colour while marked waiting.
@@ -463,7 +465,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A web page's menu opens on a right click in a [web view](WEB-VIEWS.md#a-views-context-menu), and with the menu key or Shift+F10 there; it is the `desktop.page` menu place, and Noldova Desktop draws it, so every module's pages have one.
   It offers what can be done at that point, and a row that can't do anything there is left out, not shown gray:
   - On a link, Copy link address.
-  - On a picture, Copy picture and Copy picture address; on a video or a sound, its playing, sound and controls, and its address.
+  - On a picture, Save picture…, Copy picture and Copy picture address; on a video or a sound, its playing, sound and controls, and its address.
+    Save picture… always asks for the name and the folder, also in a view that saves its files without asking, and the picture is then one of the view's [downloads](WEB-VIEWS.md#downloads).
+    It shows only where the picture can be saved: in a view that takes downloads, and never on a drawing, which has no address.
+    On a picture opened as the page itself, Copy picture stands for the engine's own Copy, which would do the same.
   - On selected text, Copy.
   - In a text field, up to five suggestions for a misspelled word and Add to dictionary, then Cut, Copy, Paste, Paste as plain text and Select all.
     Paste is the one exception to the rule above: it shows in every field, since Noldova Desktop doesn't look at what the person copied to decide.
@@ -1042,6 +1047,7 @@ A web view needs no layer: it is a part of the page.
   A press while a menu or a dialog has the keyboard is never sent on.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.
+  A web page's menu closes when the person leaves the window, but not when the page only loses the keyboard to the layer.
   While a list under a field is open, the person goes on typing in the page, and a press in the list gives the keyboard back as the button is let go.
   A window that isn't in front gets it back when the person returns to it, and is never brought to the front for it.
 - The layer closes when the page reloads, crashes or goes, and the page opens a new one when it needs it.

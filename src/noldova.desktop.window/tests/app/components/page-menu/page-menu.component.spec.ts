@@ -7,11 +7,12 @@
  */
 
 import "@noldova/context.core";
-import { Component, ErrorHandler, Injector, signal } from "@angular/core";
+import { Component, ErrorHandler, Injector, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { QualifiedName, WebViewDownloadRules, WebViewHistoryRules, WebViewPane } from "@noldova/desktop.protocol";
+import { provideOverlayLayer } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { PageMenuComponent } from "../../../../src/app/components/page-menu/page-menu.component";
@@ -28,6 +29,7 @@ import type { WebViewHandle } from "../../../../src/app/models/web-view-handle";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LiveViewService } from "../../../../src/app/services/live-view.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
+import { OverlayLayerService } from "../../../../src/app/services/overlay-layer.service";
 import { PageMenuService } from "../../../../src/app/services/page-menu.service";
 import { WebViewService } from "../../../../src/app/services/web-view.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
@@ -75,6 +77,7 @@ describe("PageMenuComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: WindowPartHostService, useValue: parts },
+        provideOverlayLayer(() => inject(OverlayLayerService)),
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
         {
           provide: BuildTokens.menus, useValue: [
@@ -151,13 +154,38 @@ describe("PageMenuComponent", () => {
     await new Promise(resolve => requestAnimationFrame(resolve));
   }
 
-  async function askAsync(menu: JsonObject = {}): Promise<void> {
+  function publish(menu: JsonObject = {}): void {
     number += 1;
     bridge.publishWebViewEvent({
       module: "notes", view: handle.id, kind: "ContextMenu",
       details: { menu: { number, x: 110, y: 104, isKeyboard: false, page, linkText: "", selection: "", isEditable: false, suggestions: [], actions: [], ...menu } }
     });
+  }
+
+  async function askAsync(menu: JsonObject = {}): Promise<void> {
+    publish(menu);
     await settledAsync();
+  }
+
+  async function coverAsync(): Promise<() => Promise<readonly [number, number]>> {
+    const frame = document.createElement("iframe");
+    host.append(frame);
+    const opened = frame.contentWindow;
+    if (Object.isNull(opened))
+      throw new Error("The frame has no window.");
+    vi.spyOn(window, "open").mockReturnValue(opened);
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const layer = TestBed.inject(OverlayLayerService);
+    bridge.cover({ x: 0, y: 150, width: 320, height: 50 });
+    await vi.waitFor(() => {
+      const hold = layer.show(new DOMRect(0, 0, 1, 1), false);
+      expect(hold).not.toBeNull();
+      hold?.close();
+    });
+    return async () => {
+      await settledAsync();
+      return [opened.document.querySelectorAll("nol-menu").length, document.querySelectorAll(".cdk-overlay-container nol-menu").length];
+    };
   }
 
   function menu(): HTMLElement | null {
@@ -193,8 +221,8 @@ describe("PageMenuComponent", () => {
   const picture = { media: "Image", mediaAddress: "https://example.com/dot.png" };
   const cases: readonly (readonly [string, JsonObject, readonly string[]])[] = [
     ["a link", { link: "https://example.com/next", actions: ["SelectAll", "Inspect"] }, ["Copy link address", "Inspect"]],
-    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["SelectAll", "CopyImage"] }, ["Copy link address", "Copy picture", "Copy picture address"]],
-    ["a picture with no address of its own", { media: "Image", mediaAddress: "data:image/png;base64,aaaa", actions: ["CopyImage"] }, ["Copy picture"]],
+    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["SelectAll", "SaveImage", "CopyImage"] }, ["Copy link address", "Save picture…", "Copy picture", "Copy picture address"]],
+    ["a picture with no address of its own", { media: "Image", mediaAddress: "data:image/png;base64,aaaa", actions: ["SaveImage", "CopyImage"] }, ["Save picture…", "Copy picture"]],
     ["a drawing", { media: "Canvas", actions: ["CopyImage"] }, ["Copy picture"]],
     ["selected text", { selection: "words", actions: ["Copy", "SelectAll"] }, ["Copy"]],
     ["a field with a misspelled word", { isEditable: true, word: "wrold", suggestions: ["world", "wold"], actions: ["Undo", "Cut", "Copy", "Paste", "PasteAndMatchStyle", "Delete", "SelectAll", "ReplaceMisspelling", "AddToDictionary"] },
@@ -234,8 +262,8 @@ describe("PageMenuComponent", () => {
   const line = "-";
   const parted: readonly (readonly [string, JsonObject, readonly string[]])[] = [
     ["a link", { link: "https://example.com/next" }, ["Open link", "Copy link address"]],
-    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["CopyImage"] },
-      ["Open link", "Copy link address", line, "Open picture", "Copy picture", "Copy picture address"]],
+    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["SaveImage", "CopyImage"] },
+      ["Open link", "Copy link address", line, "Open picture", "Save picture…", "Copy picture", "Copy picture address"]],
     ["selected text", { selection: "words", actions: ["Copy"] }, ["Copy", "Find"]],
     ["a field with a misspelled word", { isEditable: true, word: "wrold", suggestions: ["world"], selection: "wrold", actions: ["Cut", "Copy", "Paste", "SelectAll", "ReplaceMisspelling", "AddToDictionary"] },
       ["world", "Add to dictionary", line, "Cut", "Copy", "Paste", "Select all", "Find"]],
@@ -453,11 +481,9 @@ describe("PageMenuComponent", () => {
     input("MenuEnded");
     await askAsync();
     await lookAsync();
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    window.dispatchEvent(new Event("blur"));
+    bridge.changeInFront(true);
     await lookAsync();
-    vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    window.dispatchEvent(new Event("blur"));
+    bridge.changeInFront(false);
     await lookAsync();
     await askAsync();
     const watch = Number(bridge.webViewCalls.filter(t => t.startsWith("dismissal")).at(-1)?.split(" ").at(-1));
@@ -471,5 +497,58 @@ describe("PageMenuComponent", () => {
     expect(last).toEqual(["Copy link address"]);
     expect(seen).toEqual([1, 0, 1, 1, 0, 0, 0]);
     expect(TestBed.inject(PageMenuService).offersAddress({ view: id }, PageAddress.Page)).toBe(false);
+  });
+
+  it("stays open in the layer over a native view as the layer takes the focus from the page, and closes once the window is left, also before the layer got the focus", async () => {
+    const lookAsync = await coverAsync();
+    const seen: (readonly [number, number])[] = [];
+
+    await askAsync();
+    window.dispatchEvent(new Event("blur"));
+    seen.push(await lookAsync());
+    bridge.changeInFront(false);
+    seen.push(await lookAsync());
+    bridge.changeInFront(true);
+    seen.push(await lookAsync());
+
+    expect(seen).toEqual([[1, 0], [0, 0], [0, 0]]);
+  });
+
+  for (const isCovered of [true, false])
+    it(`never opens ${isCovered ? "in the layer" : "in the page"} once the window is left before the menu shows, also with another menu open, and a new right click opens one`, async () => {
+      const lookAsync = isCovered ? await coverAsync() : async (): Promise<readonly [number, number]> => {
+        await settledAsync();
+        return [0, document.querySelectorAll(".cdk-overlay-container nol-menu").length];
+      };
+      const shown: readonly [number, number] = isCovered ? [1, 0] : [0, 1];
+      const seen: (readonly [number, number])[] = [];
+      const leaveAsync = async (): Promise<void> => {
+        bridge.changeInFront(false);
+        seen.push(await lookAsync());
+        bridge.changeInFront(true);
+        seen.push(await lookAsync());
+      };
+
+      await leaveAsync();
+      publish();
+      await leaveAsync();
+      publish();
+      seen.push(await lookAsync());
+      publish();
+      await leaveAsync();
+      publish();
+      seen.push(await lookAsync());
+
+      expect(seen).toEqual([[0, 0], [0, 0], [0, 0], [0, 0], shown, [0, 0], [0, 0], shown]);
+    });
+
+  it("lets the field's menu go when the window is left before the menu shows", async () => {
+    handle.guest.focus();
+    publish({ isEditable: true, actions: ["Paste"] });
+    bridge.changeInFront(false);
+    await settledAsync();
+
+    expect(menu()).toBeNull();
+    expect(bridge.webViewCalls.filter(t => t.startsWith("leave"))).toEqual([`leave menu notes ${handle.id} ${number}`]);
   });
 });

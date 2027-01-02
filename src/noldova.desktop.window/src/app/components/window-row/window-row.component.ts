@@ -434,7 +434,7 @@ export class WindowRowComponent {
     const style = getComputedStyle(this.host);
     const rem = parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize);
     const widthOf = (element: HTMLElement | undefined): number => Object.isUndefined(element) ? 0 : WindowRowComponent.outerWidth(element);
-    const documentsStart = this.documentTabs.documentsStart() * rem;
+    const pages = this.documentTabs.pagesPlace().geometry;
     const listEnd = this.documentTabs.listEnd() * rem;
     const start = parseFloat(style.paddingLeft) + widthOf(this.start().nativeElement);
     const bar = this.bar()?.nativeElement;
@@ -443,7 +443,7 @@ export class WindowRowComponent {
     this.placeIdentity(listEnd - start - menu, rem);
     const lead = start + menu + (this.hasIdentity && this.isIdentityShown() ? widthOf(this.identity()?.nativeElement) : 0);
     const tail = parseFloat(style.paddingRight) + WindowRowComponent.uncutWidth(this.end().nativeElement) + widthOf(this.controls()?.nativeElement);
-    this.documentTabs.reserveRow(Math.max(0, lead - documentsStart), Math.max(0, tail - this.documentTabs.documentsEnd() * rem),
+    this.documentTabs.reserveRow(Math.max(0, lead - pages.middle.x * rem), Math.max(0, tail - (pages.width - pages.middle.right) * rem),
       lead / rem, tail / rem);
     this.shiftValue.set(0);
   }

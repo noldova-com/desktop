@@ -59,16 +59,16 @@ test.describe("the harness's viewport and cursor guard", () => {
     expect(ratios.map(t => MainProcessFixture.roundPixelRatio(t))).toEqual([1, 2, 1.25, 1.25, 1.000002]);
   });
 
-  test("the cursor guard names input from outside the test when the system's last input came after the cursor was outside, and a moved window or display otherwise", () => {
-    const found = "The real cursor came back inside the window, so its position could reach the test's pointer events.";
+  test("the cursor guard names input from outside the test when the system's last input came after the cursor was clear of the window, and a moved window or display otherwise", () => {
+    const found = "The real cursor came back inside the window or too close to it, so its position could reach the test's pointer events.";
 
     expect([
       MainProcessFixture.describeCursorReturn(3, 16_400),
       MainProcessFixture.describeCursorReturn(20, 16_400),
       MainProcessFixture.describeCursorReturn(null, 16_400)
     ]).toEqual([
-      `${found} The system last received input 3 s ago, within the 16 s since the cursor was last outside, and the tests send it none, so the input came from outside the test.`,
-      `${found} The system last received input 20 s ago, before the cursor was last outside 16 s ago, so the window or a display moved under the still cursor.`,
+      `${found} The system last received input 3 s ago, within the 16 s since the cursor was last clear of it, and the tests send it none, so the input came from outside the test.`,
+      `${found} The system last received input 20 s ago, before the cursor was last clear of it 16 s ago, so the window or a display moved under the still cursor.`,
       `${found} The system's idle time could not be read, so where the input came from is unknown.`
     ]);
   });
