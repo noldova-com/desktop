@@ -5396,6 +5396,7 @@ export class OpenWebViewTests {
     const asked = OpenWebViewTests.allowsAsync(open, viewer).then(t => answers.push(t));
     await OpenWebViewTests.drainAsync();
     const next = new FakeWebViewContents(8);
+    next.url = "https://example.com/b";
     next.loading = true;
     next.staysOnPage = true;
     const before = harness.describe().length;
@@ -5403,13 +5404,12 @@ export class OpenWebViewTests {
     await open.bindAsync(next);
     await OpenWebViewTests.drainAsync();
     const early = answers.join(",");
-    next.emit("did-start-loading");
     const states = [...harness.describe().slice(before).matchAll(/"isLoading":(true|false)/gu)].map(t => t[1]);
     open.isShown = true;
     await asked;
 
     Assert.areEqual("false", early);
-    Assert.areEqual("true", states.at(-1));
+    Assert.areEqual("true", states.join(","));
     Assert.areEqual("false", answers.join(","));
   }
 

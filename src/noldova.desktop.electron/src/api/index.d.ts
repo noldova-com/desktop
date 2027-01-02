@@ -6764,6 +6764,15 @@ export interface IWebViewContents {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
+   * Listens for a frame whose document has loaded, with everything in it.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event, whether it is the page's own frame, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-finish-load", listener: (event: unknown, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a navigation of the page or one of its frames to another document, once it has happened.
    *
    * @param event The event's name.
@@ -6806,15 +6815,6 @@ export interface IWebViewContents {
    * ```
    */
   on(event: "did-navigate", listener: (event: unknown, url?: string) => void): unknown;
-
-  /**
-   * Listens for a frame whose document has loaded, with everything in it.
-   *
-   * @param event The event's name.
-   * @param listener Receives Electron's event, whether it is the page's own frame, and the ids of the frame's process and of the frame in it.
-   * @returns Electron's own return value, which the main process does not use.
-   */
-  on(event: "did-frame-finish-load", listener: (event: unknown, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
 
   /**
    * Listens for a load that failed.

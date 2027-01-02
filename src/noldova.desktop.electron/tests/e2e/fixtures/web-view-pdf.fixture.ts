@@ -47,6 +47,13 @@ export class WebViewPdfFixture {
     return documents;
   }
 
+  public static readOpenAsync(mainProcess: MainProcessFixture): Promise<readonly unknown[]> {
+    return mainProcess.application.evaluate(async ({ webContents }, viewer) => {
+      const frames = webContents.getAllWebContents().filter(t => t.getType() === "webview").flatMap(t => t.mainFrame.framesInSubtree);
+      return await Promise.all(frames.filter(t => t.origin === viewer).map(t => t.executeJavaScript("document.querySelector(\"pdf-viewer\")?.documentDimensions?.pageDimensions.length ?? 0")));
+    }, WebViewPdfFixture.VIEWER);
+  }
+
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.pages[Symbol.asyncDispose]();
   }

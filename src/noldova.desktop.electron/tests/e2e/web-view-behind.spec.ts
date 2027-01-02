@@ -177,10 +177,7 @@ class BehindPage {
   }
 
   public readPdfPagesAsync(): Promise<readonly unknown[]> {
-    return this.mainProcess.application.evaluate(async ({ webContents }, viewer) => {
-      const frames = webContents.getAllWebContents().filter(t => t.getType() === "webview").flatMap(t => t.mainFrame.framesInSubtree);
-      return await Promise.all(frames.filter(t => t.origin === viewer).map(t => t.executeJavaScript("document.querySelector(\"pdf-viewer\")?.documentDimensions?.pageDimensions.length ?? 0")));
-    }, WebViewPdfFixture.VIEWER);
+    return WebViewPdfFixture.readOpenAsync(this.mainProcess);
   }
 
   public countPagesAsync(address: string): Promise<number> {

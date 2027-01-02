@@ -2308,6 +2308,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.loads.noteDocument();
       this.leaveHistoryPresses();
     });
+    guest.on(Resources.didStopLoadingEvent, () => {
+      if (this.isBound(guest))
+        this.frameLoads.clear();
+    });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
         if (this.isBound(guest))
@@ -2397,11 +2401,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.restoreZoom();
       this.favicon.noteNavigation();
     });
-    guest.on(Resources.didStopLoadingEvent, () => {
-      if (this.isBound(guest))
-        this.frameLoads.clear();
-      this.noteLoadEnd(guest);
-    });
+    guest.on(Resources.didStopLoadingEvent, () => this.noteLoadEnd(guest));
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
         this.refuse(Resources.printRequest, WebViewFrameValues.readOne(() => event.frame?.origin));
