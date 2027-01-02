@@ -52,6 +52,7 @@ export class WindowRowTabsService {
   public readonly rowStart: Signal<number> = this.rowStartValue.asReadonly();
   public readonly rowEnd: Signal<number> = this.rowEndValue.asReadonly();
   public readonly isPanel: Signal<boolean> = computed(() => this.isBrowserStyle && this.settings.values().get(Resources.tabsSideSetting) === Resources.tabsInPanel);
+  public readonly isRowShareable: Signal<boolean> = computed(() => this.isPanel() && !this.toolbars.hasContent());
   public readonly foldedSide: Signal<DockSide | null> = computed(() => this.place().foldedSide);
   public readonly listSide: Signal<DockSide | null> = computed(() => this.place().side);
   public readonly pagesPlace: Signal<TabListPlace> = computed(() => {

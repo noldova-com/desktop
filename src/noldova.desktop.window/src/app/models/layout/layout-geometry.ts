@@ -23,6 +23,7 @@ import { LayoutFit } from "./layout-fit.js";
 import type { LayoutMetrics } from "./layout-metrics.js";
 import type { SplitHandle } from "./split-handle.js";
 import type { ViewRegistry } from "./view-registry.js";
+import type { WindowRowRoom } from "./window-row-room.js";
 
 export class LayoutGeometry {
   private readonly registry: ViewRegistry;
@@ -48,7 +49,7 @@ export class LayoutGeometry {
   public readonly handles: readonly SplitHandle[];
 
   public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics, iconSides: ReadonlySet<DockSide> = new Set(), yielded: DockYield = DockYield.none,
-    turns: ReadonlyMap<DockSide, DockTurn> = new Map(), restoredHeight: number = height) {
+    turns: ReadonlyMap<DockSide, DockTurn> = new Map(), room: WindowRowRoom | null = null) {
     const shown = layout.withVisibleTabs(registry);
     const maximized = shown.maximizedSide;
     const turned = new Map([...turns].filter(([t]) => Object.isNull(maximized) && shown.dock(t).isExpanded));
@@ -142,7 +143,8 @@ export class LayoutGeometry {
     this.middle = middle;
     this.frames = frames;
     this.pages = pages;
-    this.restored = isMaximized ? new LayoutGeometry(width, restoredHeight, layout.withoutMaximized(), registry, metrics, iconSides, yielded, turns) : null;
+    const restore = (length: number): LayoutGeometry => new LayoutGeometry(width, length, layout.withoutMaximized(), registry, metrics, iconSides, yielded, turns);
+    this.restored = isMaximized ? room?.arrange(restore) ?? restore(height) : null;
     this.isMaximized = isMaximized;
     this.handles = handles;
   }

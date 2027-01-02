@@ -44,6 +44,7 @@ import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabSetService } from "../../../../src/app/services/tab-set.service";
 import { ToolbarService } from "../../../../src/app/services/toolbar.service";
 import { WindowPartHostService } from "../../../../src/app/services/window-part-host.service";
+import { Resources } from "../../../../src/resources";
 import { DomFixture } from "../../../fixtures/dom.fixture";
 import { LayoutServiceFixture } from "../../../fixtures/layout-service.fixture";
 import { MediaFixture } from "../../../fixtures/media.fixture";
@@ -575,6 +576,55 @@ describe("The document tabs of a window with browser-style tabs", () => {
           const ending = side === DockSide.Left ? [foldedDock] : from === hidingDock ? [openDock, foldedDock, narrowDock] : [];
           expect(outcomes).toEqual(dockStates.map(t => `${t}: ${ending.some(u => u === t) ? "ends it" : t === openDock || t === foldedDock ? lowered : grown}`));
         });
+
+  for (const side of [DockSide.Left, DockSide.Right])
+    for (const [from, wasFolded] of [[-0.25, false], [0.25, false], [0.25, true], [0.75, false], [Resources.dockReopenMargin + 0.25, true]] as const)
+      it(`gives the hidden pages the place they come back to at each height, with the tabs behind another view in a bottom dock ${from}rem from folding, ${wasFolded ? "folded" : "open"} before, and the ${side} dock maximized`, async () => {
+        const opened = notes(2);
+        const split = opened.splitGroup(note("note 1"), opened.documents.id, PanelEdge.Bottom);
+        const bottom = inPanel(split, DockSide.Bottom, 14).openView(files, registry, true, DockSide.Bottom);
+        await renderAsync(bottom.openView(search, registry, true, side));
+        const row = DomFixture.one(root, "nol-window-row");
+        const workspace = DomFixture.one(root, "nol-workspace");
+        const geometry = layout.geometry();
+        const folding = 700 - pixels(geometry.maximumSize(DockSide.Bottom) - layout.layout().dock(DockSide.Bottom).minimumSize(geometry.metrics));
+        const resizeAsync = async (rem: number): Promise<void> => {
+          root.style.height = `${folding + pixels(rem)}px`;
+          await settleAsync();
+        };
+        const read = (): readonly unknown[] => [layout.geometry().closedSides.has(DockSide.Bottom), row.getBoundingClientRect().height, workspace.getBoundingClientRect().height];
+        const placesOf = (): readonly (readonly number[])[] => ["note 0", "note 1"].map(t => {
+          const { x, y, width, height } = DomFixture.one(root, `[data-tab-content="${note(t).key}"]`).getBoundingClientRect();
+          return [x, y, width, height];
+        });
+        const isFolded = from < (wasFolded ? Resources.dockReopenMargin : 0);
+        const enterAsync = async (): Promise<void> => {
+          await resizeAsync(wasFolded ? -2 : 6);
+          await resizeAsync(from);
+        };
+        const toggleAsync = async (): Promise<void> => {
+          layout.toggleMaximized(side);
+          await settleAsync();
+        };
+        await enterAsync();
+        const [before, state] = [placesOf(), read()];
+        expect([state[0], state[1]]).toEqual([isFolded, pixels(isFolded ? 2.5 : 2)]);
+        await toggleAsync();
+        expect([layout.layout().maximizedSide, row.getBoundingClientRect().height]).toEqual([side, pixels(2.5)]);
+        expect(placesOf(), "once it is maximized").toEqual(before);
+        await toggleAsync();
+        expect([placesOf(), read()], "restored at the same height").toEqual([before, state]);
+
+        for (const to of [-0.25, 0.25, 0.75, Resources.dockReopenMargin + 0.25]) {
+          await enterAsync();
+          await toggleAsync();
+          await resizeAsync(to);
+          const hidden = placesOf();
+          await toggleAsync();
+          expect(hidden, `before it is restored at ${to}rem`).toEqual(placesOf());
+          expect(read()[0]).toBe(to < (isFolded ? Resources.dockReopenMargin : 0));
+        }
+      });
 
   it("shows the tabs of both sides of a split page in the row while another view covers them in a maximized panel", async () => {
     const opened = notes(3);

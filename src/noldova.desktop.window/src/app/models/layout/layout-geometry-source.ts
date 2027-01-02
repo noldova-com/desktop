@@ -11,10 +11,10 @@ import type { DockTurn } from "./dock-turn.js";
 import type { Layout } from "./layout.js";
 import type { LayoutMetrics } from "./layout-metrics.js";
 import type { ViewRegistry } from "./view-registry.js";
+import type { WindowRowRoom } from "./window-row-room.js";
 
 export class LayoutGeometrySource {
   public readonly width: number;
-  public readonly height: number;
   public readonly layout: Layout;
   public readonly registry: ViewRegistry;
   public readonly metrics: LayoutMetrics | null;
@@ -22,12 +22,11 @@ export class LayoutGeometrySource {
   public readonly kept: DockSide | null;
   public readonly wanted: number | null;
   public readonly turns: ReadonlyMap<DockSide, DockTurn>;
-  public readonly restoredHeight: number;
+  public readonly room: WindowRowRoom;
 
-  public constructor(width: number, height: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics | null, iconSides: ReadonlySet<DockSide>, kept: DockSide | null,
-    wanted: number | null, turns: ReadonlyMap<DockSide, DockTurn>, restoredHeight: number) {
+  public constructor(width: number, layout: Layout, registry: ViewRegistry, metrics: LayoutMetrics | null, iconSides: ReadonlySet<DockSide>, kept: DockSide | null,
+    wanted: number | null, turns: ReadonlyMap<DockSide, DockTurn>, room: WindowRowRoom) {
     this.width = width;
-    this.height = height;
     this.layout = layout;
     this.registry = registry;
     this.metrics = metrics;
@@ -35,6 +34,6 @@ export class LayoutGeometrySource {
     this.kept = kept;
     this.wanted = wanted;
     this.turns = turns;
-    this.restoredHeight = restoredHeight;
+    this.room = room;
   }
 }

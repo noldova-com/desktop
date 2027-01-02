@@ -43,6 +43,7 @@ import { TabSet } from "../models/layout/tab-set.js";
 import { TabSets } from "../models/layout/tab-sets.js";
 import { ViewRegistry } from "../models/layout/view-registry.js";
 import type { ViewTab } from "../models/layout/view-tab.js";
+import { WindowRowRoom } from "../models/layout/window-row-room.js";
 import { LayoutStoreService } from "./layout-store.service.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
 import { LayoutReader } from "./layout.reader.js";
@@ -64,7 +65,7 @@ export class LayoutService {
   private readonly width: WritableSignal<number> = signal(0);
   private readonly height: WritableSignal<number> = signal(0);
   private readonly isBelowSharedRow: WritableSignal<boolean> = signal(false);
-  private readonly returnsBelowSharedRow: WritableSignal<boolean> = signal(false);
+  private readonly isRowShareable: WritableSignal<boolean> = signal(false);
   private readonly metrics: WritableSignal<LayoutMetrics | null> = signal(null);
   private readonly currentGroupId: WritableSignal<number | null> = signal(null);
   private readonly isLoadedState: WritableSignal<boolean> = signal(false);
@@ -128,15 +129,16 @@ export class LayoutService {
     const grown = [...this.grownMiddles().values()].filter(t => t.key === active.key).at(-1);
     return grown?.width ?? this.heldMiddles().get(active.key) ?? declared;
   });
-  private readonly restoredHeight: Signal<number> = computed(() => {
+  private readonly room: Signal<WindowRowRoom> = computed(() => {
     const growth = this.metrics()?.rowGrowth ?? 0;
-    return this.height() + (this.isBelowSharedRow() ? growth : 0) - (this.returnsBelowSharedRow() ? growth : 0);
+    return new WindowRowRoom(this.height() + (this.isBelowSharedRow() ? growth : 0), this.isRowShareable() ? growth : 0, this.layoutState());
   });
   public readonly geometry: Signal<LayoutGeometry> = linkedSignal<LayoutGeometrySource, LayoutGeometry>({
-    source: () => new LayoutGeometrySource(this.width(), this.height(), this.shownLayout(), this.registryState(), this.metrics(), this.iconSides(), this.kept(), this.wantedMiddle(),
-      this.turnsState(), this.restoredHeight()),
-    computation: (source, previous) => new LayoutGeometry(source.width, source.height, source.layout, source.registry, source.metrics ?? LayoutMetrics.none, source.iconSides,
-      new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.yieldedSides ?? new Set(), source.kept), source.turns, source.restoredHeight)
+    source: () => new LayoutGeometrySource(this.width(), this.shownLayout(), this.registryState(), this.metrics(), this.iconSides(), this.kept(), this.wantedMiddle(), this.turnsState(), this.room()),
+    computation: (source, previous) => {
+      const yielded = new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.yieldedSides ?? new Set(), source.kept);
+      return source.room.arrange(t => new LayoutGeometry(source.width, t, source.layout, source.registry, source.metrics ?? LayoutMetrics.none, source.iconSides, yielded, source.turns, source.room));
+    }
   });
   public readonly available: Signal<Layout> = computed(() => this.layoutState().withVisibleTabs(this.registryState()));
   public readonly shownTabSets: Signal<TabSets> = computed(() => this.tabSetsState().shownIn(this.available()));
@@ -182,8 +184,8 @@ export class LayoutService {
       this.kept.set(null);
   }
 
-  public setRestoredRow(isShared: boolean): void {
-    this.returnsBelowSharedRow.set(isShared);
+  public setRowSharing(isShareable: boolean): void {
+    this.isRowShareable.set(isShareable);
   }
 
   public setMetrics(metrics: LayoutMetrics): void {

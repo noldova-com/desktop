@@ -87,7 +87,7 @@ export class WorkspaceComponent {
       const rem = appearance.typography().rootSize;
       this.layout.setViewport(this.width() / rem, this.height() / rem, this.isBelowSharedRow());
     });
-    effect(() => this.layout.setRestoredRow(this.documentTabs.pagesPlace().isRowShared));
+    effect(() => this.layout.setRowSharing(this.documentTabs.isRowShareable()));
     afterRenderEffect(() => {
       this.generation();
       if (!this.startup.isReconnecting())

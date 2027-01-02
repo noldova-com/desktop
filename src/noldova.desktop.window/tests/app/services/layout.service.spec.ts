@@ -29,6 +29,7 @@ import { TabPairDropTarget } from "../../../src/app/models/layout/tab-pair-drop-
 import { TabSet } from "../../../src/app/models/layout/tab-set";
 import { ToolbarLayout } from "../../../src/app/models/layout/toolbar-layout";
 import { ViewRegistry } from "../../../src/app/models/layout/view-registry";
+import { ShellViews } from "../../../src/app/models/shell-views";
 import { ViewType } from "../../../src/app/models/layout/view-type";
 import { ViewTab } from "../../../src/app/models/layout/view-tab";
 import { WindowPartSource } from "../../../src/app/models/window-part-source";
@@ -38,6 +39,7 @@ import type { Tab } from "../../../src/app/models/layout/tab";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
+import { Resources } from "../../../src/resources";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutMetricsFixture } from "../../fixtures/layout-metrics.fixture";
@@ -219,23 +221,27 @@ describe("LayoutService", () => {
     expect(widths).toEqual([[DockSide.Right], [DockSide.Right], [], [DockSide.Right, DockSide.Left]]);
   });
 
-  it("gives the hidden documents the height they come back to under either row, and keeps open the dock the person opened in a narrow window", async () => {
-    await loadAsync(Layout.createDefault(registry).openDocument(LayoutFixture.plan));
+  it("fits the bottom dock by the height under the row that the layout itself gives, whichever row stands there as it is measured, and keeps open the dock the person opened", async () => {
     const { standard } = LayoutMetricsFixture;
+    const opened = Layout.createDefault(registry).openDocument(LayoutFixture.plan).openView(LayoutFixture.files, registry);
+    await loadAsync(opened.openView(ShellViews.tabsTab, registry, true, DockSide.Bottom).openView(LayoutFixture.search, registry, true, DockSide.Bottom));
     service.setMetrics(new LayoutMetrics(standard.gap, standard.dockGap, standard.margin, standard.dockMinimum, standard.strip, standard.documentMinimum, standard.groupMinimums, standard.dockSizes, 0.5));
-    for (const [isShared, height] of [[false, 40], [true, 39.5]] as const) {
-      service.setViewport(40, height, isShared);
-      service.setRestoredRow(isShared);
+    service.setRowSharing(true);
+    service.setViewport(40, 40);
+    const fitting = 40 - service.geometry().maximumSize(DockSide.Bottom) + service.layout().dock(DockSide.Bottom).minimumSize(standard);
+    for (const [height, isFolded] of [[40, false], [fitting, false], [fitting - 0.25, true], [fitting + 0.25, true], [fitting + Resources.dockReopenMargin, false]] as const) {
+      for (const isTall of [false, true]) {
+        service.setViewport(40, isTall ? height - 0.5 : height, isTall);
+        expect([service.geometry().closedSides.has(DockSide.Bottom), service.geometry().height]).toEqual([isFolded, isFolded ? height - 0.5 : height]);
+      }
       service.keepOpen(DockSide.Left);
       const before = [closed(), service.geometry().pages.map(t => t.bounds)];
       service.toggleMaximized(DockSide.Left);
-      service.setViewport(40, isShared ? 40 : 39.5, !isShared);
-      const hidden = service.geometry().concealed.map(t => t.bounds);
-      const shift = service.geometry().restoredShift;
-      service.toggleMaximized(DockSide.Left);
-      service.setViewport(40, height, isShared);
+      service.setViewport(40, height - 0.5, true);
 
-      expect([hidden, shift]).toEqual([before[1], isShared ? 0.5 : -0.5]);
+      expect([service.geometry().height, service.geometry().restoredShift]).toEqual([height - 0.5, isFolded ? 0 : -0.5]);
+      expect(service.geometry().concealed.map(t => t.bounds)).toEqual(before[1]);
+      service.toggleMaximized(DockSide.Left);
       expect([closed(), service.geometry().pages.map(t => t.bounds)]).toEqual(before);
     }
   });
