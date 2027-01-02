@@ -7167,7 +7167,7 @@ export class WebViewHostTests {
     const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
     const popUp = new FakePopUpWindow(807);
-    const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
+    const own = ["did-frame-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
       "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated",
       "will-prevent-unload", "update-target-url", "did-redirect-navigation", "audio-state-changed"];
 

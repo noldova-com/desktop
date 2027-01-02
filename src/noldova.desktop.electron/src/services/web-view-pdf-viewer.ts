@@ -14,6 +14,7 @@ import { Resources } from "../resources.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class WebViewPdfViewer {
+  private readonly waits: Map<number, (isShown: boolean) => void> = new Map();
   private documents: readonly number[] = [];
 
   public static allowsNavigation(navigation: IFrameNavigation): boolean {
@@ -31,6 +32,22 @@ export class WebViewPdfViewer {
     const wanted = Resources.contentTypeHeader.toLowerCase();
     const types = Object.entries(request.responseHeaders ?? {}).filter(([name]) => name.toLowerCase() === wanted).flatMap(([, values]) => values);
     return types.length > 0 && types.every(t => Resources.pdfTypePattern.test(t));
+  }
+
+  public get isWaiting(): boolean {
+    return this.waits.size > 0;
+  }
+
+  public waitAsync(request: number): Promise<boolean> {
+    return new Promise(resolve => this.waits.set(request, resolve));
+  }
+
+  public endWait(request: number): void {
+    this.settle([request], false);
+  }
+
+  public endWaits(isShown: boolean): void {
+    this.settle([...this.waits.keys()], isShown);
   }
 
   public noteResponse(request: IWebViewRequest): void {
@@ -51,5 +68,12 @@ export class WebViewPdfViewer {
       return false;
     this.documents = this.documents.filter(t => t !== document);
     return true;
+  }
+
+  private settle(requests: readonly number[], isShown: boolean): void {
+    for (const request of requests) {
+      this.waits.get(request)?.(isShown);
+      this.waits.delete(request);
+    }
   }
 }

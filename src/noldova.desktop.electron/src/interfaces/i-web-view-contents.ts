@@ -99,6 +99,7 @@ export interface IWebViewContents {
   on(event: "audio-state-changed", listener: () => void): unknown;
   on(event: "will-attach-webview", listener: (event: IPreventableEvent) => void): unknown;
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
+  on(event: "did-frame-finish-load", listener: (event: unknown, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
   on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
   on(event: "did-navigate-in-page", listener: (event: unknown, url: string, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
   on(event: "did-start-loading" | "did-stop-loading" | "dom-ready" | "did-navigate" | "did-navigate-in-page" | "page-title-updated" | "destroyed" | "blur", listener: () => void): unknown;

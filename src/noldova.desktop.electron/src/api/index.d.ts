@@ -6794,6 +6794,15 @@ export interface IWebViewContents {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
+   * Listens for a frame whose document has loaded, with everything in it.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event, whether it is the page's own frame, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-finish-load", listener: (event: unknown, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a navigation of the page or one of its frames to another document, once it has happened.
    *
    * @param event The event's name.
@@ -8074,6 +8083,11 @@ export interface IWindowNavigation {
    * Whether the navigation stays in the same document, such as a change of the URL's fragment.
    */
   readonly isSameDocument: boolean;
+
+  /**
+   * The frame that navigates, or `null` when it is already gone.
+   */
+  readonly frame?: IWebViewFrame | null;
 
   /**
    * The frame that started the navigation, such as the frame itself or its parent, or `null` when no frame did.
