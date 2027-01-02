@@ -479,7 +479,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.leaveFullScreen();
       this.input(Resources.boxKind, { [Resources.boxField]: t.toJson() });
     }, t => this.input(Resources.boxEndedKind, { [Resources.idField]: t }), t => this.refuse(Resources.boxRequest, t), waitAsync, now);
-    this.menu = new WebViewMenu(session, inspectAsync, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind));
+    this.menu = new WebViewMenu(session, inspectAsync, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind), this.downloads);
     this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.reportRefusal(request, origin));
     this.quietRefusals = new WebViewRefusals(waitAsync, name => this.tellConsole(Resources.formatPermissionRefusedScript(name)));
     this.favicon = new WebViewFavicon(session, check, () => [...this.policy.origins, ...this.local.pageOrigins], waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));

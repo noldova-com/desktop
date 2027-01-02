@@ -19,6 +19,7 @@ import { WebViewDownloadPlace } from "./web-view-download-place.js";
 
 export class WebViewDownloadEntry {
   private readonly place: PromiseWithResolvers<WebViewDownloadPlace | null> = Promise.withResolvers();
+  private readonly offered: WebViewDownloadName;
   private finished: WebViewDownload | null = null;
   private isWaiting: boolean;
   private isHeld: boolean = false;
@@ -39,13 +40,14 @@ export class WebViewDownloadEntry {
   public isDiskFull: boolean = false;
   public interruptions: number = 0;
 
-  public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem, store: WebViewDownloadStore | null,
-    asks: boolean, isWaiting: boolean) {
+  public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem, offered: WebViewDownloadName,
+    store: WebViewDownloadStore | null, asks: boolean, isWaiting: boolean) {
     this.id = id;
     this.windowId = windowId;
     this.module = module;
     this.view = view;
     this.item = item;
+    this.offered = offered;
     this.store = store;
     this.asks = asks;
     this.isWaiting = isWaiting;
@@ -156,7 +158,7 @@ export class WebViewDownloadEntry {
     const item = this.item;
     const path = Object.isNull(this.store) ? item.getSavePath() : String.empty;
     const isSaved = path.length > 0;
-    const name = this.store?.name ?? WebViewDownloadName.of(isSaved ? path : item.getFilename());
+    const name = this.store?.name ?? (isSaved ? WebViewDownloadName.of(path) : this.offered);
     const state = this.readState(isDone);
     const reason = state === WebViewDownloadState.Failed ? Resources.webViewDownloadInterrupted : null;
     const interruption = this.isDiskFull ? WebViewDownloadFailure.DiskFull : WebViewDownloadFailure.Stopped;

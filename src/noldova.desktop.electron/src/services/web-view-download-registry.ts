@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { type WebViewDownload, WebViewDownloadAction, WebViewDownloadFailure, WebViewDownloads, WebViewDownloadState, WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
 
+import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import type { IWebViewDownloadFiles } from "../interfaces/i-web-view-download-files.js";
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import type { IWebViewEngineFolder } from "../interfaces/i-web-view-engine-folder.js";
@@ -66,10 +67,14 @@ export class WebViewDownloadRegistry {
   }
 
   public start(windowId: number, module: string, view: string, item: IWebViewDownloadItem, downloads: WebViewDownloads,
-    isWaiting: boolean = false): boolean {
-    const name = WebViewDownloadName.of(item.getFilename());
+    verdict: WebViewDownloadVerdict = WebViewDownloadVerdict.Start): boolean {
+    const isWaiting = verdict === WebViewDownloadVerdict.Wait;
+    const isPicture = verdict === WebViewDownloadVerdict.Picture;
+    const name = isPicture ? WebViewDownloadName.ofPicture(item.getFilename(), item.getMimeType()) : WebViewDownloadName.of(item.getFilename());
+    if (Object.isNull(name))
+      return false;
     const folder = this.findFolder();
-    const asks = downloads === WebViewDownloads.Ask;
+    const asks = isPicture || downloads === WebViewDownloads.Ask;
     if (isWaiting ? this.hasWaiting(view) : asks && this.isAsking(view))
       return false;
     const isStored = isWaiting || !asks;
@@ -81,7 +86,7 @@ export class WebViewDownloadRegistry {
     else
       item.setSaveDialogOptions({ defaultPath: Object.isNull(folder) ? name.text : join(folder, name.text) });
     this.lastId += 1;
-    const entry = new WebViewDownloadEntry(String(this.lastId), windowId, module, view, item, store, asks, isWaiting);
+    const entry = new WebViewDownloadEntry(String(this.lastId), windowId, module, view, item, name, store, asks, isWaiting);
     this.entries.set(entry.id, entry);
     item.on(Resources.downloadUpdatedEvent, () => void this.followAsync(entry));
     item.once(Resources.downloadDoneEvent, () => void this.endAsync(entry));

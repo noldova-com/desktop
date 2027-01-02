@@ -29,6 +29,7 @@ import { FakeRuntimeLauncher } from "../fixtures/fake-runtime-launcher.fixture.j
 import { FakeWebViewDownloadItem } from "../fixtures/fake-web-view-download-item.fixture.js";
 import { MainProcessStartFixture } from "../fixtures/main-process-start.fixture.js";
 import { WebViewDownloadsFixture } from "../fixtures/web-view-downloads.fixture.js";
+import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
 @TestClass
 export class WebViewDownloadRegistryTests {
@@ -130,6 +131,33 @@ export class WebViewDownloadRegistryTests {
       Assert.areEqual("Progressing 0,Cancelled 0", WebViewDownloadRegistryTests.reports(electron, "1").join(","));
       Assert.areEqual("report.pdf,download,last.pdf", listed.map(t => t["name"]).join(","));
       Assert.areEqual("false,true,false", listed.map(t => Object.hasOwn(t, "path")).join(","));
+    });
+  }
+
+  @TestMethod
+  public async asksWhereToSaveAPictureThePersonSavesAlsoWhereFilesAreSavedUnaskedAndRefusesAnotherKindOfFile(): Promise<void> {
+    await WebViewDownloadRegistryTests.runAsync("ToDownloads", async (electron, folder) => {
+      const address = "https://example.com/picture";
+      const contents = electron.webViews.views[0]?.contents;
+      const saveAsync = async (item: FakeWebViewDownloadItem): Promise<boolean> => {
+        contents?.emit("context-menu", {}, WebViewMenuParamsFixture.create({ mediaType: "image", hasImageContents: true, srcURL: address }));
+        const menus = WebViewDownloadRegistryTests.events(electron).filter(t => t["kind"] === "ContextMenu").length;
+        await WebViewDownloadRegistryTests.invokeAsync(electron, "desktop:webViewMenuAct", "browser", "1", menus, "SaveImage");
+        return WebViewDownloadRegistryTests.download(electron, item);
+      };
+      const addresses = [address, "https://cdn.example/photo.php"];
+      const picture = new FakeWebViewDownloadItem("photo.php", "image/webp", addresses);
+
+      const isRefused = await saveAsync(picture);
+      const [listed] = await WebViewDownloadRegistryTests.listAsync(electron);
+      picture.finish("cancelled");
+      const isPageRefused = await saveAsync(new FakeWebViewDownloadItem("sign-in.html", "text/html", addresses));
+      const isPagesOwnRefused = WebViewDownloadRegistryTests.download(electron, new FakeWebViewDownloadItem());
+
+      Assert.areEqual("false,true,false", [isRefused, isPageRefused, isPagesOwnRefused].join(","));
+      Assert.areEqual(join(folder, "photo.webp"), picture.defaultPath);
+      Assert.areEqual(`photo.webp downloadURL ${address} https://example.com/`, `${String(listed?.["name"])} ${String(contents?.calls.find(t => t.startsWith("downloadURL")))}`);
+      Assert.areEqual(2, (await WebViewDownloadRegistryTests.listAsync(electron)).length);
     });
   }
 

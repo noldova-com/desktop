@@ -460,7 +460,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A web page's menu opens on a right click in a [web view](WEB-VIEWS.md#a-views-context-menu), and with the menu key or Shift+F10 there; it is the `desktop.page` menu place, and Noldova Desktop draws it, so every module's pages have one.
   It offers what can be done at that point, and a row that can't do anything there is left out, not shown gray:
   - On a link, Copy link address.
-  - On a picture, Copy picture and Copy picture address; on a video or a sound, its playing, sound and controls, and its address.
+  - On a picture, Save picture…, Copy picture and Copy picture address; on a video or a sound, its playing, sound and controls, and its address.
+    Save picture… always asks for the name and the folder, also in a view that saves its files without asking, and the picture is then one of the view's [downloads](WEB-VIEWS.md#downloads).
+    It shows only where the picture can be saved: in a view that takes downloads, and never on a drawing, which has no address.
+    On a picture opened as the page itself, Copy picture stands for the engine's own Copy, which would do the same.
   - On selected text, Copy.
   - In a text field, up to five suggestions for a misspelled word and Add to dictionary, then Cut, Copy, Paste, Paste as plain text and Select all.
     Paste is the one exception to the rule above: it shows in every field, since Noldova Desktop doesn't look at what the person copied to decide.

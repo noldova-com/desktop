@@ -11,7 +11,7 @@ import { WebViewDownloadPermit, WebViewDownloadRules, WebViewDownloads } from "@
 
 import { WebViewDownloadVerdict } from "../enums/web-view-download-verdict.js";
 import { Resources } from "../resources.js";
-import type { WebViewAskedLoad } from "./web-view-asked-load.js";
+import { WebViewAskedLoad } from "./web-view-asked-load.js";
 
 export class WebViewDownloadGate {
   private readonly now: () => number;
@@ -23,6 +23,7 @@ export class WebViewDownloadGate {
   private unpressed: number = 0;
   private pressed: number = 0;
   private press: number | undefined;
+  private pictures: readonly string[] = [];
 
   public constructor(now: () => number) {
     this.now = now;
@@ -30,6 +31,10 @@ export class WebViewDownloadGate {
 
   public get choice(): WebViewDownloads {
     return this.rules.choice;
+  }
+
+  public get allowsPicture(): boolean {
+    return this.choice !== WebViewDownloads.Refuse && this.permit !== WebViewDownloadPermit.Refuse;
   }
 
   public open(rules: WebViewDownloadRules, dropWaiting: () => void): void {
@@ -64,6 +69,10 @@ export class WebViewDownloadGate {
     this.load = load;
   }
 
+  public expectPicture(url: string): void {
+    this.pictures = [...this.pictures, WebViewAskedLoad.withoutFragment(url)];
+  }
+
   public noteFailure(url: string): void {
     if (this.load?.isAt(url))
       this.load = null;
@@ -81,7 +90,9 @@ export class WebViewDownloadGate {
     this.dropWaiting();
   }
 
-  public take(url: string): WebViewDownloadVerdict {
+  public take(url: string, asked: string = url): WebViewDownloadVerdict {
+    if (this.takePicture(asked))
+      return this.allowsPicture ? WebViewDownloadVerdict.Picture : WebViewDownloadVerdict.Refuse;
     const now = this.now();
     this.requests = this.requests.filter(t => now - t < Resources.downloadRequestMilliseconds);
     if (this.choice === WebViewDownloads.Refuse || this.permit === WebViewDownloadPermit.Refuse || this.requests.length >= Resources.downloadRequestLimit)
@@ -101,6 +112,12 @@ export class WebViewDownloadGate {
     else if (!isAsked)
       this.unpressed += 1;
     return WebViewDownloadVerdict.Start;
+  }
+
+  private takePicture(url: string): boolean {
+    const index = this.pictures.indexOf(WebViewAskedLoad.withoutFragment(url));
+    this.pictures = this.pictures.filter((_picture, place) => place !== index);
+    return index >= 0;
   }
 
   private isPressed(now: number): boolean {

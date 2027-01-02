@@ -86,6 +86,7 @@ export interface IWebViewContents {
   selectAll(): void;
   replaceMisspelling(text: string): void;
   copyImageAt(x: number, y: number): void;
+  downloadURL(url: string, referrer: string | null): void;
   insertUserStylesAsync(styles: string): Promise<void>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: IIsolatedScript[]): Promise<unknown>;
   executeJavaScriptInMainFrame(code: string): Promise<unknown>;

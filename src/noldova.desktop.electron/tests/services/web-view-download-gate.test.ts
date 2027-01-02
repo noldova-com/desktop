@@ -129,6 +129,39 @@ export class WebViewDownloadGateTests {
     Assert.areEqual("1,1,0,1,0,1", counts.join(","));
   }
 
+  @TestMethod
+  public knowsAPictureThePersonSavesByItsFirstAddressOnceAndCountsItTowardNoLimit(): void {
+    const gate = this.open(true);
+    const picture = "https://example.com/picture#top";
+
+    gate.expectPicture(picture);
+    gate.expectPicture(picture);
+    gate.expectPicture("https://example.com/second");
+    const before = gate.take(WebViewDownloadGateTests.FILE);
+    const taken = ["https://example.com/second", "https://example.com/picture", picture, picture].map(t => gate.take(WebViewDownloadGateTests.FILE, t));
+
+    Assert.areEqual("Wait|Picture,Picture,Picture,Wait", [before, taken.join(",")].join("|"));
+  }
+
+  @TestMethod
+  public savesAPictureOnlyWhileTheViewMayDownload(): void {
+    const gate = this.open(true, true);
+    const save = (): string => {
+      gate.expectPicture(WebViewDownloadGateTests.OTHER);
+      return `${String(gate.allowsPicture)} ${gate.take(WebViewDownloadGateTests.OTHER)}`;
+    };
+
+    const undecided = save();
+    gate.setPermit(WebViewDownloadPermit.Wait);
+    const held = save();
+    gate.setPermit(WebViewDownloadPermit.Allow);
+    const allowed = save();
+    gate.choose(WebViewDownloads.Refuse);
+    const refused = save();
+
+    Assert.areEqual("false Refuse,true Picture,true Picture,false Refuse", [undecided, held, allowed, refused].join(","));
+  }
+
   private open(waits: boolean, needsPermit: boolean = false): WebViewDownloadGate {
     const gate = new WebViewDownloadGate(() => this.time);
     gate.open(new WebViewDownloadRules(WebViewDownloads.ToDownloads, waits, needsPermit), () => {

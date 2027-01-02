@@ -5391,6 +5391,11 @@ export interface IWebViewMenuParams extends IContextMenuParams {
   readonly hasImageContents: boolean;
 
   /**
+   * How much of its address the frame under the menu tells in its requests, a name such as `strict-origin-when-cross-origin`.
+   */
+  readonly referrerPolicy: unknown;
+
+  /**
    * The selected text, or empty.
    */
   readonly selectionText: string;
@@ -6605,6 +6610,14 @@ export interface IWebViewContents {
   copyImageAt(x: number, y: number): void;
 
   /**
+   * Downloads an address in the page's session without leaving the page; the session then tells of a download.
+   *
+   * @param url The address.
+   * @param referrer The address the request names as its source, or null for none.
+   */
+  downloadURL(url: string, referrer: string | null): void;
+
+  /**
    * Adds styles to the page that it can't override or remove, until it navigates.
    *
    * @param styles The styles.
@@ -7022,6 +7035,13 @@ export interface IWebViewDownloadItem {
    * @returns The address.
    */
   getURL(): string;
+
+  /**
+   * Reads each address it went through, from the first one asked for to where it downloads from.
+   *
+   * @returns The addresses.
+   */
+  getURLChain(): readonly string[];
 
   /**
    * Reads the file name the server or the page suggested.

@@ -1318,6 +1318,11 @@ export declare enum WebViewMenuAction {
   AddToDictionary = "AddToDictionary",
 
   /**
+   * Saves the image in a file whose name and folder the person chooses, as a download of the view.
+   */
+  SaveImage = "SaveImage",
+
+  /**
    * Copies the image or canvas.
    */
   CopyImage = "CopyImage",

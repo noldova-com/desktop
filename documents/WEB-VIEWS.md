@@ -929,6 +929,17 @@ A view is opened with one of three choices for the files its page downloads, a `
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
 
+### A picture the person saves
+
+- With the menu's [`SaveImage`](#a-views-context-menu) the host downloads the image under the menu in the view's own profile, and its request passes the same checks as the page's.
+  The request names the page or frame it stands in as its source, and tells no more of that address than the page's own rule for it allows.
+- The host always asks the person where to save it, also with `ToDownloads` and with `downloadsWait`, and it counts toward none of a page's limits.
+  With `Refuse`, or while the runtime part refuses downloads, the action isn't offered, and one chosen just before saves nothing.
+- From then on it is a download like any other, with its `Download` events, its place in the list and its failures.
+- Its name comes from the server or the address, and its ending from the image's type, so `photo.php` that is a PNG image is offered as `photo.png`.
+  An answer that isn't an image, such as a sign-in page, is refused with `RequestRefused`.
+- An address that no longer answers, such as a `blob:` one the page has given up, makes a download that fails.
+
 ### Who decides on a download
 
 Without the options below, the window part's choice and the limits above decide alone.
@@ -983,6 +994,7 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
     Paste and paste as plain text are offered in every field, so the menu says nothing about what the person copied.
   - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
+  - `SaveImage` for an image that loaded from a web, `data:` or `blob:` address, also one in another site's frame, in a view that [takes downloads](#a-picture-the-person-saves).
   - `CopyImage` for an image or a canvas.
   - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
   - `OpenPictureInPicture`, which moves a video into the [small window](#picture-in-picture), offered the same way, but not for a video that is there already or whose site forbids it.

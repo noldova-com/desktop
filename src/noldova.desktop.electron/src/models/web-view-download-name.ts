@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { basename, parse } from "node:path";
+import { basename, extname, parse } from "node:path";
 
 import "@noldova/context.core";
 
@@ -30,6 +30,23 @@ export class WebViewDownloadName {
   public static of(file: string): WebViewDownloadName {
     const name = basename(file);
     return new WebViewDownloadName(String.isNullOrWhitespace(name) ? Resources.webViewDownloadName : name);
+  }
+
+  public static ofPicture(file: string, type: string): WebViewDownloadName | null {
+    const name = WebViewDownloadName.of(file).text;
+    const ending = extname(name);
+    const kind = type.replace(/;.*$/su, String.empty).trim().toLowerCase();
+    const endings = Resources.pictureEndings.get(kind);
+    const isPicture = Resources.pictureFileEndings.includes(ending.toLowerCase());
+    const stem = name.slice(0, name.length - ending.length);
+    if (Object.isUndefined(endings)) {
+      if (!kind.startsWith(Resources.pictureTypeStart) && !Resources.untypedFileTypes.includes(kind))
+        return null;
+      return new WebViewDownloadName(isPicture ? name : stem);
+    }
+    if (endings.includes(ending.toLowerCase()))
+      return new WebViewDownloadName(name);
+    return new WebViewDownloadName(`${isPicture || Resources.scriptFileEndings.includes(ending.toLowerCase()) ? stem : name}${endings[0]}`);
   }
 
   public copy(number: number): string {
