@@ -112,7 +112,7 @@ export class QuitControl {
   }
 
   private async askLastTextsAsync(isNow: boolean): Promise<void> {
-    this.parts.windows.sendToAll(Resources.holdInputChannel, true);
+    this.parts.inputHold.holdToQuit(true);
     await this.attempt.askLastTextsAsync(isNow ? Resources.quitNowLimit : Resources.closeAnswerTimeout);
   }
 
@@ -122,7 +122,7 @@ export class QuitControl {
 
   private stay(): void {
     this.attempt.end();
-    this.parts.windows.sendToAll(Resources.holdInputChannel, false);
+    this.parts.inputHold.holdToQuit(false);
     this.parts.startup.resume();
   }
 

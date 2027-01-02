@@ -8608,6 +8608,14 @@ export declare class ShellMethods {
   public static readonly modules: QualifiedName;
 
   /**
+   * `desktop.switchesHandled`: waits until the runtime has handled every
+   * change of a module's switch made so far, with each module it started or
+   * stopped, and answers `null`. The `desktop.modulesChanged` events of these
+   * changes come before the answer.
+   */
+  public static readonly switchesHandled: QualifiedName;
+
+  /**
    * `desktop.work`: asks the runtime what work is in progress, without
    * stopping anything; it answers with a `WorkReport`.
    */

@@ -17493,6 +17493,17 @@ export declare class SettingsService {
   public removeScope(scope: SettingScope): Promise<string | null>;
 
   /**
+   * Waits until no write or reset of a setting is still being saved, for any
+   * scope or device, and then reads the setting's value.
+   *
+   * @param key The setting, with its scope or device when it has one.
+   * @returns The value in effect then.
+   * @throws {SettingException} When no such setting is declared, or the
+   * setting does not list the key's scope.
+   */
+  public readSavedAsync(key: SettingKey): Promise<JsonValue>;
+
+  /**
    * Follows every change: each value set or reset, with the value then in
    * effect for its key, after the change commits.
    *

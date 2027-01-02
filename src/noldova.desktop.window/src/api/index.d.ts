@@ -3014,6 +3014,21 @@ export interface IWindowPartContext {
    * A part whose steps open another view each time they run is saved at most
    * three times; then the reset stops as it does for a step that rejects.
    *
+   * When a person turns off the part's module, or one it depends on, in
+   * Noldova Desktop Sample, the same steps run first, in every open window,
+   * while the module still runs. No window takes input from then until the
+   * module is off or stays on. The module's commands that are still running
+   * end first; they and the steps have 4 seconds together. When a step
+   * rejects, or they are still running after that time, the person is asked
+   * whether to turn the module off anyway, and a command that ends later
+   * starts no step. Text registered with `registerUnsavedText` that is still
+   * registered once the steps are done counts as not saved. While another
+   * question is open in that window, the person isn't asked: the module stays
+   * on, and a notification says why. Once the module is off, the steps run
+   * again, right before the part deactivates, as they do for a module turned
+   * off in another way, such as from the command line; a step that rejects
+   * then is reported but doesn't keep the part.
+   *
    * @param save The step; it resolves once the state is saved.
    * @returns A function that removes the step; deactivation removes it too.
    * @example

@@ -6,58 +6,139 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, inject } from "@angular/core";
+import { Injectable, type Signal, type WritableSignal, computed, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 
+import { HeldFocus } from "../models/held-focus.js";
+import { InputHold } from "../models/input-hold.js";
 import { Resources } from "../../resources.js";
 import { PreloadBridgeService } from "./preload-bridge.service.js";
+import { UnsavedTextsService } from "./unsaved-texts.service.js";
+import { WindowDocumentsService } from "./window-documents.service.js";
 
 @Injectable({ providedIn: "root" })
 export class InputHoldService {
   private readonly bridge: PreloadBridgeService = inject(PreloadBridgeService);
-  private isHeld: boolean = false;
-  private isAsking: boolean = false;
-  private focused: HTMLElement | null = null;
+  private readonly unsaved: UnsavedTextsService = inject(UnsavedTextsService);
+  private readonly documents: WindowDocumentsService = inject(WindowDocumentsService);
+  private readonly focuses: Map<Document, HeldFocus> = new Map();
+  private readonly askers: Set<object> = new Set();
+  private readonly hold: WritableSignal<InputHold> = signal(new InputHold(false, []));
+  private stopWatching: (() => void) | null = null;
+  private reading: Promise<void> | null = null;
+  private isTold: boolean = false;
+  private dispatchKey: (event: KeyboardEvent) => boolean = () => false;
+  private applyTurn: (turn: number) => void = () => undefined;
+
+  public readonly isHeld: Signal<boolean> = computed(() => this.hold().isHeld);
 
   public listen(): () => void {
-    const refuse = (event: KeyboardEvent): void => {
-      if (document.body.inert) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    };
-    window.addEventListener(Resources.keyDownEvent, refuse, true);
-    const stop = this.bridge.onHoldInput(t => {
-      this.isHeld = t;
-      this.apply();
-    });
+    const stopDocuments = this.documents.follow((document, stopped) => this.follow(document, stopped));
+    const stopHolds = this.bridge.onHoldInput(t => this.receive(t));
+    const stopTurns = this.bridge.onApplySwitch(t => this.applyTurn(t));
     return () => {
-      stop();
-      window.removeEventListener(Resources.keyDownEvent, refuse, true);
-      this.isHeld = false;
-      this.apply();
+      stopTurns();
+      stopHolds();
+      this.receive(new InputHold(false, []));
+      stopDocuments();
+      this.focuses.clear();
     };
   }
 
-  public setAsking(isAsking: boolean): void {
-    this.isAsking = isAsking;
+  public loadAsync(): Promise<void> {
+    this.reading ??= this.readAsync();
+    return this.reading;
+  }
+
+  public async startTurnOffAsync(moduleIds: ReadonlySet<string>): Promise<boolean> {
+    const ids = [...moduleIds];
+    if (!await this.bridge.startTurnOffAsync(ids))
+      return false;
+    this.receive(new InputHold(true, ids));
+    return true;
+  }
+
+  public isTurningOff(moduleId: string): boolean {
+    return this.hold().moduleIds.includes(moduleId);
+  }
+
+  public passKeysTo(dispatch: (event: KeyboardEvent) => boolean): void {
+    this.dispatchKey = dispatch;
+  }
+
+  public passTurnsTo(apply: (turn: number) => void): void {
+    this.applyTurn = apply;
+  }
+
+  public watchText(): void {
+    this.stopWatching?.();
+    this.stopWatching = this.unsaved.onRegistered(t => {
+      if (this.hold().moduleIds.includes(t))
+        this.bridge.noteLateText();
+    });
+  }
+
+  public setAsking(asker: object, isAsking: boolean): void {
+    if (isAsking)
+      this.askers.add(asker);
+    else
+      this.askers.delete(asker);
+    this.apply();
+  }
+
+  private async readAsync(): Promise<void> {
+    try {
+      const hold = await this.bridge.readInputHoldAsync();
+      if (!this.isTold)
+        this.receive(hold);
+      if (this.hold().moduleIds.length > 0)
+        this.watchText();
+      if (!Object.isNull(hold.turn))
+        this.applyTurn(hold.turn);
+    }
+    catch (error) {
+      this.reading = null;
+      throw error;
+    }
+  }
+
+  private receive(hold: InputHold): void {
+    this.isTold = true;
+    this.hold.set(hold);
+    if (hold.moduleIds.length === 0) {
+      this.stopWatching?.();
+      this.stopWatching = null;
+    }
     this.apply();
   }
 
   private apply(): void {
-    const isInert = this.isHeld && !this.isAsking;
-    if (isInert && !document.body.inert) {
-      const focused = document.activeElement;
-      if (focused instanceof HTMLElement && focused !== document.body) {
-        this.focused = focused;
-        focused.blur();
-      }
+    const isHeld = untracked(this.isHeld);
+    const isInert = isHeld && this.askers.size === 0;
+    for (const [document, focus] of this.focuses) {
+      if (isInert && !document.body.inert)
+        focus.take();
+      document.body.inert = isInert;
+      if (!isHeld)
+        focus.giveBack();
     }
-    document.body.inert = isInert;
-    if (this.isHeld)
-      return;
-    this.focused?.focus({ preventScroll: true });
-    this.focused = null;
+  }
+
+  private follow(document: Document, signal: AbortSignal): void {
+    const view = document.defaultView;
+    view?.addEventListener(Resources.keyDownEvent, event => {
+      if (document.body.inert) {
+        event.stopImmediatePropagation();
+        if (!this.dispatchKey(event))
+          event.preventDefault();
+      }
+    }, { capture: true, signal });
+    view?.addEventListener(Resources.pointerDownEvent, () => {
+      if (document.body.inert)
+        this.bridge.showTurnOff();
+    }, { capture: true, signal });
+    this.focuses.set(document, new HeldFocus(document.body));
+    this.apply();
   }
 }

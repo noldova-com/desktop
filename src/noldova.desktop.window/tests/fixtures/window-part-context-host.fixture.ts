@@ -495,7 +495,7 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return () => this.checks.delete(setting);
   }
 
-  public runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue> {
+  public runCommandAsync(_moduleId: string, name: string, commandArguments: JsonValue): Promise<JsonValue> {
     this.calls.push(`run ${name}`);
     return Promise.resolve({ name, commandArguments });
   }

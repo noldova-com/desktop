@@ -319,6 +319,7 @@ export class Resources {
   public static readonly stopMember: string = "stop";
   public static readonly moveAsideMember: string = "moveAside";
   public static readonly modulesMember: string = "modules";
+  public static readonly switchesHandledMember: string = "switchesHandled";
   public static readonly workMember: string = "work";
   public static readonly awakeMember: string = "awake";
   public static readonly launcherEntriesMember: string = "launcherEntries";
