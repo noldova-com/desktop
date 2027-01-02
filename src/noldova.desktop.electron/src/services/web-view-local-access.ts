@@ -28,6 +28,8 @@ import { WebViewOriginCheck } from "./web-view-origin-check.js";
 export class WebViewLocalAccess {
   private readonly check: WebViewOriginCheck;
   private readonly dependencies: Set<string> = new Set();
+  private readonly approvedFrames: Map<number, WebViewNetworkDependency> = new Map();
+  private readonly peers: Map<number, ReadonlySet<string>> = new Map();
   private readonly frames: Map<number, string> = new Map();
   private readonly found: Map<string, WebViewLocalGrant> = new Map();
   private readonly requests: Map<number, WebViewLocalGrant> = new Map();
@@ -39,6 +41,7 @@ export class WebViewLocalAccess {
   private forward: WebViewLocalLoad | null = null;
   private returnFromSignIn: WebViewNetworkReturn | null = null;
   private returnUntil: number = 0;
+  private readonly returnedForms: Set<number> = new Set();
 
   public readonly isOffered: boolean;
 
@@ -52,8 +55,17 @@ export class WebViewLocalAccess {
     return Object.isNull(this.page) || this.page.isNamed ? [] : [this.page.origin];
   }
 
+  public get networkPage(): WebViewLocalGrant | null {
+    return this.page?.isNetwork ? this.page : null;
+  }
+
+  public pendingPage(request: IWebViewRequest): WebViewLocalGrant | null {
+    const load = this.load;
+    return load?.isAnswered && load.grant.isNetwork && load.grant.origin === request.initiatorOrigin ? load.grant : null;
+  }
+
   public get networkOrigin(): string | null {
-    return this.page?.isNetwork ? this.page.origin : null;
+    return this.networkPage?.origin ?? null;
   }
 
   public requiresReopen(policy: WebViewNavigationPolicy): boolean {
@@ -100,9 +112,11 @@ export class WebViewLocalAccess {
   public findNavigation(navigation: IFrameNavigation, policy: WebViewNavigationPolicy): string | null {
     const origin = this.check.findLocalOrigin(navigation.url);
     const page = this.page;
-    if (!navigation.isMainFrame && page?.isNetwork && WebViewLocalAccess.belongsTo(navigation.initiator, page.origin)) {
-      const target = URL.parse(navigation.url);
-      if (!Object.isNull(target) && this.check.allowsNetworkName(target) && (target.origin === page.origin || policy.networkSites.has(target.origin)))
+    const target = URL.parse(navigation.url);
+    if (!navigation.isMainFrame && !Object.isNull(target) && this.ownsApprovedFrame(navigation.initiator, target.origin, policy))
+      return target.origin;
+    if (page?.isNetwork && WebViewLocalAccess.belongsTo(navigation.initiator, page.origin)) {
+      if (!Object.isNull(target) && this.check.allowsNetworkName(target) && (target.origin === page.origin || (!navigation.isMainFrame && policy.networkSites.has(target.origin))))
         return target.origin;
     }
     if (!Object.isNull(origin) && origin === this.page?.origin && WebViewFrameValues.readOne(() => navigation.initiator?.origin) === origin)
@@ -110,10 +124,26 @@ export class WebViewLocalAccess {
     return navigation.isMainFrame ? this.offersPage(navigation.url, policy) : null;
   }
 
-  public startNavigation(navigation: IFrameNavigation, origin: string | null, isPressed: boolean = false): void {
+  public noteForm(url: string | null): void {
+    this.returnFromSignIn?.noteForm(url);
+  }
+
+  public hasReturnedForm(id: number): boolean {
+    return this.returnedForms.has(id);
+  }
+
+  public startNavigation(navigation: IFrameNavigation, origin: string | null, isPressed: boolean = false, isOwn: boolean = isPressed): void {
     const frame = navigation.frame?.frameTreeNodeId;
+    if (!navigation.isMainFrame && !Object.isUndefined(frame) && this.approvedFrames.get(frame)?.origin !== origin)
+      this.approvedFrames.delete(frame);
     if (navigation.isMainFrame) {
-      if (!isPressed || !this.returnFromSignIn?.begin(navigation.url, WebViewFrameValues.readOne(() => navigation.initiator?.origin) ?? String.empty))
+      const sender = WebViewFrameValues.readOne(() => navigation.initiator?.origin) ?? String.empty;
+      const leavesSite = this.page?.isNetwork === true && Object.isNull(this.page.approval) && Object.isNull(origin);
+      if (leavesSite && !Object.isNull(this.page) && isOwn) {
+        this.returnFromSignIn = new WebViewNetworkReturn(this.page);
+        this.returnUntil = this.now() + Resources.networkReturnMilliseconds;
+      }
+      if (!isOwn || !this.returnFromSignIn?.begin(navigation.url, sender, isPressed, leavesSite))
         this.leaveSignIn();
       this.load = Object.isNull(origin) ? null : this.leadTo(navigation.url, origin);
       this.held = null;
@@ -126,6 +156,7 @@ export class WebViewLocalAccess {
   }
 
   public judge(request: IWebViewRequest, isRedirect: boolean, policy: WebViewNavigationPolicy): string | null {
+    this.peers.delete(request.id);
     const grant = this.judgeGrant(request, isRedirect, this.check.findLocalOrigin(request.url), policy);
     if (Object.isNull(grant))
       this.requests.delete(request.id);
@@ -156,8 +187,16 @@ export class WebViewLocalAccess {
     return this.requests.get(request.id)?.isNamed === true;
   }
 
+  public rememberPeers(request: IWebViewRequest, addresses: readonly string[]): void {
+    this.peers.set(request.id, new Set(addresses));
+  }
+
+  public hasPeers(request: IWebViewRequest): boolean {
+    return this.peers.has(request.id);
+  }
+
   public reaches(request: IWebViewRequest, addresses: readonly string[]): boolean {
-    const allowed = this.requests.get(request.id)?.addresses;
+    const allowed = this.peers.get(request.id) ?? this.requests.get(request.id)?.addresses;
     return !Object.isNullOrUndefined(allowed) && addresses.length > 0 && addresses.every(t => allowed.has(t));
   }
 
@@ -168,6 +207,10 @@ export class WebViewLocalAccess {
 
   public noteAnswer(request: number): void {
     this.load?.noteAnswer(request);
+  }
+
+  public followsNetworkOpening(request: IWebViewRequest): boolean {
+    return this.forward?.owns(request) === true && this.newest === request.id;
   }
 
   public noteForward(request: IWebViewRequest): void {
@@ -195,6 +238,8 @@ export class WebViewLocalAccess {
   public endRequest(request: number, isAborted: boolean = false): void {
     if (this.newest === request && (isAborted || !this.returnFromSignIn?.hasProvider))
       this.leaveSignIn();
+    this.peers.delete(request);
+    this.returnedForms.delete(request);
     this.requests.delete(request);
   }
 
@@ -206,6 +251,7 @@ export class WebViewLocalAccess {
   }
 
   public noteShown(url: string): void {
+    this.approvedFrames.clear();
     this.dependencies.clear();
     if (!this.returnFromSignIn?.show(url))
       this.leaveSignIn();
@@ -219,7 +265,22 @@ export class WebViewLocalAccess {
       this.page = null;
   }
 
+  public endPublicNavigation(policy: WebViewNavigationPolicy): void {
+    const page = this.page;
+    if (!page?.isNetwork || Object.isNull(page.approval) || policy.networkSites.get(page.origin) !== page.approval) {
+      this.page = null;
+      this.approvedFrames.clear();
+    }
+    this.leaveSignIn();
+    this.endLoad();
+    this.newest = null;
+    this.frames.clear();
+    this.peers.clear();
+    this.requests.clear();
+  }
+
   public clear(): void {
+    this.approvedFrames.clear();
     this.dependencies.clear();
     this.leaveSignIn();
     this.load = null;
@@ -227,6 +288,7 @@ export class WebViewLocalAccess {
     this.newest = null;
     this.page = null;
     this.frames.clear();
+    this.peers.clear();
     this.requests.clear();
   }
 
@@ -261,7 +323,7 @@ export class WebViewLocalAccess {
   private findNetworkGrant(request: IWebViewRequest, isRedirect: boolean, policy: WebViewNavigationPolicy): WebViewLocalGrant | null {
     const page = this.page;
     const previous = this.requests.get(request.id);
-    if (!page?.isNetwork || request.initiatorOrigin !== page.origin || (isRedirect && previous !== page
+    if (!page?.isNetwork || (isRedirect && previous !== page
       && (!(previous instanceof WebViewNetworkDependency) || previous.page !== page || previous.approval !== policy.networkSites.get(previous.origin))))
       return null;
     const target = URL.parse(request.url);
@@ -279,15 +341,34 @@ export class WebViewLocalAccess {
     if (isFrame && !isRedirect && !this.takesFrame(request))
       return null;
     const source = isFrame ? WebViewFrameValues.readOne(() => request.frame?.parent) : request.frame;
-    if (!WebViewLocalAccess.belongsTo(source, page.origin))
+    if (request.initiatorOrigin === page.origin && WebViewLocalAccess.belongsTo(source, page.origin)) {
+      if (target.origin === page.origin)
+        return page;
+    }
+    else if (request.initiatorOrigin !== target.origin || !this.ownsApprovedFrame(isFrame ? request.frame : source, target.origin, policy))
       return null;
-    if (target.origin === page.origin)
-      return page;
     const approval = policy.networkSites.get(target.origin);
     if (Object.isUndefined(approval) || !Object.isUndefined(scheme))
       return null;
     this.dependencies.add(target.origin);
     return new WebViewNetworkDependency(page, target.origin, approval);
+  }
+
+  public noteFrameResponse(request: IWebViewRequest): void {
+    const grant = this.requests.get(request.id);
+    const frame = WebViewFrameValues.readOne(() => request.frame?.frameTreeNodeId);
+    if (!Object.isNull(frame) && grant instanceof WebViewNetworkDependency && grant.page === this.page)
+      this.approvedFrames.set(frame, grant);
+  }
+
+  private ownsApprovedFrame(frame: IWebViewFrame | null | undefined, origin: string | undefined, policy: WebViewNavigationPolicy): boolean {
+    return WebViewFrameValues.readOne(() => {
+      if (Object.isNullOrUndefined(frame) || Object.isUndefined(origin) || frame.origin !== origin)
+        return false;
+      const grant = this.approvedFrames.get(frame.frameTreeNodeId);
+      return grant?.origin === origin && grant.page === this.page && grant.approval === policy.networkSites.get(origin)
+        && WebViewLocalAccess.belongsTo(frame.parent, grant.page.origin);
+    }) === true;
   }
 
   private static belongsTo(frame: IWebViewFrame | null | undefined, origin: string): boolean {
@@ -319,17 +400,41 @@ export class WebViewLocalAccess {
 
   private judgePage(request: IWebViewRequest, isRedirect: boolean, origin: string | null): WebViewLocalGrant | null {
     if (!isRedirect) {
-      if (!this.returnFromSignIn?.submit(request))
+      const returning = this.returnFromSignIn;
+      if (!returning?.submit(request))
         this.leaveSignIn();
+      else if (returning.isReturningForm) {
+        this.leaveSignIn();
+        if (this.now() < this.returnUntil) {
+          this.returnedForms.add(request.id);
+          return this.followNetwork(request, returning.grant);
+        }
+      }
       return this.load?.takes(request) ? this.load.grant : null;
     }
     const forward = this.forward;
     this.forward = null;
     if (!Object.isNull(forward) || !Object.isNull(this.returnFromSignIn)) {
-      const target = URL.parse(request.url)?.origin;
+      const address = URL.parse(request.url);
+      const target = address?.origin;
       const returning = this.returnFromSignIn;
-      if (forward?.owns(request) && forward.grant.origin === target)
-        return this.followNetwork(request, forward.grant.at(target));
+      if (forward?.owns(request) && !Object.isNull(address) && this.check.allowsNetworkName(address)) {
+        const from = new URL(forward.grant.origin);
+        const upgrades = Object.isNull(forward.grant.approval) && Resources.plainProtocols.includes(from.protocol)
+          && address.protocol === Resources.secureScheme && from.hostname === address.hostname && from.port === address.port;
+        if (forward.grant.origin === target || upgrades) {
+          this.leaveSignIn();
+          if (!Object.isNull(returning))
+            this.returnUntil = 0;
+          return this.followNetwork(request, forward.grant.at(address.origin));
+        }
+      }
+      if (returning?.owns(request) && returning.grant.origin !== target) {
+        if (address?.protocol === Resources.secureScheme)
+          returning.leave(address);
+        else
+          this.leaveSignIn();
+      }
       if (returning?.owns(request) && returning.grant.origin === target) {
         this.returnFromSignIn = null;
         if (request.method === Resources.getMethod && this.now() < this.returnUntil)

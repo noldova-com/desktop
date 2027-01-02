@@ -55,6 +55,7 @@ export class FakeWebViewContents implements IWebViewContents {
   public history: string[] = [];
   public index: number = -1;
   public rtcPolicy: string | null = null;
+  public loadCompletion: Promise<void> = Promise.resolve();
   public loadFailure: Error | null = null;
   public historyFailure: Error | null = null;
   public restoreAnswer: () => Promise<void> = () => Promise.resolve();
@@ -96,7 +97,7 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push(`load ${url}${Object.isNull(form) ? String.empty : ` with ${form.contentType}`}`);
     this.begin();
     this.onNavigate("load");
-    return Object.isNull(this.loadFailure) ? Promise.resolve() : Promise.reject(this.loadFailure);
+    return Object.isNull(this.loadFailure) ? this.loadCompletion : Promise.reject(this.loadFailure);
   }
 
   public startProcess(): void {

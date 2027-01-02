@@ -10,6 +10,8 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
+import { JsonReader } from "@noldova/context.json";
+
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
@@ -582,6 +584,36 @@ test.describe("a named network site in a browser with agents", () => {
     expect(local.takeAsked().filter(t => t === "/next")).toEqual(["/next"]);
   });
 
+  test("uses the person's new-tab link once across fresh views", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
+    const { window } = mainProcess;
+    await local.openForPersonAsync(origin + "/report");
+    await expect(local.view).toHaveText("Signed in");
+    await local.runAsync(`document.body.innerHTML = '<a target="_blank" href="${other}/next" style="position:fixed;inset:0">Next</a>'`);
+    await expect.poll(() => local.runAsync("document.elementFromPoint(20, 20)?.tagName")).toBe("A");
+    await local.listenAsync("NewWindowRequested");
+    expect(await new ViewPressFixture(mainProcess).pressAsync(null, 20, 20, "left")).toBe(true);
+    const request = await window.evaluate(() => Reflect.get(globalThis, "next event"));
+    expect(request).toMatchObject({ fromLink: true, address: other + "/next", linkPress: expect.any(String) });
+    await expect(local.newTab).toHaveText("Next");
+    expect(local.takeAsked().filter(t => t === "/next")).toEqual(["/next"]);
+
+    await window.locator("h1[data-fixture-content^=pages-page-]").click();
+    await CommandSearchFixture.searchAsync(window, "Open the inspecting page");
+    await window.keyboard.press("Enter");
+    const fresh = window.locator("[data-fixture-content=pages-page-inspecting] ~ [data-fixture-content=pages-view-0]");
+    await expect(fresh).toHaveAttribute("data-view", /./);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", { publicOrigins: [local.siteOrigin] });
+    const view = await fresh.getAttribute("data-view") ?? String.empty;
+    const details = JsonReader.fromValue(request);
+    const repeated = await PageBridgeFixture.evaluateAsync(window, (bridge, [id, address, pageOrigin, press]) =>
+      bridge.navigateWebView("pages", id, address, false, true, false, false, pageOrigin, undefined, press),
+      [view, details.readString("address"), details.readNullableString("origin"), details.readString("linkPress")] as const);
+    expect(repeated).toMatchObject({ kind: "Refused", origin: other });
+    expect(local.takeAsked().filter(t => t === "/next")).toEqual([]);
+  });
+
   test("stops an agent's redirect before the second site receives anything", async ({ local, mainProcess }) => {
     const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
     const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
@@ -592,6 +624,19 @@ test.describe("a named network site in a browser with agents", () => {
 
     expect(await local.refuseAsync("location.href = '/to-reports'")).toMatchObject({ origin: other, isRedirect: true, isOnNetwork: true });
     expect(local.takeAsked().filter(t => t !== "/favicon.ico")).toEqual(["/report", "/to-reports"]);
+  });
+
+  test("loads the first script, an approved frame's own script and a form on the original site", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [], networkSites: [other] });
+    expect(await local.openForPersonAsync(origin + "/office")).toMatchObject({ kind: "Started" });
+    await expect(local.view).toHaveText("Office ready");
+    await local.runAsync(`void (document.body.appendChild(document.createElement("iframe")).src = "${other}/reports")`);
+    await expect.poll(() => local.readAsked()).toContain("/report-data.txt");
+    await local.runAsync("document.forms[0].submit()");
+    await expect(local.view).toHaveText("Told");
+    expect(local.takeAsked().filter(t => t !== "/favicon.ico")).toEqual(["/office", "/office.js", "/report-data.txt", "/reports", "/reports.js", "/told by POST"]);
   });
 
   test("checks the document's resources, a second site's approval and a plain socket at the receiver", async ({ local, mainProcess }) => {

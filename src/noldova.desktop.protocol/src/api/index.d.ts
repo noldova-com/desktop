@@ -991,6 +991,7 @@ export declare enum WebViewEventKind {
    * view may open whose name wasn't found or leads to this computer or its network, `isUnreachable`, `true`; `isProxied`, `true`, comes with it
    * only for a name of the local network the person opened that would be asked for through a proxy. `isAppPort`, `true`, comes only in an
    * app without agents, for a name or this computer's own address on a port the app uses itself.
+   * `isOnNetwork` comes with `isUnreachable` when the exact network origin needs approval.
    * `fromPress` is `true` only for the navigation that is a link's own activation by the person's press: their click on an `a[href]` or `area[href]`
    * in the main frame, whose default the page didn't prevent, to that link's address, within 5 seconds of their own press, read from the same
    * record as `NewWindowRequested.fromLink`; a script's navigation, even right after the person's click on something else, a form, a second
@@ -5901,7 +5902,8 @@ export declare class WebViewNavigation {
    * @param isAppPort Whether the app uses the address's port itself, for a refused site that isn't unreachable only; `false` by default.
    * @param isOnNetwork Whether the unreachable site needs network approval. Defaults to false.
    * @throws ArgumentException synchronously when a refusal lacks its origin, another kind has one, is unreachable or names the app's port, a
-   * site that isn't unreachable is proxied, an unreachable one names the app's port, or a load isn't a whole number from 1 or comes with another kind than `Started`.
+   * site that isn't unreachable is proxied, an unreachable one names the app's port, `isOnNetwork` comes without `isUnreachable` or with
+   * `isProxied`, or a load isn't a whole number from 1 or comes with another kind than `Started`.
    *
    * @example
    * ```ts

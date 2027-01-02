@@ -314,7 +314,7 @@ export class WebViewLocalFixture implements AsyncDisposable {
     });
   }
 
-  private listenAsync(kind: string): Promise<void> {
+  public listenAsync(kind: string): Promise<void> {
     return PageBridgeFixture.evaluateAsync(this.mainProcess.window, (bridge, name) => {
       Reflect.set(globalThis, "next event", new Promise<unknown>(resolve => {
         const stop = bridge.onWebViewEvent(event => {
@@ -357,6 +357,14 @@ export class WebViewLocalFixture implements AsyncDisposable {
 
   private formatRouter(path: string, host: string): string {
     switch (path) {
+      case "/office":
+        return '<!doctype html><title>Office</title><script src="/office.js"></script><form method="post" action="/told"></form>';
+      case "/office.js":
+        return 'document.title = "Office ready";';
+      case "/reports":
+        return '<!doctype html><title>Reports</title><script src="/reports.js"></script>';
+      case "/reports.js":
+        return 'void fetch("/report-data.txt");';
       case "/home":
         return "<!doctype html><title>Router</title><link rel=\"icon\" href=\"/icon.svg\"><link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/script.js\"></script>"
           + "<body><iframe src=\"/frame\"></iframe><img src=\"/picture.svg\"><script>"

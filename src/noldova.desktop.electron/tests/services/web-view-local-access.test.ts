@@ -465,6 +465,24 @@ export class WebViewLocalAccessTests {
   }
 
   @TestMethod
+  @TestData("http://example.com/login", "https://office.example.com")
+  @TestData("https://example.com/login", "https://other.example.com")
+  public refusesAReturnAfterAnUnverifiedDeparture(url: string, sender: string): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), false);
+    const policy = WebViewLocalAccessTests.SITES;
+    const origin = "https://office.example.com";
+    const page = WebViewLocalAccessTests.page(1, origin + "/");
+    access.expect(page.url, policy, new WebViewLocalGrant(origin, new Set(["192.168.1.21"]), true));
+    access.judge(page, false, policy);
+    access.noteAnswer(1);
+    access.noteShown(page.url);
+    access.startNavigation(new FakeFrameNavigation(url, true, null, new FakeWebViewFrame(1, sender)), null, false, true);
+    access.judge({ ...WebViewLocalAccessTests.page(2, url), method: "GET", initiatorOrigin: sender }, false, policy);
+
+    Assert.areEqual(null, access.judge({ ...page, id: 2, method: "GET" }, true, policy));
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public requiresTheSignInPageToHaveAnIdentifiableInitiator(isKnown: boolean): void {

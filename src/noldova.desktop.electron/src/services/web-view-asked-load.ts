@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import type { IWebViewRequest } from "../interfaces/i-web-view-request.js";
+import type { WebViewLocalGrant } from "../models/web-view-local-grant.js";
 import type { WebViewNavigationPolicy } from "../models/web-view-navigation-policy.js";
 
 export class WebViewAskedLoad {
@@ -21,9 +22,11 @@ export class WebViewAskedLoad {
 
   public readonly guest: IWebViewContents;
   public readonly url: string;
+  public readonly network: WebViewLocalGrant | null;
   public readonly policy: WebViewNavigationPolicy;
 
-  public constructor(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy, navigation: number) {
+  public constructor(guest: IWebViewContents, url: string, policy: WebViewNavigationPolicy, navigation: number, network: WebViewLocalGrant | null = null) {
+    this.network = network;
     this.guest = guest;
     this.url = url;
     this.policy = policy;

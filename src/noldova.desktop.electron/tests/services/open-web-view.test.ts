@@ -3096,6 +3096,83 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("press")
+  @TestData("control")
+  @TestData("no change")
+  public async keepsAPublicNavigationWhileLookingUpTheSite(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const { open, contents, session } = harness;
+    const main = new FakeWebViewFrame(1, "https://example.com");
+    const url = "https://public.example.com/report";
+    open.setAllowedOrigins([], true);
+    contents.show(main.origin + "/");
+    if (way === "control")
+      Assert.isTrue(await open.setControlledAsync(true));
+    else {
+      contents.inputInPage("mouseDown");
+      contents.debugger.receive("Runtime.bindingCalled", { name: "noldovaNoteLink", payload: url });
+    }
+    const held = Promise.withResolvers<readonly string[]>();
+    session.lookups.set("public.example.com", held.promise);
+    Assert.isFalse(contents.navigateFrame(url, true, main));
+    const request = OpenWebViewTests.allowsAsync(open, { id: 1, url, resourceType: "mainFrame", method: "GET", frame: main, initiatorOrigin: main.origin });
+    await Condition.waitAsync(() => session.lookedUp.includes("public.example.com"));
+    if (way === "press")
+      contents.inputInPage("mouseDown");
+    if (way === "control")
+      Assert.isTrue(await open.setControlledAsync(true));
+    held.resolve(["93.184.216.34"]);
+
+    Assert.isTrue(await request);
+    Assert.areEqual(0, session.freshLookups.length);
+  }
+
+  @TestMethod
+  public async refusesTheOpeningWhenTheFreshNetworkLookupFails(): Promise<void> {
+    const { open, contents, session } = await OpenWebViewTests.createLocalHarness().startAsync();
+    const host = "office.example.com";
+    const origin = "https://" + host;
+    const cached = Promise.withResolvers<readonly string[]>();
+    session.lookups.set(host, cached.promise);
+    open.setAllowedOrigins([origin], true, [origin]);
+    const opening = open.navigateAsync(origin + "/report", false, undefined, true, false, true);
+    await Condition.waitAsync(() => session.lookedUp.includes(host));
+    session.lookups.delete(host);
+    cached.resolve(["192.168.1.21"]);
+
+    const result = await opening;
+    Assert.areEqual("Refused", result?.["kind"]);
+    Assert.isTrue(Object.isUndefined(result?.["isOnNetwork"]));
+    Assert.areEqual(host, session.freshLookups.join(","));
+    Assert.isFalse(contents.calls.includes("load " + origin + "/report"));
+  }
+
+  @TestMethod
+  @TestData("form")
+  @TestData("script")
+  @TestData("reload")
+  public async letsTheShownNetworkPageNavigateOnItsOwnOrigin(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const { open, contents, session } = harness;
+    const origin = "https://intranet.example.com";
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: origin + "/", resourceType: "mainFrame" };
+    session.addresses.set("intranet.example.com", [ip]);
+    open.setAllowedOrigins([], true);
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 200 }));
+    contents.show(page.url);
+    const frame = new FakeWebViewFrame(1, origin);
+    const url = way === "reload" ? page.url : origin + "/report";
+    Assert.isFalse(contents.navigateFrame(url, true, frame));
+    const next = { id: 2, url, resourceType: "mainFrame", method: way === "form" ? "POST" : "GET", frame, initiatorOrigin: origin };
+
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, next));
+    Assert.isTrue(await open.allowsResponseAsync({ ...next, ip, statusCode: 200 }));
+  }
+
+  @TestMethod
   @TestData("link", true)
   @TestData("script", false)
   @TestData("another address", false)
@@ -3138,6 +3215,97 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("upgrade", true, false)
+  @TestData("approved", true, false)
+  @TestData("unlisted", false, true)
+  @TestData("other port", false, true)
+  @TestData("changed address", false, false)
+  public async checksTheDestinationOfThePersonsNetworkRedirect(way: string, opens: boolean, asks: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const { open, session } = harness;
+    const site = "https://reports.example.com";
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: "http://intranet.example.com/", method: "GET", resourceType: "mainFrame" };
+    const target = way === "upgrade" || way === "changed address" ? "https://intranet.example.com" : way === "other port" ? site + ":8443" : site;
+    const next = { ...page, url: target + "/report" };
+    session.addresses.set("intranet.example.com", [ip]);
+    session.addresses.set("reports.example.com", ["192.168.1.22"]);
+    open.setAllowedOrigins([], true, way === "unlisted" ? [] : [site]);
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 302 }));
+    if (way === "changed address")
+      session.addresses.set("intranet.example.com", ["192.168.1.23"]);
+    open.noteRedirect({ ...page, redirectURL: next.url });
+    harness.events.length = 0;
+
+    Assert.areEqual(opens, await OpenWebViewTests.allowsAsync(open, next));
+    Assert.areEqual(asks, harness.describe().includes('"isOnNetwork":true'));
+    if (asks)
+      Assert.isTrue(harness.describe().includes(`"origin":"${target}"`));
+    if (opens)
+      Assert.isTrue(await open.allowsResponseAsync({ ...next, ip: way === "upgrade" ? ip : "192.168.1.22", statusCode: 200 }));
+  }
+
+  @TestMethod
+  @TestData("script", true)
+  @TestData("form", true)
+  @TestData("redirect", true)
+  @TestData("expired", false)
+  @TestData("cancelled", false)
+  public async returnsOnceAfterSeveralPublicSignInSteps(way: string, returns: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const { open, contents, session } = harness;
+    const origin = "https://intranet.example.com";
+    const provider = "https://example.com";
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: origin + "/", method: "GET", resourceType: "mainFrame" };
+    session.addresses.set("intranet.example.com", [ip]);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    session.addresses.set("example.org", ["93.184.216.35"]);
+    open.setAllowedOrigins([], true);
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    const leavesPage = way === "script" || way === "form";
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: leavesPage ? 200 : 302 }));
+    const frame = new FakeWebViewFrame(1, origin);
+    const login = { ...page, id: leavesPage ? 2 : 1, url: provider + "/login", method: way === "form" ? "POST" : "GET", frame, initiatorOrigin: origin };
+    if (leavesPage) {
+      contents.show(page.url);
+      open.noteRequestEnd(page.id, false);
+      contents.emit("did-stop-loading");
+      Assert.isFalse(contents.navigateFrame(login.url, true, frame));
+    }
+    else
+      open.noteRedirect({ ...page, redirectURL: login.url });
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, login));
+    Assert.isTrue(await open.allowsResponseAsync({ ...login, ip: "93.184.216.34", statusCode: 200 }));
+    contents.show(login.url);
+    open.noteRequestEnd(login.id, false);
+    contents.emit("did-stop-loading");
+    const password = { ...login, id: 3, url: provider + "/password", method: "POST", frame: new FakeWebViewFrame(1, provider), initiatorOrigin: provider };
+    contents.inputInPage("mouseDown");
+    Assert.isFalse(contents.navigateFrame(password.url, true, password.frame));
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, password));
+    Assert.isTrue(await open.allowsResponseAsync({ ...password, ip: "93.184.216.34", statusCode: 200 }));
+    contents.show(password.url);
+    open.noteRequestEnd(password.id, false);
+    contents.emit("did-stop-loading");
+    const confirm = { ...password, id: 4, url: "https://example.org/confirm" };
+    contents.inputInPage("mouseDown");
+    Assert.isFalse(contents.navigateFrame(confirm.url, true, confirm.frame));
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, confirm));
+    Assert.isTrue(await open.allowsResponseAsync({ ...confirm, ip: "93.184.216.35", statusCode: 303 }));
+    const back = { ...page, id: confirm.id, url: origin + "/report" };
+    open.noteRedirect({ ...confirm, redirectURL: back.url });
+    harness.time = way === "expired" ? 600_001 : 599_999;
+    if (way === "cancelled")
+      open.noteRequestEnd(confirm.id, true);
+
+    Assert.areEqual(returns, await OpenWebViewTests.allowsAsync(open, back));
+  }
+
+  @TestMethod
   @TestData("same site", true)
   @TestData("unverified", false)
   @TestData("sign in", true)
@@ -3170,7 +3338,7 @@ export class OpenWebViewTests {
     }
     harness.open.noteRedirect({ ...way === "same site" ? page : login, redirectURL: back.url });
     if (way === "expired")
-      harness.time = 300_001;
+      harness.time = 600_001;
     if (way === "address changed")
       harness.session.addresses.set("intranet.example.com", ["192.168.1.22"]);
     if (way === "cancelled")
@@ -3188,12 +3356,80 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("provider", true)
+  @TestData("intermediate", false)
+  @TestData("back at provider", true)
+  @TestData("not a form", false)
+  @TestData("child", false)
+  @TestData("expired", false)
+  @TestData("different sender", false)
+  @TestData("different destination", false)
+  @TestData("unverified", false)
+  public async acceptsOneTopLevelFormFromTheOriginalSignInProvider(way: string, accepts: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const { open, contents, session } = harness;
+    const origin = "https://intranet.example.com";
+    const provider = "https://example.com";
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: origin + "/", method: "GET", resourceType: "mainFrame" };
+    const login = { ...page, url: provider + "/login" };
+    session.addresses.set("intranet.example.com", [ip]);
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    open.setAllowedOrigins([], true);
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 302 }));
+    open.noteRedirect({ ...page, redirectURL: login.url });
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, login));
+    if (way !== "unverified")
+      Assert.isTrue(await open.allowsResponseAsync({ ...login, ip: "93.184.216.34", statusCode: 200 }));
+    contents.show(login.url);
+    contents.debugger.receive(OpenWebViewTests.NAVIGATED, { frame: { id: "main", url: login.url } });
+    open.noteRequestEnd(login.id, false);
+    contents.emit("did-stop-loading");
+    let sender = provider;
+    let id = 2;
+    if (way === "intermediate" || way === "back at provider") {
+      session.addresses.set("example.org", ["93.184.216.35"]);
+      const steps = way === "intermediate" ? ["https://example.org"] : ["https://example.org", provider];
+      for (const step of steps) {
+        const from = new FakeWebViewFrame(1, sender);
+        const request = { ...login, id: id++, url: step + "/confirm", frame: from, initiatorOrigin: sender };
+        contents.inputInPage("mouseDown");
+        Assert.isFalse(contents.navigateFrame(request.url, true, from));
+        Assert.isTrue(await OpenWebViewTests.allowsAsync(open, request));
+        Assert.isTrue(await open.allowsResponseAsync({ ...request, ip: step === provider ? "93.184.216.34" : "93.184.216.35", statusCode: 200 }));
+        contents.show(request.url);
+        open.noteRequestEnd(request.id, false);
+        contents.emit("did-stop-loading");
+        sender = step;
+      }
+    }
+    const frame = new FakeWebViewFrame(1, sender);
+    const url = (way === "different destination" ? origin + ":8443" : origin) + "/finish";
+    const back = { id, url, method: "POST", resourceType: "mainFrame", frame, initiatorOrigin: way === "different sender" ? "https://example.org" : sender };
+    harness.time = way === "expired" ? 600_001 : 599_999;
+    if (way !== "not a form")
+      contents.debugger.receive(OpenWebViewTests.REQUESTED, { frameId: way === "child" ? "child" : "main", url, reason: "formSubmissionPost", disposition: "currentTab" });
+    Assert.isFalse(contents.navigateFrame(url, true, frame));
+
+    Assert.areEqual(accepts, await OpenWebViewTests.allowsAsync(open, back));
+    if (accepts) {
+      Assert.isTrue(await open.allowsResponseAsync({ ...back, ip, statusCode: 307 }));
+      open.noteRedirect({ ...back, redirectURL: origin + "/again" });
+      Assert.isFalse(await OpenWebViewTests.allowsAsync(open, { ...back, url: origin + "/again" }));
+    }
+    open.noteRequestEnd(back.id, true);
+    Assert.isFalse(await OpenWebViewTests.allowsAsync(open, { ...back, id: id + 1, method: "GET" }));
+  }
+
+  @TestMethod
   @TestData("submit", true)
   @TestData("automatic", false)
   @TestData("unanswered", false)
   @TestData("replacement", false)
   @TestData("child", false)
-  @TestData("another site", false)
+  @TestData("another site", true)
   @TestData("late", false)
   public async acceptsOnlyThePersonsReturnFromTheShownSignInPage(way: string, returns: boolean): Promise<void> {
     const harness = await OpenWebViewTests.createLocalHarness().startAsync();
@@ -3221,7 +3457,7 @@ export class OpenWebViewTests {
     if (way === "replacement")
       harness.contents.show(login.url);
     if (way === "late")
-      harness.time = 300_001;
+      harness.time = 600_001;
     if (way !== "automatic")
       harness.contents.inputInPage("mouseDown");
     const initiator = way === "child" ? new FakeWebViewFrame(2, provider, frame) : frame;
@@ -3271,6 +3507,46 @@ export class OpenWebViewTests {
     Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 5, initiatorOrigin: "https://example.com" }));
     harness.contents.show(origin + "/next");
     Assert.isFalse(await OpenWebViewTests.allowsAsync(harness.open, { ...part, id: 6 }));
+  }
+
+  @TestMethod
+  @TestData("https", true, true)
+  @TestData("http", false, false)
+  @TestData("exception", false, false)
+  @TestData("late exception", true, false)
+  @TestData("old peer", true, false)
+  @TestData("cache", true, false)
+  @TestData("mixed", false, false)
+  @TestData("proxy", false, false)
+  @TestData("socket", false, false)
+  public async checksEachNewPrivatePeerOfTheSameSecureSite(way: string, sends: boolean, shows: boolean): Promise<void> {
+    const book = new WebViewCertificateBook();
+    const { open, session, contents } = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(), true, null, false, book).startAsync();
+    const host = "intranet.example.com";
+    const origin = (way === "http" ? "http://" : "https://") + host;
+    const ip = "192.168.1.21";
+    const peer = "192.168.1.22";
+    const page = { id: 1, url: origin + "/", resourceType: "mainFrame" };
+    open.setAllowedOrigins([], true);
+    session.addresses.set(host, [ip]);
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 200 }));
+    contents.show(page.url);
+    session.addresses.set(host, way === "mixed" ? [peer, "93.184.216.34"] : [peer]);
+    if (way === "proxy")
+      session.proxies.set(host, "PROXY proxy.example.com:8080");
+    const exception = new WebViewCertificateRefusal(origin, host, "ERR_CERT_AUTHORITY_INVALID", "A");
+    if (way === "exception")
+      book.accept(exception);
+    const part = { id: 2, url: way === "socket" ? "wss://" + host + "/live" : origin + "/app.js", resourceType: way === "socket" ? "webSocket" : "script",
+      webContentsId: 7, initiatorOrigin: origin, frame: new FakeWebViewFrame(1, origin) };
+
+    Assert.areEqual(sends, await OpenWebViewTests.allowsAsync(open, part));
+    if (way === "late exception")
+      book.accept(exception);
+    if (sends)
+      Assert.areEqual(shows, await open.allowsResponseAsync({ ...part, ip: way === "old peer" ? ip : peer, fromCache: way === "cache", statusCode: 200 }));
   }
 
   @TestMethod
@@ -3324,6 +3600,173 @@ export class OpenWebViewTests {
 
     Assert.areEqual("1 null NotAllowed", OpenWebViewTests.describe(await input));
     Assert.isFalse(harness.contents.debugger.methods().includes(OpenWebViewTests.MOUSE));
+  }
+
+  @TestMethod
+  @TestData("first")
+  @TestData("reload")
+  @TestData("replaced")
+  public async waitsForTheNetworkDocumentBeforeItsFirstScript(way: string): Promise<void> {
+    const { open, contents, session } = await OpenWebViewTests.createLocalHarness().startAsync();
+    const origin = "https://intranet.example.com";
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: origin + "/", resourceType: "mainFrame" };
+    session.addresses.set("intranet.example.com", [ip]);
+    open.setAllowedOrigins([], true);
+    if (way === "reload") {
+      await open.navigateAsync(page.url, false, undefined, true, false, true);
+      Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+      Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 200 }));
+      contents.show(page.url);
+    }
+    const next = { ...page, id: 2 };
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    contents.loading = true;
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, next));
+    Assert.isTrue(await open.allowsResponseAsync({ ...next, ip, statusCode: 200 }));
+    const part = { id: 3, url: origin + "/app.js", resourceType: "script", webContentsId: 7, initiatorOrigin: origin, frame: new FakeWebViewFrame(1, origin) };
+    const before = session.lookedUp.length;
+    const request = OpenWebViewTests.allowsAsync(open, part);
+    await OpenWebViewTests.drainAsync();
+    const early = session.lookedUp.length - before;
+    contents.show(way === "replaced" ? "https://example.com/" : page.url);
+
+    Assert.areEqual(0, early);
+    Assert.areEqual(way !== "replaced", await request);
+  }
+
+  @TestMethod
+  @TestData("reload")
+  @TestData("process")
+  @TestData("changed site")
+  public async checksTheNetworkPageAgainWhenTheCameraIsTakenBack(way: string): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ permissions: ["Camera", "Microphone"] });
+    const harness = await new OpenWebViewHarness(declaration, "linux", null, true, false, new SiteGate(), true).startAsync();
+    const { open, contents, session } = harness;
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: "https://example.com/a", resourceType: "mainFrame" };
+    session.addresses.set("example.com", [ip]);
+    open.setAllowedOrigins([], true);
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 200 }));
+    OpenWebViewTests.commitCall(contents, "first");
+    await harness.permissions.setAsync([new WebViewSitePermission("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+    Assert.isTrue(await open.permissions.requestAsync([WebViewPermission.Camera], { requestingUrl: page.url, isMainFrame: true }));
+    const taken = OpenWebViewTests.takeCameraBackAsync(harness);
+    await OpenWebViewTests.drainAsync();
+    if (way === "process") {
+      harness.waits.elapse(1000);
+      await OpenWebViewTests.drainAsync();
+      contents.emit("render-process-gone", {}, { reason: "killed" });
+    }
+    else {
+      OpenWebViewTests.pauseRequest(contents, "1", "main", "empty");
+      OpenWebViewTests.commitCall(contents, "empty");
+    }
+    await taken;
+    await OpenWebViewTests.drainAsync();
+
+    if (way === "changed site") {
+      session.addresses.set("other.example.com", [ip]);
+      contents.url = "https://other.example.com/a";
+      contents.emit("did-stop-loading");
+      Assert.isFalse(await OpenWebViewTests.allowsAsync(open, { ...page, id: 2, url: contents.url }));
+      return;
+    }
+    if (way === "reload")
+      contents.emit("did-stop-loading");
+    Assert.areEqual(2, contents.calls.filter(t => t === "reload").length);
+    const next = { ...page, id: 2 };
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, next));
+    Assert.isTrue(await open.allowsResponseAsync({ ...next, ip, statusCode: 200 }));
+  }
+
+  @TestMethod
+  @TestData("blocked")
+  @TestData("stop")
+  @TestData("cancelled")
+  public async checksADroppedNetworkOpeningAgainBeforeSendingIt(way: string): Promise<void> {
+    const { open, contents, session } = await OpenWebViewTests.createLocalHarness().startAsync();
+    const first = { id: 1, url: "https://example.com/a", resourceType: "mainFrame", method: "GET" };
+    const next = { ...first, id: 2, url: "https://intranet.example.com/b" };
+    session.addresses.set("example.com", ["93.184.216.34"]);
+    session.addresses.set("intranet.example.com", ["192.168.1.21"]);
+    open.setAllowedOrigins([], true);
+    await open.navigateAsync(first.url);
+    contents.loading = true;
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, first));
+    Assert.isTrue(await open.allowsResponseAsync({ ...first, ip: "93.184.216.34", statusCode: 200 }));
+    await open.navigateAsync(next.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, next));
+    contents.show(first.url);
+    if (way !== "stop")
+      open.noteRequestEnd(2, false, true);
+    if (way !== "blocked") {
+      contents.loading = false;
+      contents.emit("did-stop-loading");
+    }
+
+    Assert.areEqual(2, contents.calls.filter(t => t === "load " + next.url).length);
+    Assert.areEqual(way !== "cancelled", await OpenWebViewTests.allowsAsync(open, { ...next, id: 3 }));
+  }
+
+  @TestMethod
+  public async leavesThePublicDocumentAvailableAfterANetworkDownload(): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const { open, contents, session } = harness;
+    const url = "https://intranet.example.com/file";
+    open.setAllowedOrigins([], true);
+    session.addresses.set("intranet.example.com", ["192.168.1.21"]);
+    contents.show("https://example.com/");
+    await open.navigateAsync(url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, { id: 1, url, resourceType: "mainFrame" }));
+    Assert.isTrue(open.needsNetworkReopen);
+
+    open.noteRequestEnd(1, true);
+    contents.emit("did-stop-loading");
+
+    Assert.isFalse(open.needsNetworkReopen);
+    Assert.isTrue(await open.setControlledAsync(true));
+  }
+
+  @TestMethod
+  @TestData("keep")
+  @TestData("withdraw")
+  @TestData("beforeunload")
+  public async tracksTheApprovedDocumentWhenPublicNavigationEnds(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.createLocalHarness().startAsync();
+    const { open, contents, session } = harness;
+    const origin = "https://intranet.example.com";
+    const ip = "192.168.1.21";
+    const page = { id: 1, url: origin + "/", resourceType: "mainFrame" };
+    session.addresses.set("intranet.example.com", [ip]);
+    open.setAllowedOrigins([origin], true, [origin]);
+    Assert.isTrue(await open.setControlledAsync(true));
+    await open.navigateAsync(page.url);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 200 }));
+    contents.show(page.url);
+
+    if (way === "beforeunload") {
+      let left = false;
+      contents.onNavigate = () => {
+        left = contents.prevent("will-prevent-unload");
+      };
+      Assert.isTrue(await open.withdrawNetworkAsync(new Set([origin]), true));
+      Assert.isTrue(left);
+      Assert.isFalse(contents.prevent("will-prevent-unload"));
+      return;
+    }
+    open.setAllowedOrigins([origin], false, [origin]);
+    if (way === "keep") {
+      const frame = new FakeWebViewFrame(1, origin);
+      Assert.isTrue(await OpenWebViewTests.allowsAsync(open, {
+        id: 2, url: origin + "/style.css", resourceType: "stylesheet", webContentsId: 7, initiatorOrigin: origin, frame
+      }));
+    }
+    Assert.isTrue(await open.withdrawNetworkAsync(new Set([origin]), true));
+    Assert.isTrue(contents.calls.includes("load about:blank"));
   }
 
   @TestMethod
@@ -3405,6 +3848,41 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  public async letsAnApprovedNetworkFrameLoadItsOwnScript(): Promise<void> {
+    const { open, contents, session } = await OpenWebViewTests.createLocalHarness().startAsync();
+    const origin = "https://intranet.example.com";
+    const site = "https://reports.example.com";
+    const ip = "192.168.1.21";
+    const peer = "192.168.1.22";
+    session.addresses.set("intranet.example.com", [ip]);
+    session.addresses.set("reports.example.com", [peer]);
+    open.setAllowedOrigins([], true, [site]);
+    const page = { id: 1, url: origin + "/", resourceType: "mainFrame" };
+    await open.navigateAsync(page.url, false, undefined, true, false, true);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, page));
+    Assert.isTrue(await open.allowsResponseAsync({ ...page, ip, statusCode: 200 }));
+    contents.show(page.url);
+    const top = new FakeWebViewFrame(1, origin);
+    const frame = new FakeWebViewFrame(2, "null", top);
+    const child = { id: 2, url: site + "/frame", resourceType: "subFrame", webContentsId: 7, initiatorOrigin: origin, frame };
+    contents.navigateFrame(child.url, false, frame, top);
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, child));
+    Assert.isTrue(await open.allowsResponseAsync({ ...child, ip: peer, statusCode: 200 }));
+
+    const script = { id: 3, url: site + "/app.js", resourceType: "script", webContentsId: 7, initiatorOrigin: site, frame: new FakeWebViewFrame(2, site, top) };
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, script));
+    Assert.isTrue(await open.allowsResponseAsync({ ...script, ip: peer, statusCode: 200 }));
+    Assert.isFalse(await OpenWebViewTests.allowsAsync(open, { ...script, id: 4, url: origin + "/app.js" }));
+    Assert.isFalse(await OpenWebViewTests.allowsAsync(open, { ...script, id: 5, frame: new FakeWebViewFrame(3, site, top) }));
+    const next = { ...child, id: 6, url: site + "/next", frame: script.frame, initiatorOrigin: site };
+    Assert.isFalse(contents.navigateFrame(next.url, false, next.frame));
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(open, next));
+    Assert.isTrue(await open.allowsResponseAsync({ ...next, ip: peer, statusCode: 200 }));
+    open.setAllowedOrigins([], true);
+    Assert.isFalse(await OpenWebViewTests.allowsAsync(open, { ...script, id: 7 }));
+  }
+
+  @TestMethod
   @TestData("own frame", true)
   @TestData("own nested frame", true)
   @TestData("other parent", false)
@@ -3453,6 +3931,7 @@ export class OpenWebViewTests {
   @TestData("history failure")
   @TestData("forward history")
   @TestData("history retained")
+  @TestData("held completion")
   @TestData("second blank")
   public async takesControlOnlyAfterTheRequestedBlankReplacesTheNetworkDocument(way: string): Promise<void> {
     const harness = await OpenWebViewTests.createLocalHarness().startAsync();
@@ -3472,6 +3951,9 @@ export class OpenWebViewTests {
       Assert.isTrue(await open.setControlledAsync(false));
     Assert.isFalse(await open.setControlledAsync(true));
 
+    const completion = Promise.withResolvers<void>();
+    if (way === "held completion")
+      contents.loadCompletion = completion.promise;
     if (way === "load failure")
       contents.loadFailure = new Error("Blank load failed");
     if (way !== "page")
@@ -3482,6 +3964,11 @@ export class OpenWebViewTests {
       contents.loading = false;
     }
     contents.show("about:blank");
+    if (way === "held completion") {
+      Assert.isFalse(await open.setControlledAsync(true));
+      completion.resolve();
+      await completion.promise;
+    }
     if (way === "second blank")
       contents.show("about:blank");
     if (way === "history failure")
@@ -3497,7 +3984,7 @@ export class OpenWebViewTests {
     if (way === "competing")
       contents.emit("did-start-navigation", { url: "https://example.com/", isMainFrame: true, isSameDocument: false });
 
-    const allowed = way === "host" || way === "released" || way === "forward history";
+    const allowed = way === "host" || way === "held completion" || way === "released" || way === "forward history";
     Assert.areEqual(allowed, await taking);
     if (allowed) {
       Assert.isFalse(contents.canGoBack());

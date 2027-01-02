@@ -820,7 +820,12 @@ export class WebViewHost {
     for (const open of this.views.values()) {
       try {
         open.downloads.forgetPermit();
-        open.revokePublicNavigation();
+        if (open.navigationPolicy.networkSites.size === 0)
+          open.revokePublicNavigation();
+        else
+          void this.replaceOriginsAsync(open, open.navigationPolicy.origins, false, []).catch(error => {
+            this.log(Resources.formatWebViewStopFailed(open.info.id, String(error)));
+          });
       }
       catch (error) {
         this.log(Resources.formatWebViewStopFailed(open.info.id, String(error)));

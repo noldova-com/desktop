@@ -554,6 +554,8 @@ export class Resources {
   public static readonly frameDetachedEvent: string = "Page.frameDetached";
   public static readonly removeReason: string = "remove";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
+  public static readonly formSubmissionPost: string = "formSubmissionPost";
+  public static readonly currentTabDisposition: string = "currentTab";
   public static readonly navigationRequestEvent: string = "Page.frameRequestedNavigation";
   public static readonly loadStartEvent: string = "Page.frameStartedNavigating";
   public static readonly reloadNavigationTypes: readonly string[] = ["reload", "reloadBypassingCache"];
@@ -1317,7 +1319,7 @@ export class Resources {
   public static readonly fullScreenCoverPaints: number = 2;
   public static readonly fullScreenCoverAddress: string = "data:text/html,<body style='background:%23000'>";
   public static readonly fullScreenCoverColor: string = "#000000";
-  public static readonly networkReturnMilliseconds: number = 300_000;
+  public static readonly networkReturnMilliseconds: number = 600_000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";

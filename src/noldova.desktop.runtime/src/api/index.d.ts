@@ -22007,6 +22007,9 @@ export interface IRuntimeWebViews {
    * call succeeds. Wait for success before letting an agent act.
    * @param networkSites Exact HTTP(S) origins on the network that the person approved for agents and other internal pages in this profile.
    * Each call replaces this list. Omitting it clears all network approvals for this view.
+   * Removing a site closes connections across the profile and can interrupt requests in unrelated tabs.
+   * If a dependent page cannot unload or the connections cannot close, the call fails with
+   * `Unavailable`. Retry the update before allowing further access.
    * @returns A promise that settles once the main process applied the policy.
    * @throws {WebViewFailureException} The promise rejects when the main
    * process refuses or fails the call, or can't be reached.
@@ -22029,7 +22032,9 @@ export interface IRuntimeWebViews {
    * the call fails as `DevicesInUse`.
    * A PDF with changes the person hasn't saved keeps it as well, until they save it or leave it: the call fails as `UnsavedPdf`,
    * also when the PDF doesn't answer in time.
-   * For a page that waits for its next page's answer, the call succeeds at once and the rule follows: until it is in, an
+   * Taking control of a person's network page fails with `NetworkReopenRequired` without an address,
+   * even while the page awaits its response and even if the site is approved.
+   * For other pages waiting for the next page's answer, the call succeeds at once and the rule follows: until it is in, an
    * `Input` call fails as `Unavailable`, and the next page opens no dialogs until it is loaded again.
    *
    * @param id The view's id.

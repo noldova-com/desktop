@@ -3516,6 +3516,8 @@ export class WebViewHostTests {
   @TestData("connection")
   @TestData("document")
   @TestData("both")
+  @TestData("disconnect")
+  @TestData("disconnect while stopping fails")
   public async withdrawsANetworkSiteFromOtherViewsBeforeAnsweringAndRetriesAFailedClose(failure: string): Promise<void> {
     await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.DECLARATION, "browser");
     const first = await harness.openAsync(null);
@@ -3535,6 +3537,21 @@ export class WebViewHostTests {
     Assert.isTrue(await session.requestAsync(page));
     Assert.isTrue(await session.receiveAsync({ ...page, ip, statusCode: 200 }));
     second.contents.show(url);
+    if (failure === "disconnect while stopping fails") {
+      second.contents.stop = () => { throw new Error("stop failed"); };
+      harness.host.revokePublicNavigation();
+      await setImmediate();
+      Assert.isTrue(harness.logs.some(t => t.includes("stop failed")));
+      Assert.isFalse(await session.requestAsync({ ...page, id: 2 }));
+      return;
+    }
+    if (failure === "disconnect") {
+      harness.host.revokePublicNavigation();
+      await setImmediate();
+      Assert.isTrue(second.contents.calls.includes("load about:blank"));
+      Assert.areEqual(1, session.connectionCloses);
+      return;
+    }
     const held = Promise.withResolvers<void>();
     session.clearHold = held.promise;
     if (failure === "connection" || failure === "both")
