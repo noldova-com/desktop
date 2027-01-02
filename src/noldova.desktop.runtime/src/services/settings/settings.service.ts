@@ -30,6 +30,7 @@ import { SettingScopeNotAllowedException } from "../../exceptions/setting-scope-
 import { SettingUnknownException } from "../../exceptions/setting-unknown.exception.js";
 import { SettingValueInvalidException } from "../../exceptions/setting-value-invalid.exception.js";
 import { CaughtFailure } from "../../models/caught-failure.js";
+import { SavedSetting } from "../../models/saved-setting.js";
 import { SettingColumns } from "../../models/setting-columns.js";
 import { SettingRow } from "../../models/setting-row.js";
 import { StoredSetting } from "../../models/stored-setting.js";
@@ -45,6 +46,7 @@ export class SettingsService {
   private readonly hidden: readonly QualifiedName[];
   private readonly fixed: ReadonlySet<string>;
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
+  private readonly savedListeners: Set<(key: SettingKey) => void> = new Set();
   private readonly saving: Map<string, Promise<void>> = new Map();
   private readonly deviceListeners: Set<() => void> = new Set();
   private readonly reported: Set<string> = new Set();
@@ -91,6 +93,15 @@ export class SettingsService {
     const definition = this.define(key.name);
     SettingsService.requireListedScope(definition, key);
     return SettingsService.valueOf(definition, this.resolve(definition, key));
+  }
+
+  public readSaved(name: QualifiedName, device: string | null = null): SavedSetting {
+    const definition = this.define(name);
+    if (this.fixed.has(name.text) || (definition.locality === SettingLocality.Device && Object.isNull(device)))
+      return new SavedSetting(definition.defaultValue, null, false);
+    const columns = SettingsService.columns(this.normalize(definition, new SettingKey(name, null, device)));
+    const saved = this.table.readSaved(SettingsService.rowColumns(definition, columns));
+    return new SavedSetting(this.savedValueOf(definition, saved.texts, columns), saved.mark, this.table.isSaving(columns));
   }
 
   public readEntry(key: SettingKey): SettingEntry {
@@ -167,6 +178,11 @@ export class SettingsService {
     return { [Symbol.dispose]: () => this.listeners.delete(listener) };
   }
 
+  public onSaved(listener: (key: SettingKey) => void): Disposable {
+    this.savedListeners.add(listener);
+    return { [Symbol.dispose]: () => this.savedListeners.delete(listener) };
+  }
+
   public onDeviceKnown(listener: () => void): Disposable {
     this.deviceListeners.add(listener);
     return { [Symbol.dispose]: () => this.deviceListeners.delete(listener) };
@@ -188,9 +204,28 @@ export class SettingsService {
   private saveAsync(definition: SettingDefinition, key: SettingKey, text: string | null, isEdit = false): Promise<string | null> {
     const columns = SettingsService.columns(key);
     const rows = definition.type.kind === SettingKind.KeyBindings ? this.bindingRows(columns, text, isEdit) : [new SettingRow(columns, text)];
-    const saving = this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(rows, () => this.revert(definition, key)));
+    const value = this.savedValueOf(definition, rows.map(t => t.text), columns);
+    const isSame = (texts: readonly (string | null)[]): boolean => isDeepStrictEqual(this.savedValueOf(definition, texts, columns), value);
+    const saving = this.followSaveAsync(key, this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(rows, isSame, () => this.revert(definition, key))));
     this.follow(key.name.text, saving);
     return saving;
+  }
+
+  private savedValueOf(definition: SettingDefinition, texts: readonly (string | null)[], columns: SettingColumns): JsonValue {
+    const value = this.acceptTexts(definition, texts, columns, Resources.applicationScope);
+    return Object.isUndefined(value) ? definition.defaultValue : value;
+  }
+
+  private async followSaveAsync(key: SettingKey, saving: Promise<string | null>): Promise<string | null> {
+    const failure = await saving;
+    for (const listener of [...this.savedListeners])
+      try {
+        listener(key);
+      }
+      catch (error) {
+        this.diagnostics.write(`${Resources.formatSettingListenerFailed(key.name.text, String(error))}\n`);
+      }
+    return failure;
   }
 
   private follow(name: string, saving: Promise<string | null>): void {
@@ -211,8 +246,11 @@ export class SettingsService {
     return !Object.isNull(command) && !Object.isNull(key) && !Object.isNull(key.second) && key.canBind(command);
   }
 
-  private pairEntries(columns: SettingColumns): ReadonlyMap<string, JsonValue> {
-    const text = this.table.read(columns);
+  private static rowColumns(definition: SettingDefinition, columns: SettingColumns): readonly SettingColumns[] {
+    return definition.type.kind === SettingKind.KeyBindings ? [columns, SettingsService.pairedColumns(columns)] : [columns];
+  }
+
+  private static pairEntries(text: string | null): ReadonlyMap<string, JsonValue> {
     const value = Object.isNull(text) ? undefined : SettingsService.parse(text);
     return new Map(Object.isPlainObject(value) ? Object.entries(value) : []);
   }
@@ -226,7 +264,7 @@ export class SettingsService {
     const previous = Object.isNull(stored) ? undefined : SettingsService.parse(stored);
     const existing = new Map<string, JsonValue>(Object.isPlainObject(previous) ? Object.entries(previous) : []);
     const next = new Map<string, JsonValue>(entries);
-    const paired = new Map([...this.pairEntries(pairs)].filter(([command, key]) =>
+    const paired = new Map([...SettingsService.pairEntries(this.table.read(pairs))].filter(([command, key]) =>
       !SettingsService.isPair(command, key) && next.get(command) === existing.get(command)));
     const singles = new Map<string, JsonValue>();
     for (const [command, key] of entries) {
@@ -277,23 +315,26 @@ export class SettingsService {
       if (!Object.isNull(scope) && !definition.isScopedBy(scope.name))
         continue;
       const columns = SettingsService.columns(new SettingKey(definition.name, scope, device));
-      const text = this.table.read(columns);
-      const value = Object.isNull(text) ? undefined : this.accept(definition, text, Object.isNull(scope) ? Resources.applicationScope : Resources.formatScopeName(scope.name.text, scope.id), columns.device);
-      if (definition.type.kind === SettingKind.KeyBindings) {
-        const pairs = SettingsService.pairedColumns(columns);
-        const entries = [...this.pairEntries(pairs)];
-        const valid = entries.filter(([name, binding]) => SettingsService.isPair(name, binding));
-        if (valid.length !== entries.length && !this.reported.has(pairs.name)) {
-          this.reported.add(pairs.name);
-          this.diagnostics.write(Resources.formatSettingValueIgnored(pairs.name, columns.scopeName, columns.device));
-        }
-        if (valid.length > 0)
-          return new StoredSetting({ ...Object.isPlainObject(value) ? value : {}, ...Object.fromEntries(valid) }, !inherited && index === 0);
-      }
+      const value = this.acceptTexts(definition, SettingsService.rowColumns(definition, columns).map(t => this.table.read(t)), columns,
+        Object.isNull(scope) ? Resources.applicationScope : Resources.formatScopeName(scope.name.text, scope.id));
       if (!Object.isUndefined(value))
         return new StoredSetting(value, !inherited && index === 0);
     }
     return undefined;
+  }
+
+  private acceptTexts(definition: SettingDefinition, [text, pairs]: readonly (string | null)[], columns: SettingColumns, scopeName: string): JsonValue | undefined {
+    const value = Object.isNullOrUndefined(text) ? undefined : this.accept(definition, text, scopeName, columns.device);
+    if (Object.isNullOrUndefined(pairs))
+      return value;
+    const entries = [...SettingsService.pairEntries(pairs)];
+    const valid = entries.filter(([name, binding]) => SettingsService.isPair(name, binding));
+    const pairsName = SettingsService.pairedColumns(columns).name;
+    if (valid.length !== entries.length && !this.reported.has(pairsName)) {
+      this.reported.add(pairsName);
+      this.diagnostics.write(Resources.formatSettingValueIgnored(pairsName, columns.scopeName, columns.device));
+    }
+    return valid.length === 0 ? value : { ...Object.isPlainObject(value) ? value : {}, ...Object.fromEntries(valid) };
   }
 
   private chain(scope: SettingScope | null): readonly (SettingScope | null)[] {

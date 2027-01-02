@@ -689,6 +689,11 @@ A setting may also have `shownWith`, what the app must be for the setting to sho
   A pattern's letters that are no token, such as `Q` or a third `y`, show as text, as quoted text does.
 - A change a runtime part makes is in effect at once and saved after the call; `context.settings.savedAsync()` resolves once the part's changes are on the disk, and rejects while the latest change of one isn't because it failed.
   A change that can't be saved goes back to the last saved value, and `onChanged` hears that value.
+- A runtime part can tell whether a setting was changed since it last looked, also by an earlier run: `context.settings.readSaved(name)` gives the saved value and its mark, which changes with each saved change to another value, in the same transaction.
+  Writing the saved value again, or resetting a setting that has its default, keeps the mark; values are compared as the setting reads them.
+  A change saved by a version of Noldova Desktop without marks doesn't change the mark, and restoring an earlier copy of the database restores its marks too.
+  It also tells whether a save is outstanding, and `onSaved` calls its listener once after each save attempt, whether it succeeds or fails.
+  A value set for a scope object has no mark.
 - Setting a value equal to the default where the setting would otherwise take its default removes the stored value.
 - A stored value that the setting's type no longer accepts is kept but ignored, and logged once.
   For [keyboard shortcuts](WINDOW.md#settings-and-modules), the window skips only the unreadable entries and logs each one every time it reads the setting.

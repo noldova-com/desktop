@@ -201,6 +201,6 @@ export class RuntimeHostSettingsTests {
 
   private static readMode(fixture: RuntimeHostFixture): string {
     using database = new DatabaseSync(fixture.dataDirectory.shellDatabase, { readOnly: true });
-    return String(database.prepare("SELECT value FROM setting_values WHERE name = 'desktop.mode'").get()?.["value"]);
+    return String(database.prepare("SELECT value FROM setting_values WHERE name = 'desktop.mode' AND scope_name = ''").get()?.["value"]);
   }
 }

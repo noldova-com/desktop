@@ -242,6 +242,6 @@ export class SettingsServiceSavesTests {
   }
 
   private static readStored(settings: SettingsFixture): string {
-    return settings.database.readAll("SELECT value FROM setting_values").map(t => String(t["value"])).join(",");
+    return settings.database.readAll("SELECT value FROM setting_values WHERE scope_name <> 'desktop.mark'").map(t => String(t["value"])).join(",");
   }
 }
