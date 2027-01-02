@@ -14,6 +14,7 @@ import { WebViewDownloadRules, WebViewDownloads, WebViewMenuAction } from "@nold
 import { Resources } from "../../src/resources.js";
 import { WebViewDownloadGate } from "../../src/services/web-view-download-gate.js";
 import { WebViewMenu } from "../../src/services/web-view-menu.js";
+import { WebViewPictureSaver } from "../../src/services/web-view-picture-saver.js";
 import { CrashedWebViewFrame } from "../fixtures/crashed-web-view-frame.fixture.js";
 import { FakeWebViewContents } from "../fixtures/fake-web-view-contents.fixture.js";
 import { FakeWebViewMenuFrame } from "../fixtures/fake-web-view-menu-frame.fixture.js";
@@ -366,7 +367,7 @@ export class WebViewMenuTests {
   @TestMethod
   public async savesThePictureUnderTheMenuOnceWhileTheViewTakesDownloads(): Promise<void> {
     const gate = new WebViewDownloadGate(() => 0);
-    const menu = new WebViewMenu(new FakeWebViewSession(), null, WebViewMenuTests.neverAsync, () => 0, () => undefined, gate);
+    const menu = new WebViewMenu(new FakeWebViewSession(), null, WebViewMenuTests.neverAsync, () => 0, () => undefined, new WebViewPictureSaver(gate));
     const contents = new FakeWebViewContents(1);
     const picture = WebViewMenuParamsFixture.create({ mediaType: "image", hasImageContents: true, srcURL: "https://example.com/a.png", frameURL: "https://other.example/" });
 
@@ -374,13 +375,15 @@ export class WebViewMenuTests {
     gate.open(new WebViewDownloadRules(WebViewDownloads.ToDownloads), () => undefined);
     const shown = menu.show(picture);
     const saved = [await menu.actAsync(contents, shown.number, WebViewMenuAction.SaveImage, undefined), await menu.actAsync(contents, shown.number, WebViewMenuAction.SaveImage, undefined)];
-    const expected = gate.take("https://cdn.example/a.png", "https://example.com/a.png");
+    const asked = contents.calls.join(",");
+    const expected = gate.take("https://cdn.example/a.png", /https:\S+/u.exec(asked)?.[0]);
     const late = menu.show(picture).number;
     gate.choose(WebViewDownloads.Refuse);
     const refused = await menu.actAsync(contents, late, WebViewMenuAction.SaveImage, undefined);
 
     Assert.areEqual("|SaveImage|true,false|Picture|false", [closed, shown.actions.join(","), saved.join(","), expected, refused].join("|"));
-    Assert.areEqual("downloadURL https://example.com/a.png https://other.example/", contents.calls.join(","));
+    Assert.isTrue(/^downloadURL https:\/\/example\.com\/a\.png#noldova-save-[0-9a-f-]{36} null$/u.test(asked));
+    Assert.areEqual(asked, contents.calls.join(","));
   }
 
   @TestMethod

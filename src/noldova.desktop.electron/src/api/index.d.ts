@@ -5391,11 +5391,6 @@ export interface IWebViewMenuParams extends IContextMenuParams {
   readonly hasImageContents: boolean;
 
   /**
-   * How much of its address the frame under the menu tells in its requests, a name such as `strict-origin-when-cross-origin`.
-   */
-  readonly referrerPolicy: unknown;
-
-  /**
    * The selected text, or empty.
    */
   readonly selectionText: string;

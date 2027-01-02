@@ -913,7 +913,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   Until then the download stays `Progressing` in events and in the list, and `Open` and `ShowInFolder` answer false; when the mark can't be written, the download still completes and the app's log says why.
   On Windows the engine writes the `Zone.Identifier` mark itself.
   Linux has no such mark.
-- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which with `ToDownloads` is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state`, for a failed one the `reason` and the `failure`, and for a `Paused` one that nobody paused the `failure` alone.
+- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which for a file the host places in the downloads folder itself is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state`, for a failed one the `reason` and the `failure`, and for a `Paused` one that nobody paused the `failure` alone.
   The `state` is `Waiting`, `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it or of the `failure` raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - A `failure` is one of four, a `WebViewDownloadFailure`, so a module can write its own text.
   `DiskFull` is said only when the disk's free space at the failure shows it, or the system says so as the file is put in place; `Kept` when the whole file stays in the download's own folder, which is then its `path`; `NotSaved` when the file couldn't be put in place and none is left; and `Stopped` for everything else, such as a lost connection, since the engine doesn't say which it was.
@@ -931,14 +931,21 @@ A view is opened with one of three choices for the files its page downloads, a `
 
 ### A picture the person saves
 
-- With the menu's [`SaveImage`](#a-views-context-menu) the host downloads the image under the menu in the view's own profile, and its request passes the same checks as the page's.
-  The request names the page or frame it stands in as its source, and tells no more of that address than the page's own rule for it allows.
+- With the menu's [`SaveImage`](#a-views-context-menu) the host asks for the image's address again, as a download in the view's own profile, and the request passes the same checks as the page's.
+  The site can answer with another picture than the page shows, and that one is then saved.
+- The request sends the cookies the engine sends with a download, and names as its source only the origin the page's own request for that image named.
+  It names none when the page's request named none, when the host saw no such request, or when several named different ones.
 - The host always asks the person where to save it, also with `ToDownloads` and with `downloadsWait`, and it counts toward none of a page's limits.
+  A runtime part's permit of `Wait` doesn't hold it either, since the person answers the dialog; it does hold the page's own downloads.
   With `Refuse`, or while the runtime part refuses downloads, the action isn't offered, and one chosen just before saves nothing.
 - From then on it is a download like any other, with its `Download` events, its place in the list and its failures.
-- Its name comes from the server or the address, and its ending from the image's type, so `photo.php` that is a PNG image is offered as `photo.png`.
-  An answer that isn't an image, such as a sign-in page, is refused with `RequestRefused`.
-- An address that no longer answers, such as a `blob:` one the page has given up, makes a download that fails.
+  Its `path` is known as soon as the person chose it, while the file is still being written, so only the state `Completed` says that the file is whole.
+- A save whose answer comes only after the view shows another document, after its page crashed or after two minutes is refused with `RequestRefused`.
+- A download the page starts for the same address meanwhile stays the page's own, under the page's rules.
+- Its name comes from the server or the address, and its ending fits the type the server names, so `photo.php` that is a PNG image is offered as `photo.png`.
+  An answer without a type is taken only when its name ends as a picture's does.
+  Any other answer, such as a sign-in page, or a `blob:` address the page has given up, is saved nowhere: the list shows a `Failed` download with its `reason`, and `RequestRefused` comes too.
+  The host goes by the type the server names and doesn't look into the file.
 
 ### Who decides on a download
 
@@ -961,7 +968,7 @@ Without the options below, the window part's choice and the limits above decide 
 | Permit | Does |
 |---|---|
 | `Refuse` | Refuses each download and cancels one that waits; those that run go on. |
-| `Wait` | Makes each download wait, also one with a press, until the view's next document, from which on it is `Allow`. An agent's module uses it when the agent leaves a page, so a late answer to the agent's click can't pass as the person's. |
+| `Wait` | Makes each download of the page wait, also one with a press, until the view's next document, from which on it is `Allow`. An agent's module uses it when the agent leaves a page, so a late answer to the agent's click can't pass as the person's. |
 | `Allow` | Leaves it to the window part's choice. |
 
 ## A view's context menu

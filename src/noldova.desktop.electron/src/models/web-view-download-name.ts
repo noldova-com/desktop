@@ -39,11 +39,8 @@ export class WebViewDownloadName {
     const endings = Resources.pictureEndings.get(kind);
     const isPicture = Resources.pictureFileEndings.includes(ending.toLowerCase());
     const stem = name.slice(0, name.length - ending.length);
-    if (Object.isUndefined(endings)) {
-      if (!kind.startsWith(Resources.pictureTypeStart) && !Resources.untypedFileTypes.includes(kind))
-        return null;
-      return new WebViewDownloadName(isPicture ? name : stem);
-    }
+    if (Object.isUndefined(endings))
+      return isPicture && Resources.untypedFileTypes.includes(kind) ? new WebViewDownloadName(name) : null;
     if (endings.includes(ending.toLowerCase()))
       return new WebViewDownloadName(name);
     return new WebViewDownloadName(`${isPicture || Resources.scriptFileEndings.includes(ending.toLowerCase()) ? stem : name}${endings[0]}`);

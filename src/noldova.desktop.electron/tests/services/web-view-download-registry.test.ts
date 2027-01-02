@@ -139,25 +139,30 @@ export class WebViewDownloadRegistryTests {
     await WebViewDownloadRegistryTests.runAsync("ToDownloads", async (electron, folder) => {
       const address = "https://example.com/picture";
       const contents = electron.webViews.views[0]?.contents;
-      const saveAsync = async (item: FakeWebViewDownloadItem): Promise<boolean> => {
+      const saveAsync = async (name: string, type: string): Promise<readonly [boolean, FakeWebViewDownloadItem]> => {
         contents?.emit("context-menu", {}, WebViewMenuParamsFixture.create({ mediaType: "image", hasImageContents: true, srcURL: address }));
         const menus = WebViewDownloadRegistryTests.events(electron).filter(t => t["kind"] === "ContextMenu").length;
         await WebViewDownloadRegistryTests.invokeAsync(electron, "desktop:webViewMenuAct", "browser", "1", menus, "SaveImage");
-        return WebViewDownloadRegistryTests.download(electron, item);
+        const asked = /downloadURL (\S+)/u.exec(contents?.calls.at(-1) ?? String.empty)?.[1] ?? String.empty;
+        const item = new FakeWebViewDownloadItem(name, type, [asked, asked.replace(address, "https://cdn.example/photo.php")]);
+        return [WebViewDownloadRegistryTests.download(electron, item), item];
       };
-      const addresses = [address, "https://cdn.example/photo.php"];
-      const picture = new FakeWebViewDownloadItem("photo.php", "image/webp", addresses);
 
-      const isRefused = await saveAsync(picture);
+      const [isRefused, picture] = await saveAsync("photo.php", "image/webp");
       const [listed] = await WebViewDownloadRegistryTests.listAsync(electron);
       picture.finish("cancelled");
-      const isPageRefused = await saveAsync(new FakeWebViewDownloadItem("sign-in.html", "text/html", addresses));
-      const isPagesOwnRefused = WebViewDownloadRegistryTests.download(electron, new FakeWebViewDownloadItem());
+      const [isPageRefused] = await saveAsync("sign-in.html", "text/html");
+      const own = new FakeWebViewDownloadItem("photo.webp", "image/webp", [address]);
+      const isPagesOwnRefused = WebViewDownloadRegistryTests.download(electron, own);
 
       Assert.areEqual("false,true,false", [isRefused, isPageRefused, isPagesOwnRefused].join(","));
       Assert.areEqual(join(folder, "photo.webp"), picture.defaultPath);
-      Assert.areEqual(`photo.webp downloadURL ${address} https://example.com/`, `${String(listed?.["name"])} ${String(contents?.calls.find(t => t.startsWith("downloadURL")))}`);
-      Assert.areEqual(2, (await WebViewDownloadRegistryTests.listAsync(electron)).length);
+      Assert.areEqual("photo.webp https://cdn.example/photo.php", `${String(listed?.["name"])} ${String(listed?.["address"])}`);
+      Assert.areEqual("photo.webp", basename(own.getSavePath()));
+      Assert.isNull(own.defaultPath);
+      const [, refused, last] = await WebViewDownloadRegistryTests.listAsync(electron);
+      Assert.areEqual("sign-in.html Failed The site didn't answer with a picture.", ["name", "state", "reason"].map(t => String(refused?.[t])).join(" "));
+      Assert.areEqual("photo.webp", String(last?.["name"]));
     });
   }
 

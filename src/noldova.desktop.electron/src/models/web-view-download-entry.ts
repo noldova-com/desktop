@@ -13,6 +13,7 @@ import { WebViewDownload, WebViewDownloadFailure, WebViewDownloadState } from "@
 
 import type { IWebViewDownloadItem } from "../interfaces/i-web-view-download-item.js";
 import { Resources } from "../resources.js";
+import { WebViewAskedLoad } from "../services/web-view-asked-load.js";
 import type { WebViewDownloadStore } from "../services/web-view-download-store.js";
 import { WebViewDownloadName } from "./web-view-download-name.js";
 import { WebViewDownloadPlace } from "./web-view-download-place.js";
@@ -20,6 +21,7 @@ import { WebViewDownloadPlace } from "./web-view-download-place.js";
 export class WebViewDownloadEntry {
   private readonly place: PromiseWithResolvers<WebViewDownloadPlace | null> = Promise.withResolvers();
   private readonly offered: WebViewDownloadName;
+  private readonly isPicture: boolean;
   private finished: WebViewDownload | null = null;
   private isWaiting: boolean;
   private isHeld: boolean = false;
@@ -41,13 +43,14 @@ export class WebViewDownloadEntry {
   public interruptions: number = 0;
 
   public constructor(id: string, windowId: number, module: string, view: string, item: IWebViewDownloadItem, offered: WebViewDownloadName,
-    store: WebViewDownloadStore | null, asks: boolean, isWaiting: boolean) {
+    store: WebViewDownloadStore | null, asks: boolean, isWaiting: boolean, isPicture: boolean) {
     this.id = id;
     this.windowId = windowId;
     this.module = module;
     this.view = view;
     this.item = item;
     this.offered = offered;
+    this.isPicture = isPicture;
     this.store = store;
     this.asks = asks;
     this.isWaiting = isWaiting;
@@ -149,6 +152,10 @@ export class WebViewDownloadEntry {
     this.finished = WebViewDownloadEntry.change(finished, null, WebViewDownloadState.Cancelled);
   }
 
+  public refuse(reason: string): void {
+    this.finished = WebViewDownloadEntry.change(this.read(false), null, WebViewDownloadState.Failed, reason);
+  }
+
   public settleFailed(finished: WebViewDownload, isDiskFull: boolean): void {
     this.finished = isDiskFull
       ? WebViewDownloadEntry.change(finished, finished.path, WebViewDownloadState.Failed, Resources.webViewDownloadDiskFull, WebViewDownloadFailure.DiskFull) : finished;
@@ -162,7 +169,8 @@ export class WebViewDownloadEntry {
     const state = this.readState(isDone);
     const reason = state === WebViewDownloadState.Failed ? Resources.webViewDownloadInterrupted : null;
     const interruption = this.isDiskFull ? WebViewDownloadFailure.DiskFull : WebViewDownloadFailure.Stopped;
-    return new WebViewDownload(this.id, this.view, item.getURL(), name.text, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(),
+    const address = this.isPicture ? WebViewAskedLoad.withoutFragment(item.getURL()) : item.getURL();
+    return new WebViewDownload(this.id, this.view, address, name.text, isSaved ? path : null, item.getMimeType(), item.getReceivedBytes(),
       item.getTotalBytes(), item.canResume(), state, reason, state === WebViewDownloadState.Paused && item.getState() === Resources.downloadInterruptedState ? interruption : undefined);
   }
 

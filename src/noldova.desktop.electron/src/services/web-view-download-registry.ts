@@ -71,8 +71,10 @@ export class WebViewDownloadRegistry {
     const isWaiting = verdict === WebViewDownloadVerdict.Wait;
     const isPicture = verdict === WebViewDownloadVerdict.Picture;
     const name = isPicture ? WebViewDownloadName.ofPicture(item.getFilename(), item.getMimeType()) : WebViewDownloadName.of(item.getFilename());
-    if (Object.isNull(name))
+    if (Object.isNull(name)) {
+      this.refusePicture(windowId, module, view, item);
       return false;
+    }
     const folder = this.findFolder();
     const asks = isPicture || downloads === WebViewDownloads.Ask;
     if (isWaiting ? this.hasWaiting(view) : asks && this.isAsking(view))
@@ -85,9 +87,7 @@ export class WebViewDownloadRegistry {
       item.setSavePath(store.path);
     else
       item.setSaveDialogOptions({ defaultPath: Object.isNull(folder) ? name.text : join(folder, name.text) });
-    this.lastId += 1;
-    const entry = new WebViewDownloadEntry(String(this.lastId), windowId, module, view, item, name, store, asks, isWaiting);
-    this.entries.set(entry.id, entry);
+    const entry = this.add(new WebViewDownloadEntry(this.createId(), windowId, module, view, item, name, store, asks, isWaiting, isPicture));
     item.on(Resources.downloadUpdatedEvent, () => void this.followAsync(entry));
     item.once(Resources.downloadDoneEvent, () => void this.endAsync(entry));
     if (isWaiting)
@@ -202,6 +202,22 @@ export class WebViewDownloadRegistry {
         this.log(Resources.formatWebViewDownloadFolderLeft(String(error)));
       }
     this.stores.clear();
+  }
+
+  private refusePicture(windowId: number, module: string, view: string, item: IWebViewDownloadItem): void {
+    const entry = this.add(new WebViewDownloadEntry(this.createId(), windowId, module, view, item, WebViewDownloadName.of(item.getFilename()), null, true, false, true));
+    entry.refuse(Resources.webViewDownloadNotPicture);
+    this.report(entry);
+  }
+
+  private createId(): string {
+    this.lastId += 1;
+    return String(this.lastId);
+  }
+
+  private add(entry: WebViewDownloadEntry): WebViewDownloadEntry {
+    this.entries.set(entry.id, entry);
+    return entry;
   }
 
   private waitingOf(view: string): readonly WebViewDownloadEntry[] {

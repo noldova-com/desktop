@@ -1268,6 +1268,7 @@ export class WebViewHost {
         callback(Object.isNullOrUndefined(ticket) ? { cancel: true } : { cancel: false, requestHeaders: { [Resources.savedPageTicket]: ticket } });
         return;
       }
+      open?.pictures.note(request);
       const refuse = open?.prepareRefusal(request);
       void this.judgeHeadersAsync(partition, session, request)
         .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(partition, request, t, callback, refuse));

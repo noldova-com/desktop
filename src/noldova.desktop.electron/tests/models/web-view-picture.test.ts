@@ -8,51 +8,23 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { IWebViewMenuParams } from "@noldova/desktop.electron";
 
 import { WebViewPicture } from "../../src/models/web-view-picture.js";
 import { WebViewMenuParamsFixture } from "../fixtures/web-view-menu-params.fixture.js";
 
 @TestClass
 export class WebViewPictureTests {
-  private static readonly PAGE: string = "https://one:two@example.com/album?day=1#top";
-
   @TestMethod
-  @TestData("https://example.com/a.png", "strict-origin-when-cross-origin", "https://example.com/album?day=1")
-  @TestData("https://example.com/a.png", "same-origin", "https://example.com/album?day=1")
-  @TestData("https://example.com/a.png", "origin", "https://example.com/")
-  @TestData("https://example.com/a.png", "no-referrer", "null")
-  @TestData("https://cdn.example/a.png", "unsafe-url", "https://example.com/")
-  @TestData("https://cdn.example/a.png", "strict-origin", "https://example.com/")
-  @TestData("https://cdn.example/a.png", "same-origin", "null")
-  @TestData("http://cdn.example/a.png", "default", "null")
-  @TestData("data:image/png;base64,AAAA", "default", "null")
-  @TestData("blob:https://example.com/1", "default", "null")
-  public tellsThePicturesServerNoMoreOfThePageThanThePageDoes(address: string, referrerPolicy: string, expected: string): void {
-    const picture = WebViewPictureTests.read({ srcURL: address, referrerPolicy });
-
-    Assert.areEqual(`${address} ${expected}`, `${String(picture?.address)} ${String(picture?.referrer)}`);
-  }
-
-  @TestMethod
-  public tellsTheFramesAddressAndNoneOfAFrameWithoutAnAddressOfTheWeb(): void {
-    const frames = ["https://frame.example/inner", "about:srcdoc", "no address"].map(t => WebViewPictureTests.read({ frameURL: t })?.referrer);
-
-    Assert.areEqual("https://frame.example/,null,null", frames.map(t => String(t)).join(","));
-  }
-
-  @TestMethod
-  public leavesOutWhatIsNoPictureOfTheWeb(): void {
-    const others: readonly Partial<IWebViewMenuParams>[] = [
-      { mediaType: "canvas", srcURL: String.empty }, { mediaType: "video" }, { hasImageContents: false }, { srcURL: String.empty }, { srcURL: "file:///photos/a.png" }
-    ];
-
-    Assert.isTrue(others.every(t => Object.isNull(WebViewPictureTests.read(t))));
-  }
-
-  private static read(params: Partial<IWebViewMenuParams>): WebViewPicture | null {
-    return WebViewPicture.read(WebViewMenuParamsFixture.create({
-      pageURL: WebViewPictureTests.PAGE, mediaType: "image", hasImageContents: true, srcURL: "https://example.com/a.png", ...params
-    }));
+  @TestData("image", true, "https://example.com/a.png", true)
+  @TestData("image", true, "http://example.com/a.png", true)
+  @TestData("image", true, "data:image/png;base64,AAAA", true)
+  @TestData("image", true, "blob:https://example.com/1", true)
+  @TestData("image", true, "file:///photos/a.png", false)
+  @TestData("image", true, "", false)
+  @TestData("image", false, "https://example.com/a.png", false)
+  @TestData("video", true, "https://example.com/a.png", false)
+  @TestData("canvas", true, "", false)
+  public findsTheAddressOnlyOfAPictureThatLoadedFromTheWebOrThePage(mediaType: string, hasImageContents: boolean, srcURL: string, isFound: boolean): void {
+    Assert.areEqual(isFound ? srcURL : null, WebViewPicture.findAddress(WebViewMenuParamsFixture.create({ mediaType, hasImageContents, srcURL })));
   }
 }

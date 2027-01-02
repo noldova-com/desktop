@@ -11,6 +11,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { WebViewDownloadPermit, WebViewDownloadRules, WebViewDownloads } from "@noldova/desktop.protocol";
 
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
+import { Resources } from "../../src/resources.js";
 import { WebViewAskedLoad } from "../../src/services/web-view-asked-load.js";
 import { WebViewDownloadGate } from "../../src/services/web-view-download-gate.js";
 import { FakeWebView } from "../fixtures/fake-web-view.fixture.js";
@@ -130,25 +131,49 @@ export class WebViewDownloadGateTests {
   }
 
   @TestMethod
-  public knowsAPictureThePersonSavesByItsFirstAddressOnceAndCountsItTowardNoLimit(): void {
+  public knowsASavedPictureByItsOwnMarkOnceAndNeverByItsAddress(): void {
     const gate = this.open(true);
-    const picture = "https://example.com/picture#top";
+    const picture = "https://example.com/picture";
+    const [one, two, three] = ["#noldova-save-1", "#noldova-save-2", "#noldova-save-3"];
 
-    gate.expectPicture(picture);
-    gate.expectPicture(picture);
-    gate.expectPicture("https://example.com/second");
-    const before = gate.take(WebViewDownloadGateTests.FILE);
-    const taken = ["https://example.com/second", "https://example.com/picture", picture, picture].map(t => gate.take(WebViewDownloadGateTests.FILE, t));
+    gate.expectPicture(one, "data:image/png;base64,AAAA");
+    gate.expectPicture(two, picture);
+    gate.expectPicture(three, picture);
+    const taken = [picture, `${picture}${two}`, `${picture}${two}`, `https://other.example/${three}`, `${picture}${three}`, `data:image/png;base64,AAAA${one}`, picture]
+      .map(t => gate.take(WebViewDownloadGateTests.FILE, t));
 
-    Assert.areEqual("Wait|Picture,Picture,Picture,Wait", [before, taken.join(",")].join("|"));
+    Assert.areEqual("Wait,Picture,Refuse,Refuse,Refuse,Picture,Wait", taken.join(","));
+  }
+
+  @TestMethod
+  public refusesASavedPictureThatComesAfterItsSaveHasEnded(): void {
+    const mark = "#noldova-save-1";
+    const ends: readonly ((gate: WebViewDownloadGate) => void)[] = [
+      () => undefined, t => t.noteDocument("https://example.com/next"), t => t.noteCrash(), t => t.dropPicture(mark),
+      () => {
+        this.time += Resources.pictureMarkLifetime;
+      },
+      t => {
+        for (let index = 0; index < Resources.pictureMarkLimit; index++)
+          t.expectPicture(`#noldova-save-next-${index}`, WebViewDownloadGateTests.OTHER);
+      }
+    ];
+    const taken = ends.map(end => {
+      const gate = this.open(false);
+      gate.expectPicture(mark, WebViewDownloadGateTests.OTHER);
+      end(gate);
+      return gate.take(WebViewDownloadGateTests.OTHER, `${WebViewDownloadGateTests.OTHER}${mark}`);
+    });
+
+    Assert.areEqual("Picture,Refuse,Refuse,Refuse,Refuse,Refuse", taken.join(","));
   }
 
   @TestMethod
   public savesAPictureOnlyWhileTheViewMayDownload(): void {
     const gate = this.open(true, true);
     const save = (): string => {
-      gate.expectPicture(WebViewDownloadGateTests.OTHER);
-      return `${String(gate.allowsPicture)} ${gate.take(WebViewDownloadGateTests.OTHER)}`;
+      gate.expectPicture("#noldova-save-1", WebViewDownloadGateTests.OTHER);
+      return `${String(gate.allowsPicture)} ${gate.take(WebViewDownloadGateTests.OTHER, `${WebViewDownloadGateTests.OTHER}#noldova-save-1`)}`;
     };
 
     const undecided = save();

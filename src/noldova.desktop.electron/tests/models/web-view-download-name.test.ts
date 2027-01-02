@@ -21,12 +21,15 @@ export class WebViewDownloadNameTests {
   @TestData("show.PHP", "image/gif", "show.gif")
   @TestData("sunset.v2", "image/avif", "sunset.v2.avif")
   @TestData("photo.png", "application/octet-stream", "photo.png")
-  @TestData("photo", "", "photo")
-  @TestData("setup.exe", "binary/octet-stream", "setup")
-  @TestData("scan.page", "image/unknown", "scan")
+  @TestData("holiday.v2.bin", "image/png", "holiday.v2.bin.png")
+  @TestData("holiday.v2.png", "", "holiday.v2.png")
+  @TestData("holiday.v2.bin", "application/octet-stream", "null")
+  @TestData("photo", "", "null")
+  @TestData("setup.exe", "binary/octet-stream", "null")
+  @TestData("scan.png", "image/unknown", "null")
   @TestData("sign-in.html", "text/html", "null")
   @TestData("setup.exe", "application/x-msdownload", "null")
-  public givesAPictureAnEndingOfItsTypeAndNoNameToAnotherKindOfFile(file: string, type: string, expected: string): void {
+  public givesAPictureAnEndingOfItsTypeAndNoNameWhereNeitherTypeNorEndingIsAPictures(file: string, type: string, expected: string): void {
     Assert.areEqual(expected, WebViewDownloadName.ofPicture(file, type)?.text ?? "null");
   }
 }

@@ -23,7 +23,7 @@ export class WebViewDownloadGate {
   private unpressed: number = 0;
   private pressed: number = 0;
   private press: number | undefined;
-  private pictures: readonly string[] = [];
+  private readonly pictures: Map<string, { readonly address: string; readonly until: number }> = new Map();
 
   public constructor(now: () => number) {
     this.now = now;
@@ -69,8 +69,14 @@ export class WebViewDownloadGate {
     this.load = load;
   }
 
-  public expectPicture(url: string): void {
-    this.pictures = [...this.pictures, WebViewAskedLoad.withoutFragment(url)];
+  public expectPicture(mark: string, address: string): void {
+    this.pictures.set(mark, { address, until: this.now() + Resources.pictureMarkLifetime });
+    for (const oldest of [...this.pictures.keys()].slice(0, Math.max(0, this.pictures.size - Resources.pictureMarkLimit)))
+      this.pictures.delete(oldest);
+  }
+
+  public dropPicture(mark: string): void {
+    this.pictures.delete(mark);
   }
 
   public noteFailure(url: string): void {
@@ -82,18 +88,21 @@ export class WebViewDownloadGate {
     this.noteFailure(url);
     if (this.permit === WebViewDownloadPermit.Wait)
       this.permit = WebViewDownloadPermit.Allow;
+    this.pictures.clear();
     this.dropWaiting();
   }
 
   public noteCrash(): void {
     this.load = null;
+    this.pictures.clear();
     this.dropWaiting();
   }
 
   public take(url: string, asked: string = url): WebViewDownloadVerdict {
-    if (this.takePicture(asked))
-      return this.allowsPicture ? WebViewDownloadVerdict.Picture : WebViewDownloadVerdict.Refuse;
     const now = this.now();
+    const end = asked.lastIndexOf(Resources.pictureMarkStart);
+    if (end >= 0)
+      return this.takePicture(asked.slice(end), asked.slice(0, end), now) ? WebViewDownloadVerdict.Picture : WebViewDownloadVerdict.Refuse;
     this.requests = this.requests.filter(t => now - t < Resources.downloadRequestMilliseconds);
     if (this.choice === WebViewDownloads.Refuse || this.permit === WebViewDownloadPermit.Refuse || this.requests.length >= Resources.downloadRequestLimit)
       return WebViewDownloadVerdict.Refuse;
@@ -114,10 +123,10 @@ export class WebViewDownloadGate {
     return WebViewDownloadVerdict.Start;
   }
 
-  private takePicture(url: string): boolean {
-    const index = this.pictures.indexOf(WebViewAskedLoad.withoutFragment(url));
-    this.pictures = this.pictures.filter((_picture, place) => place !== index);
-    return index >= 0;
+  private takePicture(mark: string, address: string, now: number): boolean {
+    const expected = this.pictures.get(mark);
+    this.pictures.delete(mark);
+    return this.allowsPicture && !Object.isUndefined(expected) && expected.address === WebViewAskedLoad.withoutFragment(address) && now < expected.until;
   }
 
   private isPressed(now: number): boolean {
