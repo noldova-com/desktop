@@ -280,7 +280,7 @@ describe("WindowComponent", () => {
           const toolbar = new Toolbar("notes.main", "Main", [new MenuSection("notes.create", [new CommandRow("notes.newNote", {}, "New note", "sticky_note_2", null, true, MenuCheck.None, false)])]);
           const rows = Array.from({ length: count }, () => [toolbar]);
           PreloadBridgeFixture.install(platform);
-          TestBed.configureTestingModule({ providers: [{ provide: ToolbarService, useValue: { rowsOf: () => rows } }] });
+          TestBed.configureTestingModule({ providers: [{ provide: ToolbarService, useValue: { rowsOf: () => rows, hasContent: () => count > 0 } }] });
           AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, panelSize);
           TestBed.inject(AppearanceService).setTypography(new Typography(panelSize));
           const fixture = TestBed.createComponent(WindowComponent);

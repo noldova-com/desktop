@@ -542,7 +542,7 @@ describe("The document tabs of a window with browser-style tabs", () => {
           };
           const placesOf = (): readonly (readonly number[])[] => ["note 0", "note 1", "note 3"].map(placeOf);
           const contents = ["note 0", "note 1", "note 3"].map(t => DomFixture.one(root, `[data-tab-content="${note(t).key}"]`));
-          const growths: number[] = [];
+          const outcomes: string[] = [];
           for (const to of dockStates) {
             await changeLeftDockAsync(from);
             const before = placesOf();
@@ -557,17 +557,23 @@ describe("The document tabs of a window with browser-style tabs", () => {
 
             await changeLeftDockAsync(to);
             const [hidden, height] = [placesOf(), row.getBoundingClientRect().height];
-            if (Object.isNull(layout.layout().maximizedSide))
+            if (Object.isNull(layout.layout().maximizedSide)) {
+              outcomes.push(`${to}: ends it`);
               continue;
+            }
+
             layout.toggleMaximized(side);
             await settleAsync();
-            growths.push(Math.sign(row.getBoundingClientRect().height - height));
+            outcomes.push(`${to}: ${Math.sign(row.getBoundingClientRect().height - height)}`);
             expect(hidden, `before it is restored, to ${to}`).toEqual(placesOf());
             expect(placeOf("note 2")).toEqual(placeOf("note 3"));
           }
 
           expect(contents.map(t => t.isConnected && t.checkVisibility({ visibilityProperty: true }))).toEqual([true, true, true]);
-          expect(growths).toContain(place !== behind || from !== openDock ? 0 : side === DockSide.Left ? 1 : -1);
+          const grown = place === behind && side === DockSide.Left ? 1 : 0;
+          const lowered = place === behind && side === DockSide.Right && from !== foldedDock ? -1 : 0;
+          const ending = side === DockSide.Left ? [foldedDock] : from === hidingDock ? [openDock, foldedDock, narrowDock] : [];
+          expect(outcomes).toEqual(dockStates.map(t => `${t}: ${ending.some(u => u === t) ? "ends it" : t === openDock || t === foldedDock ? lowered : grown}`));
         });
 
   it("shows the tabs of both sides of a split page in the row while another view covers them in a maximized panel", async () => {
