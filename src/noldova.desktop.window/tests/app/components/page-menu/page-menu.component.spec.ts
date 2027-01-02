@@ -154,13 +154,38 @@ describe("PageMenuComponent", () => {
     await new Promise(resolve => requestAnimationFrame(resolve));
   }
 
-  async function askAsync(menu: JsonObject = {}): Promise<void> {
+  function publish(menu: JsonObject = {}): void {
     number += 1;
     bridge.publishWebViewEvent({
       module: "notes", view: handle.id, kind: "ContextMenu",
       details: { menu: { number, x: 110, y: 104, isKeyboard: false, page, linkText: "", selection: "", isEditable: false, suggestions: [], actions: [], ...menu } }
     });
+  }
+
+  async function askAsync(menu: JsonObject = {}): Promise<void> {
+    publish(menu);
     await settledAsync();
+  }
+
+  async function coverAsync(): Promise<() => Promise<readonly [number, number]>> {
+    const frame = document.createElement("iframe");
+    host.append(frame);
+    const opened = frame.contentWindow;
+    if (Object.isNull(opened))
+      throw new Error("The frame has no window.");
+    vi.spyOn(window, "open").mockReturnValue(opened);
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const layer = TestBed.inject(OverlayLayerService);
+    bridge.cover({ x: 0, y: 150, width: 320, height: 50 });
+    await vi.waitFor(() => {
+      const hold = layer.show(new DOMRect(0, 0, 1, 1), false);
+      expect(hold).not.toBeNull();
+      hold?.close();
+    });
+    return async () => {
+      await settledAsync();
+      return [opened.document.querySelectorAll("nol-menu").length, document.querySelectorAll(".cdk-overlay-container nol-menu").length];
+    };
   }
 
   function menu(): HTMLElement | null {
@@ -475,34 +500,55 @@ describe("PageMenuComponent", () => {
   });
 
   it("stays open in the layer over a native view as the layer takes the focus from the page, and closes once the window is left, also before the layer got the focus", async () => {
-    const frame = document.createElement("iframe");
-    host.append(frame);
-    const opened = frame.contentWindow;
-    if (Object.isNull(opened))
-      throw new Error("The frame has no window.");
-    vi.spyOn(window, "open").mockReturnValue(opened);
-    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const lookAsync = await coverAsync();
     const seen: (readonly [number, number])[] = [];
-    const lookAsync = async (): Promise<void> => {
-      await settledAsync();
-      seen.push([opened.document.querySelectorAll("nol-menu").length, document.querySelectorAll(".cdk-overlay-container nol-menu").length]);
-    };
-    const layer = TestBed.inject(OverlayLayerService);
-    bridge.cover({ x: 0, y: 150, width: 320, height: 50 });
-    await vi.waitFor(() => {
-      const hold = layer.show(new DOMRect(0, 0, 1, 1), false);
-      expect(hold).not.toBeNull();
-      hold?.close();
-    });
 
     await askAsync();
     window.dispatchEvent(new Event("blur"));
-    await lookAsync();
+    seen.push(await lookAsync());
     bridge.changeInFront(false);
-    await lookAsync();
+    seen.push(await lookAsync());
     bridge.changeInFront(true);
-    await lookAsync();
+    seen.push(await lookAsync());
 
     expect(seen).toEqual([[1, 0], [0, 0], [0, 0]]);
+  });
+
+  for (const isCovered of [true, false])
+    it(`never opens ${isCovered ? "in the layer" : "in the page"} once the window is left before the menu shows, also with another menu open, and a new right click opens one`, async () => {
+      const lookAsync = isCovered ? await coverAsync() : async (): Promise<readonly [number, number]> => {
+        await settledAsync();
+        return [0, document.querySelectorAll(".cdk-overlay-container nol-menu").length];
+      };
+      const shown: readonly [number, number] = isCovered ? [1, 0] : [0, 1];
+      const seen: (readonly [number, number])[] = [];
+      const leaveAsync = async (): Promise<void> => {
+        bridge.changeInFront(false);
+        seen.push(await lookAsync());
+        bridge.changeInFront(true);
+        seen.push(await lookAsync());
+      };
+
+      await leaveAsync();
+      publish();
+      await leaveAsync();
+      publish();
+      seen.push(await lookAsync());
+      publish();
+      await leaveAsync();
+      publish();
+      seen.push(await lookAsync());
+
+      expect(seen).toEqual([[0, 0], [0, 0], [0, 0], [0, 0], shown, [0, 0], [0, 0], shown]);
+    });
+
+  it("lets the field's menu go when the window is left before the menu shows", async () => {
+    handle.guest.focus();
+    publish({ isEditable: true, actions: ["Paste"] });
+    bridge.changeInFront(false);
+    await settledAsync();
+
+    expect(menu()).toBeNull();
+    expect(bridge.webViewCalls.filter(t => t.startsWith("leave"))).toEqual([`leave menu notes ${handle.id} ${number}`]);
   });
 });

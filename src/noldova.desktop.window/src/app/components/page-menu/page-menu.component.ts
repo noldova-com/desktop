@@ -33,6 +33,7 @@ export class PageMenuComponent {
   private readonly menus: MenuService = inject(MenuService);
   private readonly focus: WebViewFocusService = inject(WebViewFocusService);
   private isRowPressed: boolean = false;
+  private followed: PageMenu | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly owner: Signal<string | null> = computed(() => this.pages.shown()?.handle.moduleId ?? null);
@@ -50,7 +51,7 @@ export class PageMenuComponent {
     destroyRef.onDestroy(this.menus.provideGroup(Resources.pageSpellingGroup, t => this.pages.suggestionsFor(t)));
     destroyRef.onDestroy(inject(PreloadBridgeService).onInFront(t => {
       if (!t)
-        this.trigger().close();
+        this.leaveWindow();
     }));
     afterRenderEffect(() => {
       const shown = this.pages.shown();
@@ -72,7 +73,17 @@ export class PageMenuComponent {
     }));
   };
 
+  private leaveWindow(): void {
+    this.trigger().close();
+    const shown = this.pages.shown();
+    if (Object.isNull(shown) || shown === this.followed)
+      return;
+    this.pages.end(shown.handle);
+    this.leave(shown);
+  }
+
   private follow(shown: PageMenu | null): void {
+    this.followed = shown;
     const trigger = this.trigger();
     trigger.close();
     if (Object.isNull(shown) || this.sections().length === 0)
