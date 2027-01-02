@@ -626,6 +626,28 @@
   width: calc((var(--nol-tab-pill) - var(--nol-icon)) / 2);
 }
 
+.nol-tab-group-list-folded .nol-tab-group-strip > nol-tab[data-folded-glyph]::after {
+  content: attr(data-folded-glyph);
+  position: absolute;
+  inset-block-end: max(0rem, 50% - var(--nol-icon) * 0.8125);
+  inset-inline-end: max(0rem, (var(--nol-tab-pill) - var(--nol-icon)) / 2 - var(--nol-icon) * 0.375);
+  display: grid;
+  place-items: center;
+  width: calc(var(--nol-icon) * 0.8125);
+  height: calc(var(--nol-icon) * 0.8125);
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: var(--nol-window);
+  color: var(--nol-text);
+  font-family: "Material Symbols Rounded";
+  font-size: calc(var(--nol-icon) * 0.75);
+  font-variation-settings: "opsz" 24, "wght" 300, "FILL" 0, "GRAD" 0;
+  font-feature-settings: "liga";
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .nol-tab-group-list-across,
 .nol-tab-group-list-across :is(.nol-tab-group-strip, .nol-tab-group-list-actions) {
   flex-direction: row;
