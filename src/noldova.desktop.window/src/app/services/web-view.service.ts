@@ -291,6 +291,10 @@ export class WebViewService {
     return !handle.isClosed && await this.bridge.answerWebViewAppLinkAsync(handle.moduleId, handle.id, question, isOpened);
   }
 
+  public async setMutedAsync(handle: WebViewHandle, isMuted: boolean): Promise<boolean> {
+    return !handle.isClosed && await this.bridge.muteWebViewAsync(handle.moduleId, handle.id, isMuted);
+  }
+
   public async openUntrustedAsync(handle: WebViewHandle, question: string): Promise<boolean> {
     return !handle.isClosed && await this.bridge.openUntrustedWebViewAsync(handle.moduleId, handle.id, question);
   }

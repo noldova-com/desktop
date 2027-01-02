@@ -649,6 +649,10 @@ export class PreloadBridgeService extends ClipboardWriter {
     return this.bridge.answerWebViewAppLink(moduleId, view, question, isOpened);
   }
 
+  public muteWebViewAsync(moduleId: string, view: string, isMuted: boolean): Promise<boolean> {
+    return this.bridge.muteWebView(moduleId, view, isMuted);
+  }
+
   public openUntrustedWebViewAsync(moduleId: string, view: string, question: string): Promise<boolean> {
     return this.bridge.openUntrustedWebView(moduleId, view, question);
   }
@@ -1166,6 +1170,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewPermission))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.clearWebViewPermissions))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.answerWebViewAppLink))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.muteWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.openUntrustedWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.attachWebView))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.navigateWebView))) &&

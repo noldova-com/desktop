@@ -94,6 +94,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
     return Promise.resolve(true);
   }
 
+  public setMutedAsync(isMuted: boolean): Promise<boolean> {
+    this.calls.push(`muted ${isMuted}`);
+    return Promise.resolve(true);
+  }
+
   public openUntrustedAsync(question: string): Promise<boolean> {
     this.calls.push(`untrusted ${question}`);
     return Promise.resolve(true);

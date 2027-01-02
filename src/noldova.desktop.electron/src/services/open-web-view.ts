@@ -144,6 +144,8 @@ import { WebViewSmallVideo } from "./web-view-small-video.js";
 import type { WebViewSmallWindow } from "./web-view-small-window.js";
 import { WebViewSoundLearning } from "./web-view-sound-learning.js";
 import type { WebViewSoundRule } from "./web-view-sound-rule.js";
+import { WebViewMute } from "./web-view-mute.js";
+import { WebViewSoundReport } from "./web-view-sound-report.js";
 import { WebViewSound } from "./web-view-sound.js";
 import { WebViewUsedHosts } from "./web-view-used-hosts.js";
 import { WebViewStuckPage } from "./web-view-stuck-page.js";
@@ -357,6 +359,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public readonly securityKey: WebViewSecurityKey;
   public readonly usedHosts: WebViewUsedHosts = new WebViewUsedHosts();
   private readonly sound: WebViewSound;
+  public readonly mute: WebViewMute;
   private readonly learning: WebViewSoundLearning | null;
   private startAddress: string | null;
 
@@ -396,7 +399,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     certificateBook: WebViewCertificateBook | null,
     cancelShortcut: () => void,
     soundRule: WebViewSoundRule | null = null,
-    startAddress: string | null = null) {
+    startAddress: string | null = null,
+    startsMuted: boolean = false) {
     this.shortcutWait = new WebViewShortcutWait(cancelShortcut);
     this.info = info;
     this.windowId = windowId;
@@ -406,7 +410,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.local = new WebViewLocalAccess(check, offersLocal);
     this.declaration = declaration;
     this.learning = Object.isNull(soundRule) ? null : new WebViewSoundLearning(t => void soundRule.learnAsync(t), waitAsync, now);
-    this.sound = new WebViewSound(this.usedHosts, soundRule, this.learning);
+    this.mute = new WebViewMute(startsMuted);
+    const soundReport = new WebViewSoundReport((isPlaying, isMuted) => this.emit(WebViewEventKind.SoundChanged, { [Resources.isPlayingField]: isPlaying, [Resources.isMutedField]: isMuted }), waitAsync, startsMuted);
+    this.sound = new WebViewSound(this.usedHosts, this.mute, soundRule, this.learning, soundReport);
     this.startAddress = startAddress;
     this.siteUse = new WebViewSiteUse(declaration.privacy?.siteUse === true, t => this.emit(WebViewEventKind.PageUsed, { [Resources.originField]: t }), this.sound, this.learning);
     this.report = report;
@@ -2013,6 +2019,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.closePopUp();
     this.keeper.stop();
     this.learning?.stop();
+    this.sound.end();
     this.endClose(false);
     this.refusals.close();
     this.quietRefusals.close();
