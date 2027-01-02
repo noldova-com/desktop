@@ -926,7 +926,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The style sheets are checked before the app starts, a font whenever it fails, and the icon when it fails.
 - A window whose page hasn't reported its first paint 10 seconds after it opened shows anyway, and the log says whether the page still loads, crashed or loaded without painting.
   When it has loaded, or once a load still going then ends, but its app never started, so its `nol-window` element is still empty, as when one of its files wasn't served, the window loads the page again, once, and the log says so; a page whose app started is left as it is, however slowly it paints.
-- When the page stops or stops responding, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
+- When the page stops unexpectedly, the main process shows the window and asks whether to reload or quit, offering the log folder instead when it stops again within ten seconds of a reload.
+  When the page stops responding, it shows the window and asks whether to wait, the default, or to reload.
+  While the window has unsaved text without a copy on the device, this question also says that a reload loses it.
 - When the main process meets an error it doesn't catch, it logs it and asks once, with the operating system's message box, whether to restart or quit.
 - A packaged app started from a terminal starts itself again apart from that terminal, so closing the terminal leaves the app running.
   On Windows the app asks for a visible window on this new start, while the runtime still starts hidden.
