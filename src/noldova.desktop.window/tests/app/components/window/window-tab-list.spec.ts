@@ -519,7 +519,8 @@ describe("The document tabs of a window with browser-style tabs", () => {
         const first = opened.splitGroup(note("note 3"), opened.documents.id, edges[0]);
         const moved = first.moveTab(note("note 2"), first.groupOf(note("note 3"))?.id ?? -1, 0).activate(note("note 3"));
         const pages = edges.length < 2 ? moved : moved.splitGroup(note("note 1"), moved.groupOf(note("note 0"))?.id ?? -1, PanelEdge.Right);
-        const placed = Object.isNull(side) ? pages.openView(files, registry) : inPanel(pages, side).openView(side === DockSide.Left ? files : search, registry);
+        const listed = Object.isNull(side) ? pages : inPanel(pages, side, 14);
+        const placed = (side === DockSide.Right ? listed.openView(search, registry) : listed).openView(files, registry);
         await renderAsync(Object.isNull(side) || isCovered ? placed : placed.activate(ShellViews.tabsTab), "win32", Object.isNull(side) ? "Top" : "Panel");
         const contents = DomFixture.all(root, "nol-tab-group:not([data-side]) [data-tab-content]");
         const read = (elements: readonly Element[]): readonly (readonly number[])[] => elements.map(t => t.getBoundingClientRect()).map(t => [t.x, t.y, t.width, t.height]);
@@ -529,13 +530,13 @@ describe("The document tabs of a window with browser-style tabs", () => {
         TestBed.inject(LiveViewService).request(note("note 2"));
         await settleAsync();
         const made = DomFixture.one(root, `[data-tab-content="${note("note 2").key}"]`);
-        const maximized = [read(contents), contents.map(t => t.checkVisibility({ visibilityProperty: true })), root.querySelectorAll("nol-window-row nol-tab").length];
+        const maximized = [layout.layout().maximizedSide, read(contents), contents.map(t => t.checkVisibility({ visibilityProperty: true })), root.querySelectorAll("nol-window-row nol-tab").length];
         const madeAt = read([made]);
         layout.toggleMaximized(DockSide.Left);
         await settleAsync();
 
         expect(contents).toHaveLength(edges.length + 1);
-        expect(maximized).toEqual([before, contents.map(() => false), rowTabs]);
+        expect(maximized).toEqual([DockSide.Left, before, contents.map(() => false), rowTabs]);
         expect(contents.map(t => t.isConnected && t.checkVisibility({ visibilityProperty: true }))).toEqual(contents.map(() => true));
         expect(read(contents)).toEqual(before);
         expect(madeAt).toEqual(read([DomFixture.one(root, `[data-tab-content="${note("note 3").key}"]`)]));
