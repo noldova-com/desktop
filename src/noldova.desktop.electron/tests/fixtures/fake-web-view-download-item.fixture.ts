@@ -14,6 +14,8 @@ import { ListenerRegistry } from "./listener-registry.fixture.js";
 export class FakeWebViewDownloadItem implements IWebViewDownloadItem {
   private readonly listeners: ListenerRegistry = new ListenerRegistry();
   private readonly name: string;
+  private readonly type: string;
+  private readonly addresses: readonly string[];
   private state: string = "progressing";
   private path: string = String.empty;
   private paused: boolean = false;
@@ -23,12 +25,18 @@ export class FakeWebViewDownloadItem implements IWebViewDownloadItem {
   public isResumable: boolean = true;
   public defaultPath: string | null = null;
 
-  public constructor(name: string = "report.pdf") {
+  public constructor(name: string = "report.pdf", type: string = "application/pdf", addresses: readonly string[] = ["https://example.com/report.pdf"]) {
     this.name = name;
+    this.type = type;
+    this.addresses = addresses;
   }
 
   public getURL(): string {
-    return this.read("https://example.com/report.pdf");
+    return this.read(this.addresses.at(-1) ?? String.empty);
+  }
+
+  public getURLChain(): readonly string[] {
+    return this.read(this.addresses);
   }
 
   public getFilename(): string {
@@ -36,7 +44,7 @@ export class FakeWebViewDownloadItem implements IWebViewDownloadItem {
   }
 
   public getMimeType(): string {
-    return this.read("application/pdf");
+    return this.read(this.type);
   }
 
   public getReceivedBytes(): number {

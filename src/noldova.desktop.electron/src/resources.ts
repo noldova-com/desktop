@@ -1071,11 +1071,34 @@ export class Resources {
   public static readonly downloadCancelledState: string = "cancelled";
   public static readonly downloadInterruptedState: string = "interrupted";
   public static readonly webViewDownloadName: string = "download";
+  public static readonly pictureMedia: string = "image";
+  public static readonly pictureSchemes: readonly string[] = ["http:", "https:", "data:", "blob:"];
+  public static readonly pictureEndings: ReadonlyMap<string, readonly [string, ...string[]]> = new Map<string, readonly [string, ...string[]]>([
+    ["image/png", [".png"]],
+    ["image/apng", [".png", ".apng"]],
+    ["image/jpeg", [".jpg", ".jpeg", ".jfif"]],
+    ["image/jpg", [".jpg", ".jpeg", ".jfif"]],
+    ["image/gif", [".gif"]],
+    ["image/webp", [".webp"]],
+    ["image/avif", [".avif"]],
+    ["image/svg+xml", [".svg"]],
+    ["image/bmp", [".bmp"]],
+    ["image/x-icon", [".ico", ".cur"]],
+    ["image/vnd.microsoft.icon", [".ico", ".cur"]]
+  ]);
+  public static readonly pictureFileEndings: readonly string[] = [...Resources.pictureEndings.values()].flat();
+  public static readonly scriptFileEndings: readonly string[] = [".php", ".asp", ".aspx", ".ashx", ".jsp", ".cgi"];
+  public static readonly untypedFileTypes: readonly string[] = [String.empty, "application/octet-stream", "binary/octet-stream"];
+  public static readonly pictureSourceLimit: number = 1000;
+  public static readonly pictureMarkStart: string = "#noldova-save-";
+  public static readonly pictureMarkLimit: number = 32;
+  public static readonly pictureMarkLifetime: number = 120_000;
   public static readonly webViewDownloadNameLimit: number = 255;
   public static readonly webViewDownloadExtensionLimit: number = 32;
   public static readonly attributeProgram: string = "/usr/bin/xattr";
   public static readonly quarantineArguments: readonly string[] = ["-w", "com.apple.quarantine"];
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
+  public static readonly webViewDownloadNotPicture: string = "The site didn't answer with a picture.";
   public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
   public static readonly webViewDownloadNotSavedThere: string = "The download couldn't be saved in the chosen folder.";
   public static readonly webViewDownloadDiskFull: string = "The disk is full.";

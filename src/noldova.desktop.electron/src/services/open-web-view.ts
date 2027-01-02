@@ -129,6 +129,7 @@ import { WebViewPageReplacement } from "./web-view-page-replacement.js";
 import { WebViewPause } from "./web-view-pause.js";
 import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewPermissionGate } from "./web-view-permission-gate.js";
+import { WebViewPictureSaver } from "./web-view-picture-saver.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import { WebViewPopUpBoxes } from "./web-view-pop-up-boxes.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
@@ -355,6 +356,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public readonly windowId: number;
   public readonly partition: string;
   public readonly downloads: WebViewDownloadGate;
+  public readonly pictures: WebViewPictureSaver;
   public isShown: boolean = false;
   public readonly permissions: WebViewPermissionGate;
   public readonly appLinks: WebViewAppLinks | null;
@@ -436,6 +438,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.magnify = new WebViewMagnify(info.id, declaration.magnify && platform === Resources.macPlatform, () => !this.hadRelay(), log);
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
+    this.pictures = new WebViewPictureSaver(this.downloads);
     this.lost = lost;
     this.input = input;
     this.refusedPage = refusedPage;
@@ -489,7 +492,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.leaveFullScreen();
       this.input(Resources.boxKind, { [Resources.boxField]: t.toJson() });
     }, t => this.input(Resources.boxEndedKind, { [Resources.idField]: t }), t => this.refuse(Resources.boxRequest, t), waitAsync, now);
-    this.menu = new WebViewMenu(session, inspectAsync, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind));
+    this.menu = new WebViewMenu(session, inspectAsync, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind), this.pictures);
     this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.reportRefusal(request, origin));
     this.quietRefusals = new WebViewRefusals(waitAsync, name => this.tellConsole(Resources.formatPermissionRefusedScript(name)));
     this.favicon = new WebViewFavicon(session, check, () => [...this.policy.origins, ...this.local.pageOrigins], waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
@@ -2340,6 +2343,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.refusals.forgetHeld();
       this.quietRefusals.forgetHeld();
       this.downloads.noteDocument(guest.getURL());
+      this.pictures.forget();
       this.permissions.noteDocument(guest.getURL(), () => guest.readHistory());
       this.forgetLinkPress();
       this.sizeWait.end(guest);

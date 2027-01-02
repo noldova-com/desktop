@@ -15,8 +15,10 @@ import type { IWebViewMenuParams } from "../interfaces/i-web-view-menu-params.js
 import type { IWebViewPointerEvent } from "../interfaces/i-web-view-pointer-event.js";
 import type { IWebViewSession } from "../interfaces/i-web-view-session.js";
 import { WebViewFrameDocument } from "../models/web-view-frame-document.js";
+import { WebViewPicture } from "../models/web-view-picture.js";
 import { Resources } from "../resources.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
+import type { WebViewPictureSaver } from "./web-view-picture-saver.js";
 
 export class WebViewMenu {
   private static readonly MEDIA: ReadonlyMap<string, WebViewMenuMedia> = new Map(Object.values(WebViewMenuMedia).map(t => [t.toLowerCase(), t]));
@@ -39,21 +41,25 @@ export class WebViewMenu {
   private readonly waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   private readonly clock: () => number;
   private readonly noteEnd: () => void;
+  private readonly saver: WebViewPictureSaver | null;
   private count: number = 0;
   private isUsed: boolean = false;
   private hasAgentInput: boolean = false;
   private shown: WebViewContextMenu | null = null;
+  private picture: string | null = null;
   private documents: readonly WebViewFrameDocument[] = [];
   private press: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
   private point: IWebViewPointerEvent = WebViewMenu.NO_PRESS;
 
   public constructor(session: IWebViewSession, inspectAsync: ((x: number, y: number) => Promise<boolean>) | null,
-    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, clock: () => number = Date.now, noteEnd: () => void = () => undefined) {
+    waitAsync: (milliseconds: number, signal: AbortSignal) => Promise<void>, clock: () => number = Date.now, noteEnd: () => void = () => undefined,
+    saver: WebViewPictureSaver | null = null) {
     this.session = session;
     this.inspectAsync = inspectAsync;
     this.waitAsync = waitAsync;
     this.clock = clock;
     this.noteEnd = noteEnd;
+    this.saver = saver;
   }
 
   public get isForPerson(): boolean {
@@ -88,6 +94,7 @@ export class WebViewMenu {
     const frame = params.frameURL === params.pageURL || params.frameURL.length === 0 ? null : params.frameURL;
     const mediaAddress = Object.isNull(media) ? null : WebViewMenu.readAddress(params.srcURL);
     const word = params.misspelledWord.length === 0 || params.formControlType === Resources.passwordControl ? null : params.misspelledWord;
+    this.picture = WebViewPicture.findAddress(params);
     this.count += 1;
     this.isUsed = false;
     const shown = new WebViewContextMenu(this.count, params.x, params.y, params.menuSourceType === Resources.keyboardMenuSource, params.pageURL, frame,
@@ -131,6 +138,8 @@ export class WebViewMenu {
       }
       case WebViewMenuAction.AddToDictionary:
         return this.session.addWordToSpellCheckerDictionary(String(shown.word));
+      case WebViewMenuAction.SaveImage:
+        return !Object.isNull(this.picture) && this.saver?.save(guest, this.picture) === true;
       case WebViewMenuAction.CopyImage:
         guest.copyImageAt(shown.x, shown.y);
         return true;
@@ -198,13 +207,14 @@ export class WebViewMenu {
       [WebViewMenuAction.Undo, edit.canUndo],
       [WebViewMenuAction.Redo, edit.canRedo],
       [WebViewMenuAction.Cut, edit.canCut],
-      [WebViewMenuAction.Copy, edit.canCopy],
+      [WebViewMenuAction.Copy, edit.canCopy && !(isReached && WebViewPicture.isWholeDocument(params))],
       [WebViewMenuAction.Paste, params.isEditable],
       [WebViewMenuAction.PasteAndMatchStyle, params.isEditable && edit.canEditRichly],
       [WebViewMenuAction.Delete, edit.canDelete],
       [WebViewMenuAction.SelectAll, edit.canSelectAll],
       [WebViewMenuAction.ReplaceMisspelling, !Object.isNull(word) && params.dictionarySuggestions.length > 0],
       [WebViewMenuAction.AddToDictionary, Resources.dictionaryWordPattern.test(word ?? String.empty)],
+      [WebViewMenuAction.SaveImage, !Object.isNull(this.picture) && this.saver?.isAllowed === true],
       [WebViewMenuAction.CopyImage, isReached && params.hasImageContents],
       [WebViewMenuAction.PlayMedia, isPlayer && media.isPaused],
       [WebViewMenuAction.PauseMedia, isPlayer && !media.isPaused],

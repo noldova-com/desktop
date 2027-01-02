@@ -103,7 +103,7 @@ export class ShellMenus {
       [MenuItem.ofCommand(Resources.editCommands[EditAction.Copy]), MenuItem.ofCommand(Resources.copyAsMarkdownCommand)]),
     new MenuGroup(Resources.pageLinkGroup, Resources.pageMenu, false, [MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Link])]),
     new MenuGroup(Resources.pagePictureGroup, Resources.pageMenu, false, [
-      ...ShellMenus.pageItems([WebViewMenuAction.CopyImage]),
+      ...ShellMenus.pageItems([WebViewMenuAction.SaveImage, WebViewMenuAction.CopyImage]),
       MenuItem.ofCommand(Resources.pageAddressCommands[PageAddress.Picture])
     ]),
     new MenuGroup(Resources.pageMediaGroup, Resources.pageMenu, false, ShellMenus.pageItems(Resources.pageMediaActions)),

@@ -193,8 +193,8 @@ describe("PageMenuComponent", () => {
   const picture = { media: "Image", mediaAddress: "https://example.com/dot.png" };
   const cases: readonly (readonly [string, JsonObject, readonly string[]])[] = [
     ["a link", { link: "https://example.com/next", actions: ["SelectAll", "Inspect"] }, ["Copy link address", "Inspect"]],
-    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["SelectAll", "CopyImage"] }, ["Copy link address", "Copy picture", "Copy picture address"]],
-    ["a picture with no address of its own", { media: "Image", mediaAddress: "data:image/png;base64,aaaa", actions: ["CopyImage"] }, ["Copy picture"]],
+    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["SelectAll", "SaveImage", "CopyImage"] }, ["Copy link address", "Save picture…", "Copy picture", "Copy picture address"]],
+    ["a picture with no address of its own", { media: "Image", mediaAddress: "data:image/png;base64,aaaa", actions: ["SaveImage", "CopyImage"] }, ["Save picture…", "Copy picture"]],
     ["a drawing", { media: "Canvas", actions: ["CopyImage"] }, ["Copy picture"]],
     ["selected text", { selection: "words", actions: ["Copy", "SelectAll"] }, ["Copy"]],
     ["a field with a misspelled word", { isEditable: true, word: "wrold", suggestions: ["world", "wold"], actions: ["Undo", "Cut", "Copy", "Paste", "PasteAndMatchStyle", "Delete", "SelectAll", "ReplaceMisspelling", "AddToDictionary"] },
@@ -234,8 +234,8 @@ describe("PageMenuComponent", () => {
   const line = "-";
   const parted: readonly (readonly [string, JsonObject, readonly string[]])[] = [
     ["a link", { link: "https://example.com/next" }, ["Open link", "Copy link address"]],
-    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["CopyImage"] },
-      ["Open link", "Copy link address", line, "Open picture", "Copy picture", "Copy picture address"]],
+    ["a picture that is a link", { link: "https://example.com/next", ...picture, actions: ["SaveImage", "CopyImage"] },
+      ["Open link", "Copy link address", line, "Open picture", "Save picture…", "Copy picture", "Copy picture address"]],
     ["selected text", { selection: "words", actions: ["Copy"] }, ["Copy", "Find"]],
     ["a field with a misspelled word", { isEditable: true, word: "wrold", suggestions: ["world"], selection: "wrold", actions: ["Cut", "Copy", "Paste", "SelectAll", "ReplaceMisspelling", "AddToDictionary"] },
       ["world", "Add to dictionary", line, "Cut", "Copy", "Paste", "Select all", "Find"]],
