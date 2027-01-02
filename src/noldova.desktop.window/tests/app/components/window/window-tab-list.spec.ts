@@ -454,6 +454,46 @@ describe("The document tabs of a window with browser-style tabs", () => {
       await expectSpokenAsync(tab, "muted");
     });
 
+  for (const theme of AppearanceFixture.themes)
+    for (const mode of AppearanceFixture.modes)
+      for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
+        it(`shows a tab's button as a small glyph at the corner of its image in the panel folded at ${side}, whole and on a round ground, as it changes, until it goes or the panel opens, with the ${theme.id} theme in ${mode} mode`, async () => {
+          await renderAsync(inPanel(notes(2), side, 16).toggleDock(side));
+          AppearanceFixture.apply(theme, mode);
+          const tab = note("note 1");
+          const shown = await giveButtonAsync(tab);
+          const glyphOf = (element: Element): string => getComputedStyle(element, "::after").content;
+          const first = glyphOf(shown);
+          const style = getComputedStyle(shown, "::after");
+          const [width, height, font] = [style.width, style.height, style.fontSize].map(t => Number.parseFloat(t));
+          const [right, bottom] = [style.right, style.bottom].map(t => Number.parseFloat(t));
+          const look = [style.backgroundColor, style.borderRadius, style.pointerEvents];
+          const ground = AppearanceFixture.readColor(theme, mode, "window");
+          const bounds = shown.getBoundingClientRect();
+          const image = DomFixture.one(shown, ".nol-tab-image").getBoundingClientRect();
+          const labels = TestBed.inject(TabLabelService);
+          const muted = { glyph: "volume_off", label: "Unmute tab", description: "muted", command: "notes.new" };
+          labels.changeLook(tab, labels.lookOf(tab), { button: muted });
+          await settleAsync();
+          const second = glyphOf(shown);
+          const other = glyphOf(DomFixture.tabOf(root, note("note 0")));
+          layout.toggleDock(side);
+          await settleAsync();
+          const open = glyphOf(DomFixture.tabOf(root, tab));
+          layout.toggleDock(side);
+          labels.changeLook(tab, labels.lookOf(tab), { button: null });
+          await settleAsync();
+
+          expect([first, second, other, open, glyphOf(DomFixture.tabOf(root, tab))]).toEqual(["\"volume_up\"", "\"volume_off\"", "none", "none", "none"]);
+          AppearanceFixture.expectPixels(width ?? Number.NaN, image.width * 0.8125);
+          AppearanceFixture.expectPixels(height ?? Number.NaN, image.width * 0.8125);
+          AppearanceFixture.expectPixels(font ?? Number.NaN, image.width * 0.75);
+          expect([right, bottom].every(t => (t ?? Number.NaN) >= 0)).toBe(true);
+          AppearanceFixture.expectPixels(bounds.right - (right ?? Number.NaN), Math.min(bounds.right, image.right + image.width * 0.375));
+          AppearanceFixture.expectPixels(bounds.bottom - (bottom ?? Number.NaN), Math.min(bounds.bottom, image.bottom + image.height * 0.3125));
+          expect(look).toEqual([ground, "50%", "none"]);
+        });
+
   it("lays a folded bottom panel's tabs beside each other, and leaves the row to the pages", async () => {
     await renderAsync(inPanel(notes(3), DockSide.Bottom, 16).toggleDock(DockSide.Bottom));
     const tabs = boxes("nol-tab-list nol-tab");
