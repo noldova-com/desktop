@@ -34,9 +34,8 @@ export class WebViewPictureSaver {
     const address = WebViewAskedLoad.withoutFragment(request.url);
     const source = WebViewPictureSaver.readSource(request);
     const known = this.sources.get(address);
-    this.sources.set(address, Object.isUndefined(known) || known === source ? source : null);
-    for (const oldest of [...this.sources.keys()].slice(0, Math.max(0, this.sources.size - Resources.pictureSourceLimit)))
-      this.sources.delete(oldest);
+    if (!Object.isUndefined(known) || this.sources.size < Resources.pictureSourceLimit)
+      this.sources.set(address, Object.isUndefined(known) || known === source ? source : null);
   }
 
   public forget(): void {

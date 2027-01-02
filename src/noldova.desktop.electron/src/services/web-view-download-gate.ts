@@ -46,13 +46,13 @@ export class WebViewDownloadGate {
   public choose(choice: WebViewDownloads): void {
     this.rules = new WebViewDownloadRules(choice, this.rules.waitsWithoutPress, this.rules.needsPermit);
     if (choice === WebViewDownloads.Refuse)
-      this.dropWaiting();
+      this.dropPending();
   }
 
   public setPermit(permit: WebViewDownloadPermit): void {
     this.permit = permit;
     if (permit === WebViewDownloadPermit.Refuse)
-      this.dropWaiting();
+      this.dropPending();
   }
 
   public forgetPermit(): void {
@@ -88,14 +88,12 @@ export class WebViewDownloadGate {
     this.noteFailure(url);
     if (this.permit === WebViewDownloadPermit.Wait)
       this.permit = WebViewDownloadPermit.Allow;
-    this.pictures.clear();
-    this.dropWaiting();
+    this.dropPending();
   }
 
   public noteCrash(): void {
     this.load = null;
-    this.pictures.clear();
-    this.dropWaiting();
+    this.dropPending();
   }
 
   public take(url: string, asked: string = url): WebViewDownloadVerdict {
@@ -121,6 +119,11 @@ export class WebViewDownloadGate {
     else if (!isAsked)
       this.unpressed += 1;
     return WebViewDownloadVerdict.Start;
+  }
+
+  private dropPending(): void {
+    this.pictures.clear();
+    this.dropWaiting();
   }
 
   private takePicture(mark: string, address: string, now: number): boolean {

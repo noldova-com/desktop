@@ -905,7 +905,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   It remembers the folder it made by its device, file number and creation time, and touches nothing once another folder, or a link to one, is in its place; the download then is `Failed`.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
-  With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.
+  A view has one save dialog open at a time, for a download with `Ask` and for a [picture the person saves](#a-picture-the-person-saves) alike, and a page's download refused for that counts toward both limits.
   The host refuses the rest with `RequestRefused`.
 - A file's name takes at most 255 bytes: a longer one is cut before its extension, and before the ` (1)` of a free name.
 - A saved file is marked as coming from the web, so the system checks a program the first time it is opened.
@@ -934,10 +934,11 @@ A view is opened with one of three choices for the files its page downloads, a `
 - With the menu's [`SaveImage`](#a-views-context-menu) the host asks for the image's address again, as a download in the view's own profile, and the request passes the same checks as the page's.
   The site can answer with another picture than the page shows, and that one is then saved.
 - The request sends the cookies the engine sends with a download, and names as its source only the origin the page's own request for that image named.
-  It names none when the page's request named none, when the host saw no such request, or when several named different ones.
+  It names none when the page's request named none, when the host saw no such request, when several named different ones, or for a picture beyond the first 1,000 addresses the page asked for.
 - The host always asks the person where to save it, also with `ToDownloads` and with `downloadsWait`, and it counts toward none of a page's limits.
+  While another save dialog of the view is open, the save is refused with `RequestRefused`, without a second dialog or a place in the list.
   A runtime part's permit of `Wait` doesn't hold it either, since the person answers the dialog; it does hold the page's own downloads.
-  With `Refuse`, or while the runtime part refuses downloads, the action isn't offered, and one chosen just before saves nothing.
+  With `Refuse`, or while the runtime part refuses downloads, the action isn't offered, and one chosen just before saves nothing, also when downloads are allowed again before its answer comes.
 - From then on it is a download like any other, with its `Download` events, its place in the list and its failures.
   Its `path` is known as soon as the person chose it, while the file is still being written, so only the state `Completed` says that the file is whole.
 - A save whose answer comes only after the view shows another document, after its page crashed or after two minutes is refused with `RequestRefused`.

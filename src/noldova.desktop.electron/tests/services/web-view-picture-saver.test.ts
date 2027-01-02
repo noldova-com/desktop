@@ -63,15 +63,23 @@ export class WebViewPictureSaverTests {
   }
 
   @TestMethod
-  public forgetsTheOldestSourceOfAPageWithMorePicturesThanItKeeps(): void {
+  public namesNoSourceForThePicturesOfAPageBeyondTheOnesItKeepsAndStillNoticesWhereAKeptOnesDiffer(): void {
+    const [late, other] = ["https://example.com/late.png", "https://other.example/"];
     this.note(WebViewPictureSaverTests.PAGE);
-
     for (let index = 1; index < Resources.pictureSourceLimit; index++)
       this.note(WebViewPictureSaverTests.PAGE, "image", `https://example.com/${index}.png`);
-    const kept = this.save();
-    this.note(WebViewPictureSaverTests.PAGE, "image", "https://example.com/last.png");
 
-    Assert.areEqual("https://example.com/,null", [kept, this.save()].join(","));
+    this.note(null, "image", late);
+    this.note(WebViewPictureSaverTests.PAGE, "image", late);
+    const beyond = this.save(late);
+    const kept = this.save();
+    this.note(other);
+    this.note(WebViewPictureSaverTests.PAGE);
+    const differing = this.save();
+    this.saver.forget();
+    this.note(WebViewPictureSaverTests.PAGE, "image", late);
+
+    Assert.areEqual("null,https://example.com/,null,https://example.com/", [beyond, kept, differing, this.save(late)].join(","));
   }
 
   @TestMethod
@@ -86,8 +94,8 @@ export class WebViewPictureSaverTests {
     Assert.areEqual("Start,Picture,Picture,Refuse,Refuse", taken.join(","));
   }
 
-  private save(): string {
-    this.saver.save(this.contents, `${WebViewPictureSaverTests.PICTURE}#icon`);
+  private save(address: string = `${WebViewPictureSaverTests.PICTURE}#icon`): string {
+    this.saver.save(this.contents, address);
     return this.contents.calls.at(-1)?.split(" ")[2] ?? String.empty;
   }
 

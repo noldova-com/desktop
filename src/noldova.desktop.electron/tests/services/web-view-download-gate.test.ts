@@ -169,6 +169,26 @@ export class WebViewDownloadGateTests {
   }
 
   @TestMethod
+  public endsAPendingSaveOnceDownloadsAreRefusedAlsoWhenTheyAreAllowedAgainAndTakesAFreshOne(): void {
+    const [late, fresh] = ["#noldova-save-1", "#noldova-save-2"];
+    const changes: readonly ((gate: WebViewDownloadGate) => void)[] = [
+      t => t.choose(WebViewDownloads.Refuse), t => t.setPermit(WebViewDownloadPermit.Refuse), t => t.forgetPermit(), t => t.setPermit(WebViewDownloadPermit.Wait), t => t.choose(WebViewDownloads.Ask)
+    ];
+    const taken = changes.map(change => {
+      const gate = this.open(false, true);
+      gate.setPermit(WebViewDownloadPermit.Allow);
+      gate.expectPicture(late, WebViewDownloadGateTests.OTHER);
+      change(gate);
+      gate.choose(WebViewDownloads.ToDownloads);
+      gate.setPermit(WebViewDownloadPermit.Allow);
+      gate.expectPicture(fresh, WebViewDownloadGateTests.OTHER);
+      return [late, fresh].map(t => gate.take(WebViewDownloadGateTests.OTHER, `${WebViewDownloadGateTests.OTHER}${t}`)).join(" ");
+    });
+
+    Assert.areEqual("Refuse Picture,Refuse Picture,Refuse Picture,Picture Picture,Picture Picture", taken.join(","));
+  }
+
+  @TestMethod
   public savesAPictureOnlyWhileTheViewMayDownload(): void {
     const gate = this.open(true, true);
     const save = (): string => {
