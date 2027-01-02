@@ -25,7 +25,6 @@ import type { SplitHandle } from "./split-handle.js";
 import type { ViewRegistry } from "./view-registry.js";
 
 export class LayoutGeometry {
-  private readonly height: number;
   private readonly registry: ViewRegistry;
   private readonly layout: Layout;
   private readonly across: LayoutFit;
@@ -38,6 +37,7 @@ export class LayoutGeometry {
   private readonly overHandles: ReadonlyMap<SplitHandle, DockSide>;
   private readonly turns: ReadonlyMap<DockSide, DockTurn>;
   public readonly width: number;
+  public readonly height: number;
   public readonly metrics: LayoutMetrics;
   public readonly area: Bounds;
   public readonly middle: Bounds;
@@ -149,6 +149,10 @@ export class LayoutGeometry {
 
   public get concealed(): readonly GroupFrame[] {
     return this.restored?.pages ?? [];
+  }
+
+  public get restoredShift(): number {
+    return Object.isNull(this.restored) ? 0 : this.height - this.restored.height;
   }
 
   public get mounted(): readonly GroupFrame[] {

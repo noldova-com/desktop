@@ -188,7 +188,7 @@ describe("LayoutGeometry", () => {
       expect(restored.pages).toHaveLength(2);
       expect(maximized.concealed.map(t => [t.group.id, t.bounds, t.side])).toEqual(restored.pages.map(t => [t.group.id, t.bounds, t.side]));
       expect(maximized.mounted).toEqual([...maximized.frames, ...maximized.concealed]);
-      expect([restored.restored, restored.concealed, restored.mounted]).toEqual([null, [], restored.frames]);
+      expect([restored.restored, restored.concealed, restored.mounted, restored.restoredShift, maximized.restoredShift]).toEqual([null, [], restored.frames, 0, 0]);
     }
     expect(new LayoutGeometry(8, 60, split.toggleMaximized(DockSide.Left), registry, LayoutMetricsFixture.standard).concealed).toEqual([]);
   });

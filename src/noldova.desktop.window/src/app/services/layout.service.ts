@@ -63,7 +63,8 @@ export class LayoutService {
   private readonly layoutState: WritableSignal<Layout> = signal(Layout.createDefault(this.registryState()));
   private readonly width: WritableSignal<number> = signal(0);
   private readonly height: WritableSignal<number> = signal(0);
-  private readonly hiddenRise: WritableSignal<number> = signal(0);
+  private readonly isBelowSharedRow: WritableSignal<boolean> = signal(false);
+  private readonly returnsBelowSharedRow: WritableSignal<boolean> = signal(false);
   private readonly metrics: WritableSignal<LayoutMetrics | null> = signal(null);
   private readonly currentGroupId: WritableSignal<number | null> = signal(null);
   private readonly isLoadedState: WritableSignal<boolean> = signal(false);
@@ -127,9 +128,13 @@ export class LayoutService {
     const grown = [...this.grownMiddles().values()].filter(t => t.key === active.key).at(-1);
     return grown?.width ?? this.heldMiddles().get(active.key) ?? declared;
   });
+  private readonly restoredHeight: Signal<number> = computed(() => {
+    const growth = this.metrics()?.rowGrowth ?? 0;
+    return this.height() + (this.isBelowSharedRow() ? growth : 0) - (this.returnsBelowSharedRow() ? growth : 0);
+  });
   public readonly geometry: Signal<LayoutGeometry> = linkedSignal<LayoutGeometrySource, LayoutGeometry>({
     source: () => new LayoutGeometrySource(this.width(), this.height(), this.shownLayout(), this.registryState(), this.metrics(), this.iconSides(), this.kept(), this.wantedMiddle(),
-      this.turnsState(), this.height() + this.hiddenRise()),
+      this.turnsState(), this.restoredHeight()),
     computation: (source, previous) => new LayoutGeometry(source.width, source.height, source.layout, source.registry, source.metrics ?? LayoutMetrics.none, source.iconSides,
       new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.yieldedSides ?? new Set(), source.kept), source.turns, source.restoredHeight)
   });
@@ -169,15 +174,16 @@ export class LayoutService {
     this.registryState.set(registry);
   }
 
-  public setViewport(width: number, height: number): void {
+  public setViewport(width: number, height: number, isBelowSharedRow: boolean = false): void {
     this.width.set(width);
     this.height.set(height);
+    this.isBelowSharedRow.set(isBelowSharedRow);
     if (!untracked(() => this.geometry().isKeeping))
       this.kept.set(null);
   }
 
-  public setHiddenRise(rise: number): void {
-    this.hiddenRise.set(rise);
+  public setRestoredRow(isShared: boolean): void {
+    this.returnsBelowSharedRow.set(isShared);
   }
 
   public setMetrics(metrics: LayoutMetrics): void {

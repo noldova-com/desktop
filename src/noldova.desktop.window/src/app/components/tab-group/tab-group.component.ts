@@ -80,7 +80,7 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
     "[style.--nol-dock-row-right.rem]": "isHeaderAtRow() ? rowInsets().right : null",
     "[style.left.rem]": "frame().bounds.x",
     "[style.--nol-window-row-height.rem]": "isConcealed() && isDocumentsAtRow() ? resources.sharedWindowRowRem : null",
-    "[style.top.rem]": "frame().bounds.y - (isConcealed() ? windowRowTabs.hiddenRise() : 0)",
+    "[style.top.rem]": "frame().bounds.y + (isConcealed() ? layout.geometry().restoredShift : 0)",
     "[style.width.rem]": "frame().bounds.width",
     "[style.height]": "resources.formatGroupHeight(frame().bounds.height, isAtWindowRow())",
     "(focusin)": "onFocus($event)",
@@ -157,8 +157,8 @@ export class TabGroupComponent {
     const active = this.group().active;
     return this.isDocumentsAtRow() && !(active instanceof DocumentTab && this.layout.registry().drawsWindowRow(active.name));
   });
-  protected readonly rowStart: Signal<number> = computed(() => this.frame().bounds.x === this.windowRowTabs.pagesGeometry().middle.x ? this.windowRowTabs.rowStart() : 0);
-  protected readonly rowEnd: Signal<number> = computed(() => this.frame().bounds.right === this.windowRowTabs.pagesGeometry().middle.right ? this.windowRowTabs.rowEnd() : 0);
+  protected readonly rowStart: Signal<number> = computed(() => this.frame().bounds.x === this.windowRowTabs.pagesPlace().geometry.middle.x ? this.windowRowTabs.rowStart() : 0);
+  protected readonly rowEnd: Signal<number> = computed(() => this.frame().bounds.right === this.windowRowTabs.pagesPlace().geometry.middle.right ? this.windowRowTabs.rowEnd() : 0);
   protected readonly edges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.groupEdgesOf(this.frame())));
   protected readonly dockEdges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.dockEdgesOf(this.frame().bounds, this.frame().side)));
   protected readonly foldedRows: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.isBrowserStyle() ? [] : this.rowActions());

@@ -434,7 +434,7 @@ export class WindowRowComponent {
     const style = getComputedStyle(this.host);
     const rem = parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize);
     const widthOf = (element: HTMLElement | undefined): number => Object.isUndefined(element) ? 0 : WindowRowComponent.outerWidth(element);
-    const pages = this.documentTabs.pagesGeometry();
+    const pages = this.documentTabs.pagesPlace().geometry;
     const listEnd = this.documentTabs.listEnd() * rem;
     const start = parseFloat(style.paddingLeft) + widthOf(this.start().nativeElement);
     const bar = this.bar()?.nativeElement;
