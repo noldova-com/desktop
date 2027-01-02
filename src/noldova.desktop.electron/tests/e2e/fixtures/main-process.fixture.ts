@@ -136,7 +136,7 @@ export class MainProcessFixture {
   private readonly recorded: Set<number> = new Set();
   private readonly startTimes: Map<number, number> = new Map();
   private placement: string = "The window had not been moved off the cursor.";
-  private cursorOutsideSince: number = Date.now();
+  private cursorClearSince: number = Date.now();
   private isPageUnreachable: boolean = false;
   private silence: IMainProcessSilence | null = null;
   private lastAnswer: IMainProcessAnswerRecord | null = null;
@@ -378,13 +378,13 @@ export class MainProcessFixture {
   }
 
   public static describeCursorReturn(idleSeconds: number | null, milliseconds: number): string {
-    const found = "The real cursor came back inside the window, so its position could reach the test's pointer events.";
+    const found = "The real cursor came back inside the window or too close to it, so its position could reach the test's pointer events.";
     const seconds = Math.floor(milliseconds / 1000);
     if (Object.isNull(idleSeconds))
       return `${found} The system's idle time could not be read, so where the input came from is unknown.`;
     return idleSeconds < seconds
-      ? `${found} The system last received input ${idleSeconds} s ago, within the ${seconds} s since the cursor was last outside, and the tests send it none, so the input came from outside the test.`
-      : `${found} The system last received input ${idleSeconds} s ago, before the cursor was last outside ${seconds} s ago, so the window or a display moved under the still cursor.`;
+      ? `${found} The system last received input ${idleSeconds} s ago, within the ${seconds} s since the cursor was last clear of it, and the tests send it none, so the input came from outside the test.`
+      : `${found} The system last received input ${idleSeconds} s ago, before the cursor was last clear of it ${seconds} s ago, so the window or a display moved under the still cursor.`;
   }
 
   public readKeyboardFrameAsync(): Promise<string | null> {
@@ -564,7 +564,7 @@ export class MainProcessFixture {
     CleanupSteps.throwFailures(failures);
   }
 
-  public async isCursorInsideAsync(): Promise<boolean> {
+  public async isCursorTooCloseAsync(): Promise<boolean> {
     const { cursor, bounds } = await this.answerAsync("read the cursor and the window's bounds", this.application.evaluate(({ BrowserWindow, screen }) => (
       { cursor: screen.getCursorScreenPoint(), bounds: BrowserWindow.getAllWindows().toSorted((t, u) => t.id - u.id)[0]?.getBounds() ?? null })));
     return !Object.isNull(bounds) && OffCursorPlacement.contains(bounds, cursor, OffCursorPlacement.clearanceOn(process.platform));
@@ -964,9 +964,9 @@ export class MainProcessFixture {
     const shown = await this.window.evaluate(() => [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)]).catch(() => null);
     if (!Object.isNull(shown) && (shown[0] !== viewport.width || shown[1] !== viewport.height))
       this.failures.push(`The workflow ended at a ${shown.join(" × ")} viewport instead of ${viewport.width} × ${viewport.height}, so its viewport was lost.`);
-    if (!await WaitFixture.holdsWithinAsync(async () => !await this.isCursorInsideAsync(), MainProcessFixture.WINDOW_RETURN_LIMIT)) {
+    if (!await WaitFixture.holdsWithinAsync(async () => !await this.isCursorTooCloseAsync(), MainProcessFixture.WINDOW_RETURN_LIMIT)) {
       const idle = await this.answerAsync("read the system's idle time", this.application.evaluate(({ powerMonitor }) => powerMonitor.getSystemIdleTime())).catch(() => null);
-      this.failures.push(MainProcessFixture.describeCursorReturn(idle, Date.now() - this.cursorOutsideSince));
+      this.failures.push(MainProcessFixture.describeCursorReturn(idle, Date.now() - this.cursorClearSince));
     }
   }
 
@@ -995,8 +995,8 @@ export class MainProcessFixture {
         }, target)), OffCursorPlacement.isFittingOnly(process.platform, process.env), OffCursorPlacement.clearanceOn(process.platform));
       this.placement += ` After the move, the window was at ${OffCursorPlacement.describe(placed)}.`;
     }
-    await expect.poll(() => this.isCursorInsideAsync(), { message: this.placement }).toBe(false);
-    this.cursorOutsideSince = Date.now();
+    await expect.poll(() => this.isCursorTooCloseAsync(), { message: this.placement }).toBe(false);
+    this.cursorClearSince = Date.now();
     await this.answerAsync("send the window a pointer leave", this.application.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]?.webContents.sendInputEvent({ type: "mouseLeave", x: 0, y: 0 })));
     await expect.poll(() => this.window.evaluate(() => document.querySelector(":hover") === null)).toBe(true);

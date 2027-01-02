@@ -81,9 +81,9 @@ async function moveOffCursorAsync(mainProcess: MainProcessFixture): Promise<void
     window.setBounds(next);
     return window.getBounds();
   }, target), OffCursorPlacement.isFittingOnly(process.platform, process.env), OffCursorPlacement.clearanceOn(process.platform));
-  await expect.poll(() => mainProcess.isCursorInsideAsync(), {
+  await expect.poll(() => mainProcess.isCursorTooCloseAsync(), {
     message: `The window ${OffCursorPlacement.describe(state.bounds)} was moved to ${OffCursorPlacement.describe(placed)}, off the cursor at ${state.cursor.x},${state.cursor.y}, ` +
-      `and the cursor stayed inside it. Displays: ${state.displays.map(t => OffCursorPlacement.describe(t)).join("; ")}.`
+      `and the cursor stayed inside it or too close to it. Displays: ${state.displays.map(t => OffCursorPlacement.describe(t)).join("; ")}.`
   }).toBe(false);
 }
 
