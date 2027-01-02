@@ -136,6 +136,8 @@ export class TabGroupComponent {
   protected readonly isStripCut: Signal<boolean> = computed(() => this.translucency.isFaded() && !this.isBrowserStyle());
   protected readonly isSeeThrough: Signal<boolean> = computed(() => this.translucency.isSeeThrough(this.group().active));
   protected readonly isInWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.holds(this.group().id));
+  protected readonly keepsBar: Signal<boolean> = computed(() => !Object.isNull(this.frame().side) || this.windowRowTabs.keepsBar(this.group().id));
+  protected readonly isBarAway: Signal<boolean> = computed(() => this.isInWindowRow() || !Object.isNull(this.listSide()));
   protected readonly isBrowserStyle: Signal<boolean> = computed(() => this.windowRowTabs.isBrowserStyle && Object.isNull(this.frame().side));
   protected readonly listSide: Signal<DockSide | null> = computed(() => Object.isNull(this.frame().side) ? this.windowRowTabs.listSide() : null);
   protected readonly isAcross: Signal<boolean> = computed(() => this.listSide() === DockSide.Bottom && this.windowRowTabs.isListFolded());
@@ -145,7 +147,7 @@ export class TabGroupComponent {
     const side = this.listSide();
     return Object.isNull(side) ? OverlaySide.below : Resources.dockStripTooltipSides[side];
   });
-  protected readonly isAtWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.isAtWindowTop(this.frame().bounds, this.frame().side));
+  protected readonly isAtWindowRow: Signal<boolean> = computed(() => this.windowRowTabs.isGroupAtTop(this.frame()));
   protected readonly rowInsets: Signal<{ readonly left: number; readonly right: number }> = computed(() => this.windowRowTabs.insetsOf(this.frame().bounds, this.frame().side));
   protected readonly isHeaderAtRow: Signal<boolean> = computed(() => !Object.isNull(this.frame().side) && this.windowRowTabs.hasHeaderRoom(this.frame().bounds, this.frame().side));
   protected readonly isHeaderBelowRow: Signal<boolean> = computed(() => !Object.isNull(this.frame().side) && this.isAtWindowRow() && !this.isHeaderAtRow());
@@ -154,9 +156,9 @@ export class TabGroupComponent {
     const active = this.group().active;
     return this.isDocumentsAtRow() && !(active instanceof DocumentTab && this.layout.registry().drawsWindowRow(active.name));
   });
-  protected readonly rowStart: Signal<number> = computed(() => this.frame().bounds.x === this.layout.geometry().middle.x ? this.windowRowTabs.rowStart() : 0);
-  protected readonly rowEnd: Signal<number> = computed(() => this.frame().bounds.right === this.layout.geometry().middle.right ? this.windowRowTabs.rowEnd() : 0);
-  protected readonly edges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.edgesOf(this.frame().bounds, this.frame().side)));
+  protected readonly rowStart: Signal<number> = computed(() => this.frame().bounds.x === this.windowRowTabs.pagesGeometry().middle.x ? this.windowRowTabs.rowStart() : 0);
+  protected readonly rowEnd: Signal<number> = computed(() => this.frame().bounds.right === this.windowRowTabs.pagesGeometry().middle.right ? this.windowRowTabs.rowEnd() : 0);
+  protected readonly edges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.groupEdgesOf(this.frame())));
   protected readonly dockEdges: Signal<string | null> = computed(() => Resources.formatEdges(this.windowRowTabs.dockEdgesOf(this.frame().bounds, this.frame().side)));
   protected readonly foldedRows: Signal<readonly (CommandRow | SubmenuRow)[]> = computed(() => this.isBrowserStyle() ? [] : this.rowActions());
   protected readonly hasPanelActions: Signal<boolean> = computed(() => !this.isInWindowRow() || this.windowRowTabs.hasPanelActions);

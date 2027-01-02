@@ -16,6 +16,7 @@ import { DockSide } from "../enums/dock-side.js";
 import { BuildTokens } from "../models/build-tokens.js";
 import type { Bounds } from "../models/layout/bounds.js";
 import type { GroupFrame } from "../models/layout/group-frame.js";
+import type { LayoutGeometry } from "../models/layout/layout-geometry.js";
 import { SideDropTarget } from "../models/layout/side-drop-target.js";
 import { TabListPart } from "../models/layout/tab-list-part.js";
 import { ShellViews } from "../models/shell-views.js";
@@ -39,6 +40,9 @@ export class WindowRowTabsService {
   private readonly bars: WritableSignal<ReadonlyMap<number, TemplateRef<unknown>>> = signal<ReadonlyMap<number, TemplateRef<unknown>>>(new Map());
 
   private readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
+  private readonly pagesListSide: Signal<DockSide | null> = computed(() => this.listSideIn(this.pagesGeometry()));
+  private readonly topPages: Signal<readonly GroupFrame[]> = computed(() =>
+    this.isBrowserStyle ? this.pagesGeometry().pages.filter(t => t.bounds.y === 0).sort((a, b) => a.bounds.x - b.bounds.x) : []);
 
   public readonly isEnabled: boolean = this.titleBar.documentTabs;
   public readonly isBrowserStyle: boolean = ShellViews.isTabsOffered(this.titleBar);
@@ -47,13 +51,9 @@ export class WindowRowTabsService {
   public readonly rowStart: Signal<number> = this.rowStartValue.asReadonly();
   public readonly rowEnd: Signal<number> = this.rowEndValue.asReadonly();
   public readonly isPanel: Signal<boolean> = computed(() => this.isBrowserStyle && this.settings.values().get(Resources.tabsSideSetting) === Resources.tabsInPanel);
-  public readonly foldedSide: Signal<DockSide | null> = computed(() => {
-    const geometry = this.layout.geometry();
-    return this.isPanel() ? this.layout.layout().docks.find(t => t.root?.groups.some(u => u.has(ShellViews.tabsTab)) === true && geometry.isShown(t.side)
-      && (geometry.isCollapsed(t.side) || geometry.isHiding(t.side) && !t.root.groups.some(u => ShellViews.tabsTab.equals(u.active))))?.side ?? null : null;
-  });
-  public readonly listSide: Signal<DockSide | null> = computed(() => this.foldedSide()
-    ?? (this.isPanel() ? this.layout.geometry().frames.find(t => !Object.isNull(t.side) && ShellViews.tabsTab.equals(t.group.active))?.side ?? null : null));
+  public readonly foldedSide: Signal<DockSide | null> = computed(() => this.foldedSideIn(this.layout.geometry()));
+  public readonly listSide: Signal<DockSide | null> = computed(() => this.listSideIn(this.layout.geometry()));
+  public readonly pagesGeometry: Signal<LayoutGeometry> = computed(() => this.layout.geometry().restored ?? this.layout.geometry());
   public readonly isListFolded: Signal<boolean> = computed(() => !Object.isNull(this.foldedSide()));
   public readonly isRowShared: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && !this.toolbars.hasContent());
   public readonly documentsStart: Signal<number> = computed(() => this.layout.geometry().isMaximized ? this.layout.geometry().width : this.layout.geometry().middle.x);
@@ -80,7 +80,7 @@ export class WindowRowTabsService {
     const hidden = TabListPart.of(this.hiddenPages(), geometry.area);
     if (hidden.length > 0)
       return hidden.map(t => new WindowRowSegment(t.group.id, null, null));
-    const frames = this.isBrowserStyle && !geometry.isMaximized ? geometry.pages.filter(t => t.bounds.y === 0).sort((a, b) => a.bounds.x - b.bounds.x) : [];
+    const frames = geometry.isMaximized ? [] : this.topPages();
     return frames.length < 2 ? [new WindowRowSegment(first, null, null)]
       : frames.map((t, index) => new WindowRowSegment(t.group.id, index === 0 ? null : t.bounds.x, index === frames.length - 1 ? null : t.bounds.right));
   });
@@ -142,8 +142,17 @@ export class WindowRowTabsService {
   }
 
   public holds(groupId: number): boolean {
-    return this.segments().some(t => t.groupId === groupId)
-      || this.isBrowserStyle && !Object.isNull(this.groupId()) && this.layout.geometry().concealed.some(t => t.group.id === groupId && t.bounds.y === 0);
+    return this.segments().some(t => t.groupId === groupId);
+  }
+
+  public keepsBar(groupId: number): boolean {
+    const top = this.topPages();
+    const isOnTop = top.length < 2 ? groupId === this.layout.layout().firstDocuments.id : top.some(t => t.group.id === groupId);
+    return Object.isNull(this.pagesListSide()) && !(this.isEnabled && isOnTop);
+  }
+
+  public isGroupAtTop(frame: GroupFrame): boolean {
+    return Object.isNull(frame.side) ? frame.bounds.y === 0 && !Object.isNull(this.pagesListSide()) && !this.toolbars.hasContent() : this.isAtWindowTop(frame.bounds, frame.side);
   }
 
   public barOf(groupId: number): TemplateRef<unknown> | null {
@@ -162,11 +171,15 @@ export class WindowRowTabsService {
     return this.isBrowserStyle ? bounds.sharedEdges(this.layout.geometry().area).filter(t => Resources.windowEdges.includes(t) || this.isAtWindowTop(bounds, side)) : [];
   }
 
+  public groupEdgesOf(frame: GroupFrame): readonly PanelEdge[] {
+    return this.isBrowserStyle ? frame.bounds.sharedEdges(this.layout.geometry().area).filter(t => Resources.windowEdges.includes(t) || this.isGroupAtTop(frame)) : [];
+  }
+
   public dockEdgesOf(bounds: Bounds, side: DockSide | null): readonly PanelEdge[] {
     if (!this.isBrowserStyle)
       return [];
     const geometry = this.layout.geometry();
-    const edges = Object.isNull(side) ? bounds.sharedEdges(geometry.middle).filter(t => Resources.windowEdges.includes(t)) : bounds.sharedEdges(geometry.dock(side));
+    const edges = Object.isNull(side) ? bounds.sharedEdges(this.pagesGeometry().middle).filter(t => Resources.windowEdges.includes(t)) : bounds.sharedEdges(geometry.dock(side));
     const inner = this.innerOf(bounds, edges);
     return !Object.isNull(side) && geometry.isOver(side) && !geometry.isTurned(side) && this.isAtWindowTop(bounds) ? [...inner, PanelEdge.Top] : inner;
   }
@@ -176,6 +189,16 @@ export class WindowRowTabsService {
       return [];
     const edges = this.innerOf(bounds, Object.values(PanelEdge));
     return this.isTopTaken(bounds) ? [...edges, PanelEdge.Top] : edges;
+  }
+
+  private foldedSideIn(geometry: LayoutGeometry): DockSide | null {
+    return this.isPanel() ? this.layout.layout().docks.find(t => t.root?.groups.some(u => u.has(ShellViews.tabsTab)) === true && geometry.isShown(t.side)
+      && (geometry.isCollapsed(t.side) || geometry.isHiding(t.side) && !t.root.groups.some(u => ShellViews.tabsTab.equals(u.active))))?.side ?? null : null;
+  }
+
+  private listSideIn(geometry: LayoutGeometry): DockSide | null {
+    return this.foldedSideIn(geometry)
+      ?? (this.isPanel() ? geometry.frames.find(t => !Object.isNull(t.side) && ShellViews.tabsTab.equals(t.group.active))?.side ?? null : null);
   }
 
   private innerOf(bounds: Bounds, edges: readonly PanelEdge[]): readonly PanelEdge[] {

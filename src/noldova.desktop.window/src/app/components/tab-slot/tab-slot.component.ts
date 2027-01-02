@@ -86,6 +86,7 @@ export class TabSlotComponent {
 
   private conceal(): void {
     this.hide();
+    this.views.endHold(this.element);
     this.shown = null;
   }
 

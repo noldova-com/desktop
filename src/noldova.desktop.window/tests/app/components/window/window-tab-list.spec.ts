@@ -38,6 +38,7 @@ import { ShellViews } from "../../../../src/app/models/shell-views";
 import { Toolbar } from "../../../../src/app/models/toolbar";
 import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
+import { LiveViewService } from "../../../../src/app/services/live-view.service";
 import { MenuService } from "../../../../src/app/services/menu.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabSetService } from "../../../../src/app/services/tab-set.service";
@@ -507,23 +508,39 @@ describe("The document tabs of a window with browser-style tabs", () => {
       expect([layout.layout().maximizedSide, layout.layout().documents.active, root.querySelectorAll("nol-window-row nol-tab").length]).toEqual([null, note("note 0"), 2]);
     });
 
-  for (const edge of [PanelEdge.Right, PanelEdge.Bottom])
-    it(`keeps both pages of a page split at ${edge} where they are, and no tab in the row, while a dock is maximized with the tabs on top`, async () => {
-      const opened = notes(3);
-      await renderAsync(opened.splitGroup(note("note 2"), opened.documents.id, edge).openView(files, registry), "win32", "Top");
-      const pages = [note("note 1"), note("note 2")].map(t => DomFixture.one(root, `[data-tab-content="${t.key}"]`));
-      const read = (): readonly DOMRect[] => pages.map(t => t.getBoundingClientRect());
-      const before = read();
-      layout.toggleMaximized(DockSide.Left);
-      await settleAsync();
-      const maximized = [root.querySelectorAll("nol-window-row nol-tab").length, pages.map(t => t.checkVisibility({ visibilityProperty: true })), read()];
-      layout.toggleMaximized(DockSide.Left);
-      await settleAsync();
+  const tabPlaces: readonly (readonly [string, DockSide | null, boolean, number])[] = [
+    ["on top", null, false, 0], ["in the maximized panel", DockSide.Left, false, 0], ["behind another view in the maximized panel", DockSide.Left, true, 4],
+    ["in the other panel", DockSide.Right, false, 0], ["behind another view in the other panel", DockSide.Right, true, 0]
+  ];
+  for (const [place, side, isCovered, rowTabs] of tabPlaces)
+    for (const [split, edges] of [["beside each other", [PanelEdge.Right]], ["one below the other", [PanelEdge.Bottom]], ["both ways", [PanelEdge.Bottom, PanelEdge.Right]]] as const)
+      it(`keeps every page of a page split ${split} where it is while a dock is maximized, and makes one asked for meanwhile at that size, with the tabs ${place}`, async () => {
+        const opened = notes(4);
+        const first = opened.splitGroup(note("note 3"), opened.documents.id, edges[0]);
+        const moved = first.moveTab(note("note 2"), first.groupOf(note("note 3"))?.id ?? -1, 0).activate(note("note 3"));
+        const pages = edges.length < 2 ? moved : moved.splitGroup(note("note 1"), moved.groupOf(note("note 0"))?.id ?? -1, PanelEdge.Right);
+        const placed = Object.isNull(side) ? pages.openView(files, registry) : inPanel(pages, side).openView(side === DockSide.Left ? files : search, registry);
+        await renderAsync(Object.isNull(side) || isCovered ? placed : placed.activate(ShellViews.tabsTab), "win32", Object.isNull(side) ? "Top" : "Panel");
+        const contents = DomFixture.all(root, "nol-tab-group:not([data-side]) [data-tab-content]");
+        const read = (elements: readonly Element[]): readonly (readonly number[])[] => elements.map(t => t.getBoundingClientRect()).map(t => [t.x, t.y, t.width, t.height]);
+        const before = read(contents);
+        layout.toggleMaximized(DockSide.Left);
+        await settleAsync();
+        TestBed.inject(LiveViewService).request(note("note 2"));
+        await settleAsync();
+        const made = DomFixture.one(root, `[data-tab-content="${note("note 2").key}"]`);
+        const maximized = [read(contents), contents.map(t => t.checkVisibility({ visibilityProperty: true })), root.querySelectorAll("nol-window-row nol-tab").length];
+        const madeAt = read([made]);
+        layout.toggleMaximized(DockSide.Left);
+        await settleAsync();
 
-      expect(maximized).toEqual([0, [false, false], before]);
-      expect(pages.map(t => t.isConnected && t.checkVisibility({ visibilityProperty: true }))).toEqual([true, true]);
-      expect(read()).toEqual(before);
-    });
+        expect(contents).toHaveLength(edges.length + 1);
+        expect(maximized).toEqual([before, contents.map(() => false), rowTabs]);
+        expect(contents.map(t => t.isConnected && t.checkVisibility({ visibilityProperty: true }))).toEqual(contents.map(() => true));
+        expect(read(contents)).toEqual(before);
+        expect(madeAt).toEqual(read([DomFixture.one(root, `[data-tab-content="${note("note 3").key}"]`)]));
+        expect(read([made])).toEqual(madeAt);
+      });
 
   it("shows the tabs of both sides of a split page in the row while another view covers them in a maximized panel", async () => {
     const opened = notes(3);

@@ -130,7 +130,7 @@ export class LayoutService {
     source: () => new LayoutGeometrySource(this.width(), this.height(), this.shownLayout(), this.registryState(), this.metrics(), this.iconSides(), this.kept(), this.wantedMiddle(),
       this.turnsState()),
     computation: (source, previous) => new LayoutGeometry(source.width, source.height, source.layout, source.registry, source.metrics ?? LayoutMetrics.none, source.iconSides,
-      new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.closedSides ?? new Set(), source.kept), source.turns)
+      new DockYield(source.wanted ?? source.layout.middleSize ?? Resources.middlePreferredSize, previous?.value.yieldedSides ?? new Set(), source.kept), source.turns)
   });
   public readonly available: Signal<Layout> = computed(() => this.layoutState().withVisibleTabs(this.registryState()));
   public readonly shownTabSets: Signal<TabSets> = computed(() => this.tabSetsState().shownIn(this.available()));
