@@ -2776,6 +2776,38 @@ describe("WindowPartHostService", () => {
     expect([first, waiting, asked, errors]).toEqual([false, [], ["1 12"], []]);
   });
 
+  it("keeps a place recorded for a closed document of the history whose open still waits", async () => {
+    const asked: string[] = [];
+    const contexts: IWindowPartContext[] = [];
+    const part = new WindowPartFixture("notes", log, t => {
+      contexts.push(t);
+      t.registerDocument(new DocumentContribution("notes.note", load));
+      t.onPlaceShown("notes.note", (place, instance) => asked.push(`${instance ?? "-"} ${place}`));
+    });
+    const { host, layout } = start([source("notes", part)], [status("notes")]);
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const note = new DocumentTab("notes.note", "2");
+    const open = (instance: string): void => {
+      contexts[0]?.openDocument("notes.note", instance, `Note ${instance}`);
+      TestBed.tick();
+    };
+    open("1");
+    open("2");
+    layout.close(note);
+    TestBed.tick();
+
+    const release = layout.holdOpens([note]);
+    open("2");
+    contexts[0]?.recordPlace("notes.note", "12", "2");
+    const isHeld = !layout.layout().isOpen(note);
+    release();
+    TestBed.tick();
+    open("3");
+    TestBed.inject(DocumentHistoryService).go(-1);
+
+    expect([isHeld, asked, layout.layout().documents.active, errors]).toEqual([true, ["2 12"], note, []]);
+  });
+
   it("drops the places a part records before its activation fails, so its next activation can't reach them", async () => {
     const heard: string[] = [];
     let activations = 0;

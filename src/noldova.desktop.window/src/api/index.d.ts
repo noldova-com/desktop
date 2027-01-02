@@ -747,8 +747,8 @@ export interface IDocumentPlacesOptions {
    * person goes elsewhere: before Back or Forward, before a place is recorded
    * and right after another tab took the document's place in front, but not
    * while the `show` that brought the person there still works. Back then
-   * returns there. Once the person went elsewhere, the window may ask again
-   * though an earlier `show` still works.
+   * returns there. Once the person jumped or went elsewhere, or the place was
+   * taken out, the window may ask again though that `show` still works.
    *
    * @param instance Which of the document's instances.
    * @returns The place; undefined while the document has none to tell, such
@@ -4665,9 +4665,9 @@ export interface IWindowPartContext {
    * where Back returns to. For a jump to another document, open it and record
    * its place in the same turn. A place near the entry the person is on takes
    * that entry's place, and one of a document that is neither open nor in the
-   * history is ignored. That also holds for a document whose open still waits:
-   * while window parts activate, or while its tab moves between windows. Record
-   * its place then once its content first shows.
+   * history is ignored. When the open itself may wait, as while window parts
+   * activate or the document's tab moves between windows, record the place once
+   * the document shows.
    *
    * @param name The view's or document's name, the module's.
    * @param place The place, a string the module chooses that is not blank,

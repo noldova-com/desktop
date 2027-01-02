@@ -711,6 +711,17 @@ describe("DocumentHistoryService", () => {
         expect([stayed, shown]).toEqual([[true, true], ["plan 50", "plan 90", "plan 50", "plan 90", "plan 50"]]);
       });
 
+      it("stays at a place the person jumps to while it is still being shown, with the entries beside it", async () => {
+        jump(plan, "50");
+        answers[0]?.(false);
+        await settleAsync();
+        const stayed = state();
+        await moveAsync(-1);
+        await moveAsync(1);
+
+        expect([stayed, shown]).toEqual([[true, true], ["plan 50", "plan 5", "plan 50"]]);
+      });
+
       it("keeps a place recorded again after the person went back from it", async () => {
         await moveAsync(-1);
         jump(plan, "50");
@@ -747,6 +758,29 @@ describe("DocumentHistoryService", () => {
 
         expect([layout.layout().documents.active?.key, state(), go(1), go(-1)]).toEqual([plan.key, [false, true], todo.key, todo.key]);
       });
+    });
+
+    it.each([["after", false], ["before", true]])("returns to where the person was when they jump on %s the answer about a place forgotten while it was being shown", async (_, isLate) => {
+      const answers: ((isShown: boolean) => void)[] = [];
+      follow(t => t === "50" ? new Promise<boolean>(resolve => answers.push(resolve)) : true);
+      const refuseAsync = async (): Promise<void> => {
+        answers.forEach(t => t(false));
+        await settleAsync();
+      };
+      scroll(plan, "5");
+      jump(plan, "50");
+      jump(plan, "90");
+      await moveAsync(-1);
+
+      history.forgetPlace(placeIn(plan, "50"));
+      scroll(plan, "200");
+      if (!isLate)
+        await refuseAsync();
+      jump(plan, "300");
+      if (isLate)
+        await refuseAsync();
+
+      expect([where(), await moveAsync(-1), await moveAsync(-1), state()]).toEqual(["plan 300", "plan 200", "plan 5", [false, true]]);
     });
 
     it("asks where the person is once they left and came back while the place is still being shown, and keeps the place when the document can't tell yet", async () => {

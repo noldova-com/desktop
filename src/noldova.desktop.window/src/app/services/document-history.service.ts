@@ -31,7 +31,6 @@ export class DocumentHistoryService {
   private readonly activeDocument: Signal<Tab | null> = computed(() => this.layout.layout().documents.active, { equal: (a, b) => a?.key === b?.key });
   private lastActive: Tab | null = null;
   private visit: number = 0;
-  private arrivingVisit: number | null = null;
   private readonly arrivals: Map<number, DocumentPlace> = new Map<number, DocumentPlace>();
 
   public readonly canGoBack: Signal<boolean> = computed(() => !Object.isNull(this.nearest(-1)));
@@ -57,6 +56,7 @@ export class DocumentHistoryService {
       return;
     if (!hasChanged || !DocumentHistoryService.isOf(place, this.lastActive))
       this.noteOrigin(place);
+    this.withdraw(t => t.equals(place));
     if (!isShown())
       this.record(place);
   }
@@ -115,7 +115,7 @@ export class DocumentHistoryService {
 
   private refresh(tab: Tab | null): void {
     const current = this.entries()[this.index()];
-    if (!DocumentHistoryService.isOf(current, tab) || this.arrivingVisit === this.visit)
+    if (!DocumentHistoryService.isOf(current, tab) || this.arrivals.has(this.visit))
       return;
     const here = this.currentPlaceOf(tab);
     if (Object.isNull(here) || this.isNear(here, current))
@@ -142,7 +142,6 @@ export class DocumentHistoryService {
 
   private record(entry: DocumentTab | DocumentPlace | ViewPlace): void {
     this.visit++;
-    this.withdraw(t => t.equals(entry));
     const current = this.entries()[this.index()];
     if (this.isNear(entry, current)) {
       this.replaceCurrent(entry);
@@ -209,12 +208,9 @@ export class DocumentHistoryService {
   }
 
   private async arriveAsync(place: DocumentPlace, step: number, visit: number): Promise<void> {
-    this.arrivingVisit = visit;
     this.withdraw(t => t.equals(place));
     this.arrivals.set(visit, place);
     const answers = await Promise.all(this.listenersOf(place.document).map(t => this.askAsync(() => t.show(place.place, place.instance))));
-    if (this.arrivingVisit === visit)
-      this.arrivingVisit = null;
     if (!this.arrivals.delete(visit) || !answers.includes(false))
       return;
     this.follow();
