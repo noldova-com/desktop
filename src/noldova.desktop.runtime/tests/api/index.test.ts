@@ -138,6 +138,7 @@ export class RuntimeApiTests {
       "ModuleDatabaseException",
       "ReadNotFinishedException",
       "SaveNotFlushedException",
+      "SavedSetting",
       "ModuleDeactivatedException",
       "ModuleDeclaration",
       "ModuleDeclarationReader",

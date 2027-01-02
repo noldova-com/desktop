@@ -1301,7 +1301,7 @@ export class WindowPartContext implements IWindowPartContext {
   }
 
   private noteLookIcons(look: IDocumentUpdate): void {
-    for (const name of [look.imageGlyph, look.status?.glyph, look.marker?.glyph])
+    for (const name of [look.imageGlyph, look.status?.glyph, look.marker?.glyph, look.button?.glyph])
       this.noteIcon(name ?? null);
   }
 

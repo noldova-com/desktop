@@ -9,16 +9,22 @@
 import type { JsonValue } from "@noldova/context.json";
 import type { SettingChange, SettingScope } from "@noldova/desktop.protocol";
 
+import type { SavedSetting } from "../models/saved-setting.js";
+
 export interface IModuleSettings {
   readonly isDeviceKnown: boolean;
 
   read(name: string, scope?: SettingScope | null, device?: string | null): JsonValue;
+
+  readSaved(name: string): SavedSetting;
 
   write(name: string, value: JsonValue, scope?: SettingScope | null, device?: string | null): void;
 
   reset(name: string, scope?: SettingScope | null, device?: string | null): void;
 
   onChanged(name: string, listener: (change: SettingChange) => void): void;
+
+  onSaved(name: string, listener: () => void): void;
 
   onDeviceKnown(listener: () => void): void;
 

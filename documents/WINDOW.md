@@ -298,6 +298,9 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   The status's description and the marker's tooltip join the tab's accessible name, in that order, after its title.
   It may also have a tooltip of its own, for a short title whose place the person should still see: it shows even while the title fits, on the tab and on its row in the list of all tabs, and a screen reader reads it after the tab's name; it shows in place of a cut title's own tooltip, so it should say the title too; without one, the title is the tooltip, only while it is cut.
   It may be dimmed for a reason, such as "asleep" for a page that gave its memory back: its image, glyph and title are drawn at 60 %, its Close isn't, and the reason joins the tab's accessible name right after its title.
+  It may have a button before its Close, such as a speaker that mutes a page: a press runs a command of the module's for that tab, doesn't select the tab and starts no drag; what the button tells of the tab joins the tab's accessible name.
+  The module gives the command a row in the tab's menu too, by which the keyboard reaches it, and may keep the button's room while there is none, so nothing in the row moves when it comes or goes.
+  A folded panel of tabs, which shows their images alone, shows no button; the tab's accessible name keeps what the button tells.
   A layout that is restored brings no tab back dimmed.
   A working document's tab keeps Close at its end; a view's tab shows the spinner in Close's place.
 - A document may ask for the kit tab's work dot, `showsWorkDot` in its options, so its tabs show a 0.5rem dot before the title in place of the spinner and the waiting hand: pulsing in the ok colour while marked working, and still in the warning colour while marked waiting.

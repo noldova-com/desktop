@@ -153,6 +153,7 @@ export class Resources {
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
+  public static readonly webViewMuteChannel: string = "desktop:webViewMute";
   public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
@@ -868,6 +869,9 @@ export class Resources {
   public static readonly webViewSoundSitesFile: string = "noldova-web-view-sound-sites.json";
   public static readonly webViewSoundSiteLimit: number = 1_000;
   public static readonly webViewSoundLearningTime: number = 7_000;
+  public static readonly webViewSoundPauseTime: number = 2000;
+  public static readonly isPlayingField: string = "isPlaying";
+  public static readonly isMutedField: string = "isMuted";
   public static readonly sitesField: string = "sites";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
@@ -2342,6 +2346,7 @@ export class Resources {
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
     webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
+    webViewMute: Resources.webViewMuteChannel,
     webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,

@@ -23,7 +23,7 @@ export class SwitchingWindows {
 
   private constructor(electron: FakeElectron) {
     this.electron = electron;
-    this.windows = electron.windows.map(t => new SwitchingWindow(t));
+    this.windows = electron.windows.map(t => new SwitchingWindow(t, MainProcessStartFixture.trustedEvent("linux", t.id)));
     for (const window of this.windows)
       this.openPage(window);
   }
@@ -39,7 +39,7 @@ export class SwitchingWindows {
   }
 
   public get steps(): readonly string[] {
-    return [...this.windows.flatMap((t, index) => t.steps.map(u => `${u} ${index}`)), "reload 1"];
+    return [...this.windows.flatMap((t, index) => t.steps.map(u => `${u} ${index}`)), ...this.windows.slice(1).some(t => t.isGone) ? [] : ["reload 1"]];
   }
 
   public takeProblems(): readonly string[] {
@@ -63,11 +63,13 @@ export class SwitchingWindows {
       window.forget();
       void this.invoke(window, "desktop:endSwitchTurn", false);
     }
+    else if (step === "exit")
+      this.exit(window);
     else if (step === "apply")
       this.apply(window);
     else
       this.reload(window);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => process.nextTick(resolve));
     this.check();
   }
 
@@ -76,8 +78,11 @@ export class SwitchingWindows {
       await this.runAsync(step);
     if (this.windows.some(t => t.isBehind || t.isAsking))
       this.problems.push("a window waits at the end");
-    for (const window of this.windows)
+    for (const window of this.windows) {
+      if (window.isGone)
+        this.reload(window);
       window.clear();
+    }
   }
 
   private findEnding(): string | undefined {
@@ -98,13 +103,27 @@ export class SwitchingWindows {
   }
 
   private write(window: SwitchingWindow): void {
+    this.commit(window);
+    window.forget();
+    void this.invoke(window, "desktop:endSwitchTurn", true);
+  }
+
+  private commit(window: SwitchingWindow): void {
     if (this.invoke(window, "desktop:commitSwitch") !== true)
       this.problems.push("a switch can't be written in its own turn");
     for (const open of this.windows)
-      open.isBehind = true;
+      open.isBehind = !open.isGone;
     this.isTurningOff = window.isOff;
+  }
+
+  private exit(window: SwitchingWindow): void {
+    if (window.canWrite)
+      this.commit(window);
     window.forget();
-    void this.invoke(window, "desktop:endSwitchTurn", true);
+    window.isBehind = false;
+    window.isGone = true;
+    window.page = String.empty;
+    window.exit();
   }
 
   private apply(window: SwitchingWindow): void {
@@ -114,6 +133,7 @@ export class SwitchingWindows {
 
   private reload(window: SwitchingWindow): void {
     window.forget();
+    window.isGone = false;
     window.turn = null;
     this.openPage(window);
     window.isBehind = this.windows.some(t => t !== window && t.isBehind);
@@ -138,10 +158,10 @@ export class SwitchingWindows {
   }
 
   private send(window: SwitchingWindow, channel: string, value: unknown): void {
-    this.electron.ipcMain.send(channel, MainProcessStartFixture.trustedEvent("linux", window.id), value);
+    this.electron.ipcMain.send(channel, window.event, value);
   }
 
   private invoke(window: SwitchingWindow, channel: string, ...values: readonly unknown[]): unknown {
-    return this.electron.ipcMain.invoke(channel, MainProcessStartFixture.trustedEvent("linux", window.id), ...values);
+    return this.electron.ipcMain.invoke(channel, window.event, ...values);
   }
 }

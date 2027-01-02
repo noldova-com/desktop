@@ -15,6 +15,7 @@ import { SettingNotWritableException } from "../../exceptions/setting-not-writab
 import { SettingScopeNotOwnedException } from "../../exceptions/setting-scope-not-owned.exception.js";
 import type { IModuleSettings } from "../../interfaces/i-module-settings.js";
 import type { ModuleDeclaration } from "../../models/module-declaration.js";
+import type { SavedSetting } from "../../models/saved-setting.js";
 import { Resources } from "../../resources.js";
 import { SettingWrites } from "./setting-writes.js";
 import type { SettingsService } from "./settings.service.js";
@@ -41,6 +42,10 @@ export class ModuleSettings implements IModuleSettings {
     return this.settings.read(new SettingKey(this.requireReadable(name), scope, device ?? this.settings.device));
   }
 
+  public readSaved(name: string): SavedSetting {
+    return this.settings.readSaved(this.requireReadable(name), this.settings.device);
+  }
+
   public write(name: string, value: JsonValue, scope: SettingScope | null = null, device: string | null = null): void {
     this.writes.follow(name, scope, device, this.settings.write(new SettingValue(new SettingKey(this.requireOwn(name), scope, device), value)));
   }
@@ -57,6 +62,15 @@ export class ModuleSettings implements IModuleSettings {
       if (t.key.name.text === watched.text && (Object.isNull(t.key.device) || t.key.device === this.settings.device))
         listener(t);
     }));
+  }
+
+  public onSaved(name: string, listener: () => void): void {
+    const watched = this.requireReadable(name);
+    if (!this.stopping.aborted)
+      this.registrations.push(this.settings.onSaved(t => {
+        if (t.name.text === watched.text && Object.isNull(t.scope) && (Object.isNull(t.device) || t.device === this.settings.device))
+          listener();
+      }));
   }
 
   public onDeviceKnown(listener: () => void): void {

@@ -108,6 +108,7 @@ export class InputHoldTests {
   @TestMethod
   @TestData("end")
   @TestData("close")
+  @TestData("exit")
   public async takesInputAgainInAllWindowsTogetherOnceTheLastOneAppliedTheTurnByItsNumber(end: string): Promise<void> {
     const { electron, first, second } = await InputHoldTests.startAsync();
     await InputHoldTests.startTurnOffAsync(electron, first, ["notes"]);
@@ -117,6 +118,8 @@ export class InputHoldTests {
 
     if (end === "close")
       first.destroy();
+    else if (end === "exit")
+      first.webContents.goAway("crashed");
     else {
       InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", true);
       InputHoldTests.invoke(electron, first, "desktop:endSwitchTurn", false);

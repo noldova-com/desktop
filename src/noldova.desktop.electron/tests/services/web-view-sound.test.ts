@@ -10,9 +10,11 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 
+import { WebViewMute } from "../../src/services/web-view-mute.js";
 import { WebViewPermissionBook } from "../../src/services/web-view-permission-book.js";
 import { WebViewSoundBook } from "../../src/services/web-view-sound-book.js";
 import { WebViewSoundLearning } from "../../src/services/web-view-sound-learning.js";
+import { WebViewSoundReport } from "../../src/services/web-view-sound-report.js";
 import { WebViewSoundRule } from "../../src/services/web-view-sound-rule.js";
 import { WebViewSound } from "../../src/services/web-view-sound.js";
 import { WebViewUsedHosts } from "../../src/services/web-view-used-hosts.js";
@@ -24,10 +26,21 @@ class SoundHarness {
 
   public readonly permissions: WebViewPermissionBook = new WebViewPermissionBook(null, "browser", () => undefined, () => Promise.resolve());
   public readonly contents: FakeWebViewContents = new FakeWebViewContents(1);
+  public readonly mute: WebViewMute = new WebViewMute();
+  public readonly told: string[] = [];
+  public readonly pauses: (() => void)[] = [];
   public readonly sound: WebViewSound;
 
   public constructor(learning: WebViewSoundLearning | null = null) {
-    this.sound = new WebViewSound(new WebViewUsedHosts(), new WebViewSoundRule(this.permissions, new WebViewSoundBook(null, "browser", () => undefined)), learning);
+    const report = new WebViewSoundReport((isPlaying, isMuted) => this.told.push(`${isPlaying ? "plays" : "rests"} ${isMuted ? "muted" : "heard"}`),
+      (milliseconds, signal) => new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("The pause was cut short.")));
+        this.pauses.push(() => {
+          this.told.push(String(milliseconds));
+          resolve();
+        });
+      }), false);
+    this.sound = new WebViewSound(new WebViewUsedHosts(), this.mute, new WebViewSoundRule(this.permissions, new WebViewSoundBook(null, "browser", () => undefined)), learning, report);
     this.set(SoundHarness.KNOWN, WebViewPermissionSetting.Allow);
   }
 
@@ -51,6 +64,11 @@ class SoundHarness {
     this.sound.noteDocument(this.contents, address);
   }
 
+  public play(isAudible: boolean): void {
+    this.contents.isAudible = isAudible;
+    this.sound.apply();
+  }
+
   public rest(isLoading: boolean): void {
     this.contents.loading = isLoading;
     this.sound.noteRest();
@@ -71,7 +89,7 @@ export class WebViewSoundTests {
 
   @TestMethod
   public startsNoneFreeWithoutARule(): void {
-    Assert.isFalse(new WebViewSound(new WebViewUsedHosts()).decideStart(SoundHarness.KNOWN));
+    Assert.isFalse(new WebViewSound(new WebViewUsedHosts(), new WebViewMute()).decideStart(SoundHarness.KNOWN));
   }
 
   @TestMethod
@@ -87,7 +105,7 @@ export class WebViewSoundTests {
 
   @TestMethod
   public needsNoNewStartWithoutARule(): void {
-    Assert.isFalse(new WebViewSound(new WebViewUsedHosts()).needsNewStart(SoundHarness.KNOWN));
+    Assert.isFalse(new WebViewSound(new WebViewUsedHosts(), new WebViewMute()).needsNewStart(SoundHarness.KNOWN));
   }
 
   @TestMethod
@@ -300,6 +318,120 @@ export class WebViewSoundTests {
 
     harness.start(SoundHarness.OTHER);
 
+    Assert.isFalse(harness.contents.isMuted);
+  }
+
+  @TestMethod
+  public keepsThePersonsMuteThroughEveryPageAndUseAndBringsBackOnlyWhatMayPlay(): void {
+    const harness = new SoundHarness();
+    harness.open(SoundHarness.KNOWN);
+    harness.mute.set(true);
+    const states = [harness.contents.isMuted];
+
+    harness.sound.noteUse(SoundHarness.KNOWN);
+    states.push(harness.contents.isMuted);
+    harness.start(SoundHarness.OTHER);
+    harness.commit(SoundHarness.OTHER);
+    harness.sound.noteUse(SoundHarness.OTHER);
+    states.push(harness.contents.isMuted);
+    const fresh = new FakeWebViewContents(2);
+    harness.sound.noteDocument(fresh, "https://third.example/");
+    states.push(fresh.isMuted);
+    harness.mute.set(false);
+    states.push(fresh.isMuted);
+    harness.sound.noteUse("https://third.example/");
+    states.push(fresh.isMuted);
+
+    Assert.areEqual("true,true,true,true,true,false", states.join(","));
+  }
+
+  @TestMethod
+  public bringsTheSoundBackOnceUnmutedWhileAnotherAllowedLoadWaits(): void {
+    const harness = new SoundHarness();
+    harness.open(SoundHarness.KNOWN);
+    harness.mute.set(true);
+    harness.start("https://known.example/next");
+
+    harness.mute.set(false);
+
+    Assert.isFalse(harness.contents.isMuted);
+  }
+
+  @TestMethod
+  public learnsNoSiteWhileMuted(): void {
+    let waits = 0;
+    const learning = new WebViewSoundLearning(() => undefined, () => {
+      waits += 1;
+      return new Promise(() => undefined);
+    }, () => 0);
+    const harness = new SoundHarness(learning);
+    harness.mute.set(true);
+    harness.open(SoundHarness.KNOWN);
+    learning.start(SoundHarness.KNOWN);
+
+    harness.play(true);
+    Assert.areEqual(0, waits);
+    harness.mute.set(false);
+
+    Assert.areEqual(1, waits);
+  }
+
+  @TestMethod
+  public async tellsOfSoundAndOfItsEndOnlyOnceAPauseLasted(): Promise<void> {
+    const harness = new SoundHarness();
+    harness.open(SoundHarness.KNOWN);
+    harness.play(true);
+    harness.play(false);
+    harness.play(false);
+    harness.play(true);
+    for (const end of harness.pauses.splice(0))
+      end();
+    await Promise.resolve();
+    Assert.areEqual("plays heard,2000", harness.told.splice(0).join(","));
+
+    harness.play(false);
+    harness.mute.set(true);
+    for (const end of harness.pauses.splice(0))
+      end();
+    await Promise.resolve();
+
+    Assert.areEqual("plays muted,2000,rests muted", harness.told.join(","));
+  }
+
+  @TestMethod
+  public tellsOfNoSoundTheHostSilences(): void {
+    const harness = new SoundHarness();
+    harness.open(SoundHarness.OTHER);
+
+    harness.play(true);
+    harness.mute.set(true);
+    harness.mute.set(true);
+    harness.sound.noteUse(SoundHarness.OTHER);
+
+    Assert.areEqual("rests muted,plays muted", harness.told.join(","));
+  }
+
+  @TestMethod
+  public async tellsOfTheEndOfAPageThatIsGoneAndOfNothingAfterItsOwnEnd(): Promise<void> {
+    const harness = new SoundHarness();
+    harness.open(SoundHarness.KNOWN);
+    harness.play(true);
+    harness.sound.noteGone();
+    for (const end of harness.pauses.splice(0))
+      end();
+    await Promise.resolve();
+    Assert.areEqual("plays heard,2000,rests heard", harness.told.splice(0).join(","));
+
+    harness.play(true);
+    harness.play(false);
+    harness.told.splice(0);
+    harness.sound.end();
+    harness.mute.set(true);
+    for (const end of harness.pauses.splice(0))
+      end();
+    await Promise.resolve();
+
+    Assert.areEqual("2000", harness.told.join(","));
     Assert.isFalse(harness.contents.isMuted);
   }
 }

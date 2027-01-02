@@ -152,6 +152,10 @@ export class WebViewHandle implements IOwnedWebView {
     return this.host.answerAppLinkAsync(this, question, isOpened);
   }
 
+  public setMutedAsync(isMuted: boolean): Promise<boolean> {
+    return this.host.setMutedAsync(this, isMuted);
+  }
+
   public openUntrustedAsync(question: string): Promise<boolean> {
     return this.host.openUntrustedAsync(this, question);
   }

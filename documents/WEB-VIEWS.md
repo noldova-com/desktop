@@ -16,7 +16,7 @@ The window part reaches its views through `context.webViews`.
 
 | Call | Does |
 |---|---|
-| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, keepsClosedHistory, startAddress, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `keepsClosedHistory`, `false` when left out, keeps the view's [history once it closed](#a-closed-views-history), for a later view. `startAddress`, optional, is the address the module loads in the view first, which decides whether its site may [start its sound by itself](#sound-that-starts-by-itself); it loads nothing. `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
+| `openAsync(pane, profileKey, { name, downloads, downloadsWait, downloadsNeedPermit, sessionKey, startsFresh, keepsFormText, historyOf, keepsClosedHistory, startAddress, startsMuted, developerTools })` | Opens a view for the pane on the module's profile with that key, and returns its handle; a pane holds up to 32 views, such as a browser's tabs. `name`, optional, is what the view's [refused pages](#a-frames-refused-navigation) call it, and `downloads`, optional, what the host does with the files its page [downloads](#downloads), with `downloadsWait` and `downloadsNeedPermit` for [who else decides](#who-decides-on-a-download). `sessionKey`, optional too, keeps the view's [session](#a-kept-session) for the next start, and `startsFresh`, `false` when left out, drops the one kept before. `historyOf`, optional, opens the view with [a copy of another view's history](#a-copy-of-another-views-history), and `keepsFormText`, optional, lets such a copy of this view have its form text. `keepsClosedHistory`, `false` when left out, keeps the view's [history once it closed](#a-closed-views-history), for a later view. `startAddress`, optional, is the address the module loads in the view first, which decides whether its site may [start its sound by itself](#sound-that-starts-by-itself); it loads nothing. `startsMuted`, `false` when left out, opens the view [muted](#the-persons-mute). `developerTools`, `false` when left out, lets the person open [developer tools](#developer-tools) on the view's page. |
 | `onDownload(listener)` | Reports each change of a [download](#downloads) the module's views in this window started, also once its view closed, and returns a release. |
 | `downloadsAsync()` | Lists those downloads, the ended ones too, in the order they started. |
 | `allowDownloadAsync(id)`, `pauseDownloadAsync(id)`, `resumeDownloadAsync(id)`, `cancelDownloadAsync(id)`, `openDownloadAsync(id)`, `showDownloadAsync(id)`, `removeDownloadAsync(id)` | Let one that waits start, pause, resume, cancel, open or show one in its folder, or take an ended one out of the list; return whether the host did it. |
@@ -714,6 +714,7 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
 | `AppLinkRequested` | A link the person pressed would open another app, as [Links that open an app](#links-that-open-an-app) says: the question's `id`, the page's `origin`, the link's `scheme` and the `app`'s name; only the window part gets it. |
 | `AppLinkSettled` | The `id` of such a question that ended without the person's answer; only the window part gets it. |
+| `SoundChanged` | The page started or stopped playing sound, or the module [muted](#the-persons-mute) the view: `isPlaying` and `isMuted`; only the window part gets it. |
 | `PermissionUsed` | A page got what the person allowed earlier, without a question: the page's `origin` and the `permissions` it got; only the window part gets it. |
 | `DevicesEnded` | The camera or the microphone of the view's page ended, since the person [took one of them back](#taking-a-camera-or-a-microphone-back): the page's `origin` and the `permissions` it had; only the window part gets it. |
 | `FilesGiven` | A page got the files or the folder the person chose or dropped on it: only the page's `origin`, never which files or how many; only the window part gets it. |
@@ -1551,6 +1552,22 @@ Without it, [the host's default](#the-hosts-defaults) holds for every site.
   - a page in a view that was asked for another address first, such as a video site reached from a search page, or that opened with a kept session of another site;
   - a page of a tab that opened behind another one;
   - a pop-up.
+
+### The person's mute
+
+A module lets the person mute a view, such as with a speaker on its tab, and shows which view plays.
+
+- The window part gets a `SoundChanged` event when the page starts or stops playing sound.
+  `isPlaying` stays true through a pause shorter than two seconds, and is false for sound that the host silences by its own rules, since nobody hears it.
+- `handle.setMutedAsync(isMuted)` mutes the view or lets it be heard again.
+  When the mute changes, the window part gets a `SoundChanged` event with `isMuted`; a call that changes nothing sends none.
+  While the view is muted, `isPlaying` still tells whether its page plays.
+- The mute belongs to the view, not to its page: it holds through a reload, another site and a new engine page, and neither a press in the page nor the host's own rules take it back.
+  Letting the view be heard again brings back only what those rules let play.
+- It silences the view's pop-ups too, those opened later as well, and ends for all of them together.
+- Sound in a muted view teaches the host no site.
+- The host forgets the mute with the view.
+  For a tab that sleeps, wakes or moves to another window, the module opens the next view with `startsMuted`.
 
 ## Asking the person for a page
 

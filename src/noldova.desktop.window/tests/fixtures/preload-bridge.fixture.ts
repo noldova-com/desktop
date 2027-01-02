@@ -801,8 +801,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public openWebView(moduleId: string, pane: JsonObject, profileKey: string, name: string | null, downloads: JsonObject, history: JsonObject,
     allowInspect: boolean): Promise<unknown> {
-    const { startAddress, ...rules } = history;
-    const choice = `${downloads["choice"] === "Refuse" ? String.empty : ` downloads ${Object.values(downloads).join(" ")}`}${Object.values(history).some(t => t !== null && t !== false) ? ` history ${Object.values(rules).join(" ")}${Object.isNullOrUndefined(startAddress) ? String.empty : ` starting at ${String(startAddress)}`}` : String.empty}`;
+    const { startAddress, startsMuted, ...rules } = history;
+    const choice = `${downloads["choice"] === "Refuse" ? String.empty : ` downloads ${Object.values(downloads).join(" ")}`}${Object.values(history).some(t => t !== null && t !== false) ? ` history ${Object.values(rules).join(" ")}${Object.isNullOrUndefined(startAddress) ? String.empty : ` starting at ${String(startAddress)}`}${startsMuted === true ? " muted" : String.empty}` : String.empty}`;
     this.webViewCalls.push(`open ${moduleId} ${JSON.stringify(pane)} ${profileKey}${Object.isNull(name) ? String.empty : ` as ${name}`}${choice}${allowInspect ? " with developer tools" : String.empty}`);
     if (!this.isWebViewOpened)
       return Promise.resolve(null);
@@ -853,6 +853,11 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public answerWebViewAppLink(moduleId: string, view: string, question: string, isOpened: boolean): Promise<boolean> {
     this.webViewCalls.push(`app-link ${moduleId} ${view} ${question} ${isOpened}`);
+    return Promise.resolve(true);
+  }
+
+  public muteWebView(moduleId: string, view: string, isMuted: boolean): Promise<boolean> {
+    this.webViewCalls.push(`mute ${moduleId} ${view} ${isMuted}`);
     return Promise.resolve(true);
   }
 

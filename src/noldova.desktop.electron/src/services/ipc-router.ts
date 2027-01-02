@@ -183,6 +183,7 @@ export class IpcRouter {
     ipc.handle(Resources.webViewPermissionSetChannel, (event, module, profileKey, choice) => this.onWebView(event, false, () => views.setPermissionAsync(module, profileKey, choice)));
     ipc.handle(Resources.webViewAppLinkAnswerChannel, (event, module, view, question, isOpened) =>
       this.onWebView(event, false, t => views.answerAppLinkAsync(t, module, view, question, isOpened)));
+    ipc.handle(Resources.webViewMuteChannel, (event, module, view, isMuted) => this.onWebView(event, false, t => views.mute(t, module, view, isMuted)));
     ipc.handle(Resources.webViewUntrustedOpenChannel, (event, module, view, question) => this.onWebView(event, false, t => views.openUntrusted(t, module, view, question)));
     ipc.handle(Resources.webViewPermissionsClearChannel, (event, module, profileKey, origin) =>
       this.onWebView(event, false, () => views.clearPermissionsAsync(module, profileKey, origin)));

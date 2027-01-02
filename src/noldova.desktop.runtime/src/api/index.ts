@@ -279,6 +279,7 @@ export { RuntimeCommand } from "../models/runtime-command.js";
 export { RuntimeDiscovery } from "../models/runtime-discovery.js";
 export { RuntimeOptions } from "../models/runtime-options.js";
 export { RunningProgram } from "../models/running-program.js";
+export { SavedSetting } from "../models/saved-setting.js";
 export { SecretInput } from "../models/secret-input.js";
 export { ServerSettings } from "../models/server-settings.js";
 export { ShellChange } from "../models/shell-change.js";
