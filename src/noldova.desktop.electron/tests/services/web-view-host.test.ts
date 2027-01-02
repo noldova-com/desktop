@@ -6054,18 +6054,43 @@ export class WebViewHostTests {
   @TestMethod
   @TestData(0, 1)
   @TestData(1, 0)
-  public async hearsFromTheViewsOwnWindowAloneThatItsTabIsSelected(otherWindow: number, renewals: number): Promise<void> {
-    await WebViewHostTests.runWithProfilesAsync(async fake => {
-      const [electron] = await WebViewHostTests.startAsync({ browser: WebViewDeclaration.fromJson({ permissions: ["Autoplay"] }) }, "linux", fake);
+  public async hearsFromTheViewsOwnWindowAloneThatItsTabIsSelected(sender: number, renewals: number): Promise<void> {
+    await WebViewHostTests.runWithProfilesAsync(async electron => {
+      const connection = new FakeRuntimeConnection();
+      const launcher = new FakeRuntimeLauncher(connection);
+      const process = new FakeMainProcessEnvironment("linux");
+      process.webViews = new Map([["browser", WebViewDeclaration.fromJson({ permissions: ["Autoplay"] })]]);
+      await MainProcessStartFixture.startReadyAsync("linux", launcher, electron, new FakeDeviceIdentity(), process, undefined, undefined, null, true);
       const window = MainProcessStartFixture.firstWindow(electron);
       const trusted = MainProcessStartFixture.trustedEvent("linux", window.id);
+      electron.ipcMain.invoke("desktop:windowAction", trusted, "NewWindow");
+      await Condition.waitAsync(() => electron.windows.length === 2);
+      const selecting = electron.windows[sender];
+      Assert.isDefined(selecting);
       await electron.ipcMain.invoke("desktop:webViewPermissionSet", trusted, "browser", "workspace-1", { origin: "https://example.com", permission: "Autoplay", setting: "Allow" });
       await WebViewHostTests.openAsync(electron);
+      await this.commandAsync(launcher, connection, WebViewAction.SetAllowedOrigins, "1", WebViewHostTests.ALLOWED);
+      const countRenewals = (): number => window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("Renew")).length;
 
-      electron.ipcMain.send("desktop:webViewSelected", MainProcessStartFixture.trustedEvent("linux", window.id + otherWindow), "browser", "1", true);
-      void electron.ipcMain.invoke("desktop:webViewNavigate", trusted, "browser", "1", "https://example.com/", false, true, false, false, undefined, undefined, true);
+      electron.ipcMain.send("desktop:webViewSelected", MainProcessStartFixture.trustedEvent("linux", selecting.id), "browser", "1", true);
+      const navigated = Promise.resolve(electron.ipcMain.invoke("desktop:webViewNavigate", trusted, "browser", "1", "https://example.com/", false, true, false, false, undefined, undefined, true));
+      try {
+        if (countRenewals() > 0) {
+          const next = electron.webViews.createGuest(window.webContents.id, WebViewHostTests.PARTITION);
+          electron.webViews.claim(window.webContents.id, WebViewHostTests.PARTITION, "1");
+          electron.webViews.startsSound(window.webContents.id, WebViewHostTests.PARTITION, "1");
+          electron.webViews.attached(window.webContents.id, next.contents);
+          await WebViewHostTests.attachAsync(electron, "1", next.contents.id);
+        }
+        await navigated;
 
-      Assert.areEqual(renewals, window.webContents.sent.filter(t => t[0] === "desktop:webViewInput" && JSON.stringify(t[1]).includes("Renew")).length);
+        Assert.areEqual(renewals, countRenewals());
+        Assert.areEqual("load https://example.com/", SoundHostHarness.loadsOf(WebViewHostTests.view(electron, renewals)));
+      }
+      finally {
+        electron.ipcMain.send("desktop:webViewClose", trusted, "browser", "1");
+        await navigated;
+      }
     });
   }
 
