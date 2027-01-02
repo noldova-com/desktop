@@ -1970,7 +1970,7 @@ The person scrolls, zooms, searches, selects and copies in it.
 - The viewer is an extension inside the engine, and the origin check refuses every extension address, so the host lets this one in by a rule of its own.
   Its one page loads once for each PDF the engine got, as `application/pdf`, only in a frame right below that PDF's, and never by a redirect.
   A navigation that a page starts to that address is refused before it, from inside a PDF's frame too, and so is a request for it.
-  The viewer's own files, and the engine's `chrome://resources/` files it uses, load only for the viewer's frame.
+  The viewer's own files, and the engine's `chrome://resources/` files it uses, load only for the viewer's frame, from the moment the host let the viewer's page into it.
 - A module and its agent read nothing of a PDF from the viewer: neither the page's text nor its accessibility tree holds any of it.
   `document.contentType` of the page is `application/pdf`, so a module can say what the page is.
 - A view an agent controls gets no viewer, and its PDF stays empty until the page is loaded again after the agent let go.

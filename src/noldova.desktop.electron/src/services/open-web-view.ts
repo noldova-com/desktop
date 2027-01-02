@@ -1586,7 +1586,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (this.pdfViewer.takesRequest(request, isRedirect)) {
       if (Object.isNullOrUndefined(request.frame?.parent?.parent))
         this.notePdf();
-      return { cancel: !await this.admitsPdfAsync(request) };
+      const isAdmitted = await this.admitsPdfAsync(request);
+      if (isAdmitted)
+        this.pdfViewer.noteAdmitted(request);
+      return { cancel: !isAdmitted };
     }
     this.frameLoads.noteRequest(request);
     const isPage = request.resourceType === Resources.mainFrameResource;

@@ -132,8 +132,10 @@ export class WebViewPopUp {
   }
 
   public async judgeRequestAsync(request: IWebViewRequest): Promise<IWebViewRequestAnswer> {
-    if (this.pdfViewer.takesRequest(request, this.redirects.has(request.id)))
+    if (this.pdfViewer.takesRequest(request, this.redirects.has(request.id))) {
+      this.pdfViewer.noteAdmitted(request);
       return { cancel: this.isClosed };
+    }
     const contents = this.window.contents;
     const isPage = request.resourceType === Resources.mainFrameResource;
     const policy = this.readPolicy();

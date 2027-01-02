@@ -5252,6 +5252,8 @@ export class OpenWebViewTests {
     const asked = OpenWebViewTests.allowsAsync(open, viewer).then(t => answers.push(t));
     await OpenWebViewTests.drainAsync();
     const early = answers.length;
+    const file: IWebViewRequest = { ...viewer, id: 3, url: viewer.url.replace("index.html", "main.js"), resourceType: "script" };
+    const isFileHeld = !await OpenWebViewTests.allowsAsync(open, file);
 
     switch (next) {
       case "shown":
@@ -5278,6 +5280,8 @@ export class OpenWebViewTests {
 
     Assert.areEqual(0, early);
     Assert.areEqual(expected, answers[0] ?? null);
+    Assert.isTrue(isFileHeld);
+    Assert.areEqual(expected === true, await OpenWebViewTests.allowsAsync(open, file));
     open.close();
     await asked;
   }
