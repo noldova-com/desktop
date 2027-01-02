@@ -152,8 +152,8 @@ export class IpcRouter {
     ipc.handle(Resources.webViewOpenChannel, (event, module, pane, profileKey, name, downloads, history, allowInspect) =>
       this.onWebView(event, null, t => views.openAsync(t, module, pane, profileKey, name, downloads, history, allowInspect)));
     ipc.handle(Resources.webViewAttachChannel, (event, module, view, contentsId) => this.onWebView(event, null, t => views.attachAsync(t, module, view, contentsId)));
-    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form) =>
-      this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form)));
+    ipc.handle(Resources.webViewNavigateChannel, (event, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped) =>
+      this.onWebView(event, null, t => views.navigateAsync(t, module, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped)));
     ipc.handle(Resources.chooseBrowserFileChannel, (event, module, view) =>
       this.findTrusted(event)?.window.isFocused() === true ? views.chooseBrowserFileAsync(event.sender.id, module, view, () => this.owners.fileDialogs.explainRefusedPageAsync(event.sender.id)) : null);
     ipc.handle(Resources.webViewActChannel, (event, module, view, action) => this.onWebView(event, null, t => views.actAsync(t, module, view, action)));
@@ -209,6 +209,7 @@ export class IpcRouter {
     ipc.on(Resources.webViewDismissalChannel, (event, module, view, watch) => this.onWebView(event, false, t => views.watchDismissal(t, module, view, watch)));
     ipc.on(Resources.webViewLinkChannel, (event, module, view, isWatched) => this.onWebView(event, false, t => views.watchLink(t, module, view, isWatched)));
     ipc.on(Resources.webViewShownChannel, (event, module, view, isShown) => this.onWebView(event, false, t => views.setShown(t, module, view, isShown)));
+    ipc.on(Resources.webViewSelectedChannel, (event, module, view, isSelected) => this.onWebView(event, false, t => views.setSelected(t, module, view, isSelected)));
     ipc.on(Resources.webViewShortcutsChannel, (event, keys) => this.onWebView(event, false, t => views.setShortcuts(t, keys)));
     ipc.on(Resources.webViewShortcutAnswerChannel, (event, press, hasRun) => this.onWebView(event, false, t => views.answerShortcut(t, press, hasRun)));
   }

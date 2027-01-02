@@ -1384,6 +1384,16 @@ export interface IWebViewNavigateOptions {
    * without them.
    */
   readonly form?: string;
+
+  /**
+   * Whether the person typed this address into the module's address field, or chose it among the field's suggestions, together
+   * with {@link IWebViewNavigateOptions.countsAsPress}. An empty view in the selected tab, which its module hides until there is a
+   * page, then starts anew for a site whose sound may start by itself. It counts for nothing in another tab, with
+   * {@link IWebViewNavigateOptions.keepsAsking}, {@link IWebViewNavigateOptions.pageOrigin} or
+   * {@link IWebViewNavigateOptions.isOpening}, or while an agent controls the view or asks to. Never set it for a link or a
+   * restored address; `false` by default.
+   */
+  readonly isTyped?: boolean;
 }
 
 /**

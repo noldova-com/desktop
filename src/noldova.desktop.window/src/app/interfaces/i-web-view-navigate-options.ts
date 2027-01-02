@@ -13,4 +13,5 @@ export interface IWebViewNavigateOptions {
   readonly opensLocal?: boolean;
   readonly pageOrigin?: string | null;
   readonly form?: string;
+  readonly isTyped?: boolean;
 }

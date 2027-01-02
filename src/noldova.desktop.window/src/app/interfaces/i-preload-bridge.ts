@@ -129,7 +129,7 @@ export interface IPreloadBridge {
   openUntrustedWebView(moduleId: string, view: string, question: string): Promise<boolean>;
   attachWebView(moduleId: string, view: string, contentsId: number): Promise<unknown>;
   navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
-    pageOrigin?: string | null, form?: string): Promise<unknown>;
+    pageOrigin?: string | null, form?: string, isTyped?: boolean): Promise<unknown>;
   actOnWebView(moduleId: string, view: string, action: string): Promise<unknown>;
   actOnWebViewMenu(moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean>;
   leaveWebViewMenu(moduleId: string, view: string, number: number): Promise<boolean>;
@@ -166,6 +166,7 @@ export interface IPreloadBridge {
   watchWebViewDismissal(moduleId: string, view: string, watch: number | null): void;
   watchWebViewLink(moduleId: string, view: string, isWatched: boolean): void;
   setWebViewShown(moduleId: string, view: string, isShown: boolean): void;
+  setWebViewSelected(moduleId: string, view: string, isSelected: boolean): void;
   logModule(moduleId: string, message: string): void;
   logError(moduleId: string | null, text: string): void;
   writeStartupPhase(phase: string, at: number): void;

@@ -895,6 +895,19 @@ describe("WebViewService", () => {
     expect(bridge.webViewCalls.filter(t => t.startsWith("sleep"))).toEqual(["sleep notes 1 false", "sleep notes 1 false"]);
   });
 
+  it("tells the main process whether a view's tab is the selected one, also while its module hides the view", async () => {
+    await openAsync();
+    TestBed.tick();
+    const opened = [...bridge.webViewsSelected];
+
+    liveViews.hide(plan, slot);
+    TestBed.tick();
+    liveViews.show(plan, slot, false);
+    TestBed.tick();
+
+    expect([opened, bridge.webViewsSelected, bridge.webViewsShown]).toEqual([["notes 1 true"], ["notes 1 true", "notes 1 false", "notes 1 true"], []]);
+  });
+
   it("tells the main process each time a view starts or stops showing, once", async () => {
     const handle = await openAsync();
     handle.mount(host);

@@ -165,12 +165,21 @@ class SoundHostHarness extends SessionHostHarness {
     return { view, ...await this.attachSoundAsync(view) };
   }
 
-  public async openEmptyAsync(isShown: boolean = true): Promise<string> {
+  public async openEmptyAsync(isShown: boolean = true, isSelected: boolean = isShown): Promise<string> {
     const opened = await this.host.openAsync(1, "browser", { name: "browser.pane" }, "workspace-1", null, undefined, new WebViewHistoryRules().toJson());
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com", "https://example.net"]));
     this.host.setShown(1, "browser", view, isShown);
+    this.host.setSelected(1, "browser", view, isSelected);
     return view;
+  }
+
+  public navigateTypedAsync(view: string, url: string, keepsAsking: boolean = false, pageOrigin: string | null | undefined = undefined): Promise<JsonObject | null> {
+    return this.host.navigateAsync(1, "browser", view, url, false, true, keepsAsking, false, pageOrigin, undefined, true);
+  }
+
+  public controlAsync(view: string, isControlled: boolean): Promise<WebViewAnswered> {
+    return this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetControlled, view, isControlled));
   }
 
   public async attachSoundAsync(view: string): Promise<{ readonly guest: FakeWebView; readonly startsSound: boolean }> {
@@ -336,13 +345,13 @@ export class WebViewHostTests {
   }
 
   @TestMethod
-  public async startsAHiddenEmptyViewAnewForAnAddressThePersonAskedFor(): Promise<void> {
+  public async startsAHiddenEmptyViewOfTheSelectedTabAnewForATypedAddress(): Promise<void> {
     await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
       await harness.chooseSoundAsync("https://example.com", "Allow");
-      const view = await harness.openEmptyAsync(false);
+      const view = await harness.openEmptyAsync(false, true);
       const empty = await harness.attachSoundAsync(view);
 
-      const typed = harness.host.navigateAsync(1, "browser", view, "https://example.com/watch", false, true);
+      const typed = harness.navigateTypedAsync(view, "https://example.com/watch");
       empty.guest.contents.endPage();
       const fresh = await harness.attachSoundAsync(view);
 
@@ -350,6 +359,98 @@ export class WebViewHostTests {
       Assert.areEqual(`${view} Renew`, harness.inputs.join(","));
       Assert.areEqual("false,true", [empty.startsSound, fresh.startsSound].join(","));
       Assert.areEqual("|load https://example.com/watch", [empty, fresh].map(t => SoundHostHarness.loadsOf(t.guest)).join("|"));
+    });
+  }
+
+  @TestMethod
+  @TestData("a link opened behind")
+  @TestData("a chosen address in the selected tab")
+  @TestData("a typed address in a tab behind")
+  @TestData("a typed address that keeps asking")
+  @TestData("an address a page chose")
+  @TestData("a typed address in a view an agent controls")
+  @TestData("a typed address while an agent's control is undecided")
+  public async keepsThePageOfAHiddenEmptyViewFor(way: string): Promise<void> {
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      await harness.chooseSoundAsync("https://example.com", "Allow");
+      const view = await harness.openEmptyAsync(false, way !== "a link opened behind" && way !== "a typed address in a tab behind");
+      const { guest } = await harness.attachSoundAsync(view);
+      const url = "https://example.com/watch";
+      const controls = way === "a typed address in a view an agent controls" ? [await harness.controlAsync(view, true)]
+        : way === "a typed address while an agent's control is undecided" ? [harness.controlAsync(view, false), harness.controlAsync(view, true)] : [];
+
+      const answer = way === "a link opened behind" ? harness.host.navigateAsync(1, "browser", view, url, false, true, false, false, "https://example.net")
+        : way === "a chosen address in the selected tab" ? harness.host.navigateAsync(1, "browser", view, url, false, true)
+          : harness.navigateTypedAsync(view, url, way === "a typed address that keeps asking", way === "an address a page chose" ? null : undefined);
+
+      Assert.isNotNull(await answer);
+      await Promise.all(controls);
+      Assert.areEqual(String.empty, harness.inputs.join(","));
+      Assert.areEqual(1, guest.contents.calls.filter(t => t.startsWith("load ")).length);
+    });
+  }
+
+  @TestMethod
+  @TestData("another address", false)
+  @TestData("another address", true)
+  @TestData("another typed address", false)
+  @TestData("another tab", false)
+  @TestData("another tab", true)
+  @TestData("an agent", false)
+  @TestData("an agent", true)
+  @TestData("the shown view", true)
+  public async bindsAHiddenViewsSoundToTheTypedAddressThatLoads(change: string, isStarting: boolean): Promise<void> {
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      for (const origin of ["https://example.com", "https://example.net"])
+        await harness.chooseSoundAsync(origin, "Allow");
+      const view = await harness.openEmptyAsync(false, true);
+      await harness.attachSoundAsync(view);
+      const answers: Promise<unknown>[] = [harness.navigateTypedAsync(view, "https://example.com/watch")];
+      const changeIt = (): void => {
+        if (change === "another address" || change === "the shown view")
+          answers.push(harness.host.navigateAsync(1, "browser", view, "https://example.net/next"));
+        else if (change === "another typed address")
+          answers.push(harness.navigateTypedAsync(view, "https://example.net/next"));
+        else if (change === "another tab")
+          harness.host.setSelected(1, "browser", view, false);
+        else
+          answers.push(harness.controlAsync(view, true));
+        if (change === "the shown view")
+          harness.host.setShown(1, "browser", view, true);
+      };
+
+      if (!isStarting)
+        changeIt();
+      const typed = harness.startAttach(view);
+      if (isStarting)
+        changeIt();
+      const isRenewed = change === "another address" || isStarting && change !== "the shown view";
+      if (isRenewed)
+        await Condition.waitAsync(() => harness.inputs.length === 2);
+      const last = isRenewed ? harness.startAttach(view) : typed;
+      await Promise.all([typed.attached, last.attached, ...answers]);
+      const isNext = change.startsWith("another address") || change === "another typed address" || change === "the shown view";
+      const url = isNext ? "https://example.net/next" : "https://example.com/watch";
+      last.guest.contents.show(url);
+
+      const isHeard = change === "another typed address" || change === "the shown view";
+      Assert.areEqual(isRenewed ? 2 : 1, harness.inputs.length);
+      Assert.areEqual(isStarting || change === "another address" || isHeard, typed.startsSound);
+      Assert.areEqual(isHeard, last.startsSound);
+      Assert.areEqual(!isHeard, last.guest.contents.isMuted);
+      Assert.areEqual(`load ${url}`, SoundHostHarness.loadsOf(last.guest));
+      Assert.areEqual(isRenewed ? String.empty : `load ${url}`, SoundHostHarness.loadsOf(typed.guest));
+    });
+  }
+
+  @TestMethod
+  public async hearsFromTheViewsOwnWindowThatItsTabIsSelected(): Promise<void> {
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      const view = await harness.openEmptyAsync();
+
+      const answers = [[1, "browser", "true"], [1, "notes", true], [2, "browser", true], [1, "browser", true]] as const;
+
+      Assert.areEqual("false,false,false,true", answers.map(([window, module, isSelected]) => harness.host.setSelected(window, module, view, isSelected)).join(","));
     });
   }
 

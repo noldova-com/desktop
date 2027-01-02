@@ -190,6 +190,7 @@ describe("PreloadBridgeService", () => {
     watchWebViewDismissal: (): void => undefined,
     watchWebViewLink: (): void => undefined,
     setWebViewShown: (): void => undefined,
+    setWebViewSelected: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
     writeStartupPhase: (): void => undefined
@@ -344,6 +345,7 @@ describe("PreloadBridgeService", () => {
     ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
     ["no watchWebViewLink", { ...complete, watchWebViewLink: null }],
     ["no setWebViewShown", { ...complete, setWebViewShown: null }],
+    ["no setWebViewSelected", { ...complete, setWebViewSelected: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
