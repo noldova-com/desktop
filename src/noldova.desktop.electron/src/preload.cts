@@ -227,8 +227,8 @@ class Preload {
         this.askAsync("webViewSignInAnswer", moduleId, view, question, name, password),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
       navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean,
-        opensLocal?: boolean, pageOrigin?: string | null, form?: string): Promise<unknown> =>
-        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form),
+        opensLocal?: boolean, pageOrigin?: string | null, form?: string, isTyped?: boolean): Promise<unknown> =>
+        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),
@@ -272,6 +272,7 @@ class Preload {
       watchWebViewDismissal: (moduleId: string, view: string, watch: unknown): void => this.send("webViewDismissal", moduleId, view, watch),
       watchWebViewLink: (moduleId: string, view: string, isWatched: unknown): void => this.send("webViewLink", moduleId, view, isWatched),
       setWebViewShown: (moduleId: string, view: string, isShown: unknown): void => this.send("webViewShown", moduleId, view, isShown),
+      setWebViewSelected: (moduleId: string, view: string, isSelected: unknown): void => this.send("webViewSelected", moduleId, view, isSelected),
       logModule: (moduleId: string, message: string): void => this.send("moduleLog", moduleId, message),
       logError: (moduleId: string | null, text: string): void => this.send("windowError", moduleId, text),
       writeStartupPhase: (phase: string, at: number): void => this.send("startupPhase", phase, at)

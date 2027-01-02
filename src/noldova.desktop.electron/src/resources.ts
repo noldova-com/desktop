@@ -141,6 +141,7 @@ export class Resources {
   public static readonly webViewDismissalChannel: string = "desktop:webViewDismissal";
   public static readonly webViewLinkChannel: string = "desktop:webViewLink";
   public static readonly webViewShownChannel: string = "desktop:webViewShown";
+  public static readonly webViewSelectedChannel: string = "desktop:webViewSelected";
   public static readonly webViewBoxChannel: string = "desktop:webViewBox";
   public static readonly webViewZoomChannel: string = "desktop:webViewZoom";
   public static readonly webViewDownloadsChannel: string = "desktop:webViewDownloads";
@@ -2365,6 +2366,7 @@ export class Resources {
     webViewDismissal: Resources.webViewDismissalChannel,
     webViewLink: Resources.webViewLinkChannel,
     webViewShown: Resources.webViewShownChannel,
+    webViewSelected: Resources.webViewSelectedChannel,
     webViewDownloadAct: Resources.webViewDownloadActChannel,
     webViewDownloads: Resources.webViewDownloadsChannel,
     webViewDownloadsSet: Resources.webViewDownloadsSetChannel,

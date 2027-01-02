@@ -224,6 +224,7 @@ export class WebViewService {
     handle.guest.addEventListener(Resources.mouseDownEvent, event => this.press(handle, event));
     this.handles.set(handle.id, handle);
     this.paneKeys.add(handle.id, handle.moduleId, opened.keys);
+    this.select(handle);
     this.applyVisibility(handle);
     this.applyPointerEvents(handle);
     if (!this.layout.layout().isOpen(tab)) {
@@ -308,8 +309,8 @@ export class WebViewService {
   }
 
   public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
-    pageOrigin?: string | null, form?: string): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form));
+    pageOrigin?: string | null, form?: string, isTyped: boolean = false): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped));
   }
 
   public async chooseBrowserFileAsync(handle: WebViewHandle): Promise<IBrowserFile | null> {
@@ -981,6 +982,7 @@ export class WebViewService {
   private follow(layout: Layout, shownTabs: ReadonlySet<string>): void {
     this.shownTabs = shownTabs;
     for (const handle of [...this.handles.values()]) {
+      this.select(handle);
       const isOpen = layout.isOpen(handle.tab);
       const isLeaving = handle.hasClosedTab || !isOpen;
       handle.hasClosedTab = isLeaving;
@@ -1054,6 +1056,14 @@ export class WebViewService {
     for (const other of this.othersOfPane(handle))
       this.apply(other);
     this.apply(handle);
+  }
+
+  private select(handle: WebViewHandle): void {
+    const isSelected = this.shownTabs.has(handle.tab.key);
+    if (isSelected === handle.isSelected)
+      return;
+    handle.isSelected = isSelected;
+    this.bridge.setWebViewSelected(handle.moduleId, handle.id, isSelected);
   }
 
   private apply(handle: WebViewHandle): void {

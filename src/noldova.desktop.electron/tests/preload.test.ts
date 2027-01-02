@@ -45,7 +45,7 @@ export class PreloadTests {
       "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onHoldInput", "onApplySwitch", "onQuitQuestion", "onUpdateFailure",
       "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "muteWebView", "openUntrustedWebView", "answerWebViewSignIn", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "showDeveloperToolsPart", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "placeMicrophone", "stopMicrophone", "readMicrophone", "onMicrophoneState", "onMicrophoneLevel", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
-      "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
+      "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "setWebViewSelected", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
     Assert.areEqual(process.platform, api["platform"]);
     Assert.areEqual(process.arch, api["processor"]);
@@ -220,6 +220,7 @@ export class PreloadTests {
     PreloadTests.invoke(api["watchWebViewDismissal"], "browser", "1", 2);
     PreloadTests.invoke(api["watchWebViewLink"], "browser", "1", true);
     PreloadTests.invoke(api["setWebViewShown"], "browser", "1", true);
+    PreloadTests.invoke(api["setWebViewSelected"], "browser", "1", true);
     PreloadTests.invoke(api["logModule"], "clock", "line");
     PreloadTests.invoke(api["logError"], null, "error");
     PreloadTests.invoke(api["writeStartupPhase"], "parts activated", 412.5);
@@ -250,6 +251,7 @@ export class PreloadTests {
       ["desktop:webViewDismissal", "browser", "1", 2],
       ["desktop:webViewLink", "browser", "1", true],
       ["desktop:webViewShown", "browser", "1", true],
+      ["desktop:webViewSelected", "browser", "1", true],
       ["desktop:moduleLog", "clock", "line"],
       ["desktop:windowError", null, "error"],
       ["desktop:startupPhase", "parts activated", 412.5]
@@ -376,7 +378,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["sleepWebView"], "browser", "1", true),
       PreloadTests.invoke(api["readWebViewMoveLosses"], "browser", "1"),
       PreloadTests.invoke(api["hasActiveDownloads"]),
-      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true, true, true, true, null, "1"),
+      PreloadTests.invoke(api["navigateWebView"], "browser", "1", "https://example.com/", true, true, true, true, null, "1", true),
       PreloadTests.invoke(api["actOnWebView"], "browser", "1", "back"),
       PreloadTests.invoke(api["actOnWebViewMenu"], "browser", "1", 3, "ReplaceMisspelling", "world"),
       PreloadTests.invoke(api["leaveWebViewMenu"], "browser", "1", 3),
@@ -469,7 +471,7 @@ export class PreloadTests {
       ["desktop:webViewSleep", "browser", "1", true],
       ["desktop:webViewMoveLosses", "browser", "1"],
       ["desktop:activeDownloads"],
-      ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true, true, true, true, null, "1"],
+      ["desktop:webViewNavigate", "browser", "1", "https://example.com/", true, true, true, true, null, "1", true],
       ["desktop:webViewAct", "browser", "1", "back"],
       ["desktop:webViewMenuAct", "browser", "1", 3, "ReplaceMisspelling", "world"],
       ["desktop:webViewMenuLeave", "browser", "1", 3],

@@ -672,8 +672,8 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
-    pageOrigin?: string | null, form?: string): Promise<WebViewNavigation | null> {
-    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form);
+    pageOrigin?: string | null, form?: string, isTyped: boolean = false): Promise<WebViewNavigation | null> {
+    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 
@@ -867,6 +867,10 @@ export class PreloadBridgeService extends ClipboardWriter {
 
   public setWebViewShown(moduleId: string, view: string, isShown: boolean): void {
     this.bridge.setWebViewShown(moduleId, view, isShown);
+  }
+
+  public setWebViewSelected(moduleId: string, view: string, isSelected: boolean): void {
+    this.bridge.setWebViewSelected(moduleId, view, isSelected);
   }
 
   public logModule(moduleId: string, message: string): void {
@@ -1215,6 +1219,7 @@ export class PreloadBridgeService extends ClipboardWriter {
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewDismissal))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.watchWebViewLink))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewShown))) &&
+      Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.setWebViewSelected))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logModule))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.logError))) &&
       Object.isFunction(PreloadBridgeService.memberOf(value, nameof<IPreloadBridge>(t => t.writeStartupPhase)));
