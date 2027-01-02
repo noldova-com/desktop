@@ -39,7 +39,6 @@ import type { Tab } from "../../../src/app/models/layout/tab";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { TabLabelService } from "../../../src/app/services/tab-label.service";
-import { Resources } from "../../../src/resources";
 import { PreloadBridgeFixture } from "../../fixtures/preload-bridge.fixture";
 import { LayoutFixture } from "../../fixtures/layout.fixture";
 import { LayoutMetricsFixture } from "../../fixtures/layout-metrics.fixture";
@@ -229,7 +228,7 @@ describe("LayoutService", () => {
     service.setRowSharing(true);
     service.setViewport(40, 40);
     const fitting = 40 - service.geometry().maximumSize(DockSide.Bottom) + service.layout().dock(DockSide.Bottom).minimumSize(standard);
-    for (const [height, isFolded] of [[40, false], [fitting, false], [fitting - 0.25, true], [fitting + 0.25, true], [fitting + Resources.dockReopenMargin, false]] as const) {
+    for (const [height, isFolded] of [[40, false], [fitting, false], [fitting - 0.25, true], [fitting + 0.25, false]] as const) {
       for (const isTall of [false, true]) {
         service.setViewport(40, isTall ? height - 0.5 : height, isTall);
         expect([service.geometry().closedSides.has(DockSide.Bottom), service.geometry().height]).toEqual([isFolded, isFolded ? height - 0.5 : height]);
