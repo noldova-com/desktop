@@ -936,7 +936,7 @@ A view is opened with one of three choices for the files its page downloads, a `
 - The request sends the cookies the engine sends with a download, and names as its source only the origin the page's own request for that image named.
   It names none when the page's request named none, when the host saw no such request, when several named different ones, or for a picture beyond the first 1,000 addresses the page asked for.
 - The host always asks the person where to save it, also with `ToDownloads` and with `downloadsWait`, and it counts toward none of a page's limits.
-  While another save dialog of the view is open, the save is refused with `RequestRefused`, without a second dialog or a place in the list.
+  If a picture would open a second save dialog in the same view, the host refuses it with `RequestRefused` and leaves it out of the list.
   A runtime part's permit of `Wait` doesn't hold it either, since the person answers the dialog; it does hold the page's own downloads.
   With `Refuse`, or while the runtime part refuses downloads, the action isn't offered, and one chosen just before saves nothing, also when downloads are allowed again before its answer comes.
 - From then on it is a download like any other, with its `Download` events, its place in the list and its failures.
