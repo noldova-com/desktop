@@ -884,9 +884,12 @@ describe("WorkspaceComponent", () => {
 
   it("shows no page as a dock is maximized while the chosen tab still loads, and shows both tabs' pages again afterwards", async () => {
     const { plan, todo } = LayoutFixture;
-    const loading = Promise.withResolvers<typeof TestTodoPageComponent>();
+    let load: (type: typeof TestTodoPageComponent) => void = () => undefined;
+    const loading = new Promise<typeof TestTodoPageComponent>(resolve => {
+      load = resolve;
+    });
     parts.contributions.set(plan.key, new ContributionMatch(() => Promise.resolve(TestPlanPageComponent), null, ContentPadding.Default));
-    parts.contributions.set(todo.key, new ContributionMatch(() => loading.promise, null, ContentPadding.Default));
+    parts.contributions.set(todo.key, new ContributionMatch(() => loading, null, ContentPadding.Default));
     const registry = LayoutFixture.createRegistry();
     const fixture = await renderAsync(registry, Layout.createDefault(registry).openDocument(todo).openDocument(plan));
     const layout = TestBed.inject(LayoutService);
@@ -899,7 +902,7 @@ describe("WorkspaceComponent", () => {
     layout.toggleMaximized(DockSide.Left);
     fixture.detectChanges();
     const maximized = [shownDocuments(), page.checkVisibility({ visibilityProperty: true })];
-    loading.resolve(TestTodoPageComponent);
+    load(TestTodoPageComponent);
     await settleAsync(fixture);
     const loaded = shownDocuments();
     layout.toggleMaximized(DockSide.Left);
