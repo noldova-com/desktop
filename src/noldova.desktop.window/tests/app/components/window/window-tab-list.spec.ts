@@ -467,8 +467,10 @@ describe("The document tabs of a window with browser-style tabs", () => {
           const style = getComputedStyle(shown, "::after");
           const [width, height, font] = [style.width, style.height, style.fontSize].map(t => Number.parseFloat(t));
           const [right, bottom] = [style.right, style.bottom].map(t => Number.parseFloat(t));
-          const look = [style.backgroundColor, style.borderRadius, style.pointerEvents];
-          const ground = AppearanceFixture.readColor(theme, mode, "window");
+          const look = [style.color, style.backgroundColor, style.borderRadius, style.pointerEvents];
+          const expected = [...["text", "window"].map(t => AppearanceFixture.readColor(theme, mode, t)), "50%", "none"];
+          const fontOf = (read: CSSStyleDeclaration): readonly string[] => [read.fontFamily, read.fontWeight, read.fontVariationSettings, read.fontFeatureSettings];
+          const symbols = [fontOf(style), fontOf(getComputedStyle(DomFixture.one(shown, ".nol-tab-image-glyph")))];
           const bounds = shown.getBoundingClientRect();
           const image = DomFixture.one(shown, ".nol-tab-image").getBoundingClientRect();
           const labels = TestBed.inject(TabLabelService);
@@ -491,8 +493,24 @@ describe("The document tabs of a window with browser-style tabs", () => {
           expect([right, bottom].every(t => (t ?? Number.NaN) >= 0)).toBe(true);
           AppearanceFixture.expectPixels(bounds.right - (right ?? Number.NaN), Math.min(bounds.right, image.right + image.width * 0.375));
           AppearanceFixture.expectPixels(bounds.bottom - (bottom ?? Number.NaN), Math.min(bounds.bottom, image.bottom + image.height * 0.3125));
-          expect(look).toEqual([ground, "50%", "none"]);
+          expect(look).toEqual(expected);
+          expect(symbols[0]).toEqual(symbols[1]);
         });
+
+  for (const side of [DockSide.Left, DockSide.Right, DockSide.Bottom])
+    it(`shows a tab's button at the lower left corner of its image in a right-to-left window's panel folded at ${side}`, async () => {
+      await renderAsync(inPanel(notes(2), side, 16).toggleDock(side));
+      root.dir = "rtl";
+      const shown = await giveButtonAsync(note("note 1"));
+      const style = getComputedStyle(shown, "::after");
+      const [left, bottom] = [style.left, style.bottom].map(t => Number.parseFloat(t));
+      const bounds = shown.getBoundingClientRect();
+      const image = DomFixture.one(shown, ".nol-tab-image").getBoundingClientRect();
+
+      expect(left ?? Number.NaN).toBeGreaterThanOrEqual(0);
+      AppearanceFixture.expectPixels(bounds.left + (left ?? Number.NaN), Math.max(bounds.left, image.left - image.width * 0.375));
+      AppearanceFixture.expectPixels(bounds.bottom - (bottom ?? Number.NaN), Math.min(bounds.bottom, image.bottom + image.height * 0.3125));
+    });
 
   it("lays a folded bottom panel's tabs beside each other, and leaves the row to the pages", async () => {
     await renderAsync(inPanel(notes(3), DockSide.Bottom, 16).toggleDock(DockSide.Bottom));
