@@ -60,7 +60,7 @@ async function openGalleryAsync(mainProcess: MainProcessFixture, menus: WebViewM
   await PageBridgeFixture.payloadAsync(window, "pages.navigate", { view: 0, url: `${origin}/gallery` });
   await expect(window.locator("[data-fixture-content=pages-view-0]")).toHaveText("Gallery");
   await expect.poll(() => menus.readAsync("[...document.images].map(t => t.naturalWidth).join()")).toBe("600,50,50");
-  await expect.poll(() => menus.readAsync("document.images[0].complete && document.images[0].naturalWidth", `${otherOrigin}/frame`)).toBe(50);
+  await expect.poll(() => menus.readAsync("[...document.images].map(t => t.naturalWidth).join()", `${otherOrigin}/frame`)).toBe("50");
   await new ViewPressFixture(mainProcess).expectPaintedAsync(0);
 }
 
