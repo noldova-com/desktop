@@ -11,6 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 
 import type { IWebViewFrame } from "../../src/interfaces/i-web-view-frame.js";
 import type { IWebViewRequest } from "../../src/interfaces/i-web-view-request.js";
+import { WebViewLocalGrant } from "../../src/models/web-view-local-grant.js";
 import { WebViewNavigationPolicy } from "../../src/models/web-view-navigation-policy.js";
 import { WebViewLocalAccess } from "../../src/services/web-view-local-access.js";
 import { WebViewOriginCheck } from "../../src/services/web-view-origin-check.js";
@@ -378,6 +379,135 @@ export class WebViewLocalAccessTests {
     const ended = access.holds(part);
 
     Assert.areEqual("true,false", [loading, ended].join(","));
+  }
+
+  @TestMethod
+  @TestData("same page", true)
+  @TestData("listed", true)
+  @TestData("withdrawn", false)
+  @TestData("reapproved", false)
+  @TestData("replaced", false)
+  @TestData("unlisted target", false)
+  @TestData("invalid target", false)
+  @TestData("unsupported scheme", false)
+  @TestData("no first request", false)
+  public checksTheOriginalApprovalAndDocumentOnEachNetworkResourceRedirect(way: string, expected: boolean): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), false);
+    const origin = "https://office.example.com";
+    const reports = "https://reports.example.com";
+    const policy = new WebViewNavigationPolicy([], Symbol(), false, false, null, null, new Map([[reports, Symbol()]]));
+    const show = (id: number): void => {
+      const page = WebViewLocalAccessTests.page(id, origin + "/");
+      access.expect(page.url, policy, new WebViewLocalGrant(origin, new Set(["192.168.1.21"]), true));
+      Assert.areEqual(origin, access.judge(page, false, policy));
+      access.noteAnswer(id);
+      access.noteShown(page.url);
+    };
+    show(1);
+    const first = way === "same page" ? origin : reports;
+    const part = { id: 2, url: first + "/first", resourceType: "image", initiatorOrigin: origin, frame: new FakeWebViewFrame(1, origin) };
+    if (way !== "no first request")
+      Assert.areEqual(first, access.judge(part, false, policy));
+    if (way === "replaced")
+      show(3);
+    const current = way === "withdrawn" ? WebViewLocalAccessTests.SITES
+      : way === "reapproved" ? new WebViewNavigationPolicy([], Symbol(), false, false, null, null, new Map([[reports, Symbol()]])) : policy;
+    const url = way === "invalid target" ? "invalid" : way === "unlisted target" ? "https://other.example.com/"
+      : way === "unsupported scheme" ? "ftp://office.example.com/" : origin + "/last";
+
+    Assert.areEqual(expected ? origin : null, access.judge({ ...part, url }, true, current));
+  }
+
+  @TestMethod
+  @TestData("no response", false, false)
+  @TestData("own frame", true, true)
+  @TestData("listed frame", true, true)
+  @TestData("unlisted frame", true, false)
+  @TestData("invalid address", true, false)
+  public checksFrameDestinationsOnlyAfterTheNetworkPageAnswers(way: string, answered: boolean, allowed: boolean): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), false);
+    const origin = "https://office.example.com";
+    const reports = "https://reports.example.com";
+    const policy = new WebViewNavigationPolicy([], Symbol(), false, false, null, null, new Map([[reports, Symbol()]]));
+    const page = WebViewLocalAccessTests.page(1, origin + "/");
+    access.expect(page.url, policy, new WebViewLocalGrant(origin, new Set(["192.168.1.21"]), true));
+    Assert.isTrue(access.requiresReopen(policy));
+    Assert.areEqual(origin, access.judge(page, false, policy));
+    if (answered)
+      access.noteAnswer(1);
+    access.noteShown(page.url);
+    const target = way === "listed frame" ? reports : way === "unlisted frame" ? "https://other.example.com" : origin;
+    const url = way === "invalid address" ? "invalid" : target + "/frame";
+    const navigation = new FakeFrameNavigation(url, false, null, new FakeWebViewFrame(1, origin));
+
+    Assert.areEqual(answered ? origin : null, access.networkOrigin);
+    Assert.areEqual(allowed ? target : null, access.findNavigation(navigation, policy));
+  }
+
+  @TestMethod
+  public checksTheOriginalSiteApprovalOnThePendingAndShownDocument(): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), false);
+    const origin = "https://office.example.com";
+    const approval = Symbol();
+    const policy = new WebViewNavigationPolicy([], Symbol(), false, false, null, null, new Map([[origin, approval]]));
+    const page = WebViewLocalAccessTests.page(1, origin + "/");
+    access.expect(page.url, policy, new WebViewLocalGrant(origin, new Set(["192.168.1.21"]), true, approval));
+    Assert.isTrue(access.reliesOn(new Set([origin])));
+    Assert.isTrue(access.requiresReopen(WebViewLocalAccessTests.SITES));
+    Assert.areEqual(origin, access.judge(page, false, policy));
+    access.noteAnswer(1);
+    access.noteShown(page.url);
+
+    Assert.isFalse(access.requiresReopen(policy));
+    Assert.isTrue(access.requiresReopen(WebViewLocalAccessTests.SITES));
+    Assert.isTrue(access.reliesOn(new Set([origin])));
+    Assert.isFalse(access.reliesOn(new Set(["https://other.example.com"])));
+  }
+
+  @TestMethod
+  @TestData("http://example.com/login", "https://office.example.com")
+  @TestData("https://example.com/login", "https://other.example.com")
+  public refusesAReturnAfterAnUnverifiedDeparture(url: string, sender: string): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), false);
+    const policy = WebViewLocalAccessTests.SITES;
+    const origin = "https://office.example.com";
+    const page = WebViewLocalAccessTests.page(1, origin + "/");
+    access.expect(page.url, policy, new WebViewLocalGrant(origin, new Set(["192.168.1.21"]), true));
+    access.judge(page, false, policy);
+    access.noteAnswer(1);
+    access.noteShown(page.url);
+    access.startNavigation(new FakeFrameNavigation(url, true, null, new FakeWebViewFrame(1, sender)), null, false, true);
+    access.judge({ ...WebViewLocalAccessTests.page(2, url), method: "GET", initiatorOrigin: sender }, false, policy);
+
+    Assert.areEqual(null, access.judge({ ...page, id: 2, method: "GET" }, true, policy));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public requiresTheSignInPageToHaveAnIdentifiableInitiator(isKnown: boolean): void {
+    const access = new WebViewLocalAccess(new WebViewOriginCheck(), false);
+    const policy = WebViewLocalAccessTests.SITES;
+    const origin = "https://office.example.com";
+    const provider = "https://example.com";
+    const page = WebViewLocalAccessTests.page(1, origin + "/");
+    const login = WebViewLocalAccessTests.page(1, provider + "/login");
+    access.expect(page.url, policy, new WebViewLocalGrant(origin, new Set(["192.168.1.21"]), true));
+    access.judge(page, false, policy);
+    access.noteAnswer(1);
+    access.noteForward(page);
+    access.judge(login, true, policy);
+    access.noteProvider({ ...login, statusCode: 200, ip: "93.184.216.34" });
+    access.noteShown(login.url);
+    access.endRequest(1);
+    access.endLoad();
+    const submit = { ...WebViewLocalAccessTests.page(2, provider + "/submit"), method: "POST", initiatorOrigin: provider };
+    const initiator = isKnown ? new FakeWebViewFrame(1, provider) : null;
+
+    access.startNavigation(new FakeFrameNavigation(submit.url, true, null, initiator), null, true);
+    access.judge(submit, false, policy);
+
+    Assert.areEqual(isKnown ? origin : null, access.judge({ ...page, id: 2, method: "GET" }, true, policy));
   }
 
   private static expecting(url: string): WebViewLocalAccess {

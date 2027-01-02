@@ -484,6 +484,7 @@ export class Resources {
   public static readonly webViewHostSeparator: string = ".";
   public static readonly ipv6LinkLocalPattern: RegExp = /^fe[89ab]/u;
   public static readonly webViewSubnetHextets: number = 4;
+  public static readonly webViewWildcard: string = "*";
   public static readonly webViewWildcardPrefix: string = "*.";
   public static readonly webViewOriginSeparator: string = "//";
   public static readonly webViewHextets: number = 8;
@@ -555,6 +556,8 @@ export class Resources {
   public static readonly frameDetachedEvent: string = "Page.frameDetached";
   public static readonly removeReason: string = "remove";
   public static readonly frameNavigatedEvent: string = "Page.frameNavigated";
+  public static readonly formSubmissionPost: string = "formSubmissionPost";
+  public static readonly currentTabDisposition: string = "currentTab";
   public static readonly navigationRequestEvent: string = "Page.frameRequestedNavigation";
   public static readonly loadStartEvent: string = "Page.frameStartedNavigating";
   public static readonly reloadNavigationTypes: readonly string[] = ["reload", "reloadBypassingCache"];
@@ -800,6 +803,7 @@ export class Resources {
   public static readonly originField: string = "origin";
   public static readonly isPopUpField: string = "isPopUp";
   public static readonly originsField: string = "origins";
+  public static readonly networkSitesField: string = "networkSites";
   public static readonly kindsField: string = "kinds";
   public static readonly dispositionField: string = "disposition";
   public static readonly refusedPageLimit: number = 64;
@@ -1341,12 +1345,14 @@ export class Resources {
   public static readonly fullScreenCoverPaints: number = 2;
   public static readonly fullScreenCoverAddress: string = "data:text/html,<body style='background:%23000'>";
   public static readonly fullScreenCoverColor: string = "#000000";
+  public static readonly networkReturnMilliseconds: number = 600_000;
   public static readonly recentInputMilliseconds: number = 5000;
   public static readonly pressOrderMilliseconds: number = 5000;
   public static readonly fromPressField: string = "fromPress";
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
   public static readonly isAppPortField: string = "isAppPort";
+  public static readonly isOnNetworkField: string = "isOnNetwork";
   public static readonly loadField: string = "load";
   public static readonly permissionsField: string = "permissions";
   public static readonly canRememberField: string = "canRemember";
@@ -1479,11 +1485,13 @@ export class Resources {
   public static readonly pressedDownloadLimit: number = 3;
   public static readonly newWindowRequestLimit: number = 5;
   public static readonly formField: string = "form";
+  public static readonly linkPressField: string = "linkPress";
   public static readonly rawDataType: "rawData" = "rawData";
   public static readonly ledAddressLimit: number = 500;
   public static readonly isLedField: string = "isLed";
   public static readonly sentFormLimit: number = 1_048_576;
   public static readonly sentFormMilliseconds: number = 60_000;
+  public static readonly tabDispositions: readonly string[] = ["foreground-tab", "background-tab"];
   public static readonly newWindowDisposition: string = "new-window";
   public static readonly featureSeparator: string = ",";
   public static readonly featureValueSeparator: string = "=";

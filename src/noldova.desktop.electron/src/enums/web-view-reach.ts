@@ -7,6 +7,7 @@
  */
 
 export enum WebViewReach {
+  NetworkSiteRequired = "NetworkSiteRequired",
   Refused = "Refused",
   Proxied = "Proxied",
   Reached = "Reached"

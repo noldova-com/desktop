@@ -145,6 +145,11 @@ export class WebViewOriginCheck {
     return WebViewOriginCheck.mayBeThisComputer(parsed, WebViewOriginCheck.classifyHost(parsed)) && this.isNeverAllowed(parsed);
   }
 
+  public allowsNetworkName(url: URL): boolean {
+    return Resources.webViewSchemes.includes(url.protocol) && !this.isNeverAllowed(url) && !this.localOrigins.has(url.origin)
+      && WebViewOriginCheck.classifyHost(url) === WebAddressKind.Public && !WebViewLocalNames.covers(url);
+  }
+
   public usesPort(url: string): boolean {
     return !Object.isNull(this.readNeverAllowedPorts()) && this.isOwnEndpoint(url);
   }

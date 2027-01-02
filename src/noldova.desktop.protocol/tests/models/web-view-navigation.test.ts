@@ -36,6 +36,16 @@ export class WebViewNavigationTests {
   }
 
   @TestMethod
+  public identifiesOnlyDirectNetworkRefusalsThatNeedApproval(): void {
+    const refusal = { kind: "Refused", origin: "https://internal.example.com", isUnreachable: true, isOnNetwork: true };
+
+    Assert.areEqual(JSON.stringify(refusal), JSON.stringify(WebViewNavigation.fromJson(refusal).toJson()));
+    Assert.isFalse(WebViewNavigation.fromJson({ kind: "Refused", origin: refusal.origin }).isOnNetwork);
+    for (const answer of [{ ...refusal, isUnreachable: false }, { ...refusal, isProxied: true }])
+      Assert.areEqual("$.isOnNetwork", Assert.throws(() => WebViewNavigation.fromJson(answer), JsonException).path);
+  }
+
+  @TestMethod
   public carriesTheNumberOfAStartedLoadAndRefusesAnyOther(): void {
     Assert.areEqual("{\"kind\":\"Started\",\"load\":3}", JSON.stringify(WebViewNavigation.fromJson({ kind: "Started", load: 3 }).toJson()));
     Assert.isNull(WebViewNavigation.fromJson({ kind: "Started" }).load);

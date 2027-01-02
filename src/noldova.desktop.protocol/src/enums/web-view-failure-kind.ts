@@ -20,5 +20,6 @@ export enum WebViewFailureKind {
   DevicesInUse = "DevicesInUse",
   UnsavedPdf = "UnsavedPdf",
   PagePaused = "PagePaused",
-  Protocol = "Protocol"
+  Protocol = "Protocol",
+  NetworkReopenRequired = "NetworkReopenRequired"
 }

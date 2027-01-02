@@ -64,7 +64,7 @@ export class WebViewEvent {
     [WebViewEventKind.NavigationRefused]: new Map([
       [Resources.addressField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.isRedirectField, WebViewEvent.FLAG], [Resources.fromPressField, WebViewEvent.FLAG_OR_ABSENT],
       [Resources.isUnreachableField, WebViewEvent.FLAG_OR_ABSENT], [Resources.isProxiedField, WebViewEvent.FLAG_OR_ABSENT],
-      [Resources.isAppPortField, WebViewEvent.FLAG_OR_ABSENT]
+      [Resources.isAppPortField, WebViewEvent.FLAG_OR_ABSENT], [Resources.isOnNetworkField, WebViewEvent.FLAG_OR_ABSENT]
     ]),
     [WebViewEventKind.FrameNavigationRefused]: new Map([
       [Resources.addressField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.isRedirectField, WebViewEvent.FLAG], [Resources.frameIdField, WebViewEvent.FRAME]
@@ -93,7 +93,7 @@ export class WebViewEvent {
     [WebViewEventKind.FilesGiven]: new Map([[Resources.originField, WebViewEvent.TEXT]]),
     [WebViewEventKind.NewWindowRequested]: new Map([[Resources.addressField, WebViewEvent.TEXT], [Resources.hadRecentInputField, WebViewEvent.FLAG], [Resources.originField, WebViewEvent.TEXT_OR_NULL],
       [Resources.dispositionField, WebViewEvent.TEXT_OR_ABSENT], [Resources.fromPressField, WebViewEvent.FLAG_OR_ABSENT], [Resources.fromLinkField, WebViewEvent.FLAG_OR_ABSENT],
-      [Resources.formField, WebViewEvent.TEXT_OR_ABSENT]]),
+      [Resources.formField, WebViewEvent.TEXT_OR_ABSENT], [Resources.linkPressField, WebViewEvent.TEXT_OR_ABSENT]]),
     [WebViewEventKind.Protocol]: new Map([[Resources.methodField, WebViewEvent.TEXT], [Resources.paramsField, WebViewEvent.OBJECT], [Resources.isCutField, WebViewEvent.FLAG]]),
     [WebViewEventKind.Dropped]: new Map([[Resources.countField, WebViewEvent.WHOLE]]),
     [WebViewEventKind.Key]: new Map([[Resources.nameField, WebViewEvent.TEXT]]),

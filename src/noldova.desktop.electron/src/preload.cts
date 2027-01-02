@@ -227,8 +227,8 @@ class Preload {
         this.askAsync("webViewSignInAnswer", moduleId, view, question, name, password),
       attachWebView: (moduleId: string, view: string, contentsId: number): Promise<unknown> => this.invokeAsync("webViewAttach", moduleId, view, contentsId),
       navigateWebView: (moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress?: boolean, keepsAsking?: boolean,
-        opensLocal?: boolean, pageOrigin?: string | null, form?: string, isTyped?: boolean): Promise<unknown> =>
-        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped),
+        opensLocal?: boolean, pageOrigin?: string | null, form?: string, isTyped?: boolean, linkPress?: string): Promise<unknown> =>
+        this.invokeAsync("webViewNavigate", moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped, linkPress),
       actOnWebView: (moduleId: string, view: string, action: string): Promise<unknown> => this.invokeAsync("webViewAct", moduleId, view, action),
       actOnWebViewMenu: (moduleId: string, view: string, number: number, action: string, suggestion?: string): Promise<boolean> =>
         this.askAsync("webViewMenuAct", moduleId, view, number, action, suggestion),

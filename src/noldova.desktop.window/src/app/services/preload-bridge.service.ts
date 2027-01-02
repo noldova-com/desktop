@@ -672,8 +672,8 @@ export class PreloadBridgeService extends ClipboardWriter {
   }
 
   public async navigateWebViewAsync(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
-    pageOrigin?: string | null, form?: string, isTyped: boolean = false): Promise<WebViewNavigation | null> {
-    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped);
+    pageOrigin?: string | null, form?: string, isTyped: boolean = false, linkPress?: string): Promise<WebViewNavigation | null> {
+    const answer = await this.bridge.navigateWebView(moduleId, view, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped, linkPress);
     return Object.isNull(answer) ? null : WebViewNavigation.fromJson(answer);
   }
 

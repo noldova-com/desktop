@@ -14,4 +14,5 @@ export interface IWebViewNavigateOptions {
   readonly pageOrigin?: string | null;
   readonly form?: string;
   readonly isTyped?: boolean;
+  readonly linkPress?: string;
 }

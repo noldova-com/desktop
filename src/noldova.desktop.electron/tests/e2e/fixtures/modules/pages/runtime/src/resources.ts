@@ -8,6 +8,7 @@
 
 export class Resources {
   public static readonly publicOriginsField: string = "publicOrigins";
+  public static readonly networkSitesField: string = "networkSites";
   public static readonly linkPressedKind: string = "LinkPressed";
   public static readonly allowMethod: string = "pages.allow";
   public static readonly openEndpointMethod: string = "pages.openEndpoint";

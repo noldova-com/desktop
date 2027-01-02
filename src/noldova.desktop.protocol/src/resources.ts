@@ -517,6 +517,7 @@ export class Resources {
   public static readonly isPdfHiddenField: string = "isPdfHidden";
   public static readonly originField: string = "origin";
   public static readonly originsField: string = "origins";
+  public static readonly networkSitesField: string = "networkSites";
   public static readonly kindsField: string = "kinds";
   public static readonly webViewStoredSitesLimit: number = 100;
   public static readonly hostsField: string = "hosts";
@@ -533,12 +534,14 @@ export class Resources {
   public static readonly isUnreachableField: string = "isUnreachable";
   public static readonly isProxiedField: string = "isProxied";
   public static readonly isAppPortField: string = "isAppPort";
+  public static readonly isOnNetworkField: string = "isOnNetwork";
   public static readonly certificateField: string = "certificate";
   public static readonly isStrictField: string = "isStrict";
   public static readonly isUntrustedField: string = "isUntrusted";
   public static readonly loadField: string = "load";
   public static readonly fromLinkField: string = "fromLink";
   public static readonly formField: string = "form";
+  public static readonly linkPressField: string = "linkPress";
   public static readonly requestField: string = "request";
   public static readonly paramsField: string = "params";
   public static readonly isCutField: string = "isCut";
@@ -707,6 +710,7 @@ export class Resources {
   public static readonly webViewFailureInvalid: string = "A web view's failure carries an engine code, a whole number, only when it is a protocol failure, and a protocol failure carries its message.";
   public static readonly webViewNavigationInvalid: string = "A web view's answer carries the refused origin exactly when it is a refusal.";
   public static readonly webViewNavigationUnreachableInvalid: string = "Only a refusal can say that the site is unreachable.";
+  public static readonly webViewNavigationNetworkInvalid: string = "Only an unreachable site with a direct route can require network approval.";
   public static readonly webViewNavigationProxiedInvalid: string = "Only an unreachable site can say that a proxy was the reason.";
   public static readonly webViewNavigationAppPortInvalid: string = "Only a refusal of a site that isn't unreachable can say that the app uses its port itself.";
   public static readonly webViewNavigationLoadInvalid: string = "Only a started load has a number, and it is a whole number from 1.";

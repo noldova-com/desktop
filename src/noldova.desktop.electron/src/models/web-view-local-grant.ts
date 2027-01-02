@@ -11,8 +11,12 @@ import "@noldova/context.core";
 export class WebViewLocalGrant {
   public readonly origin: string;
   public readonly addresses: ReadonlySet<string> | null;
+  public readonly isNetwork: boolean;
+  public readonly approval: symbol | null;
 
-  public constructor(origin: string, addresses: ReadonlySet<string> | null) {
+  public constructor(origin: string, addresses: ReadonlySet<string> | null, isNetwork: boolean = false, approval: symbol | null = null) {
+    this.approval = approval;
+    this.isNetwork = isNetwork;
     this.origin = origin;
     this.addresses = addresses;
   }
@@ -22,6 +26,6 @@ export class WebViewLocalGrant {
   }
 
   public at(origin: string): WebViewLocalGrant {
-    return new WebViewLocalGrant(origin, this.addresses);
+    return new WebViewLocalGrant(origin, this.addresses, this.isNetwork, this.approval);
   }
 }

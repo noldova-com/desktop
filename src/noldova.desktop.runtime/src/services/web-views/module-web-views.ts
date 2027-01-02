@@ -54,15 +54,17 @@ export class ModuleWebViews implements IRuntimeWebViews {
     return WebViewNavigation.fromJson(await this.center.commandAsync(this.moduleId, action, id));
   }
 
-  public async setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation: boolean = false): Promise<void> {
+  public async setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation: boolean = false, networkSites: readonly string[] = []): Promise<void> {
     this.requireActive();
     const entries: string[] | null = Array.isArray(origins) ? [...origins] : null;
-    if (Object.isNull(entries) || !entries.every(t => Object.isString(t) && !String.isNullOrWhitespace(t))) {
+    const sites: string[] | null = Array.isArray(networkSites) ? [...networkSites] : null;
+    if (Object.isNull(entries) || Object.isNull(sites) || ![...entries, ...sites].every(t => Object.isString(t) && !String.isNullOrWhitespace(t))) {
       await this.center.commandAsync(this.moduleId, WebViewAction.SetAllowedOrigins, id, []);
       throw new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed));
     }
     const action = allowPublicNavigation === true ? WebViewAction.SetPublicNavigation : WebViewAction.SetAllowedOrigins;
-    await this.center.commandAsync(this.moduleId, action, id, entries);
+    await this.center.commandAsync(this.moduleId, action, id, sites.length === 0 ? entries
+      : { [Resources.webViewOriginsField]: entries, [Resources.networkSitesField]: sites });
   }
 
   public async setControlledAsync(id: string, isControlled: boolean): Promise<void> {

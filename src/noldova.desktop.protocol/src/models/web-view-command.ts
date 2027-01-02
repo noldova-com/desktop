@@ -77,7 +77,8 @@ export class WebViewCommand {
         return Object.isString(value) && value.length > 0 && value.length <= Resources.webViewAddressLimit;
       case WebViewAction.SetAllowedOrigins:
       case WebViewAction.SetPublicNavigation:
-        return Array.isArray(value) && value.every(t => Object.isString(t) && !String.isNullOrWhitespace(t));
+        return WebViewCommand.isList(value) || Object.isPlainObject(value) && Object.keys(value).length === 2
+          && WebViewCommand.isList(Reflect.get(value, Resources.originsField)) && WebViewCommand.isList(Reflect.get(value, Resources.networkSitesField));
       case WebViewAction.ClearProfile:
         return Object.isString(value) ? Resources.profileKeyPattern.test(value) : WebViewCommand.isOfProfile(value, Resources.kindsField, t => WebViewCommand.isKinds(t));
       case WebViewAction.Send:
@@ -98,6 +99,10 @@ export class WebViewCommand {
       default:
         return Object.isNull(value);
     }
+  }
+
+  private static isList(value: unknown): boolean {
+    return Array.isArray(value) && value.every(t => Object.isString(t) && !String.isNullOrWhitespace(t));
   }
 
   private static isOfProfile(value: JsonValue, field: string, fits: (value: unknown) => boolean): boolean {

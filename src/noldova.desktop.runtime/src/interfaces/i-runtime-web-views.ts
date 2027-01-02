@@ -21,7 +21,7 @@ export interface IRuntimeWebViews {
 
   actAsync(id: string, action: WebViewAction): Promise<WebViewNavigation>;
 
-  setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation?: boolean): Promise<void>;
+  setAllowedOriginsAsync(id: string, origins: readonly string[], allowPublicNavigation?: boolean, networkSites?: readonly string[]): Promise<void>;
 
   setControlledAsync(id: string, isControlled: boolean): Promise<void>;
 

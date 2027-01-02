@@ -203,6 +203,7 @@ class BehindPage {
 
   public async enterFrontPageAsync(): Promise<void> {
     const { window } = this.mainProcess;
+    await this.sessions.waitForFirstPaintAsync();
     const box = await TabDragFixture.boxOfAsync(window.locator(`[data-tab-content="${front}"] webview`).first());
     await window.mouse.click(box.x + 60, box.y + 18);
     await expect.poll(() => this.mainProcess.readKeyboardFrameAsync()).toBe(`${this.sessions.origin}/second`);

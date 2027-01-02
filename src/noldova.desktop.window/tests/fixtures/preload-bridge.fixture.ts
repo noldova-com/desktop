@@ -877,8 +877,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   }
 
   public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
-    pageOrigin?: string | null, form?: string, isTyped?: boolean): Promise<unknown> {
-    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}${keepsAsking ? " asking" : String.empty}${opensLocal ? " local" : String.empty}${Object.isUndefined(pageOrigin) ? String.empty : ` of ${pageOrigin}`}${Object.isUndefined(form) ? String.empty : ` with ${form}`}${isTyped === true ? " typed" : String.empty}`);
+    pageOrigin?: string | null, form?: string, isTyped?: boolean, linkPress?: string): Promise<unknown> {
+    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}${keepsAsking ? " asking" : String.empty}${opensLocal ? " local" : String.empty}${Object.isUndefined(pageOrigin) ? String.empty : ` of ${pageOrigin}`}${Object.isUndefined(form) ? String.empty : ` with ${form}`}${isTyped === true ? " typed" : String.empty}${Object.isUndefined(linkPress) ? String.empty : ` link ${linkPress}`}`);
     return Promise.resolve(this.webViewAnswer);
   }
 

@@ -99,7 +99,8 @@ export class WebViewBridge {
       this.sessions, t => windows.find(t)?.key, (windowId, request) => files.askAsync(windowId, request), sites,
       new WebViewProfiles(locateProfiles, storage, options.settings.platform, log), (isTemporary, show) => void keyring.noteSiteAsync(isTemporary, show),
       toolsPlace, options.electron.screen,
-      options.process.readLocalAddressModule(), findCommand, noteFocus, id => this.windows.sendTo(id, Resources.webViewShortcutChannel, null));
+      options.process.readLocalAddressModule(), findCommand, noteFocus, id => this.windows.sendTo(id, Resources.webViewShortcutChannel, null),
+      options.electron.browser?.moduleId ?? null);
   }
 
   public async answerAsync(payload: JsonValue): Promise<void> {

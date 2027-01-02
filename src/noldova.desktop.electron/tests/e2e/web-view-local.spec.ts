@@ -10,10 +10,14 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
+import { JsonReader } from "@noldova/context.json";
+
 import { BuildVariantFixture } from "./fixtures/build-variant.fixture.ts";
 import { CommandSearchFixture } from "./fixtures/command-search.fixture.ts";
 import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
+import { ViewPressFixture } from "./fixtures/view-press.fixture.ts";
+import { WebViewCacheFixture } from "./fixtures/web-view-cache.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
 
@@ -538,6 +542,135 @@ test.describe("a new tab in a browser app", () => {
       await local.openForPersonAsync(`${local.siteOrigin}/`);
       await expect(local.view).toHaveText("Site");
     }
+  });
+});
+
+test.describe("a named network site in a browser with agents", () => {
+  test.use({ permissionsModule: "notes", hostRules: WebViewCacheFixture.ARGUMENTS });
+
+  test.beforeEach(async ({ mainProcess }) => {
+    await mainProcess.prepareStartsAsync(application => WebViewCacheFixture.countAtAsync(application, "192.168.1.21"));
+  });
+
+  test("sends nothing before exact approval and sends the approved request once", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const url = origin + "/report";
+    const navigate = (): Promise<unknown> => PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url });
+    const allow = (networkSites: string[]): Promise<unknown> =>
+      PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [origin], networkSites });
+
+    await allow([origin.replace("office.test", "elsewhere.test")]);
+    expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true })).toBeNull();
+    expect(await navigate()).toEqual({ kind: "Refused", origin, isOnNetwork: true });
+    expect(local.takeAsked()).toEqual([]);
+    await allow([origin]);
+    expect(await navigate()).toMatchObject({ kind: "Started" });
+    await expect(local.view).toHaveText("Signed in");
+    expect(local.takeAsked().filter(t => t === "/report")).toEqual(["/report"]);
+  });
+
+  test("counts only the person's link to another network site", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
+    expect(await local.openForPersonAsync(origin + "/report")).toMatchObject({ kind: "Started" });
+    await expect(local.view).toHaveText("Signed in");
+    await local.runAsync(`document.body.innerHTML = '<a href="${other}/next" style="position:fixed;inset:0">Next</a>'`);
+    await expect.poll(() => local.runAsync("document.elementFromPoint(20, 20)?.tagName")).toBe("A");
+    await local.refuseAsync("document.querySelector('a').click()");
+    expect(local.takeAsked().filter(t => t === "/next")).toEqual([]);
+
+    expect(await new ViewPressFixture(mainProcess).pressAsync(null, 20, 20, "left")).toBe(true);
+    await expect(local.view).toHaveText("Next");
+    expect(local.takeAsked().filter(t => t === "/next")).toEqual(["/next"]);
+  });
+
+  test("uses the person's new-tab link once across fresh views", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
+    const { window } = mainProcess;
+    await local.openForPersonAsync(origin + "/report");
+    await expect(local.view).toHaveText("Signed in");
+    await local.runAsync(`document.body.innerHTML = '<a target="_blank" href="${other}/next" style="position:fixed;inset:0">Next</a>'`);
+    await expect.poll(() => local.runAsync("document.elementFromPoint(20, 20)?.tagName")).toBe("A");
+    await local.listenAsync("NewWindowRequested");
+    expect(await new ViewPressFixture(mainProcess).pressAsync(null, 20, 20, "left")).toBe(true);
+    const request = await window.evaluate(() => Reflect.get(globalThis, "next event"));
+    expect(request).toMatchObject({ fromLink: true, address: other + "/next", linkPress: expect.any(String) });
+    await expect(local.newTab).toHaveText("Next");
+    expect(local.takeAsked().filter(t => t === "/next")).toEqual(["/next"]);
+
+    await window.locator("h1[data-fixture-content^=pages-page-]").click();
+    await CommandSearchFixture.searchAsync(window, "Open the inspecting page");
+    await window.keyboard.press("Enter");
+    const fresh = window.locator("[data-fixture-content=pages-page-inspecting] ~ [data-fixture-content=pages-view-0]");
+    await expect(fresh).toHaveAttribute("data-view", /./);
+    await PageBridgeFixture.payloadAsync(window, "pages.allow", { publicOrigins: [local.siteOrigin] });
+    const view = await fresh.getAttribute("data-view") ?? String.empty;
+    const details = JsonReader.fromValue(request);
+    const repeated = await PageBridgeFixture.evaluateAsync(window, (bridge, [id, address, pageOrigin, press]) =>
+      bridge.navigateWebView("pages", id, address, false, true, false, false, pageOrigin, undefined, false, press),
+      [view, details.readString("address"), details.readNullableString("origin"), details.readString("linkPress")] as const);
+    expect(repeated).toMatchObject({ kind: "Refused", origin: other });
+    expect(local.takeAsked().filter(t => t === "/next")).toEqual([]);
+  });
+
+  test("stops an agent's redirect before the second site receives anything", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [origin, other], networkSites: [origin] });
+    expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true })).toBeNull();
+    expect(await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.navigate", { view: 0, url: origin + "/report" })).toMatchObject({ kind: "Started" });
+    await expect(local.view).toHaveText("Signed in");
+
+    expect(await local.refuseAsync("location.href = '/to-reports'")).toMatchObject({ origin: other, isRedirect: true, isOnNetwork: true });
+    expect(local.takeAsked().filter(t => t !== "/favicon.ico")).toEqual(["/report", "/to-reports"]);
+  });
+
+  test("loads the first script, an approved frame's own script and a form on the original site", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [], networkSites: [other] });
+    expect(await local.openForPersonAsync(origin + "/office")).toMatchObject({ kind: "Started" });
+    await expect(local.view).toHaveText("Office ready");
+    await local.runAsync(`void (document.body.appendChild(document.createElement("iframe")).src = "${other}/reports")`);
+    await expect.poll(() => local.readAsked()).toContain("/report-data.txt");
+    await local.runAsync("document.forms[0].submit()");
+    await expect(local.view).toHaveText("Told");
+    expect(local.takeAsked().filter(t => t !== "/favicon.ico")).toEqual(["/office", "/office.js", "/report-data.txt", "/reports", "/reports.js", "/told by POST"]);
+  });
+
+  test("checks the document's resources, a second site's approval and a plain socket at the receiver", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const other = local.routerOrigin.replace("127.0.0.1", "reports.test");
+    expect(await local.openForPersonAsync(origin + "/report")).toMatchObject({ kind: "Started" });
+    await expect(local.view).toHaveText("Signed in");
+    expect(await local.readPictureAsync(origin + "/icon.svg")).toBe("shown");
+    expect(await local.readPictureAsync(other + "/picture.svg")).toBe("blocked");
+    expect(await local.runAsync(`new Promise(resolve => {
+      const socket = new WebSocket("${origin.replace("http:", "ws:")}/socket");
+      socket.onclose = () => resolve("closed");
+    })`)).toBe("closed");
+    expect(local.takeAsked().filter(t => t !== "/favicon.ico")).toEqual(["/icon.svg", "/report"]);
+
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [], networkSites: [other] });
+    expect(await local.readPictureAsync(other + "/picture.svg")).toBe("shown");
+    expect(local.takeAsked().filter(t => t !== "/favicon.ico")).toEqual(["/picture.svg"]);
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [], networkSites: [] });
+    await expect.poll(() => local.readAddressAsync()).toBe("about:blank");
+  });
+
+  test("keeps the person's network page private until the host replaces it with a blank page", async ({ local, mainProcess }) => {
+    const origin = local.routerOrigin.replace("127.0.0.1", "office.test");
+    const control = (): Promise<boolean> => PageBridgeFixture.answerAsync(mainProcess.window, "pages.control", { view: 0, isControlled: true }).then(t => t.hasField("payload"));
+    expect(await local.openForPersonAsync(origin + "/report")).toMatchObject({ kind: "Started" });
+    await expect(local.view).toHaveText("Signed in");
+    expect(await control()).toBe(false);
+    await PageBridgeFixture.payloadAsync(mainProcess.window, "pages.allow", { publicOrigins: [origin], networkSites: [origin] });
+    expect(await control()).toBe(false);
+    expect(await local.openForPersonAsync("about:blank")).toMatchObject({ kind: "Started" });
+    await expect.poll(() => local.readAddressAsync()).toBe("about:blank");
+    expect(await control()).toBe(true);
+    expect(await local.actForPersonAsync("Back")).toMatchObject({ kind: "NoHistory" });
   });
 });
 

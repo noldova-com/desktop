@@ -309,8 +309,8 @@ export class WebViewService {
   }
 
   public async navigateAsync(handle: WebViewHandle, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
-    pageOrigin?: string | null, form?: string, isTyped: boolean = false): Promise<WebViewNavigation> {
-    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped));
+    pageOrigin?: string | null, form?: string, isTyped: boolean = false, linkPress?: string): Promise<WebViewNavigation> {
+    return WebViewService.require(handle.isClosed ? null : await this.bridge.navigateWebViewAsync(handle.moduleId, handle.id, url, isOpening, countsAsPress, keepsAsking, opensLocal, pageOrigin, form, isTyped, linkPress));
   }
 
   public async chooseBrowserFileAsync(handle: WebViewHandle): Promise<IBrowserFile | null> {
