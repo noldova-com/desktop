@@ -108,7 +108,7 @@ export interface IWebViewContents {
   on(event: "select-client-certificate", listener: (event: IPreventableEvent, url: string, list: unknown, callback: () => void) => void): unknown;
   on(event: "input-event", listener: (event: unknown, input: IWebViewInputEvent) => void): unknown;
   on(event: "before-mouse-event", listener: (event: IPreventableEvent, input: IWebViewPointerEvent) => void): unknown;
-  on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: () => void) => void): unknown;
+  on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: (name?: string, password?: string) => void) => void): unknown;
   on(event: "found-in-page", listener: (event: unknown, result: IFoundInPageResult) => void): unknown;
   on(event: "zoom-changed", listener: (event: unknown, direction: string) => void): unknown;
   on(event: "context-menu", listener: (event: unknown, params: IWebViewMenuParams) => void): unknown;

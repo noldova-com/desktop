@@ -154,6 +154,7 @@ export class Resources {
   public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
   public static readonly webViewMuteChannel: string = "desktop:webViewMute";
   public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
+  public static readonly webViewSignInAnswerChannel: string = "desktop:webViewSignInAnswer";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
@@ -1471,6 +1472,11 @@ export class Resources {
   public static readonly filesGivenNote: string = "filesGiven";
   public static readonly folderWithoutSiteRequest: string = "folderWithoutSite";
   public static readonly authenticationRequest: string = "authentication";
+  public static readonly isProxyField: string = "isProxy";
+  public static readonly isSecureField: string = "isSecure";
+  public static readonly isRetryField: string = "isRetry";
+  public static readonly portField: string = "port";
+  public static readonly realmField: string = "realm";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
   public static readonly printRequest: string = "print";
@@ -2346,6 +2352,7 @@ export class Resources {
     webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
     webViewMute: Resources.webViewMuteChannel,
     webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
+    webViewSignInAnswer: Resources.webViewSignInAnswerChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,

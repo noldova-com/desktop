@@ -5683,6 +5683,21 @@ export interface ILoginDetails {
    * The address that asks for them.
    */
   readonly url: string;
+
+  /**
+   * Whether the request is for the view's page itself.
+   */
+  readonly isMainFrame?: boolean;
+
+  /**
+   * Whether the request is for a page, the view's own or a frame's.
+   */
+  readonly isRequestForNavigation?: boolean;
+
+  /**
+   * Whether no name and password was sent for this request before.
+   */
+  readonly firstAuthAttempt?: boolean;
 }
 
 /**
@@ -6876,7 +6891,7 @@ export interface IWebViewContents {
    * @param listener Receives the cancellable event, the request, what asks and the callback that answers with none.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: () => void) => void): unknown;
+  on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: (name?: string, password?: string) => void) => void): unknown;
 
   /**
    * Listens for a search's result.

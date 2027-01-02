@@ -669,11 +669,11 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 | `WebViewDataKind` | What goes |
 |---|---|
-| `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
+| `SiteData` | What the sites saved: the cookies, the storage, the cache, the names and passwords [the person entered](#a-site-that-asks-for-a-name-and-password) and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
 | `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. The choices to open a site whose [certificate isn't trusted](#a-certificate-that-isnt-trusted) go too. |
 | `SavedFiles` | The pictures, scripts and other files in the profile's [HTTP cache](#the-http-cache) and the engine's compiled copies of the scripts, which go with `SiteData` too. |
 
-- With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
+- With `SiteData` alone, a permission question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
 - With `Permissions` alone, the sites keep what they saved, no call ends and no view raises `ProfileCleared`.
 - With `SavedFiles` alone, the sites keep everything else they saved and the person's answers, no call ends and no view raises `ProfileCleared`.
   An open page stays as it is, and the files it needs next come from the site again.
@@ -712,6 +712,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, `appMissing` for a [link that no app opens](#links-that-open-an-app), [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
+| `SignInRequested` | A site or a proxy asks for a name and password, as [A site that asks for a name and password](#a-site-that-asks-for-a-name-and-password) says: the question's `id`, the `host` that asks, `isProxy`, `isSecure` and `isRetry`; only the window part gets it. |
+| `SignInSettled` | The `id` of a `SignInRequested` question that ended without the person's answer; only the window part gets it. |
 | `AppLinkRequested` | A link the person pressed would open another app, as [Links that open an app](#links-that-open-an-app) says: the question's `id`, the page's `origin`, the link's `scheme` and the `app`'s name; only the window part gets it. |
 | `AppLinkSettled` | The `id` of such a question that ended without the person's answer; only the window part gets it. |
 | `SoundChanged` | The page started or stopped playing sound, or the module [muted](#the-persons-mute) the view: `isPlaying` and `isMuted`; only the window part gets it. |
@@ -1690,8 +1692,8 @@ These schemes never open an app and never ask:
 - A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
-- The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
-  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
+- The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts unless the module [asks the person](#a-site-that-asks-for-a-name-and-password) in an app without agents, client certificates and nested web views; and it keeps real-time media to proxied routes.
+  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt unless the module asks the person: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
   A connection whose certificate isn't trusted is refused too, for a page, a frame, a request, a socket and a pop-up alike, and reported as `RequestRefused` with `certificate`; only in an app without agents can the person [open such a page anyway](#a-certificate-that-isnt-trusted).
 - A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
@@ -1822,6 +1824,34 @@ In [an app without agents](#an-app-without-agents) the person can open such a pa
 - Only a page of its own can bring the choice up.
   A page's frames, pictures, scripts and requests to another such site fail, also when the person opened that site in a tab; those to the page's own site, port and certificate go through.
 - What stays refused, as stated limits: the page's own `wss:` sockets, since the engine can't take one with such a certificate; its icon; its service workers; and a [pop-up](#pop-ups) of the site.
+
+### A site that asks for a name and password
+
+A router's page, a printer's or a company's own site can ask for a name and password through the browser itself, with the status 401 (HTTP authentication), and so can the network's proxy, with 407.
+In [an app without agents](#an-app-without-agents) a module whose `webViews.json` says `"signIns": true` asks the person for them; an app with agents refuses every such request, for the person and for an agent, as does a module that doesn't declare it.
+
+- The window part gets a `SignInRequested` event and shows the question; it answers with the handle's `answerSignInAsync(id, name, password)`, or with `null` for both when the person cancels.
+  Only the window part has the event and the method, and the method answers `false` once the question is gone.
+- The question names who asks: `host` is the site's own, or the proxy's when `isProxy` is true.
+  `isSecure` is true only when the site that asks has an `https:` address and the person didn't [open it despite its certificate](#a-certificate-that-isnt-trusted); after a redirect that is the site it led to.
+  For a proxy it is always false, which means that the host can't tell how the way to the proxy is protected, so a module says "proxy" with the `host` and makes no claim about the connection.
+  `isRetry` says that the site didn't take the name and password before.
+  The text a site sends with its request is never told, since the site can write anything there, such as another site's name.
+- The person is asked for the page itself, for a request or a frame of the page's own site, and for the proxy.
+  A frame of another site and any other request to one, such as a picture or a script, are refused without a question, as it could pass for the page's own; the person can open that site as a page.
+  A request counts as the page itself only when it is the load the view is on, redirects included.
+- A view has one question at a time.
+  The requests of a page that need the same name and password wait for the same answer, a request for another is refused meanwhile, and the page's own question takes the place of a part's.
+- In a view that isn't shown, the page's parts are refused without a question, and the page's own question waits.
+  The module shows it in that view's tab only, never brings the tab to the front for it, and empties its fields when the person leaves the tab.
+- After the person cancels, the request goes on without a sign-in, so the page usually shows what the site or proxy sends then, and that can be an error.
+  Neither that load nor anything in the page asks for the same site or proxy again, whatever text it sends, until another page shows; a new load, such as a reload, may ask for its page again.
+- A question ends with a `SignInSettled` event when another load starts, the page's own question takes its place, the person stops the page, an agent takes control, the profile's [`SiteData`](#clearing-a-profile) is cleared or the view closes.
+  An answer that comes later is dropped.
+- The host writes the name and password nowhere: not to the disk, a log, an event or the runtime part.
+  The engine decides how long it uses an accepted one again in that profile, and clearing the profile's `SiteData` also clears the engine's store of them (`clearAuthCache`).
+  A private or other profile has a store of its own.
+- What stays refused, as stated limits: a sign-in in a [pop-up](#pop-ups), and one of a socket.
 
 ### A local address a page leads to
 

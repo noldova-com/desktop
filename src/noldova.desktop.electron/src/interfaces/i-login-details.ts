@@ -8,4 +8,7 @@
 
 export interface ILoginDetails {
   readonly url: string;
+  readonly isMainFrame?: boolean;
+  readonly isRequestForNavigation?: boolean;
+  readonly firstAuthAttempt?: boolean;
 }

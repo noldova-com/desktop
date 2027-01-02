@@ -14846,6 +14846,187 @@ export class OpenWebViewTests {
     Assert.isFalse(harness.open.openUntrusted("1"));
   }
 
+  @TestMethod
+  public async asksForThePagesSignInAndTakesItAwayOnceAnotherLoadStarts(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true);
+    const answers: string[] = [];
+    await OpenWebViewTests.loadAsync(harness, "http://router.example/");
+    const ask = (): boolean => OpenWebViewTests.askSignIn(harness, "http://router.example/", true, answers);
+
+    Assert.isTrue(ask());
+    Assert.isTrue(harness.describe().includes("SignInRequested {\"id\":\"1\",\"host\":\"router.example\",\"isProxy\":false,\"isSecure\":false,\"isRetry\":false}"), harness.describe());
+    harness.contents.emit("did-start-navigation", { url: "https://example.com/", isMainFrame: true, isSameDocument: false });
+    Assert.isTrue(harness.describe().includes("SignInSettled {\"id\":\"1\"}"), harness.describe());
+    ask();
+    harness.contents.loading = false;
+    harness.contents.emit("did-stop-loading");
+    await OpenWebViewTests.loadAsync(harness, "http://router.example/");
+    ask();
+    await harness.open.setControlledAsync(true);
+
+    Assert.areEqual("nobody,nobody,nobody", answers.join(","));
+    Assert.areEqual(3, OpenWebViewTests.countEvents(harness, WebViewEventKind.SignInSettled));
+    Assert.areEqual(0, OpenWebViewTests.countEvents(harness, WebViewEventKind.RequestRefused));
+  }
+
+  @TestMethod
+  @TestData("closes")
+  @TestData("clears its profile")
+  public async takesTheSignInAwayOnceTheView(way: string): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true);
+    const answers: string[] = [];
+    await OpenWebViewTests.loadAsync(harness, "http://router.example/");
+    OpenWebViewTests.askSignIn(harness, "http://router.example/", true, answers);
+
+    if (way === "closes")
+      harness.open.close();
+    else
+      harness.open.clearProfile();
+
+    Assert.areEqual("nobody", answers.join(","));
+    Assert.areEqual(false, harness.open.signIns?.enter("1", "ada", "late"));
+  }
+
+  @TestMethod
+  @TestData(true, true)
+  @TestData(false, true)
+  @TestData(false, false)
+  public async takesTheSignInAwayBeforeThePersonsStopReachesTheEngine(isPage: boolean, isLoading: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true);
+    const answers: string[] = [];
+    const stop = harness.contents.stop.bind(harness.contents);
+    harness.contents.stop = () => {
+      answers.push("stop");
+      stop();
+    };
+    harness.open.isShown = true;
+    harness.contents.show("http://router.example/");
+    if (isPage)
+      await OpenWebViewTests.loadAsync(harness, "http://router.example/");
+    harness.contents.loading = isLoading;
+    OpenWebViewTests.askSignIn(harness, "http://router.example/", isPage, answers);
+
+    const answer = await harness.open.actAsync(WebViewAction.Stop);
+    harness.contents.loading = false;
+    harness.contents.emit("did-stop-loading");
+
+    Assert.areEqual(isLoading ? "nobody,stop" : "nobody", answers.join(","));
+    Assert.areEqual("Started", answer?.["kind"]);
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, WebViewEventKind.SignInSettled));
+    Assert.areEqual(false, harness.open.signIns?.enter("1", "ada", "late"));
+  }
+
+  @TestMethod
+  public async takesAPagesSignInOnlyForTheLoadItIsOn(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true);
+    const answers: string[] = [];
+    const ask = (url: string, isMainFrame: boolean = true): boolean => OpenWebViewTests.askSignIn(harness, url, isMainFrame, answers);
+
+    ask("http://router.example/");
+    await OpenWebViewTests.loadAsync(harness, "https://start.example/");
+    await OpenWebViewTests.loadAsync(harness, "http://router.example/");
+    ask("https://start.example/");
+    ask("http://router.example/", false);
+    Assert.areEqual("nobody,nobody,nobody", answers.join(","));
+    ask("http://router.example/");
+    ask("http://router.example/", false);
+
+    Assert.areEqual("nobody,nobody,nobody,nobody", answers.join(","));
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, WebViewEventKind.SignInRequested));
+  }
+
+  @TestMethod
+  public async saysThatASiteOpenedDespiteItsCertificateIsntSecure(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true, new WebViewCertificateBook());
+    await OpenWebViewTests.meetCertificateAsync(harness, "https://printer.example/", "A");
+    Assert.isTrue(harness.open.openUntrusted("1"));
+
+    for (const url of ["https://printer.example/", "https://other.example/"]) {
+      await OpenWebViewTests.loadAsync(harness, url);
+      OpenWebViewTests.askSignIn(harness, url, true, []);
+    }
+
+    Assert.areEqual("false,true", harness.events.filter(t => t.kind === WebViewEventKind.SignInRequested).map(t => String(t.details["isSecure"])).join(","));
+  }
+
+  @TestMethod
+  public async asksForAPartOnlyInAShownViewAndNeverForAnotherSite(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true);
+    const answers: string[] = [];
+    harness.contents.show("http://router.example/");
+
+    harness.open.isShown = false;
+    OpenWebViewTests.askSignIn(harness, "http://router.example/a.png", false, answers);
+    harness.open.isShown = true;
+    OpenWebViewTests.askSignIn(harness, "http://other.example/a.png", false, answers);
+    Assert.areEqual(0, OpenWebViewTests.countEvents(harness, WebViewEventKind.SignInRequested));
+    OpenWebViewTests.askSignIn(harness, "http://router.example/a.png", false, answers);
+
+    Assert.areEqual("nobody,nobody", answers.join(","));
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, WebViewEventKind.SignInRequested));
+  }
+
+  @TestMethod
+  public async asksForThePageInAHiddenViewToo(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true);
+    harness.open.isShown = false;
+    await OpenWebViewTests.loadAsync(harness, "http://router.example/");
+
+    OpenWebViewTests.askSignIn(harness, "http://router.example/", true, []);
+
+    Assert.areEqual(1, OpenWebViewTests.countEvents(harness, WebViewEventKind.SignInRequested));
+  }
+
+  @TestMethod
+  public async keepsACancelUntilAnotherDocumentShows(): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(true, true);
+    const answers: string[] = [];
+    const ask = (): boolean => OpenWebViewTests.askSignIn(harness, "http://router.example/a.png", false, answers);
+    harness.open.isShown = true;
+    harness.contents.show("http://router.example/");
+    ask();
+    harness.open.signIns?.cancel("1");
+
+    harness.contents.emit("did-start-navigation", { url: "http://router.example/b", isMainFrame: true, isSameDocument: false });
+    ask();
+    Assert.areEqual("nobody,nobody", answers.join(","));
+    harness.contents.show("http://router.example/b");
+    ask();
+
+    Assert.areEqual("nobody,nobody", answers.join(","));
+    Assert.areEqual(2, OpenWebViewTests.countEvents(harness, WebViewEventKind.SignInRequested));
+  }
+
+  @TestMethod
+  @TestData(false, true)
+  @TestData(true, false)
+  public async refusesEverySignInUnlessTheModuleTakesItInAnAppWithoutAgents(isDeclared: boolean, isWithoutAgents: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.openWithSignInsAsync(isDeclared, isWithoutAgents);
+    const answers: string[] = [];
+
+    OpenWebViewTests.askSignIn(harness, "http://router.example/", true, answers);
+
+    Assert.isNull(harness.open.signIns);
+    Assert.areEqual("nobody", answers.join(","));
+    Assert.isTrue(harness.describe().includes("RequestRefused {\"request\":\"authentication\""), harness.describe());
+  }
+
+  private static async loadAsync(harness: OpenWebViewHarness, url: string): Promise<void> {
+    Assert.isTrue(await OpenWebViewTests.allowsAsync(harness.open, { id: harness.events.length + 100, url, webContentsId: 7, resourceType: "mainFrame", method: "GET" }));
+  }
+
+  private static async openWithSignInsAsync(isDeclared: boolean, isWithoutAgents: boolean, book: WebViewCertificateBook | null = null): Promise<OpenWebViewHarness> {
+    const declaration = WebViewDeclaration.fromJson({ ...OpenWebViewTests.DECLARATION.toJson(), signIns: isDeclared });
+    const harness = await new OpenWebViewHarness(declaration, "linux", null, true, false, new SiteGate(), true, isWithoutAgents ? () => Promise.resolve() : null, true, book).startAsync();
+    harness.open.setAllowedOrigins([], true);
+    return harness;
+  }
+
+  private static askSignIn(harness: OpenWebViewHarness, url: string, isMainFrame: boolean, answers: string[]): boolean {
+    return harness.contents.prevent("login", { url, isMainFrame, isRequestForNavigation: isMainFrame, firstAuthAttempt: true }, { isProxy: false, host: "router.example", port: 80, realm: "Router" },
+      (name?: string) => answers.push(name ?? "nobody"));
+  }
+
   private static async openWithCertificatesAsync(book: WebViewCertificateBook | null): Promise<OpenWebViewHarness> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION, "linux", null, true, false, new SiteGate(), true, () => Promise.resolve(), true, book).startAsync();
     harness.open.setAllowedOrigins([], true);

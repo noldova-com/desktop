@@ -33,6 +33,7 @@ const MEMBERS: Readonly<Record<keyof IWebViewHandle, FakeMember<IWebViewHandle>>
   answerAppLinkAsync: FakeMember.answered(t => t.answerAppLinkAsync?.("1", true)),
   setMutedAsync: FakeMember.answered(t => t.setMutedAsync?.(true)),
   openUntrustedAsync: FakeMember.answered(t => t.openUntrustedAsync?.("1")),
+  answerSignInAsync: FakeMember.answered(t => t.answerSignInAsync?.("1", "ada", "secret")),
   answerSecurityKeyAsync: FakeMember.answered(t => t.answerSecurityKeyAsync("1", null)),
   getZoomAsync: FakeMember.answered(t => t.getZoomAsync()),
   setZoomAsync: FakeMember.answered(t => t.setZoomAsync(1.5)),

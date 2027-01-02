@@ -72,6 +72,23 @@ export class WebViewContentsRulesTests {
   }
 
   @TestMethod
+  public leavesASignInToWhoeverTakesItsQuestionAndRefusesTheOthers(): void {
+    const contents = new FakeWebViewContents(31);
+    const refused: string[] = [];
+    const answers: string[] = [];
+    WebViewContentsRules.listen(contents, t => refused.push(t), undefined, (request, answer) => {
+      if (request.host === "router.example")
+        answer("ada", "right");
+      return request.host === "router.example";
+    });
+    const ask = (url: string): boolean => contents.prevent("login", { url }, { realm: "Router" }, (name?: string, password?: string) => answers.push(`${name ?? "nobody"} ${password ?? "nothing"}`));
+
+    Assert.areEqual("true,true,true", [ask("http://router.example/"), ask("http://other.example/"), ask("ws://router.example/")].join(","));
+    Assert.areEqual("ada right,nobody nothing,nobody nothing", answers.join(","));
+    Assert.areEqual("authentication,authentication", refused.join(","));
+  }
+
+  @TestMethod
   public attachesTheDebuggerOnce(): void {
     const contents = new FakeWebViewContents(31);
 
