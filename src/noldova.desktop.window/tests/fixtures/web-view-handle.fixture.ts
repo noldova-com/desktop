@@ -104,6 +104,11 @@ export class WebViewHandleFixture implements IOwnedWebView {
     return Promise.resolve(true);
   }
 
+  public answerSignInAsync(question: string, name: string | null, password: string | null): Promise<boolean> {
+    this.calls.push(`sign-in ${question} ${name} ${password}`);
+    return Promise.resolve(true);
+  }
+
   public answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean> {
     this.calls.push(`security-key ${request} ${account}`);
     return Promise.resolve(true);

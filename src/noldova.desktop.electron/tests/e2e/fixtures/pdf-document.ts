@@ -12,14 +12,17 @@ export class PdfDocument {
   public static readonly PATH: string = "/pages.pdf";
   public static readonly FORM_PATH: string = "/form.pdf";
   public static readonly LINK_PATH: string = "/link.pdf";
+  public static readonly PRINTING_PATH: string = "/printing.pdf";
   public static readonly LINK: string = "https://refused.example/next";
   public static readonly FIRST: string = "Harbour one";
   public static readonly SECOND: string = "Lantern two";
 
   private static readonly FIELD: string = "<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/F 4/Rect[0 0 400 500]/DA(/F1 30 Tf 0 g)/V()/P 3 0 R>>";
+  private static readonly PRINT: string = "<</S/Named/N/Print>>";
   private static readonly ANNOTATIONS: ReadonlyMap<string, string> = new Map([
     [PdfDocument.PATH, "null"],
     [PdfDocument.FORM_PATH, PdfDocument.FIELD],
+    [PdfDocument.PRINTING_PATH, PdfDocument.PRINT],
     [PdfDocument.LINK_PATH, `<</Type/Annot/Subtype/Link/Rect[0 0 400 500]/Border[0 0 0]/A<</S/URI/URI(${PdfDocument.LINK})>>>>`]
   ]);
 
@@ -31,9 +34,9 @@ export class PdfDocument {
   private static create(annotation: string): Buffer {
     const form = annotation === PdfDocument.FIELD ? "/AcroForm<</Fields[8 0 R]/DA(/F1 30 Tf 0 g)/DR<</Font<</F1 7 0 R>>>>>>" : String.empty;
     const objects = [
-      `<</Type/Catalog/Pages 2 0 R${form}>>`,
+      `<</Type/Catalog/Pages 2 0 R${form}${annotation === PdfDocument.PRINT ? "/OpenAction 8 0 R" : String.empty}>>`,
       "<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>",
-      PdfDocument.page(4, annotation === "null" ? String.empty : "/Annots[8 0 R]"),
+      PdfDocument.page(4, ["null", PdfDocument.PRINT].includes(annotation) ? String.empty : "/Annots[8 0 R]"),
       PdfDocument.text(PdfDocument.FIRST),
       PdfDocument.page(6),
       PdfDocument.text(PdfDocument.SECOND),

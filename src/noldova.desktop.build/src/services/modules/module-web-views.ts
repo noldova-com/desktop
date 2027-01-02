@@ -65,6 +65,9 @@ export class ModuleWebViews {
     const appLinks = top.has(Resources.appLinksField) ? top.get(Resources.appLinksField) : false;
     if (!Object.isBoolean(appLinks))
       throw fail(Resources.webViewAppLinksNotBoolean);
+    const signIns = top.has(Resources.signInsField) ? top.get(Resources.signInsField) : false;
+    if (!Object.isBoolean(signIns))
+      throw fail(Resources.webViewSignInsNotBoolean);
     const securityKeys = top.has(Resources.securityKeysField) ? top.get(Resources.securityKeysField) : false;
     if (!Object.isBoolean(securityKeys))
       throw fail(Resources.webViewSecurityKeysNotBoolean);
@@ -80,6 +83,7 @@ export class ModuleWebViews {
       ...securityKeys ? { securityKeys } : {},
       ...magnify ? {} : { magnify },
       ...appLinks ? { appLinks } : {},
+      ...signIns ? { signIns } : {},
       ...Object.isString(savedPageProfile) ? { savedPageProfile } : {},
       ...permissions.length > 0 ? { permissions } : {},
       ...top.has(Resources.filterField) ? { filter: ModuleWebViews.readSwitches(top.get(Resources.filterField), Resources.webViewFilterFields, Resources.webViewFilterInvalid, fail) } : {},

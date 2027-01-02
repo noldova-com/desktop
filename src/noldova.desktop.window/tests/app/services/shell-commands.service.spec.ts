@@ -174,7 +174,7 @@ describe("ShellCommandsService", () => {
   it("says of each command that runs only with arguments that it needs them, so Keyboard shortcuts leaves it out", () => {
     expect(service.commands.filter(t => t.needsArguments).map(t => t.name)).toEqual([
       "desktop.moveTabToGroup", "desktop.addTabToGroup", "desktop.removeTabFromGroup", "desktop.moveTabToWindow", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
-      "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
+      "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.savePicture", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
       "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.openPictureInPicture", "desktop.replacePageWord", "desktop.addPageWord", "desktop.inspectPage", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
       "desktop.restoreDatabase", "desktop.showInDialog",
       "desktop.toggleToolbar", "desktop.moveToolbarLeft", "desktop.moveToolbarRight", "desktop.moveToolbarUp", "desktop.moveToolbarDown", "desktop.hideToolbar", "desktop.toggleView"
@@ -189,7 +189,7 @@ describe("ShellCommandsService", () => {
       "desktop.dockTabBottom", "desktop.moveTabToGroup", "desktop.moveTabToNextGroup", "desktop.moveTabToPreviousGroup", "desktop.addTabToGroup", "desktop.removeTabFromGroup", "desktop.moveTabToWindow", "desktop.focusNextGroup", "desktop.focusPreviousGroup", "desktop.focusNextRegion", "desktop.focusPreviousRegion",
       "desktop.toggleLeftDock", "desktop.toggleRightDock", "desktop.toggleBottomDock", "desktop.maximizeDock", "desktop.autoHideDock", "desktop.undo", "desktop.redo", "desktop.cut",
       "desktop.copy", "desktop.paste", "desktop.selectAll", "desktop.copyAsMarkdown", "desktop.replaceMisspelling", "desktop.addToDictionary", "desktop.openLinkInApp", "desktop.openLinkInBrowser",
-      "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
+      "desktop.cutInPage", "desktop.copyInPage", "desktop.pasteInPage", "desktop.pastePlainInPage", "desktop.selectAllInPage", "desktop.savePicture", "desktop.copyPicture", "desktop.playMedia", "desktop.pauseMedia", "desktop.muteMedia", "desktop.unmuteMedia",
       "desktop.loopMedia", "desktop.stopLoopingMedia", "desktop.showMediaControls", "desktop.hideMediaControls", "desktop.openPictureInPicture", "desktop.replacePageWord", "desktop.addPageWord", "desktop.inspectPage", "desktop.copyLinkAddress", "desktop.copyPictureAddress", "desktop.copyVideoAddress", "desktop.copySoundAddress", "desktop.copyPageAddress",
       "desktop.newWindow", "desktop.search", "desktop.showCommands", "desktop.openSettings", "desktop.showShortcuts", "desktop.openAbout", "desktop.quit",
       "desktop.installCommand", "desktop.checkForUpdates",

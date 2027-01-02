@@ -52,7 +52,7 @@ export class RegionFocusService {
   }
 
   private stops(): readonly RegionStop[] {
-    return [...this.document.querySelectorAll<HTMLElement>(Resources.regionSelector)].flatMap(region => {
+    return [...this.document.querySelectorAll<HTMLElement>(Resources.regionSelector)].filter(t => !t.inert).flatMap(region => {
       const guests = [...region.querySelectorAll<HTMLElement>(Resources.webViewGuestSelector)].filter(t => t.checkVisibility(Resources.regionVisibility));
       const isInView = (element: Element, guest: HTMLElement): boolean => element.closest(Resources.webViewFrameSelector)?.contains(guest) === true;
       const isOutside = (element: Element): boolean => !guests.some(t => isInView(element, t));

@@ -13,6 +13,7 @@ import { expect, test } from "./fixtures/main-process-test.fixture.ts";
 import { PageBridgeFixture } from "./fixtures/page-bridge.fixture.ts";
 import { PdfDocument } from "./fixtures/pdf-document.ts";
 import { WebViewFormsFixture } from "./fixtures/web-view-forms.fixture.ts";
+import { WebViewPdfFixture } from "./fixtures/web-view-pdf.fixture.ts";
 import { WebViewVideoFixture } from "./fixtures/web-view-video.fixture.ts";
 
 const unprotected = /This system protects no secrets, so no web view's session is kept for the next start\./u;
@@ -141,6 +142,7 @@ test.describe("a sleeping web view", () => {
 
   test("a PDF nobody changed falls asleep, and one the person filled in stays awake", async ({ mainProcess }) => {
     await forms.sessions.navigateAsync(PdfDocument.FORM_PATH.slice(1));
+    await expect.poll(() => WebViewPdfFixture.readOpenAsync(mainProcess)).toEqual([2]);
     await expect.poll(() => sleepAsync(mainProcess, true)).toBe("Asleep");
     await expect(async () => {
       await mainProcess.window.locator("webview").first().click();

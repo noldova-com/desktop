@@ -1032,6 +1032,8 @@ export class Resources {
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
   public static readonly truncatingSelector: string = "[data-truncates]";
   public static readonly windowRowClearRem: number = 1;
+  public static readonly sharedWindowRowRem: number = 2.5;
+  public static readonly windowRowHeightProperty: string = "--nol-window-row-height";
   public static readonly dockHeaderMinimumRem: number = 11;
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;
@@ -1141,6 +1143,7 @@ export class Resources {
     [WebViewMenuAction.Paste, "desktop.pasteInPage"],
     [WebViewMenuAction.PasteAndMatchStyle, "desktop.pastePlainInPage"],
     [WebViewMenuAction.SelectAll, "desktop.selectAllInPage"],
+    [WebViewMenuAction.SaveImage, "desktop.savePicture"],
     [WebViewMenuAction.CopyImage, "desktop.copyPicture"],
     [WebViewMenuAction.PlayMedia, "desktop.playMedia"],
     [WebViewMenuAction.PauseMedia, "desktop.pauseMedia"],
@@ -1161,6 +1164,7 @@ export class Resources {
     [WebViewMenuAction.Paste, "Paste"],
     [WebViewMenuAction.PasteAndMatchStyle, "Paste as plain text"],
     [WebViewMenuAction.SelectAll, "Select all"],
+    [WebViewMenuAction.SaveImage, "Save picture…"],
     [WebViewMenuAction.CopyImage, "Copy picture"],
     [WebViewMenuAction.PlayMedia, "Play"],
     [WebViewMenuAction.PauseMedia, "Pause"],
@@ -1181,6 +1185,7 @@ export class Resources {
     [WebViewMenuAction.Paste, "content_paste"],
     [WebViewMenuAction.PasteAndMatchStyle, "content_paste_go"],
     [WebViewMenuAction.SelectAll, "select_all"],
+    [WebViewMenuAction.SaveImage, "download"],
     [WebViewMenuAction.CopyImage, "image"],
     [WebViewMenuAction.PlayMedia, "play_arrow"],
     [WebViewMenuAction.PauseMedia, "pause"],

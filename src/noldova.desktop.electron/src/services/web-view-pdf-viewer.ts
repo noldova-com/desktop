@@ -14,6 +14,7 @@ import { Resources } from "../resources.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
 
 export class WebViewPdfViewer {
+  private readonly waits: Map<number, (isShown: boolean) => void> = new Map();
   private documents: readonly number[] = [];
   private opening: readonly (number | null)[] = [];
 
@@ -34,9 +35,25 @@ export class WebViewPdfViewer {
     return types.length > 0 && types.every(t => Resources.pdfTypePattern.test(t));
   }
 
+  public get isWaiting(): boolean {
+    return this.waits.size > 0;
+  }
+
+  public waitAsync(request: number): Promise<boolean> {
+    return new Promise(resolve => this.waits.set(request, resolve));
+  }
+
+  public endWait(request: number): void {
+    this.settle([request], false);
+  }
+
+  public endWaits(isShown: boolean): void {
+    this.settle([...this.waits.keys()], isShown);
+  }
+
   public noteResponse(request: IWebViewRequest): void {
     const frame = request.frame?.frameTreeNodeId;
-    if (Object.isUndefined(frame) || !Resources.documentResources.includes(request.resourceType))
+    if (Object.isUndefined(frame) || !Resources.documentResources.includes(request.resourceType) || request.url === Resources.pdfViewerPage)
       return;
     this.opening = this.opening.filter(t => t !== frame);
     const others = this.documents.filter(t => t !== frame);
@@ -52,9 +69,14 @@ export class WebViewPdfViewer {
     if (Object.isNull(document) || request.resourceType !== Resources.subFrameResource || request.url !== Resources.pdfViewerPage || !this.documents.includes(document))
       return false;
     this.documents = this.documents.filter(t => t !== document);
+    return true;
+  }
+
+  public noteAdmitted(request: IWebViewRequest): void {
+    if (request.url !== Resources.pdfViewerPage)
+      return;
     const frame = WebViewPdfViewer.readFrame(request);
     this.opening = [...this.opening.filter(t => t !== frame).slice(1 - Resources.pdfDocumentLimit), frame];
-    return true;
   }
 
   private takesFile(request: IWebViewRequest): boolean {
@@ -67,5 +89,12 @@ export class WebViewPdfViewer {
 
   private static readFrame(request: IWebViewRequest): number | null {
     return WebViewFrameValues.readOne(() => request.frame?.frameTreeNodeId);
+  }
+
+  private settle(requests: readonly number[], isShown: boolean): void {
+    for (const request of requests) {
+      this.waits.get(request)?.(isShown);
+      this.waits.delete(request);
+    }
   }
 }

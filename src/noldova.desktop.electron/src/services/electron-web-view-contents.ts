@@ -324,6 +324,10 @@ export class ElectronWebViewContents implements IWebViewContents {
     this.page.copyImageAt(x, y);
   }
 
+  public downloadURL(url: string, referrer: string | null): void {
+    this.page.downloadURL(url, Object.isNull(referrer) ? {} : { headers: { [Resources.refererHeader]: referrer } });
+  }
+
   public async insertUserStylesAsync(styles: string): Promise<void> {
     await this.page.insertCSS(styles, { cssOrigin: Resources.userCssOrigin });
   }

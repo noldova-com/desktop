@@ -56,6 +56,18 @@ describe("LayoutMetrics", () => {
     expect(fixture).toEqual([0.375, 0.375, 0.375, 8, 3, 11, 8.5, 5, 20, 18, 12]);
   });
 
+  it("measures how much higher the window row is while the panels and pages reach into it, at every panel size, and nothing where no row is painted", () => {
+    const unpainted = LayoutMetrics.measure(probe, new Typography(13).rootSize, true).rowGrowth;
+    const growths = [13, 18].map(t => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, t);
+      return LayoutMetrics.measure(probe, new Typography(t).rootSize, true).rowGrowth;
+    });
+
+    expect([unpainted, LayoutMetrics.none.rowGrowth]).toEqual([0, 0]);
+    for (const growth of growths)
+      expect(growth).toBeCloseTo(0.5, 2);
+  });
+
   it("measures no margin, no gap beside a dock, and the same gap between pages, for an app whose pages touch the window's edges", () => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, 13);
 

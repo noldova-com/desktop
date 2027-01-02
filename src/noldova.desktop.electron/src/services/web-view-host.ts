@@ -131,7 +131,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.AppLinkRequested, WebViewEventKind.AppLinkSettled, WebViewEventKind.SoundChanged, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.AppLinkRequested, WebViewEventKind.AppLinkSettled, WebViewEventKind.SignInRequested, WebViewEventKind.SignInSettled, WebViewEventKind.SoundChanged, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
     WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
@@ -457,6 +457,13 @@ export class WebViewHost {
   public answerAppLinkAsync(windowId: number, module: unknown, view: unknown, question: unknown, isOpened: unknown): Promise<boolean> {
     const links = this.find(windowId, module, view)?.appLinks ?? null;
     return Object.isNull(links) || !Object.isBoolean(isOpened) ? Promise.resolve(false) : links.answerAsync(String(question), isOpened);
+  }
+
+  public answerSignIn(windowId: number, module: unknown, view: unknown, question: unknown, name: unknown, password: unknown): boolean {
+    const signIns = this.find(windowId, module, view)?.signIns ?? null;
+    if (Object.isNull(signIns) || !(Object.isNull(name) || Object.isString(name)) || !(Object.isNull(password) || Object.isString(password)))
+      return false;
+    return Object.isNull(name) ? signIns.cancel(String(question)) : signIns.enter(String(question), name, password ?? String.empty);
   }
 
   public mute(windowId: number, module: unknown, view: unknown, isMuted: unknown): boolean {
@@ -928,6 +935,8 @@ export class WebViewHost {
     const named = reader?.readValue(Resources.kindsField);
     const kinds = Array.isArray(named) ? WebViewHost.DATA_KINDS.filter(t => named.includes(t)) : WebViewHost.DATA_KINDS;
     if (kinds.includes(WebViewDataKind.SiteData)) {
+      for (const open of this.viewsOf(command.module, profileKey))
+        open.signIns?.end();
       await this.removeOffersAsync(command.module, profileKey, null);
       this.noteClear(command.module, profileKey);
       this.closed.remove(command.module, profileKey, null);
@@ -1276,6 +1285,7 @@ export class WebViewHost {
         callback(Object.isNullOrUndefined(ticket) ? { cancel: true } : { cancel: false, requestHeaders: { [Resources.savedPageTicket]: ticket } });
         return;
       }
+      open?.pictures.note(request);
       const refuse = open?.prepareRefusal(request);
       void this.judgeHeadersAsync(partition, session, request)
         .then(t => cache.sendAsync(request, t, this.findByContents(request.webContentsId)?.asksAnew === true)).then(t => this.handOverAsync(partition, request, t, callback, refuse));
@@ -1336,9 +1346,9 @@ export class WebViewHost {
     session.on(Resources.willDownloadEvent, (event, item, contentsId) => {
       const open = this.findByContents(contentsId);
       (open ?? this.findPopUp(contentsId))?.noteDownload(item.getURL());
-      const verdict = open?.downloads.take(item.getURL()) ?? WebViewDownloadVerdict.Refuse;
+      const verdict = open?.downloads.take(item.getURL(), item.getURLChain()[0]) ?? WebViewDownloadVerdict.Refuse;
       if (!Object.isNull(open) && verdict !== WebViewDownloadVerdict.Refuse
-        && this.downloads.start(open.windowId, open.info.module, open.info.id, item, open.downloads.choice, verdict === WebViewDownloadVerdict.Wait))
+        && this.downloads.start(open.windowId, open.info.module, open.info.id, item, open.downloads.choice, verdict))
         return;
       event.preventDefault();
       open?.refuse(Resources.downloadRequest);

@@ -14,6 +14,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import type { IWebViewDownloadItem } from "@noldova/desktop.electron";
 import { type WebViewDownloadAction, WebViewDownloads, WebViewDownloadState, type WebViewEvent } from "@noldova/desktop.protocol";
 
+import { WebViewDownloadVerdict } from "../../src/enums/web-view-download-verdict.js";
 import type { IWebViewDownloadFiles } from "../../src/interfaces/i-web-view-download-files.js";
 import { OpenWindow } from "../../src/services/open-window.js";
 import { ShellOpener } from "../../src/services/shell-opener.js";
@@ -57,7 +58,7 @@ export class WebViewDownloadsFixture {
   }
 
   public start(item: IWebViewDownloadItem, downloads: WebViewDownloads = WebViewDownloads.ToDownloads, isWaiting: boolean = false, view: string = "1"): boolean {
-    return this.registry.start(WebViewDownloadsFixture.WINDOW, WebViewDownloadsFixture.MODULE, view, item, downloads, isWaiting);
+    return this.registry.start(WebViewDownloadsFixture.WINDOW, WebViewDownloadsFixture.MODULE, view, item, downloads, isWaiting ? WebViewDownloadVerdict.Wait : WebViewDownloadVerdict.Start);
   }
 
   public actAsync(id: string, action: WebViewDownloadAction): Promise<boolean> {

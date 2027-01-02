@@ -196,6 +196,7 @@ export class WebViewPopUpTests {
     await answer(1);
     const first = await popUp.judgeRequestAsync(page);
     const got = await popUp.judgeResponseAsync(page);
+    const file = await popUp.judgeRequestAsync({ ...page, id: 4, url: `${viewer}/main.js`, resourceType: "script" });
     const stopped = [
       harness.contents.navigateFrame(`${viewer}/7c0ab6e2`, false, new FakeWebViewFrame(3, "https://example.com", shown), shown),
       harness.contents.navigateFrame(page.url, false, new FakeWebViewFrame(4, "https://example.com", document), document),
@@ -205,7 +206,7 @@ export class WebViewPopUpTests {
     popUp.close();
     const closed = await popUp.judgeRequestAsync(page);
 
-    Assert.areEqual("true,false,false,true", [early, first, got, closed].map(t => t.cancel).join(","));
+    Assert.areEqual("true,false,false,false,true", [early, first, got, file, closed].map(t => t.cancel).join(","));
     Assert.areEqual("false,true,false", stopped.join(","));
   }
 

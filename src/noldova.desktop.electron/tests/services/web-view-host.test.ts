@@ -88,9 +88,10 @@ class SessionHostHarness implements AsyncDisposable {
   public readonly inputs: string[] = [];
   public readonly temporaryNotes: boolean[] = [];
   public isConnected: boolean = false;
+  public declarationsRead: Promise<void> = Promise.resolve();
 
   public constructor(kept: string | null, downloads: WebViewDownloadRegistry, declaration: WebViewDeclaration = new WebViewDeclaration(), localModule: string | null = null,
-    findCommand: (windowId: number, stroke: IKeyStroke) => string | null = () => null) {
+    findCommand: (windowId: number, stroke: IKeyStroke) => string | null = () => null, isUnlimited: boolean = false) {
     const folder = kept ?? "missing";
     this.profile = join(folder, "browser.workspace-1");
     this.downloads = downloads;
@@ -98,7 +99,7 @@ class SessionHostHarness implements AsyncDisposable {
     const session = this.engine.readSession(SessionHostHarness.PARTITION);
     session.folder = Object.isNull(kept) ? null : this.profile;
     session.addresses.set("example.com", ["93.184.216.34"]);
-    this.host = new WebViewHost(this.engine, new WebViewOriginCheck(), () => Promise.resolve(new Map([["browser", declaration]])), "linux",
+    this.host = new WebViewHost(this.engine, new WebViewOriginCheck([], [], true, isUnlimited), () => this.declarationsRead.then(() => new Map([["browser", declaration]])), "linux",
       (_window, t) => this.shown.push(`${t.view} ${t.kind} ${JSON.stringify(t.details)}`), (t, u, v, w) => this.presses.push(`${t} ${u.key} ${v}${w ? " in a pop-up" : String.empty}`), (_window, t) => this.inputs.push(`${String(t["view"])} ${String(t["kind"])}`), () => this.isConnected, t => this.told.push(...t.events.map(u => `${u.view} ${u.kind} ${JSON.stringify(u.details)}`)), t => this.logs.push(t),
       () => null, () => undefined, () => undefined, downloads,
       this.filterCaller, () => undefined, this.store, t => t === 1 ? "main" : undefined, () => Promise.resolve([]), new SiteGate(),
@@ -108,8 +109,8 @@ class SessionHostHarness implements AsyncDisposable {
 
   public async openAsync(sessionKey: string | null, rules?: WebViewDownloadRules, partition: string = SessionHostHarness.PARTITION,
     keepsFormText: boolean = false, historyOf: string | null = null, startsFresh: boolean = false, keepsClosedHistory: boolean = false,
-    pane: JsonObject = SessionHostHarness.PANE, allowInspect: boolean = false): Promise<FakeWebView> {
-    const opened = await this.host.openAsync(1, "browser", pane, "workspace-1", null, rules?.toJson(),
+    pane: JsonObject = SessionHostHarness.PANE, allowInspect: boolean = false, profile: string = "workspace-1"): Promise<FakeWebView> {
+    const opened = await this.host.openAsync(1, "browser", pane, profile, null, rules?.toJson(),
       new WebViewHistoryRules(sessionKey, keepsFormText, historyOf, startsFresh, keepsClosedHistory).toJson(), allowInspect);
     const view = JsonReader.fromValue(opened).readObject("view").readString("id");
     await this.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com"]));
@@ -783,6 +784,93 @@ export class WebViewHostTests {
       Assert.areEqual("false,false,false,true,false,false", [...refused, isTaken, isGranted, isGrantedAgain].join(","));
       Assert.areEqual("meetings:join", electron.webViews.openedApps.join("|"));
     });
+  }
+
+  @TestMethod
+  public async takesANameAndPasswordOrACancelOnlyForTheQuestionThatIsOpen(): Promise<void> {
+    const environment = new FakeMainProcessEnvironment("linux");
+    environment.webViews = new Map([["browser", WebViewDeclaration.fromJson({ signIns: true })], ["notes", new WebViewDeclaration()]]);
+    environment.agents = false;
+    const electron = await MainProcessStartFixture.startReadyAsync("linux", new FakeRuntimeLauncher(new FakeRuntimeConnection()), new FakeElectron(), new FakeDeviceIdentity(), environment);
+    await WebViewHostTests.openAsync(electron);
+    const { contents } = WebViewHostTests.view(electron, 0);
+    const answers: string[] = [];
+    const ask = (): boolean => contents.prevent("login", { url: "http://router.example/", isMainFrame: true, isRequestForNavigation: true }, { isProxy: false, realm: "Router" },
+      (name?: string, password?: string) => answers.push(`${name ?? "nobody"} ${password ?? "nothing"}`));
+    const answerAsync = (...values: readonly unknown[]): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewSignInAnswer", MainProcessStartFixture.trustedEvent("linux"), ...values));
+
+    await electron.webViews.session(WebViewHostTests.PARTITION).requestAsync({ id: 1, url: "http://router.example/", webContentsId: contents.id, resourceType: "mainFrame", method: "GET" });
+    ask();
+    const refused = [await answerAsync("notes", "1", "1", "ada", "right"), await answerAsync("browser", "1", "9", "ada", "right"), await answerAsync("browser", "1", "1", 5, "right"),
+      await answerAsync("browser", "1", "1", "ada", 5)];
+    const isTaken = await answerAsync("browser", "1", "1", "ada", "right");
+    ask();
+    const isTakenWithoutPassword = await answerAsync("browser", "1", "2", "ada", null);
+    ask();
+    const isCancelled = await answerAsync("browser", "1", "3", null, null);
+
+    Assert.areEqual("false,false,false,false,true,true,true", [...refused, isTaken, isTakenWithoutPassword, isCancelled].join(","));
+    Assert.areEqual("ada right,ada ,nobody nothing", answers.join(","));
+    Assert.areEqual("1,2,3", WebViewHostTests.windowEvents(MainProcessStartFixture.firstWindow(electron)).filter(t => t["kind"] === "SignInRequested").map(t => Reflect.get(Object(t["details"]), "id")).join(","));
+  }
+
+  @TestMethod
+  public async endsEverySignInQuestionOfAProfileThatIsCleared(): Promise<void> {
+    const environment = new FakeMainProcessEnvironment("linux");
+    environment.webViews = new Map([["browser", WebViewDeclaration.fromJson({ signIns: true })]]);
+    environment.agents = false;
+    const [connection, electron] = [new FakeRuntimeConnection(), new FakeElectron()];
+    const launcher = new FakeRuntimeLauncher(connection);
+    await MainProcessStartFixture.startReadyAsync("linux", launcher, electron, new FakeDeviceIdentity(), environment);
+    const answers: string[] = [];
+    for (const [index, profile] of ["workspace-1", "workspace-1", "workspace-2"].entries()) {
+      await WebViewHostTests.openAsync(electron, WebViewHostTests.PANE, profile);
+      const { contents } = WebViewHostTests.view(electron, index);
+      await electron.webViews.session(`persist:browser.${profile}`).requestAsync({ id: index + 1, url: "http://router.example/", webContentsId: contents.id, resourceType: "mainFrame", method: "GET" });
+      contents.prevent("login", { url: "http://router.example/", isMainFrame: true, isRequestForNavigation: true }, { isProxy: false, realm: "Router" },
+        (name?: string) => answers.push(`${String(index + 1)} ${name ?? "nobody"}`));
+    }
+    const answerAsync = (view: string): Promise<unknown> =>
+      Promise.resolve(electron.ipcMain.invoke("desktop:webViewSignInAnswer", MainProcessStartFixture.trustedEvent("linux"), "browser", view, "1", "ada", "right"));
+
+    await this.commandAsync(launcher, connection, WebViewAction.ClearProfile, null, { profileKey: "workspace-1", kinds: ["SiteData"] });
+
+    Assert.areEqual("1 nobody,2 nobody", answers.join(","));
+    Assert.areEqual("false,false,true", [await answerAsync("1"), await answerAsync("2"), await answerAsync("3")].join(","));
+    Assert.areEqual("1 nobody,2 nobody,3 ada", answers.join(","));
+  }
+
+  @TestMethod
+  public async endsTheClearedProfilesSignInQuestionsBeforeItWaitsForTheModulesRules(): Promise<void> {
+    const declaration = WebViewDeclaration.fromJson({ signIns: true, savedPageProfile: "workspace-1" });
+    await using harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), declaration, "browser", undefined, true);
+    harness.host.deliverLink(1, { address: pathToFileURL(join(tmpdir(), "Trip.html")).href, isStartup: false });
+    const answers: string[] = [];
+    for (const [index, profile] of ["workspace-1", "workspace-2"].entries()) {
+      const partition = `persist:browser.${profile}`;
+      const { contents } = await harness.openAsync(null, undefined, partition, false, null, false, false, undefined, false, profile);
+      const session = harness.engine.readSession(partition);
+      session.addresses.set("example.com", ["93.184.216.34"]);
+      Assert.isTrue(await session.requestAsync({ id: index + 1, url: "https://example.com/", webContentsId: contents.id, resourceType: "mainFrame", method: "GET" }));
+      contents.prevent("login", { url: "https://example.com/", isMainFrame: true, isRequestForNavigation: true }, { isProxy: false, realm: "Router" },
+        (name?: string) => answers.push(`${String(index + 1)} ${name ?? "nobody"}`));
+    }
+    const reading = Promise.withResolvers<void>();
+    harness.declarationsRead = reading.promise;
+
+    const clear = harness.clearAsync();
+    await setImmediate();
+    const late = harness.host.answerSignIn(1, "browser", "1", "1", "ada", "right");
+    const other = harness.host.answerSignIn(1, "browser", "2", "1", "ada", "right");
+    const during = answers.join(",");
+    reading.resolve();
+    await clear;
+
+    Assert.areEqual("false,true", [late, other].join(","));
+    Assert.areEqual("1 nobody,2 ada", during);
+    Assert.areEqual("1 nobody,2 ada", answers.join(","));
+    Assert.areEqual(1, harness.shown.filter(t => t.includes("SignInSettled")).length);
   }
 
   @TestMethod
@@ -7079,7 +7167,7 @@ export class WebViewHostTests {
     const harness = new SessionHostHarness(null, WebViewHostTests.createDownloads(), WebViewHostTests.POP_UPS);
     const guest = await harness.openAsync(null);
     const popUp = new FakePopUpWindow(807);
-    const own = ["did-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
+    const own = ["did-frame-finish-load", "input-event", "before-mouse-event", "dom-ready", "will-frame-navigate", "did-start-navigation", "blur", "console-message", "page-favicon-updated",
       "found-in-page", "context-menu", "enter-html-full-screen", "leave-html-full-screen", "zoom-changed", "did-start-loading", "page-title-updated",
       "will-prevent-unload", "update-target-url", "did-redirect-navigation", "audio-state-changed"];
 
