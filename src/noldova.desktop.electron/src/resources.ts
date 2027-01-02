@@ -1944,7 +1944,7 @@ export class Resources {
   public static readonly shipItNotFound: string = "macOS prepared the update, but nothing is waiting to install it.";
   public static readonly updateNotStagedInTime: string = "macOS didn't prepare the update for installing within 2 minutes.";
   public static readonly updateNotAuthorized: string = "The update wasn't installed, because macOS didn't get an administrator's password. Choose Restart to update to try again.";
-  public static readonly updateNeedsAdministratorTitle: string = "macOS will ask for an administrator's password";
+  public static readonly updateNeedsAdministratorTitle: string = "You may need an administrator's password";
   public static readonly continueButton: string = "Continue";
   public static readonly cancelButton: string = "Cancel";
   public static readonly osStatusErrorDomain: string = "NSOSStatusErrorDomain";
@@ -2710,6 +2710,7 @@ export class Resources {
   public static readonly quitQuestionHidden: string = "The window's page didn't show the question about work in progress within 5 s, so a message box asks it.";
   public static readonly closeAnywayButton: string = "Close anyway";
   public static readonly windowNotRespondingDetail: string = "You can wait for it or reload it.";
+  public static readonly windowNotRespondingLossDetail: string = `${Resources.windowNotRespondingDetail} Reloading loses text that isn't saved yet.`;
   public static readonly reloadButton: string = "Reload";
   public static readonly quitButton: string = "Quit";
   public static readonly waitButton: string = "Wait";
@@ -3213,8 +3214,8 @@ export class Resources {
   }
 
   public static formatUpdateNeedsAdministratorDetail(version: string): string {
-    return `This copy of ${Resources.applicationName} was installed for the whole Mac rather than for you, so only an administrator can replace it. `
-      + `When you continue, macOS asks for an administrator's name and password, then installs ${Resources.applicationName} ${version} and restarts it.`;
+    return `Your account can't replace this copy of ${Resources.applicationName}. When you continue, macOS may ask for an administrator's name and password `
+      + `before it installs ${Resources.applicationName} ${version} and restarts it.`;
   }
 
   public static get updateRelaunchFailedDetail(): string {
@@ -5650,7 +5651,7 @@ export class Resources {
   }
 
   public static formatUpdateNeedsAdministrator(bundle: string): string {
-    return `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`;
+    return `This account can't write ${bundle} or its folder, so macOS may ask for an administrator's password to install the update.`;
   }
 
   public static formatStagedUpdateKept(error: string): string {

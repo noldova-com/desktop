@@ -298,8 +298,7 @@ test.describe("a pane that moves through its own history", () => {
     await expectHearsAsync(mainProcess);
     await swipeInPageAsync(mainProcess, [-90, -90, -90, 90, 90]);
     await endSwipeAsync(mainProcess);
-    await readFramesAsync(mainProcess, "Object.assign(document.body.style, { width: \"4000px\", height: \"50px\" }); scrollTo(1000, 0)");
-    await expect.poll(() => readFramesAsync(mainProcess, "scrollX")).toEqual([1000, expect.any(Number)]);
+    await widenAsync(mainProcess, 1000);
     await swipeInPageAsync(mainProcess, [-90, -90, -90]);
     await expect.poll(() => readFramesAsync(mainProcess, "scrollX")).toEqual([730, expect.any(Number)]);
     await endSwipeAsync(mainProcess);

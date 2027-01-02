@@ -184,18 +184,20 @@ Use `onSessionEnded` to release anything already held.
 - A stop's reason is one line that isn't blank, of at most 200 characters, and reaches every part's `context.tools.onStopped` listeners; `context.tools.onResumed` listeners hear the resume, and a listener that throws is written to its module's log and stops no other listener.
   An `onResumed` listener that stops agent control again ends the resume there: the later `onResumed` listeners don't hear it, so none of them shows agent control running while it's stopped, and they hear only the next resume, once.
   A listener disposed by an earlier listener of the same event doesn't hear it.
-- Noldova Desktop registers the commands `desktop.stopAgentControl`, with the default key `Ctrl+Shift+Period`, and `desktop.resumeAgentControl`, and shows the first in the tray; the stop key is among the app's shortcuts that a part's context gives, as [MODULES.md](MODULES.md#the-apps-own-windows-and-keys) says.
+- Noldova Desktop registers the commands `desktop.stopAgentControl`, with the default key `Ctrl+Shift+Period`, and `desktop.resumeAgentControl`, and shows the first in the tray unless the app's own list of tray items leaves `agents` out; the stop key is among the app's shortcuts that a part's context gives, as [MODULES.md](MODULES.md#the-apps-own-windows-and-keys) says.
   An app that names no permissions module, as [PERMISSIONS.md](PERMISSIONS.md#answering) says, registers neither, and a part of it that calls `stopAll` offers its own way to resume.
   Only the app's main process, for its window and its tray, runs `desktop.resumeAgentControl`: from any other client, such as the command line, it fails with `Unauthorized`, and `desktop.commands` leaves it out of that client's list, while anyone may stop.
   The check rests on the client kind each connection names in its handshake, so like the token it keeps out other clients, not other programs running as the same person, as [RUNTIME.md](RUNTIME.md#endpoint-and-authentication) says.
 - Agents act while any agent session is open, from `openSession` until its `end`.
-- While agents act, Noldova Desktop also takes the stop key system-wide, so it works in every application, and it takes the same key from other applications then, such as a word processor's key that enlarges text.
+- While agents act, an app whose tray menu has the `agents` item also asks the system for the stop key system-wide.
+  While the app has it, the key works in every application and reaches no other one, such as a word processor that enlarges text with it.
+  Without that item the key works only inside the app, as [WINDOW.md](WINDOW.md#tray) says.
 - The system-wide key is the person's own binding of `desktop.stopAgentControl`: a change takes effect at once, and with no binding Noldova Desktop takes no system-wide key.
 - When the key is pressed while none of the app's windows is in front, a notification says that agents are stopped, names the key and says how to resume; a click on it brings the app forward.
   A press while agents are already stopped shows it again, and a held key shows it once.
 - The app's log has a line for each stop, which names where it came from: the stop key, the tray, or a command in the app, which is also a stop from the command line or from a part.
 - When the system refuses the key, such as when another program holds it, Noldova Desktop says so in a notification and on the tray's Stop, which still works, and the key works only inside the app.
-  On Linux under Wayland the desktop's portal decides and never tells the app, so a declined key, or a desktop without the portal, says nothing; the key then works only inside the app, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
+  On Linux under Wayland the desktop's portal decides and never tells the app, so nothing says when the key isn't granted; it then works only inside the app, as [WINDOW.md](WINDOW.md#keys-and-menus) says.
 - While agent control is stopped, Noldova Desktop shows a bar with Resume above every open view and document of a module that declares tools, which runs `desktop.resumeAgentControl`, as [WINDOW.md](WINDOW.md#workspace) says.
 - A window part learns whether agent control is stopped, and when that changes, from its context's `agentControl` signal, which the runtime keeps current through Noldova Desktop's event `desktop.agentControlChanged`.
 
