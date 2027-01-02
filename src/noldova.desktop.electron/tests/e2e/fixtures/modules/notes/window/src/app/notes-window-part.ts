@@ -14,6 +14,7 @@ import {
   PlaceholderContribution, RuntimeRequestException, TopBarActionContribution, TopBarActionState, TopBarSide, ViewContribution
 } from "@noldova/desktop.window";
 
+import { NotesSections } from "./notes-sections";
 import { NotesState } from "./notes-state";
 
 declare global {
@@ -146,6 +147,16 @@ export class NotesWindowPart implements IWindowPart {
       context.registerDocument(new DocumentContribution("notes.wide",
         () => import("./components/notes-outline/notes-outline.component").then(t => t.NotesOutlineComponent), ContentPadding.None, { preferredWidth: 60 }));
       context.openDocument("notes.wide", "board", "Board");
+    }
+    if (options.readBoolean("hasSections")) {
+      context.registerDocument(new DocumentContribution("notes.sections",
+        () => import("./components/notes-sections/notes-sections.component").then(t => t.NotesSectionsComponent), ContentPadding.None));
+      context.onPlaceShown("notes.sections", (place, instance) => NotesSections.showAsync(instance ?? String.empty, Number(place)), {
+        currentPlace: instance => NotesSections.read(instance),
+        isNear: (place, other) => Math.abs(Number(place) - Number(other)) < 2
+      });
+      context.openDocument("notes.sections", "guide", "Guide");
+      context.openDocument("notes.sections", "plan", "Plan");
     }
     if (options.readBoolean("hasNoDocument"))
       context.registerDocument(new DocumentContribution("notes.wide",

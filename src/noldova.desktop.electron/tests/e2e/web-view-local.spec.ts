@@ -608,7 +608,7 @@ test.describe("a named network site in a browser with agents", () => {
     const view = await fresh.getAttribute("data-view") ?? String.empty;
     const details = JsonReader.fromValue(request);
     const repeated = await PageBridgeFixture.evaluateAsync(window, (bridge, [id, address, pageOrigin, press]) =>
-      bridge.navigateWebView("pages", id, address, false, true, false, false, pageOrigin, undefined, press),
+      bridge.navigateWebView("pages", id, address, false, true, false, false, pageOrigin, undefined, false, press),
       [view, details.readString("address"), details.readNullableString("origin"), details.readString("linkPress")] as const);
     expect(repeated).toMatchObject({ kind: "Refused", origin: other });
     expect(local.takeAsked().filter(t => t === "/next")).toEqual([]);

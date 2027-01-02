@@ -46,12 +46,16 @@ export class WebViewSound {
   }
 
   public decideStart(address: string | null): boolean {
-    this.isNextFree = !Object.isNull(address) && this.rule?.startsByItself(address) === true;
+    this.isNextFree = !Object.isNull(address) && this.startsByItself(address);
     return this.isNextFree;
   }
 
   public needsNewStart(address: string): boolean {
-    return !this.isFree && this.rule?.startsByItself(address) === true;
+    return !this.isFree && this.startsByItself(address);
+  }
+
+  public startsByItself(address: string): boolean {
+    return this.rule?.startsByItself(address) === true;
   }
 
   public noteStart(address: string): void {
@@ -107,6 +111,6 @@ export class WebViewSound {
   }
 
   private isHeard(address: string): boolean {
-    return this.used.has(WebViewSite.hostOf(address)) || this.isFree && this.rule?.startsByItself(address) === true;
+    return this.used.has(WebViewSite.hostOf(address)) || this.isFree && this.startsByItself(address);
   }
 }

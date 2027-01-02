@@ -23,6 +23,7 @@ import { FileSaveOutcome } from "../../src/app/enums/file-save-outcome";
 import { MicrophoneState } from "../../src/app/enums/microphone-state";
 import type { ISelectionSource } from "../../src/app/interfaces/i-selection-source";
 import type { ICommandKey } from "../../src/app/interfaces/i-command-key";
+import type { IDocumentPlacesOptions } from "../../src/app/interfaces/i-document-places-options";
 import type { IDocumentUpdate } from "../../src/app/interfaces/i-document-update";
 import type { IFileChoiceOptions } from "../../src/app/interfaces/i-file-choice-options";
 import type { IFilePathChoiceOptions } from "../../src/app/interfaces/i-file-path-choice-options";
@@ -40,6 +41,7 @@ import type { IWindowPartContext } from "../../src/app/interfaces/i-window-part-
 import type { IWindowPartHost } from "../../src/app/interfaces/i-window-part-host";
 import type { Confirmation } from "../../src/app/models/confirmation";
 import type { DocumentHeading } from "../../src/app/models/document-heading";
+import { DocumentPlace } from "../../src/app/models/document-place";
 import { IssuedFileGrant } from "../../src/app/models/issued-file-grant";
 import { IssuedFileGrants } from "../../src/app/models/issued-file-grants";
 import type { Tab } from "../../src/app/models/layout/tab";
@@ -98,7 +100,8 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
   public readonly checkedSettings: Set<string> = new Set(["notes.sites"]);
   public readonly checks: Map<string, (value: string) => string | null> = new Map();
   public readonly viewListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
-  public readonly placeListeners: Set<FakeNamedListener<(place: string, instance: string | null) => void>> = new Set();
+  public readonly placeListeners: Set<FakeNamedListener<(place: string, instance: string | null) => unknown>> = new Set();
+  public readonly placeOptions: IDocumentPlacesOptions[] = [];
   public readonly groupListeners: Set<readonly [string, (group: IKeptTabGroup) => void]> = new Set();
   public readonly documentListeners: Set<FakeNamedListener<(instance: string) => void>> = new Set();
   public readonly renameListeners: Set<FakeNamedListener<(instance: string, title: string) => void>> = new Set();
@@ -267,16 +270,17 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     return this.groups;
   }
 
-  public recordPlace(place: ViewPlace): void {
-    this.calls.push(`place ${place.view} ${place.instance ?? "-"} ${place.place}`);
+  public recordPlace(place: DocumentPlace | ViewPlace): void {
+    this.calls.push(`place ${WindowPartContextHostFixture.describePlace(place)}`);
   }
 
-  public forgetPlace(place: ViewPlace): void {
-    this.calls.push(`forget place ${place.view} ${place.instance ?? "-"} ${place.place}`);
+  public forgetPlace(place: DocumentPlace | ViewPlace): void {
+    this.calls.push(`forget place ${WindowPartContextHostFixture.describePlace(place)}`);
   }
 
-  public onPlaceShown(view: string, listener: (place: string, instance: string | null) => void): () => void {
-    const entry = new FakeNamedListener(view, listener);
+  public onPlaceShown(name: string, listener: (place: string, instance: string | null) => unknown, options: IDocumentPlacesOptions): () => void {
+    const entry = new FakeNamedListener(name, listener);
+    this.placeOptions.push(options);
     this.placeListeners.add(entry);
     return () => this.placeListeners.delete(entry);
   }
@@ -610,5 +614,11 @@ export class WindowPartContextHostFixture implements IWindowPartHost {
     for (const entry of this.listeners)
       if (entry.name === name)
         entry.listener(payload);
+  }
+
+  private static describePlace(place: DocumentPlace | ViewPlace): string {
+    return place instanceof DocumentPlace
+      ? `of document ${place.document} ${place.instance} ${place.place}`
+      : `${place.view} ${place.instance ?? "-"} ${place.place}`;
   }
 }

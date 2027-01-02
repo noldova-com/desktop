@@ -52,6 +52,7 @@ export class WebViewHandle implements IOwnedWebView {
   public swipeArrow: IWebViewLayer<unknown> | null = null;
   public isWanted: boolean = false;
   public isShown: boolean = false;
+  public isSelected: boolean | null = null;
   public isControlled: boolean = false;
   public isFullScreen: boolean = false;
   public wasFullScreen: boolean = false;
@@ -112,7 +113,7 @@ export class WebViewHandle implements IOwnedWebView {
 
   public navigateAsync(url: string, options: IWebViewNavigateOptions = {}): Promise<WebViewNavigation> {
     return this.host.navigateAsync(this, url, options.isOpening ?? false, options.countsAsPress ?? false, options.keepsAsking ?? false, options.opensLocal ?? false,
-      options.pageOrigin, options.form, options.linkPress);
+      options.pageOrigin, options.form, options.isTyped, options.linkPress);
   }
 
   public goBackAsync(): Promise<WebViewNavigation> {

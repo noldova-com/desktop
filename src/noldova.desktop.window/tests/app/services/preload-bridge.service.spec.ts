@@ -192,6 +192,7 @@ describe("PreloadBridgeService", () => {
     watchWebViewDismissal: (): void => undefined,
     watchWebViewLink: (): void => undefined,
     setWebViewShown: (): void => undefined,
+    setWebViewSelected: (): void => undefined,
     logModule: (): void => undefined,
     logError: (): void => undefined,
     writeStartupPhase: (): void => undefined
@@ -348,6 +349,7 @@ describe("PreloadBridgeService", () => {
     ["no watchWebViewDismissal", { ...complete, watchWebViewDismissal: null }],
     ["no watchWebViewLink", { ...complete, watchWebViewLink: null }],
     ["no setWebViewShown", { ...complete, setWebViewShown: null }],
+    ["no setWebViewSelected", { ...complete, setWebViewSelected: null }],
     ["no logModule", { ...complete, logModule: null }],
     ["no logError", { ...complete, logError: null }],
     ["no logError member at all", Object.fromEntries(Object.entries(complete).filter(([t]) => t !== "logError"))],
@@ -1160,7 +1162,7 @@ describe("PreloadBridgeService", () => {
     const origin = "https://office.example.com";
     bridge.webViewAnswer = { kind: "Refused", origin, isUnreachable: true, isOnNetwork: true };
 
-    const answer = await service.navigateWebViewAsync("notes", "1", origin + "/report", false, true, false, false, null, undefined, "press-1");
+    const answer = await service.navigateWebViewAsync("notes", "1", origin + "/report", false, true, false, false, null, undefined, false, "press-1");
 
     expect(bridge.webViewCalls).toEqual(["navigate notes 1 https://office.example.com/report pressed of null link press-1"]);
     expect([answer?.kind, answer?.origin, answer?.isOnNetwork]).toEqual([WebViewNavigationKind.Refused, origin, true]);

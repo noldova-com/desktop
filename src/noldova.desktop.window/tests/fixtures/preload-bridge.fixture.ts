@@ -164,6 +164,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly webViewPanes: string[] = [];
   public readonly webViewPageChecks: string[] = [];
   public readonly webViewsShown: string[] = [];
+  public readonly webViewsSelected: string[] = [];
   public readonly webViewKeys: (readonly string[])[] = [];
   public readonly shortcutAnswers: (readonly [unknown, boolean | "waiting" | "closePopUp"])[] = [];
   public readonly appShortcuts: JsonObject[] = [];
@@ -876,8 +877,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   }
 
   public navigateWebView(moduleId: string, view: string, url: string, isOpening: boolean, countsAsPress: boolean, keepsAsking: boolean, opensLocal: boolean,
-    pageOrigin?: string | null, form?: string, linkPress?: string): Promise<unknown> {
-    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}${keepsAsking ? " asking" : String.empty}${opensLocal ? " local" : String.empty}${Object.isUndefined(pageOrigin) ? String.empty : ` of ${pageOrigin}`}${Object.isUndefined(form) ? String.empty : ` with ${form}`}${Object.isUndefined(linkPress) ? String.empty : ` link ${linkPress}`}`);
+    pageOrigin?: string | null, form?: string, isTyped?: boolean, linkPress?: string): Promise<unknown> {
+    this.webViewCalls.push(`${isOpening ? "open-navigate" : "navigate"} ${moduleId} ${view} ${url}${countsAsPress ? " pressed" : String.empty}${keepsAsking ? " asking" : String.empty}${opensLocal ? " local" : String.empty}${Object.isUndefined(pageOrigin) ? String.empty : ` of ${pageOrigin}`}${Object.isUndefined(form) ? String.empty : ` with ${form}`}${isTyped === true ? " typed" : String.empty}${Object.isUndefined(linkPress) ? String.empty : ` link ${linkPress}`}`);
     return Promise.resolve(this.webViewAnswer);
   }
 
@@ -1060,6 +1061,10 @@ export class PreloadBridgeFixture implements IPreloadBridge {
 
   public setWebViewShown(moduleId: string, view: string, isShown: boolean): void {
     this.webViewsShown.push(`${moduleId} ${view} ${String(isShown)}`);
+  }
+
+  public setWebViewSelected(moduleId: string, view: string, isSelected: boolean): void {
+    this.webViewsSelected.push(`${moduleId} ${view} ${String(isSelected)}`);
   }
 
   public logModule(moduleId: string, message: string): void {

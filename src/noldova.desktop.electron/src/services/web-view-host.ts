@@ -401,7 +401,8 @@ export class WebViewHost {
   }
 
   public async navigateAsync(windowId: number, module: unknown, view: unknown, url: unknown, isOpening: unknown = false, countsAsPress: unknown = false,
-    keepsAsking: unknown = false, opensLocal: unknown = false, pageOrigin: unknown = undefined, form: unknown = undefined, linkPress: unknown = undefined): Promise<JsonObject | null> {
+    keepsAsking: unknown = false, opensLocal: unknown = false, pageOrigin: unknown = undefined, form: unknown = undefined,
+    isTyped: unknown = false, linkPress: unknown = undefined): Promise<JsonObject | null> {
     const open = this.find(windowId, module, view);
     if (Object.isNull(open) || !Object.isString(url))
       return null;
@@ -411,7 +412,7 @@ export class WebViewHost {
       ? open.bindWindowLink(proof) : null;
     const kept = isLed ? this.takeForm(open, form, url) : null;
     return open.navigateAsync(kept?.loginUrl ?? url, isOpening === true, undefined, countsAsPress === true, keepsAsking === true, opensLocal === true && Object.isUndefined(linkPress),
-      isLed ? new WebViewPageLead(pageOrigin, kept?.form ?? null) : null, link);
+      isLed ? new WebViewPageLead(pageOrigin, kept?.form ?? null) : null, isTyped === true && Object.isUndefined(linkPress), link);
   }
 
   public setDownloads(windowId: number, module: unknown, view: unknown, downloads: unknown): boolean {
@@ -774,6 +775,14 @@ export class WebViewHost {
     if (Object.isNull(open) || !Object.isBoolean(isShown))
       return false;
     open.isShown = isShown;
+    return true;
+  }
+
+  public setSelected(windowId: number, module: unknown, view: unknown, isSelected: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isBoolean(isSelected))
+      return false;
+    open.isSelected = isSelected;
     return true;
   }
 

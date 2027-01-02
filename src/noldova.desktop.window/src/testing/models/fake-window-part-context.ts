@@ -29,7 +29,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   private readonly tabGroupClosing: Set<FakeNamedListener<(group: IKeptTabGroup) => void>> = new Set<FakeNamedListener<(group: IKeptTabGroup) => void>>();
   private readonly tabRenamed: Set<FakeNamedListener<(instance: string, title: string) => void>> = new Set<FakeNamedListener<(instance: string, title: string) => void>>();
   private readonly viewClosed: Set<FakeNamedListener<(instance: string) => void>> = new Set<FakeNamedListener<(instance: string) => void>>();
-  private readonly placeShown: Set<FakeNamedListener<(place: string, instance: string | null) => void>> = new Set<FakeNamedListener<(place: string, instance: string | null) => void>>();
+  private readonly placeShown: Set<FakeNamedListener<(place: string, instance: string | null) => unknown>> = new Set<FakeNamedListener<(place: string, instance: string | null) => unknown>>();
   private readonly events: Set<FakeNamedListener<(payload: JsonValue) => void>> = new Set<FakeNamedListener<(payload: JsonValue) => void>>();
   private readonly settingChanged: Set<FakeNamedListener<(value: JsonValue, scope: SettingScope | null, isSet: boolean) => void>> = new Set<FakeNamedListener<(value: JsonValue, scope: SettingScope | null, isSet: boolean) => void>>();
   private readonly dependencyChanged: Set<(moduleId: string, isActive: boolean) => void> = new Set<(moduleId: string, isActive: boolean) => void>();
@@ -103,7 +103,7 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
   public readonly onViewClosed: IWindowPartContext["onViewClosed"] = (name, listener) => this.listen("onViewClosed", [name, listener], this.viewClosed, new FakeNamedListener(name, listener));
   public readonly recordPlace: IWindowPartContext["recordPlace"] = (...args) => this.tell("recordPlace", args, this.answers.recordPlace);
   public readonly forgetPlace: IWindowPartContext["forgetPlace"] = (...args) => this.tell("forgetPlace", args, this.answers.forgetPlace);
-  public readonly onPlaceShown: IWindowPartContext["onPlaceShown"] = (name, listener) => this.listen("onPlaceShown", [name, listener], this.placeShown, new FakeNamedListener(name, listener));
+  public readonly onPlaceShown: IWindowPartContext["onPlaceShown"] = (name, listener, ...options) => this.listen("onPlaceShown", [name, listener, ...options], this.placeShown, new FakeNamedListener(name, listener));
   public readonly showInDialogAsync: IWindowPartContext["showInDialogAsync"] = (...args) => this.respondAsync("showInDialogAsync", args, this.answers.showInDialogAsync);
   public readonly confirmAsync: IWindowPartContext["confirmAsync"] = (...args) => this.respondAsync("confirmAsync", args, this.answers.confirmAsync);
   public readonly log: IWindowPartContext["log"] = (...args) => this.tell("log", args, this.answers.log);
@@ -185,8 +185,8 @@ export class FakeWindowPartContext extends Fake<IWindowPartContext> implements I
     this.raiseIsolated(this.viewClosed, t => t.name === name && t.listener(instance));
   }
 
-  public raisePlaceShown(view: string, place: string, instance: string | null = null): void {
-    this.raiseIsolated(this.placeShown, t => t.name === view && t.listener(place, instance));
+  public raisePlaceShown(name: string, place: string, instance: string | null = null): void {
+    this.raiseIsolated(this.placeShown, t => t.name === name && t.listener(place, instance));
   }
 
   public raiseEvent(name: string, payload: JsonValue): void {

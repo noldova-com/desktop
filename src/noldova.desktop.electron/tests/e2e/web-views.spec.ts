@@ -1335,6 +1335,31 @@ test.describe("web views", () => {
     }
   });
 
+  test("a key that comes while the engine still tells the host of a declined shortcut reaches the page after it", async ({ mainProcess }) => {
+    const window = mainProcess.window;
+    const mod = process.platform === "darwin" ? "meta" : "control";
+    const server = await startServerAsync();
+    try {
+      const origin = `http://${host}:${portOf(server)}`;
+      await expect(window.locator("[data-fixture-content=notes-list]")).toBeVisible();
+      await CommandSearchFixture.searchAsync(window, "Open the page");
+      await expect(window.getByRole("option").first()).toHaveAttribute("data-item", "desktop.commands/pages.openPage");
+      await window.keyboard.press("Enter");
+      await expect(view(window, 1)).toHaveAttribute("data-view", /./);
+      await requestAsync(window, "pages.allow", [origin]);
+      expect(await requestAsync(window, "pages.navigate", { view: 0, url: `${origin}/keys` })).toEqual({ kind: "Started", origin: null });
+      await expect(view(window, 0)).toHaveText("Keys");
+      const order = await KeyOrderFixture.startAsync(mainProcess);
+      await order.sendDuringCopyAsync("L", "5");
+      await pressInFirstViewAsync(mainProcess, "L", [mod, "shift"]);
+      await expect(view(window, 0)).toHaveText(/^Keys \S+ \S+$/);
+      expect(await view(window, 0).textContent(), await order.readAsync()).toMatch(/^Keys [Ll] 5$/);
+    }
+    finally {
+      await stopServerAsync(server);
+    }
+  });
+
   test("a shortcut pressed while its command is disabled and the key after it reach the page in order though the person goes to another window at once, and the next key after they come back follows", async ({ mainProcess }) => {
     const window = mainProcess.window;
     const mod = process.platform === "darwin" ? "meta" : "control";

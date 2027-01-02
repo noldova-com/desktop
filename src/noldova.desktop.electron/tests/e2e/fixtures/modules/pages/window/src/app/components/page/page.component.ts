@@ -101,8 +101,12 @@ export class PageComponent {
   }
 
   protected goTo(address: string): void {
-    this.handles[0]?.navigateAsync(address, { countsAsPress: true })
+    this.handles[0]?.navigateAsync(address, { countsAsPress: true, isTyped: true })
       .catch((error: unknown) => this.failure.set(`The address failed: ${String(error)}`));
+  }
+
+  protected showFirst(): void {
+    this.handles[0]?.show();
   }
 
   protected showSecond(): void {
