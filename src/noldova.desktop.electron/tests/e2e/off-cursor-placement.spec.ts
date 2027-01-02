@@ -76,6 +76,38 @@ test.describe("the harness's move of the window off the real cursor", () => {
       expect(OffCursorPlacement.contains(result.placed, cursor)).toBe(false);
     });
 
+  function gapOf(bounds: IRectangle, cursor: IPoint): number {
+    return Math.max(bounds.x - cursor.x, cursor.x - bounds.x - bounds.width, bounds.y - cursor.y, cursor.y - bounds.y - bounds.height);
+  }
+
+  for (const platform of ["darwin", "win32"]) {
+    test(`on ${platform}, where the system rounds the cursor's place, the window leaves a gap to a cursor beside or near any of its edges`, async () => {
+      const clearance = OffCursorPlacement.clearanceOn(platform);
+      const display: IRectangle = { x: 0, y: 0, width: 2560, height: 1600 };
+      for (const cursor of [{ x: 320, y: 400 }, { x: 1599, y: 400 }, { x: 900, y: 84 }, { x: 900, y: 883 }, { x: 1600, y: 449 }, { x: 319, y: 449 }]) {
+        const placed = await OffCursorPlacement.placeAsync(window, cursor, [display], t => Promise.resolve(t), false, clearance);
+
+        expect(gapOf(placed, cursor)).toBeGreaterThanOrEqual(8);
+      }
+    });
+
+    test(`on ${platform}, a move that the system ends one unit short of the gap is not taken, and the next shift follows`, async () => {
+      const cursor = { x: 1599, y: 400 };
+      const display: IRectangle = { x: 0, y: 0, width: 2560, height: 1600 };
+      const moves = recorder(t => t.x < window.x ? { ...t, x: t.x + 1 } : t);
+
+      const placed = await OffCursorPlacement.placeAsync(window, cursor, [display], moves.moveAsync, false, OffCursorPlacement.clearanceOn(platform));
+
+      expect(moves.targets).toEqual([{ ...window, x: 311 }, { ...window, y: 409 }]);
+      expect(placed).toEqual({ ...window, y: 409 });
+      expect(gapOf(placed, cursor)).toBeGreaterThanOrEqual(8);
+    });
+  }
+
+  test("on Linux, the window may touch the cursor, so a display twice its width has room for it", () => {
+    expect(OffCursorPlacement.clearanceOn("linux")).toBe(0);
+  });
+
   test("a shift that keeps the window whole on a display goes before a nearer one that takes it past the display's edge", async () => {
     const display: IRectangle = { x: 0, y: 0, width: 2560, height: 1440 };
     const centred: IRectangle = { x: 640, y: 300, width: 1280, height: 800 };
@@ -119,7 +151,7 @@ test.describe("the harness's move of the window off the real cursor", () => {
     const moves = recorder(() => centred);
 
     await expect(OffCursorPlacement.placeAsync(centred, { x: 1280, y: 720 }, [display], moves.moveAsync, true)).rejects.toThrow(
-      "The window 640,300 1280x800 cannot be moved off the cursor at 1280,720. Each move left the cursor inside: " +
+      "The window 640,300 1280x800 cannot be moved off the cursor at 1280,720. Each move left the cursor inside or too close: " +
       "640,721 1280x800 became 640,300 1280x800; 0,300 1280x800 became 640,300 1280x800. Displays: 0,0 2560x1600.");
     expect(moves.targets).toEqual([{ ...centred, y: 721 }, { ...centred, x: 0 }, centred]);
   });
@@ -187,7 +219,7 @@ test.describe("the harness's move of the window off the real cursor", () => {
     const moves = recorder(() => window);
 
     await expect(OffCursorPlacement.placeAsync(window, cursor, [main, left], moves.moveAsync, false)).rejects.toThrow(
-      "The window 320,84 1280x800 cannot be moved off the cursor at 900,572. Each move left the cursor inside: " +
+      "The window 320,84 1280x800 cannot be moved off the cursor at 900,572. Each move left the cursor inside or too close: " +
       "320,-228 1280x800 became 320,84 1280x800; 320,573 1280x800 became 320,84 1280x800; " +
       "901,84 1280x800 became 320,84 1280x800; -380,84 1280x800 became 320,84 1280x800. " +
       "Displays: 0,0 1920x1080; -1440,0 1440x900.");
