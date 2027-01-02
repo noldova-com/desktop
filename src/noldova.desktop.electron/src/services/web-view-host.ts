@@ -1470,6 +1470,7 @@ export class WebViewHost {
     const guard = open.openPopUpGuard(randomUUID());
     this.remember(contents);
     const sound = new WebViewSound(open.usedHosts, open.mute);
+    sound.noteOpened(contents);
     const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
       (t, answer) => this.pressInPopUp(popUp, open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(WebViewProfile.idOf(open.partition)) ?? null, waitAsync, this.log),
       guard,

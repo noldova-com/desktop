@@ -408,6 +408,30 @@ export class WebViewHostTests {
   }
 
   @TestMethod
+  public async mutesAPopUpThatItsOpenerFillsBeforeItsFirstPageAndGoesByTheSiteAfterIt(): Promise<void> {
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      const { view, guest } = await harness.openSoundAsync("https://example.com/watch", true);
+      await harness.host.commandAsync(new WebViewCommand(1, "browser", WebViewAction.SetAllowedOrigins, view, ["https://example.com", "https://other.example"]));
+      guest.contents.show("https://example.com/watch");
+      const popUp = new FakePopUpWindow(813);
+      guest.contents.inputInPage("mouseDown");
+      guest.contents.openWindow(String.empty, "https://example.com/", "new-window", "popup")?.open?.(popUp);
+      const seen = [popUp.contents.isMuted];
+
+      for (const isMuted of [false, true, false]) {
+        harness.host.mute(1, "browser", view, isMuted);
+        seen.push(popUp.contents.isMuted);
+      }
+      for (const address of ["https://other.example/", "https://example.com/player"]) {
+        popUp.contents.show(address);
+        seen.push(popUp.contents.isMuted);
+      }
+
+      Assert.areEqual("true,false,true,false,true,false", seen.join(","));
+    });
+  }
+
+  @TestMethod
   @TestData("an agent's input")
   @TestData("another page of the view")
   @TestData("the page's crash")

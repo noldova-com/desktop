@@ -61,3 +61,25 @@ test("a view's mute silences a pop-up of its page, and ends for both", async ({ 
   expect(await sounds.closePopUpAsync()).toBe(1);
   await mainProcess.checkpointAsync("web-view-mute-pop-up");
 });
+
+test("a muted view's pop-up is silent from its start, also while its opener fills it without an address", async ({ mainProcess }) => {
+  await using sounds = await WebViewSoundFixture.openAsync(mainProcess);
+  const view = await mainProcess.window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;
+  const states = await SoundStatesFixture.openAsync(mainProcess, view);
+  expect(await states.muteAsync(true)).toBe(true);
+
+  await sounds.openEmptyPopUpOnPressAsync();
+  await expect.poll(() => sounds.readEmptyPopUpAsync()).toBe("about:blank silent");
+  expect(await states.muteAsync(false)).toBe(true);
+  await expect.poll(async () => {
+    await sounds.pressInPopUpAsync();
+    return await sounds.readEmptyPopUpAsync();
+  }).toBe("about:blank heard");
+  expect(await states.muteAsync(true)).toBe(true);
+  expect(await sounds.readEmptyPopUpAsync()).toBe("about:blank silent");
+  await sounds.pressInPopUpAsync();
+  expect(await sounds.readEmptyPopUpAsync()).toBe("about:blank silent");
+
+  expect(await sounds.closePopUpAsync()).toBe(1);
+  await mainProcess.checkpointAsync("web-view-mute-empty-pop-up");
+});

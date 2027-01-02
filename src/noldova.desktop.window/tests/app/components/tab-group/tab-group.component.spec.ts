@@ -280,6 +280,25 @@ describe("TabGroupComponent", () => {
     expect(find(plan, ".nol-tab-label").getBoundingClientRect().left).toBe(before);
   });
 
+  it("keeps a tab with a short title as wide without its button while its module keeps room for one, and only then", async () => {
+    await renderAsync();
+    const labels = TestBed.inject(TabLabelService);
+    labels.setTitle(LayoutFixture.plan, "I");
+    labels.setLook(LayoutFixture.plan, DocumentLook.none.updated({ button: { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "player.mute" }, buttonRoom: true }));
+    update();
+    const places = (): readonly number[] => [tabOf(LayoutFixture.plan.key).getBoundingClientRect().width, tabOf(LayoutFixture.todo.key).getBoundingClientRect().left];
+    const shown = places();
+    labels.changeLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan), { button: null });
+    update();
+    const kept = places();
+    labels.changeLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan), { buttonRoom: false });
+    update();
+    const given = places();
+
+    expect(kept).toEqual(shown);
+    expect(shown.map((t, index) => t - (given[index] ?? Number.NaN)).every(t => t > 4)).toBe(true);
+  });
+
   function showLooks(): void {
     const labels = TestBed.inject(TabLabelService);
     const older = { image: "data:image/png;base64,iVBORw0KGgo=", imageGlyph: "public", marker: { glyph: "subdirectory_arrow_right", label: "Opened from Todo" }, underline: "A teammate is using this page" };

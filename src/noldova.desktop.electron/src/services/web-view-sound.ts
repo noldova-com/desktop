@@ -66,6 +66,12 @@ export class WebViewSound {
     this.apply();
   }
 
+  public noteOpened(contents: IWebViewContents): void {
+    this.contents = contents;
+    this.isPressed = true;
+    this.apply();
+  }
+
   public noteDocument(contents: IWebViewContents, address: string): void {
     if (this.contents?.id !== contents.id) {
       this.contents = contents;

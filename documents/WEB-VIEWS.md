@@ -1553,7 +1553,8 @@ A module lets the person mute a view, such as with a speaker on its tab, and sho
 
 - The window part gets a `SoundChanged` event when the page starts or stops playing sound.
   `isPlaying` stays true through a pause shorter than two seconds, and is false for sound that the host silences by its own rules, since nobody hears it.
-- `handle.setMutedAsync(isMuted)` mutes the view or lets it be heard again, and a `SoundChanged` event follows with `isMuted`.
+- `handle.setMutedAsync(isMuted)` mutes the view or lets it be heard again.
+  When the mute changes, the window part gets a `SoundChanged` event with `isMuted`; a call that changes nothing sends none.
   While the view is muted, `isPlaying` still tells whether its page plays.
 - The mute belongs to the view, not to its page: it holds through a reload, another site and a new engine page, and neither a press in the page nor the host's own rules take it back.
   Letting the view be heard again brings back only what those rules let play.

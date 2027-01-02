@@ -79,14 +79,14 @@ LICENSE file in the root directory of this source tree.
           @let badge = labels.badgeOf(tab);
           @let look = labels.lookOf(tab);
           <nol-tab [label]="label.title" [icon]="label.icon" [badge]="badge?.description ?? null" [badgeCount]="badge?.count ?? null" [selected]="tab.equals(group().active)" [preview]="tab.equals(group().preview)" [working]="labels.isWorking(tab)" [waiting]="labels.isWaiting(tab)" [editing]="tab.equals(renames.editing())" [attr.data-tab-index]="index" [attr.data-pairs]="isBrowserStyle() ? resources.trueValue : null"
-            [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [button]="look.button" [buttonRoom]="look.buttonRoom" [dimmed]="look.dimmed" [closeShown]="isBrowserStyle() && listSide() === null" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
+            [image]="look.image" [imageGlyph]="look.imageGlyph" [status]="look.status" [marker]="look.marker" [button]="isIconsOnly() ? null : look.button" [buttonRoom]="look.buttonRoom" [dimmed]="look.dimmed" [closeShown]="isBrowserStyle() && listSide() === null" [leadingSpinner]="tab.leadsSpinner" [workDot]="tab.showsWorkDot(layout.registry())" [note]="labels.noteOf(tab)"
             [attr.id]="tabId(index)" [attr.data-tab-key]="tab.key" [class.nol-drop-line-before]="drag.isDropBefore(group().id, index)" [class.nol-drop-line-vertical]="isVertical() && drag.isDropBefore(group().id, index)" [class.nol-tab-dragged]="tab.equals(drag.dragging()) || (item.set !== null && item.set.id === drag.draggedSet())" [class.nol-tab-partner]="tab.equals(drag.partner())"
-            [class.nol-tab-in-set]="item.set !== null" [style.--nol-tab-set-color]="item.set === null ? null : resources.tabSetColors[item.set.color]" [style.anchor-name]="item.anchors" [attr.aria-description]="item.set === null ? null : item.set.spokenMembership"
+            [class.nol-tab-in-set]="item.set !== null" [style.--nol-tab-set-color]="item.set === null ? null : resources.tabSetColors[item.set.color]" [style.anchor-name]="item.anchors" [attr.aria-description]="describe(item.set, look)"
             [nolTooltip]="look.tooltip ?? label.title" [nolTooltipSide]="tabTooltipSide()" [nolTooltipTruncated]="look.tooltip === null && !windowRowTabs.isListFolded()"
             [nolContextMenuTriggerFor]="menu.menu()" (activate)="layout.activate(tab)" (click)="onTabClick(tab, $event)" (close)="close(tab)" (buttonPress)="pressButton(tab, look.buttonCommand)" (pointerdown)="onTabPointerDown(tab, $event)" (dblclick)="onTabDoubleClick(tab)"
             (labelKept)="renames.keep($event)" (labelCancelled)="renames.cancel()" />
         } @else if (item.set; as set) {
-          <nol-tab-set-head [set]="set" [isIconsOnly]="listSide() !== null && windowRowTabs.isListFolded()" [tooltipSide]="tabTooltipSide()" [style.anchor-name]="item.anchors"
+          <nol-tab-set-head [set]="set" [isIconsOnly]="isIconsOnly()" [tooltipSide]="tabTooltipSide()" [style.anchor-name]="item.anchors"
             [class.nol-drop-line-before]="drag.isDropBefore(group().id, index) && drag.targetSet() === null" [class.nol-drop-line-vertical]="isVertical() && drag.isDropBefore(group().id, index) && drag.targetSet() === null"
             [class.nol-tab-dragged]="set.id === drag.draggedSet()" (pointerdown)="onSetPointerDown(set, $event)" />
         }
