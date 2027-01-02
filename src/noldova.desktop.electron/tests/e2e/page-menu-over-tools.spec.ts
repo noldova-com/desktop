@@ -55,8 +55,8 @@ test.describe("menus over docked developer tools", () => {
         await expect.poll(async () => (await layer.readViewsAsync()).filter(t => t === "layer shown true")).toEqual([]);
       };
       const typeAsync = async (key: string, expected: string): Promise<void> => {
-        await expect.poll(() => menus.readFocusAsync()).toBe(`${menus.origin}/fields`);
-        await layer.typeAsync(key);
+        await expect.poll(() => menus.readAsync(`document.hasFocus() && document.activeElement === ${field}`)).toBe(true);
+        await window.keyboard.press(key);
         await expect.poll(() => menus.readAsync(`${field}.value`)).toBe(expected);
       };
       const chooseAsync = async (row: string, x: number, y: number): Promise<void> => {
