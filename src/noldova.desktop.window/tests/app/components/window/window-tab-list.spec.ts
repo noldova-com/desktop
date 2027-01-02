@@ -543,6 +543,36 @@ describe("The document tabs of a window with browser-style tabs", () => {
         expect(read([made])).toEqual(madeAt);
       });
 
+  for (const isAutoHide of [false, true])
+    for (const [split, edges] of [["beside each other", [PanelEdge.Right]], ["one below the other", [PanelEdge.Bottom]], ["both ways", [PanelEdge.Bottom, PanelEdge.Right]]] as const)
+      it(`makes each page of a page split ${split} at the size it has once the panel behind another view is restored to its strip, ${isAutoHide ? "which it hides to by itself" : "in a window made narrow meanwhile"}`, async () => {
+        const opened = notes(3);
+        const first = opened.splitGroup(note("note 2"), opened.documents.id, edges[0]);
+        const pages = edges.length < 2 ? first : first.splitGroup(note("note 1"), first.groupOf(note("note 0"))?.id ?? -1, PanelEdge.Right);
+        const shown = pages.documentGroups.flatMap(t => Object.isNull(t.active) ? [] : [t.active]);
+        const placed = inPanel(pages, DockSide.Left, 14).openView(files, registry);
+        await renderAsync((isAutoHide ? placed.withAutoHide(DockSide.Left, true) : placed).toggleMaximized(DockSide.Left));
+        if (!isAutoHide)
+          root.style.width = `${pixels(22)}px`;
+        await settleAsync();
+        for (const tab of shown)
+          TestBed.inject(LiveViewService).request(tab);
+        await settleAsync();
+        const contents = shown.map(t => DomFixture.one(root, `[data-tab-content="${t.key}"]`));
+        const read = (): readonly (readonly number[])[] => contents.map(t => t.getBoundingClientRect()).map(t => [t.x, t.y, t.width, t.height]);
+        const row = DomFixture.one(root, "nol-window-row");
+        const maximized = [layout.layout().maximizedSide, contents.map(t => t.checkVisibility({ visibilityProperty: true }))];
+        const [made, height] = [read(), row.getBoundingClientRect().height];
+        layout.toggleMaximized(DockSide.Left);
+        await settleAsync();
+
+        expect(contents).toHaveLength(edges.length + 1);
+        expect(maximized).toEqual([DockSide.Left, contents.map(() => false)]);
+        expect(row.getBoundingClientRect().height).toBeGreaterThan(height);
+        expect(contents.map(t => t.isConnected && t.checkVisibility({ visibilityProperty: true }))).toEqual(contents.map(() => true));
+        expect(made).toEqual(read());
+      });
+
   it("shows the tabs of both sides of a split page in the row while another view covers them in a maximized panel", async () => {
     const opened = notes(3);
     const split = opened.splitGroup(note("note 2"), opened.documents.id, PanelEdge.Right);

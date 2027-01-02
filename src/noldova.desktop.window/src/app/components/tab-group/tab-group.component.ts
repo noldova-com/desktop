@@ -79,6 +79,7 @@ import { TabRowActionsComponent } from "../tab-row-actions/tab-row-actions.compo
     "[style.--nol-dock-row-left.rem]": "isHeaderAtRow() ? rowInsets().left : null",
     "[style.--nol-dock-row-right.rem]": "isHeaderAtRow() ? rowInsets().right : null",
     "[style.left.rem]": "frame().bounds.x",
+    "[style.--nol-window-row-height.rem]": "isConcealed() && isDocumentsAtRow() ? resources.sharedWindowRowRem : null",
     "[style.top.rem]": "frame().bounds.y - (isConcealed() ? windowRowTabs.hiddenRise() : 0)",
     "[style.width.rem]": "frame().bounds.width",
     "[style.height]": "resources.formatGroupHeight(frame().bounds.height, isAtWindowRow())",

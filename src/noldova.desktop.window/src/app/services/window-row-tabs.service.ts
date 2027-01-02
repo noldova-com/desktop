@@ -41,6 +41,7 @@ export class WindowRowTabsService {
 
   private readonly titleBar: IProductTitleBar = inject(BuildTokens.titleBar);
   private readonly pagesListSide: Signal<DockSide | null> = computed(() => this.listSideIn(this.pagesGeometry()));
+  private readonly isPagesRowShared: Signal<boolean> = computed(() => !Object.isNull(this.pagesListSide()) && !this.toolbars.hasContent());
   private readonly topPages: Signal<readonly GroupFrame[]> = computed(() =>
     this.isBrowserStyle ? this.pagesGeometry().pages.filter(t => t.bounds.y === 0).sort((a, b) => a.bounds.x - b.bounds.x) : []);
 
@@ -56,7 +57,7 @@ export class WindowRowTabsService {
   public readonly pagesGeometry: Signal<LayoutGeometry> = computed(() => this.layout.geometry().restored ?? this.layout.geometry());
   public readonly isListFolded: Signal<boolean> = computed(() => !Object.isNull(this.foldedSide()));
   public readonly isRowShared: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && !this.toolbars.hasContent());
-  public readonly hiddenRise: Signal<number> = computed(() => this.isRowShared() && Object.isNull(this.pagesListSide()) ? this.layout.geometry().metrics.rowGrowth : 0);
+  public readonly hiddenRise: Signal<number> = computed(() => (Number(this.isRowShared()) - Number(this.isPagesRowShared())) * this.layout.geometry().metrics.rowGrowth);
   public readonly documentsStart: Signal<number> = computed(() => this.layout.geometry().isMaximized ? this.layout.geometry().width : this.layout.geometry().middle.x);
   public readonly listEnd: Signal<number> = computed(() => {
     const geometry = this.layout.geometry();
@@ -153,7 +154,7 @@ export class WindowRowTabsService {
   }
 
   public isGroupAtTop(frame: GroupFrame): boolean {
-    return Object.isNull(frame.side) ? frame.bounds.y === 0 && !Object.isNull(this.pagesListSide()) && !this.toolbars.hasContent() : this.isAtWindowTop(frame.bounds, frame.side);
+    return Object.isNull(frame.side) ? frame.bounds.y === 0 && this.isPagesRowShared() : this.isAtWindowTop(frame.bounds, frame.side);
   }
 
   public barOf(groupId: number): TemplateRef<unknown> | null {
