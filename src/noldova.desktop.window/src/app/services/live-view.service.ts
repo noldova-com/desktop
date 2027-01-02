@@ -171,6 +171,12 @@ export class LiveViewService {
     }, { injector: this.environment });
   }
 
+  public endHold(slot: HTMLElement): void {
+    const kept = this.held.get(slot);
+    if (!Object.isUndefined(kept))
+      this.drop(slot, kept);
+  }
+
   public paint(key: string, isPainted: boolean): void {
     if (this.painted.has(key) === isPainted)
       return;

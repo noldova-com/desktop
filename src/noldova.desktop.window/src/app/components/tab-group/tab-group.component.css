@@ -22,6 +22,11 @@
   overflow: clip;
 }
 
+:host(.nol-tab-group-concealed) {
+  z-index: -1;
+  visibility: hidden;
+}
+
 :host([data-over]),
 :host([data-over]) > * {
   will-change: transform;

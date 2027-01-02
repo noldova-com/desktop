@@ -1938,6 +1938,37 @@ export interface IWebViewHandle {
   openUntrustedAsync?(question: string): Promise<boolean>;
 
   /**
+   * Answers a `SignInRequested` event with the name and password the person
+   * typed, or with `null` for the name when they cancel, and the request goes
+   * on without them. If the name or password is rejected, you may receive
+   * another `SignInRequested` event with `isRetry` set to `true`.
+   *
+   * Desktop hands them to the engine alone and keeps them nowhere. The engine
+   * may use accepted ones again in the module's profile; clearing the profile's
+   * `SiteData` clears the engine's store of them too. Keep them nowhere else,
+   * and never log them.
+   *
+   * The app always gives it; it is optional only so that a type written before
+   * it, such as a test's stand-in, still implements this interface.
+   *
+   * @param question The event's `id`.
+   * @param name The name, or `null` to cancel.
+   * @param password The password; `null` counts as an empty one.
+   * @returns A promise of whether the question still waited; it no longer does
+   * once it is answered, after its `SignInSettled` event, or once the view is
+   * closed.
+   * @example
+   * ```ts
+   * import type { IWebViewHandle } from "@noldova/desktop.window";
+   *
+   * export async function cancelSignInAsync(view: IWebViewHandle, question: string): Promise<boolean> {
+   *   return await view.answerSignInAsync?.(question, null, null) ?? false;
+   * }
+   * ```
+   */
+  answerSignInAsync?(question: string, name: string | null, password: string | null): Promise<boolean>;
+
+  /**
    * Answers a `SecurityKeyRequested` event: with `null` when the person
    * cancels, which tells the page at once, or with the account the person
    * picked from the event's `accounts`.
@@ -3882,8 +3913,8 @@ export interface IWindowPartContext {
    * keeps rendering its changes until then. Without this call a
    * document's page is made when its tab first shows. Nothing happens when the document
    * isn't open or its page is already made. While a dock is maximized, the
-   * page is made once the documents show again. Closing the document ends the
-   * call. Each page takes memory and
+   * page is made too, hidden where the documents show again. Closing the
+   * document ends the call. Each page takes memory and
    * time, so a module that opens many asks for a few at a time.
    *
    * @param name The document's name.

@@ -103,6 +103,17 @@ export class WebViewDeclarationTests {
   }
 
   @TestMethod
+  public asksForSignInsOnlyWhenItSaysSo(): void {
+    const declaration = WebViewDeclaration.fromJson({ signIns: true });
+
+    Assert.isTrue(declaration.signIns);
+    Assert.areEqual("{\"methods\":[],\"events\":[],\"keys\":[],\"signIns\":true}", JSON.stringify(declaration.toJson()));
+    Assert.isFalse(WebViewDeclaration.fromJson({ signIns: false }).signIns);
+    Assert.isFalse(new WebViewDeclaration().signIns);
+    Assert.areEqual("$.signIns", Assert.throws(() => WebViewDeclaration.fromJson({ signIns: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public magnifiesItsPagesUnlessItLeavesThatOff(): void {
     const declaration = WebViewDeclaration.fromJson({ magnify: false });
 

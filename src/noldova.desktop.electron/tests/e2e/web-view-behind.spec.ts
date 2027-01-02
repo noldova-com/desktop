@@ -209,12 +209,28 @@ class BehindPage {
   }
 
   public readAsync(code: string): Promise<unknown> {
-    return this.mainProcess.application.evaluate(async ({ webContents }, script) =>
-      await webContents.getAllWebContents().find(t => t.getURL().endsWith("/behind"))?.executeJavaScript(script) as unknown, code);
+    return this.readPageAsync("/behind", code);
+  }
+
+  public async keepFrontAsync(): Promise<void> {
+    await this.readFrontAsync("globalThis.isKept = true");
+  }
+
+  public async isFrontKeptAsync(): Promise<boolean> {
+    return await this.readFrontAsync("globalThis.isKept === true") === true;
   }
 
   public showAsync(): Promise<void> {
     return TabDragFixture.tab(this.mainProcess.window, behind).click();
+  }
+
+  private readFrontAsync(code: string): Promise<unknown> {
+    return this.readPageAsync("/second", code);
+  }
+
+  private readPageAsync(address: string, code: string): Promise<unknown> {
+    return this.mainProcess.application.evaluate(async ({ webContents }, [end, script]) =>
+      await webContents.getAllWebContents().find(t => t.getURL().endsWith(end))?.executeJavaScript(script) as unknown, [address, code] as const);
   }
 }
 
@@ -234,6 +250,35 @@ test("a web page made behind another tab loads there out of sight, and shows wit
   expect(await page.readAsync("globalThis.isKept")).toBe(true);
   expect(page.asked).toEqual(["/behind"]);
   await mainProcess.checkpointAsync("web-view-behind");
+});
+
+test("a maximized dock keeps the web page in front as it is, and a page asked for behind it loads meanwhile at its full size; both show without another load", async ({ mainProcess }) => {
+  const { window } = mainProcess;
+  await using page = await BehindPage.startAsync(mainProcess, grabbing);
+  const shown = window.locator(`[data-tab-content="${front}"]`);
+  const place = await TabDragFixture.boxOfAsync(shown);
+  await page.keepFrontAsync();
+  await window.getByRole("button", { name: "Maximize the left dock", exact: true }).click();
+  const restore = window.getByRole("button", { name: "Restore the left dock's size", exact: true });
+  await expect(restore).toBeVisible();
+
+  await page.openAsync();
+  await expect(page.title).toHaveText("Behind");
+  await page.readAsync("globalThis.isKept = true");
+  const places = [await TabDragFixture.boxOfAsync(shown), await TabDragFixture.boxOfAsync(page.content)];
+  const looks = await Promise.all([shown, page.content].map(t => t.evaluate(u => getComputedStyle(u).visibility)));
+  await expect(restore).toBeVisible();
+  await mainProcess.checkpointAsync("web-view-behind-maximized-dock");
+  await restore.click();
+  await expect(shown.locator("webview").first()).toBeVisible();
+
+  expect(places).toEqual([place, place]);
+  expect(looks).toEqual(["hidden", "hidden"]);
+  expect(await page.isFrontKeptAsync()).toBe(true);
+  await page.showAsync();
+  await expect(page.content.locator("webview").first()).toBeVisible();
+  expect(await page.readAsync("globalThis.isKept")).toBe(true);
+  expect(page.asked).toEqual(["/behind"]);
 });
 
 for (const place of ["the page in front", "the app's own field"]) {

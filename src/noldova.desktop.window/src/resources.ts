@@ -1032,6 +1032,8 @@ export class Resources {
   public static readonly menuBarItemSelector: string = "[nol-menu-bar-item]";
   public static readonly truncatingSelector: string = "[data-truncates]";
   public static readonly windowRowClearRem: number = 1;
+  public static readonly sharedWindowRowRem: number = 2.5;
+  public static readonly windowRowHeightProperty: string = "--nol-window-row-height";
   public static readonly dockHeaderMinimumRem: number = 11;
   public static readonly windowRowMinimumDragRem: number = 6;
   public static readonly searchFieldMinimumRem: number = 12;

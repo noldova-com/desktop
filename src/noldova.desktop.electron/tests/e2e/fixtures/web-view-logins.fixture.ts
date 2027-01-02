@@ -31,6 +31,7 @@ export class WebViewLoginsFixture implements AsyncDisposable {
   public static readonly OTHER_NAME: string = "meadow-person";
   public static readonly OTHER_PASSWORD: string = "meadow-secret";
   private static readonly HOST: string = "device.example";
+  private static readonly OTHER_HOST: string = "nas";
   private static readonly LOGINS: ReadonlyMap<string, string> = new Map([
     [WebViewLoginsFixture.NAME, WebViewLoginsFixture.PASSWORD], [WebViewLoginsFixture.OTHER_NAME, WebViewLoginsFixture.OTHER_PASSWORD]
   ].map(([name, password]) => [`Basic ${Buffer.from(`${name}:${password}`).toString("base64")}`, String(name)]));
@@ -39,6 +40,7 @@ export class WebViewLoginsFixture implements AsyncDisposable {
   private readonly server: Server;
   private readonly entered: string[] = [];
   private readonly icons: string[] = [];
+  private readonly held: (() => void)[] = [];
 
   private constructor(mainProcess: MainProcessFixture) {
     this.mainProcess = mainProcess;
@@ -53,9 +55,22 @@ export class WebViewLoginsFixture implements AsyncDisposable {
         response.writeHead(404).end();
         return;
       }
+      if (path === "/open") {
+        response.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end("<!doctype html><title>Open</title><body>Open</body>");
+        return;
+      }
+      if (path === "/moved") {
+        response.writeHead(302, { Location: this.onOtherHost("/panel"), "Cache-Control": "no-store" }).end();
+        return;
+      }
       const name = WebViewLoginsFixture.LOGINS.get(request.headers.authorization ?? String.empty);
       if (Object.isUndefined(name)) {
-        response.writeHead(401, { "Content-Type": "text/html", "WWW-Authenticate": `Basic realm="${path}"`, "Cache-Control": "no-store" }).end("<!doctype html><title>Locked</title><body>Locked</body>");
+        const refuse = (): void =>
+          void response.writeHead(401, { "Content-Type": "text/html", "WWW-Authenticate": `Basic realm="${path}"`, "Cache-Control": "no-store" }).end("<!doctype html><title>Locked</title><body>Locked</body>");
+        if (path === "/held")
+          this.held.push(refuse);
+        else
+          refuse();
         return;
       }
       this.entered.push(path);
@@ -123,6 +138,18 @@ export class WebViewLoginsFixture implements AsyncDisposable {
 
   public shown(path: string): string {
     return `http://${WebViewLoginsFixture.HOST}:${this.port}${path}`;
+  }
+
+  public onOtherHost(path: string): string {
+    return this.shown(path).replace(WebViewLoginsFixture.HOST, WebViewLoginsFixture.OTHER_HOST);
+  }
+
+  public countHeld(): number {
+    return this.held.length;
+  }
+
+  public refuseFirstHeld(): void {
+    this.held.shift()?.();
   }
 
   public whole(path: string, password: string = WebViewLoginsFixture.PASSWORD, name: string = WebViewLoginsFixture.NAME): string {
