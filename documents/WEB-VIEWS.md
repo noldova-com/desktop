@@ -1542,8 +1542,9 @@ Without it, [the host's default](#the-hosts-defaults) holds for every site.
 - The engine fixes at a view's start whether its pages may start their sound, so the host decides it by `startAddress`, or for a view that comes back by the page it showed.
   An empty view, which was asked for no address yet and has no kept session, gets a new engine page for its first address when it shows and that site's sound may start by itself; the address is asked of the site once, from the new page, and the keyboard stays where it is.
   A module that hides its empty view, such as under a page of its own, gets the same in the selected tab for an address the person typed, which it says with `isTyped` and `countsAsPress`.
-  This holds for that address only: when another one loads in its place, the person goes to another tab, or an agent takes or asks for the view before it loads, the view starts once more without its sound.
-  A link, an address a page chose, one with `keepsAsking` and a tab behind never get it.
+  While the view stays hidden, the host checks the address that is about to load: its sound may start by itself only if that address was typed too, its site still allows it, the tab is the selected one, and no agent took or asked for the view since it was typed.
+  Otherwise the view starts once more without its sound, before the site is asked.
+  A hidden view gives this to no link, no address a page chose, none with `keepsAsking` and no tab behind; one that shows follows the rule above.
   A view that started at a site whose sound may start by itself keeps that, and the host silences it everywhere else:
   - Once it starts to load a site whose sound waits, it is silent, also for a redirect to one, and the page it still shows with it.
     Nothing gives the sound back while a load waits, neither a press in the old page, a changed setting nor another load that takes its place; the page that shows then decides, or the old one once the load ended without a page.

@@ -2021,11 +2021,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public decideSound(): boolean {
-    if (this.isStartHidden && !this.isShown && !this.isTypedHere(this.typedAsk)) {
+    if (this.isStartHidden && !this.isShown && !this.isTypedHere(this.typedAsk))
       this.startAddress = null;
-      this.isStartHidden = false;
-    }
-    return this.sound.decideStart(Object.isUndefined(this.committedUrl) ? this.startAddress : this.isShown ? this.committedUrl : null);
+    const startsSound = this.sound.decideStart(Object.isUndefined(this.committedUrl) ? this.startAddress : this.isShown ? this.committedUrl : null);
+    this.isStartHidden &&= startsSound;
+    return startsSound;
   }
 
   public followSoundRule(isAffected: (address: string) => boolean): void {

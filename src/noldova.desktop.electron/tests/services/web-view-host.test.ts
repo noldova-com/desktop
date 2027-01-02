@@ -197,6 +197,16 @@ class SoundHostHarness extends SessionHostHarness {
     return { guest, startsSound, attached: this.host.attachAsync(1, "browser", view, guest.contents.id) };
   }
 
+  public async attachAfterAsync(view: string, changeAsync: () => Promise<unknown>): Promise<{ readonly startsSound: boolean; readonly attached: Promise<JsonObject | null>; readonly guest: FakeWebView }> {
+    const partition = "persist:browser.workspace-1";
+    const guest = this.engine.createGuest(1, partition);
+    this.engine.claim(1, partition, view);
+    const startsSound = this.engine.startsSound(1, partition, view);
+    await changeAsync();
+    this.engine.attached(1, guest.contents);
+    return { startsSound, attached: this.host.attachAsync(1, "browser", view, guest.contents.id), guest };
+  }
+
   public static loadsOf(guest: FakeWebView): string {
     return guest.contents.calls.filter(t => t.startsWith("load ")).join(",");
   }
@@ -370,6 +380,8 @@ export class WebViewHostTests {
   @TestData("an address a page chose")
   @TestData("a typed address in a view an agent controls")
   @TestData("a typed address while an agent's control is undecided")
+  @TestData("a typed address that doesn't count as a press")
+  @TestData("a typed address that fills the view it opened")
   public async keepsThePageOfAHiddenEmptyViewFor(way: string): Promise<void> {
     await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
       await harness.chooseSoundAsync("https://example.com", "Allow");
@@ -381,6 +393,8 @@ export class WebViewHostTests {
 
       const answer = way === "a link opened behind" ? harness.host.navigateAsync(1, "browser", view, url, false, true, false, false, "https://example.net")
         : way === "a chosen address in the selected tab" ? harness.host.navigateAsync(1, "browser", view, url, false, true)
+        : way === "a typed address that doesn't count as a press" ? harness.host.navigateAsync(1, "browser", view, url, false, false, false, false, undefined, undefined, true)
+        : way === "a typed address that fills the view it opened" ? harness.host.navigateAsync(1, "browser", view, url, true, true, false, false, undefined, undefined, true)
           : harness.navigateTypedAsync(view, url, way === "a typed address that keeps asking", way === "an address a page chose" ? null : undefined);
 
       Assert.isNotNull(await answer);
@@ -440,6 +454,33 @@ export class WebViewHostTests {
       Assert.areEqual(!isHeard, last.guest.contents.isMuted);
       Assert.areEqual(`load ${url}`, SoundHostHarness.loadsOf(last.guest));
       Assert.areEqual(isRenewed ? String.empty : `load ${url}`, SoundHostHarness.loadsOf(typed.guest));
+    });
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsAHiddenViewWithoutItsSoundWhenThePersonBlocksItBeforeTheTypedAddressLoads(isStarting: boolean): Promise<void> {
+    await SoundHostHarness.useAsync(WebViewHostTests.createDownloads(), async harness => {
+      const url = "https://example.com/watch";
+      await harness.chooseSoundAsync("https://example.com", "Allow");
+      const view = await harness.openEmptyAsync(false, true);
+      await harness.attachSoundAsync(view);
+      const blockAsync = (): Promise<boolean> => harness.chooseSoundAsync("https://example.com", "Block");
+
+      const answer = harness.navigateTypedAsync(view, url);
+      if (!isStarting)
+        await blockAsync();
+      const typed = await harness.attachAfterAsync(view, isStarting ? blockAsync : (): Promise<void> => Promise.resolve());
+      if (isStarting)
+        await Condition.waitAsync(() => harness.inputs.length === 2);
+      const last = isStarting ? harness.startAttach(view) : typed;
+      await Promise.all([typed.attached, last.attached, answer]);
+      last.guest.contents.show(url);
+
+      Assert.areEqual(isStarting ? 2 : 1, harness.inputs.length);
+      Assert.areEqual(`${isStarting},false,true`, [typed.startsSound, last.startsSound, last.guest.contents.isMuted].join(","));
+      Assert.areEqual(`load ${url}`, [...new Set([typed.guest, last.guest])].map(t => SoundHostHarness.loadsOf(t)).filter(t => t.length > 0).join("|"));
     });
   }
 
