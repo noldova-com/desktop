@@ -13,6 +13,7 @@ export class ShellMethods {
   public static readonly stop: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.stopMember);
   public static readonly moveAside: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.moveAsideMember);
   public static readonly modules: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.modulesMember);
+  public static readonly switchesHandled: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.switchesHandledMember);
   public static readonly work: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.workMember);
   public static readonly awake: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.awakeMember);
   public static readonly launcherEntries: QualifiedName = new QualifiedName(Resources.shellOwner, Resources.launcherEntriesMember);

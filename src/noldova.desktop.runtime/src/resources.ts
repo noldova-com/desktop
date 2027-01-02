@@ -353,7 +353,12 @@ export class Resources {
     "INSERT INTO setting_scopes (scope_name, scope_id, parent_name, parent_id) VALUES (?, ?, ?, ?) ON CONFLICT (scope_name, scope_id) DO UPDATE SET parent_name = excluded.parent_name, parent_id = excluded.parent_id";
   public static readonly removeScopeParentStatement: string = "DELETE FROM setting_scopes WHERE scope_name = ? AND scope_id = ?";
   public static readonly readAllScopeParentsStatement: string = "SELECT scope_name, scope_id, parent_name, parent_id FROM setting_scopes";
-  public static readonly readAllSettingValuesStatement: string = "SELECT name, scope_name, scope_id, device, value FROM setting_values";
+  public static readonly settingMarkScope: string = "desktop.mark";
+  public static readonly readAllSettingValuesStatement: string = `SELECT name, scope_name, scope_id, device, value FROM setting_values WHERE scope_name <> '${Resources.settingMarkScope}'`;
+  public static readonly markSettingStatement: string =
+    `INSERT INTO setting_values (name, scope_name, scope_id, device, value) SELECT ?, '${Resources.settingMarkScope}', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM json_each(?) AS same WHERE json_extract(same.value, '$[0]') IS (SELECT value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device = ?) AND json_extract(same.value, '$[1]') IS (SELECT value FROM setting_values WHERE name = ? AND scope_name = '' AND scope_id = '' AND device = ?)) ON CONFLICT (name, scope_name, scope_id, device) DO UPDATE SET value = excluded.value`;
+  public static readonly readSavedSettingStatement: string =
+    `SELECT name, scope_name, value FROM setting_values WHERE name IN (?, ?) AND scope_name IN ('', '${Resources.settingMarkScope}') AND scope_id = '' AND device = ?`;
   public static readonly settingsFromArgument: string = "--settings-from";
   public static readonly removeScopeValuesStatement: string = "DELETE FROM setting_values WHERE scope_name = ? AND scope_id = ?";
   public static readonly deviceColumn: string = "device";
@@ -1209,9 +1214,9 @@ export class Resources {
   public static readonly maximumTextSize: number = 18;
   public static readonly textSizeStep: number = 1;
   public static readonly windowOpacityTitle: string = "Window opacity";
-  public static readonly windowOpacityDescription: string = "How opaque the background of every window is, in percent; below 100, the desktop shows through it, and text stays opaque.";
+  public static readonly windowOpacityDescription: string = "How opaque the background of every window is, in percent. Text stays opaque.";
   public static readonly windowBlurTitle: string = "Blur";
-  public static readonly windowBlurDescription: string = "Blurs what is behind the window.";
+  public static readonly windowBlurDescription: string = "Blurs what is behind the window, if the system supports it.";
   public static readonly maximumWindowOpacity: number = 100;
   public static readonly windowOpacityStep: number = 5;
   public static readonly defaultPanelSize: number = 13;
@@ -1223,9 +1228,9 @@ export class Resources {
   public static readonly mutedModulesDescription: string = "A module turned off still adds its notifications to the list, without toasts or operating system notifications.";
   public static readonly macPlatform: string = "darwin";
   public static readonly keyBindingsTitle: string = "Keyboard shortcuts";
-  public static readonly keyBindingsDescription: string = "The keys you chose for commands, in place of their default keys, on every device.";
+  public static readonly keyBindingsDescription: string = "The keys you chose for commands, in place of their default keys.";
   public static readonly spellCheckTitle: string = "Check spelling";
-  public static readonly spellCheckDescription: string = "Underline misspelled words in the text you type and offer corrections in the text field's menu. Code is never checked.";
+  public static readonly spellCheckDescription: string = "Underline misspelled words in text fields and offer corrections in the field's menu.";
   public static readonly spellCheckLanguagesTitle: string = "Spelling languages";
   public static readonly updateChecksTitle: string = "Check for updates";
   public static readonly updateChecksDescription: string =

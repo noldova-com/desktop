@@ -76,6 +76,15 @@ export class IpcRouter {
     ipc.handle(Resources.readKeptTextsChannel, (event, moduleId) => owners.keptTexts.readAsync(this.findTrusted(event), moduleId));
     ipc.handle(Resources.forgetKeptTextChannel, (event, moduleId, key) => owners.keptTexts.forgetAsync(this.findTrusted(event), moduleId, key));
     ipc.handle(Resources.updateSaveAnswerChannel, (event, requestId, problems) => this.findTrusted(event)?.updateSaves.answer(requestId, problems) ?? false);
+    ipc.handle(Resources.takeSwitchTurnChannel, event => owners.inputHold.takeTurnAsync(this.findTrusted(event)));
+    ipc.handle(Resources.startTurnOffChannel, (event, moduleIds) => owners.inputHold.startTurnOff(this.findTrusted(event), moduleIds));
+    ipc.handle(Resources.saveModulesChannel, event => owners.inputHold.saveAsync(this.findTrusted(event)));
+    ipc.handle(Resources.commitSwitchChannel, event => owners.inputHold.commit(this.findTrusted(event)));
+    ipc.handle(Resources.endSwitchTurnChannel, (event, isWritten) => owners.inputHold.endTurnAsync(this.findTrusted(event), isWritten));
+    ipc.on(Resources.noteSwitchAppliedChannel, (event, turn) => owners.inputHold.noteApplied(this.findTrusted(event), turn));
+    ipc.handle(Resources.readInputHoldChannel, event => owners.inputHold.read(this.findTrusted(event)));
+    ipc.on(Resources.noteLateTextChannel, event => owners.inputHold.noteLateText(this.findTrusted(event)));
+    ipc.on(Resources.showTurnOffChannel, event => owners.inputHold.showAsker(this.findTrusted(event)));
     ipc.handle(Resources.quitAnswerChannel, (event, choice, number) => this.answerQuit(event, choice, number));
     ipc.on(Resources.quitShownChannel, event => this.findTrusted(event)?.markQuestionShown());
     ipc.on(Resources.moduleLogChannel, (event, moduleId, message) => owners.textLog.writeModuleLog(this.findTrusted(event), moduleId, message));
@@ -174,6 +183,7 @@ export class IpcRouter {
     ipc.handle(Resources.webViewPermissionSetChannel, (event, module, profileKey, choice) => this.onWebView(event, false, () => views.setPermissionAsync(module, profileKey, choice)));
     ipc.handle(Resources.webViewAppLinkAnswerChannel, (event, module, view, question, isOpened) =>
       this.onWebView(event, false, t => views.answerAppLinkAsync(t, module, view, question, isOpened)));
+    ipc.handle(Resources.webViewMuteChannel, (event, module, view, isMuted) => this.onWebView(event, false, t => views.mute(t, module, view, isMuted)));
     ipc.handle(Resources.webViewUntrustedOpenChannel, (event, module, view, question) => this.onWebView(event, false, t => views.openUntrusted(t, module, view, question)));
     ipc.handle(Resources.webViewSignInAnswerChannel, (event, module, view, question, name, password) =>
       this.onWebView(event, false, t => views.answerSignIn(t, module, view, question, name, password)));

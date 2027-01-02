@@ -9,6 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import { RegionFocusService } from "../../../src/app/services/region-focus.service";
+import { DomFixture } from "../../fixtures/dom.fixture";
 import { MemoryFixture } from "../../fixtures/memory.fixture";
 
 class RegionWalkFixture {
@@ -69,6 +70,16 @@ describe("RegionFocusService", () => {
   it("moves the focus forward through the regions, a view and the rest of its pane as two stops, past an empty region and a hidden view, and around again", () => {
     expect(fixture.walk(1, 6)).toEqual(["search", "address", "page", "notes", "status", "search"]);
     expect(regions.hasStops()).toBe(true);
+  });
+
+  it("passes over an inert region, its web view too, both ways, and stops there again once it is not inert", () => {
+    const group = DomFixture.one(root, "nol-tab-group");
+    group.inert = true;
+    const places = [regions.indexOf(document.getElementById("page")), fixture.walk(1, 4), fixture.walk(-1, 3)];
+    group.inert = false;
+
+    expect(places).toEqual([-1, ["search", "notes", "status", "search"], ["status", "notes", "search"]]);
+    expect(fixture.walk(1, 3)).toEqual(["address", "page", "notes"]);
   });
 
   it("finds the first stop of the region that holds an element, its group's own stop for one in a web view, none for no element or one in no region, and focuses a stop by its place, going around past the last, and none for no place or when there is no stop", () => {

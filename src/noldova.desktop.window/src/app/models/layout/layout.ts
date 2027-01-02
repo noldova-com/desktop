@@ -246,6 +246,11 @@ export class Layout {
     return this.docks.find(t => t.isMaximized && t.isExpanded)?.side ?? null;
   }
 
+  public withoutMaximized(): Layout {
+    return Object.isNull(this.maximizedSide) ? this
+      : new Layout(this.docks.map(t => t.unfold()), this.middle, this.bottomSpan, this.toolbars, this.documents.id, this.middleSize, this.viewToolbars);
+  }
+
   public spanAroundMaximized(): Layout {
     return this.maximizedSide === DockSide.Bottom ? this.withBottomSpan(BottomDockSpan.Between) : this;
   }
@@ -390,11 +395,6 @@ export class Layout {
   private reveal(groupId: number): Layout {
     const side = this.sideOf(groupId);
     return Object.isNull(side) ? this.withoutMaximized() : this.withDock(this.dock(side).withCollapsed(false));
-  }
-
-  private withoutMaximized(): Layout {
-    return Object.isNull(this.maximizedSide) ? this
-      : new Layout(this.docks.map(t => t.unfold()), this.middle, this.bottomSpan, this.toolbars, this.documents.id, this.middleSize, this.viewToolbars);
   }
 
   private copy(docks: readonly Dock[], middle: LayoutNode | null, documentsId: number | undefined = this.documents.id): Layout {

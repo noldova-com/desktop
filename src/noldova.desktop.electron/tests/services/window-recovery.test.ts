@@ -10,7 +10,8 @@ import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { OpenWindow, WindowRecovery } from "@noldova/desktop.electron";
+import { KeptModuleText, OpenWindow, WindowRecovery } from "@noldova/desktop.electron";
+import { KeptText } from "@noldova/desktop.protocol";
 
 import { Condition } from "../fixtures/condition.fixture.js";
 import { FakeCloseGuard } from "../fixtures/fake-close-guard.fixture.js";
@@ -53,6 +54,7 @@ export class WindowRecoveryTests {
   private static readonly STOPPED: string = "7 Noldova Desktop Sample's window stopped unexpectedly. | Reload it to continue. Your layout comes back from the last save. | [\"Reload\",\"Quit\"] 0 1";
   private static readonly STOPPED_AGAIN: string = "7 Noldova Desktop Sample's window stopped unexpectedly. | It stopped again right after it was reloaded. The log folder has what it recorded. | [\"Open log folder\",\"Quit\"] 0 1";
   private static readonly NOT_RESPONDING: string = "7 Noldova Desktop Sample's window isn't responding. | You can wait for it or reload it. | [\"Wait\",\"Reload\"] 0 0";
+  private static readonly NOT_RESPONDING_LOSS: string = "7 Noldova Desktop Sample's window isn't responding. | You can wait for it or reload it. Reloading loses text that isn't saved yet. | [\"Wait\",\"Reload\"] 0 0";
 
   @TestMethod
   public async asksOnceForUnsavedTextInsteadOfReloadAndKeepsTheWindowByDefault(): Promise<void> {
@@ -72,7 +74,8 @@ export class WindowRecoveryTests {
       Assert.areEqual('7 This window hasn’t finished saving. | Closing now may lose unsaved text. | ["Keep open","Close anyway"] 0 0', recovered.boxes[1]);
       recovered.dialog.pendingBoxes[1]?.({ response: 0, checkboxChecked: false });
       Assert.isFalse(await close);
-      Assert.areEqual(WindowRecoveryTests.NOT_RESPONDING, recovered.boxes[2]);
+      Assert.areEqual(WindowRecoveryTests.NOT_RESPONDING_LOSS, recovered.boxes[0]);
+      Assert.areEqual(WindowRecoveryTests.NOT_RESPONDING_LOSS, recovered.boxes[2]);
       recovered.dialog.answers.push(1);
       const retry = coordinator.requestAsync();
       mock.timers.tick(5_000);
@@ -231,6 +234,30 @@ export class WindowRecoveryTests {
     Assert.areEqual(JSON.stringify([WindowRecoveryTests.NOT_RESPONDING]), JSON.stringify(recovered.boxes));
     Assert.areEqual(JSON.stringify(["The window's page stopped responding.", "The window's page responds again."]), JSON.stringify(recovered.log.lines));
     Assert.areEqual("[]", JSON.stringify(recovered.window.webContents.calls));
+  }
+
+  @TestMethod
+  public async saysThatAReloadLosesTextOnlyWhileTheWindowHasTextWithoutACopyOnTheDevice(): Promise<void> {
+    const recovered = new Recovered([0, 0, 0, 0, 0]);
+    const { coordinator } = recovered.open;
+    const plan = new KeptModuleText("notes", new KeptText("plan", "Your plan", "Ship it."), "main");
+    const changes = [
+      () => coordinator.setUnsavedText(false),
+      () => coordinator.setUnsavedText(true, ["1 0"]),
+      () => coordinator.startKeeping(["1 0"])([plan], true),
+      () => coordinator.setUnsavedText(true, ["1 0", "2 0"]),
+      () => coordinator.setUnsavedText(false)
+    ];
+
+    for (const change of changes) {
+      change();
+      recovered.window.change("unresponsive");
+      await Recovered.settleAsync();
+      recovered.window.change("responsive");
+    }
+
+    const { NOT_RESPONDING: usual, NOT_RESPONDING_LOSS: loss } = WindowRecoveryTests;
+    Assert.areEqual([usual, loss, usual, loss, usual].join("\n"), recovered.boxes.join("\n"));
   }
 
   @TestMethod

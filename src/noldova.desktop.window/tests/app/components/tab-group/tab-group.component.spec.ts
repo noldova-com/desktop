@@ -23,6 +23,7 @@ import { DockSide } from "../../../../src/app/enums/dock-side";
 import { DocumentMarkerPlacement } from "../../../../src/app/enums/document-marker-placement";
 import { DocumentTone } from "../../../../src/app/enums/document-tone";
 import { PanelEdge } from "../../../../src/app/enums/panel-edge";
+import { CommandContribution } from "../../../../src/app/models/command-contribution";
 import { DocumentLook } from "../../../../src/app/models/document-look";
 import { DocumentTab } from "../../../../src/app/models/layout/document-tab";
 import type { GroupFrame } from "../../../../src/app/models/layout/group-frame";
@@ -34,6 +35,7 @@ import { ViewRegistry } from "../../../../src/app/models/layout/view-registry";
 import { ViewType } from "../../../../src/app/models/layout/view-type";
 import { AccentEdgeService } from "../../../../src/app/services/accent-edge.service";
 import { CloseCheckService } from "../../../../src/app/services/close-check.service";
+import { CommandService } from "../../../../src/app/services/command.service";
 import { LayoutService } from "../../../../src/app/services/layout.service";
 import { SettingsService } from "../../../../src/app/services/settings.service";
 import { TabLabelService } from "../../../../src/app/services/tab-label.service";
@@ -250,6 +252,52 @@ describe("TabGroupComponent", () => {
       probe.remove();
     }
   }
+
+  it("runs the command of a tab's button for that tab without selecting it, and moves no title when the button goes", async () => {
+    await renderAsync();
+    const ran: unknown[] = [];
+    TestBed.inject(CommandService).setCommands([new CommandContribution("player.mute", "Mute", null, null, t => {
+      ran.push(t);
+      return Promise.resolve(null);
+    })]);
+    const labels = TestBed.inject(TabLabelService);
+    const button = { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "player.mute" };
+    labels.setLook(LayoutFixture.plan, DocumentLook.none.updated({ button, buttonRoom: true }));
+    update();
+    const active = layout.layout().documents.active;
+    const plan = tabOf(LayoutFixture.plan.key);
+    const before = find(plan, ".nol-tab-label").getBoundingClientRect().left;
+    const shown = find(plan, ".nol-tab-button");
+
+    shown.click();
+    update();
+    const name = plan.getAttribute("aria-label") ?? String.empty;
+    labels.changeLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan), { button: null });
+    update();
+
+    expect([ran, layout.layout().documents.active?.key]).toEqual([[{ tab: LayoutFixture.plan.key }], active?.key]);
+    expect([shown.getAttribute("aria-label"), name.includes("playing sound"), plan.querySelector(".nol-tab-button")]).toEqual(["Mute tab", true, null]);
+    expect(find(plan, ".nol-tab-label").getBoundingClientRect().left).toBe(before);
+  });
+
+  it("keeps a tab with a short title as wide without its button while its module keeps room for one, and only then", async () => {
+    await renderAsync();
+    const labels = TestBed.inject(TabLabelService);
+    labels.setTitle(LayoutFixture.plan, "I");
+    labels.setLook(LayoutFixture.plan, DocumentLook.none.updated({ button: { glyph: "volume_up", label: "Mute tab", description: "playing sound", command: "player.mute" }, buttonRoom: true }));
+    update();
+    const places = (): readonly number[] => [tabOf(LayoutFixture.plan.key).getBoundingClientRect().width, tabOf(LayoutFixture.todo.key).getBoundingClientRect().left];
+    const shown = places();
+    labels.changeLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan), { button: null });
+    update();
+    const kept = places();
+    labels.changeLook(LayoutFixture.plan, labels.lookOf(LayoutFixture.plan), { buttonRoom: false });
+    update();
+    const given = places();
+
+    expect(kept).toEqual(shown);
+    expect(shown.map((t, index) => t - (given[index] ?? Number.NaN)).every(t => t > 4)).toBe(true);
+  });
 
   function showLooks(): void {
     const labels = TestBed.inject(TabLabelService);

@@ -102,6 +102,29 @@ export class WebViewSoundFixture {
     await this.pressAsync();
   }
 
+  public async openEmptyPopUpOnPressAsync(): Promise<void> {
+    await this.pages.readAsync(`document.addEventListener("click", () => {
+      const filled = open("", "filled", "width=300,height=200");
+      filled.document.write("<p>filled</p>");
+    }, { once: true }); true`);
+    await this.pressAsync();
+  }
+
+  public pressInPopUpAsync(): Promise<void> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents;
+      for (const type of ["mouseDown", "mouseUp"] as const)
+        contents?.sendInputEvent({ type, x: 50, y: 50, button: "left", clickCount: 1 });
+    });
+  }
+
+  public readEmptyPopUpAsync(): Promise<string | null> {
+    return this.mainProcess.application.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null)?.webContents;
+      return contents === undefined ? null : `${contents.getURL()} ${contents.isAudioMuted() ? "silent" : "heard"}`.trim();
+    });
+  }
+
   public playInPopUpAsync(): Promise<unknown> {
     return this.mainProcess.application.evaluate(async ({ BrowserWindow }, script) => {
       const contents = BrowserWindow.getAllWindows().find(t => t.getParentWindow() !== null && t.webContents.getURL().endsWith("/pop-up"))?.webContents;

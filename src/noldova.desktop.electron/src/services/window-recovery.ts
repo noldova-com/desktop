@@ -121,7 +121,8 @@ export class WindowRecovery {
   private async offerReloadAsync(): Promise<void> {
     const box = new AbortController();
     this.unresponsiveBox = box;
-    const choice = await this.askAsync(Resources.windowNotResponding, Resources.windowNotRespondingDetail, [Resources.waitButton, Resources.reloadButton], 0, box.signal);
+    const detail = this.open.coordinator.losesText ? Resources.windowNotRespondingLossDetail : Resources.windowNotRespondingDetail;
+    const choice = await this.askAsync(Resources.windowNotResponding, detail, [Resources.waitButton, Resources.reloadButton], 0, box.signal);
     this.unresponsiveBox = undefined;
     if (box.signal.aborted || choice !== Resources.reloadButton)
       return;

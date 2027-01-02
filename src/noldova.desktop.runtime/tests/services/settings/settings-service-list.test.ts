@@ -66,7 +66,7 @@ export class SettingsServiceListTests {
 
     const expected = JSON.stringify([...base, "docs", "images"]);
     Assert.areEqual(expected, JSON.stringify(settings.service.read(key)));
-    Assert.areEqual(expected, String(settings.database.readAll("SELECT value FROM setting_values")[0]?.["value"]));
+    Assert.areEqual(expected, String(settings.database.readAll("SELECT value FROM setting_values WHERE scope_name = ''")[0]?.["value"]));
   }
 
   @TestMethod
@@ -115,13 +115,13 @@ export class SettingsServiceListTests {
 
     const read = service.read(key);
     const entry = service.snapshot(null).entries.find(t => t.name.text === SettingsServiceListTests.IGNORED.text);
-    const kept = settings.database.readAll("SELECT value FROM setting_values").map(t => t["value"]);
+    const kept = settings.database.readAll("SELECT value FROM setting_values WHERE scope_name = ''").map(t => t["value"]);
     await service.write(new SettingValue(key, ["*.log", "dist"]));
 
     Assert.areEqual(JSON.stringify(["*.log", "dist", "build"]), JSON.stringify(read));
     Assert.areEqual(JSON.stringify([["*.log", "dist", "build"], true]), JSON.stringify([entry?.value, entry?.isSet]));
     Assert.areEqual(JSON.stringify(["\" *.log; dist\\nbuild ;\""]), JSON.stringify(kept));
-    Assert.areEqual(JSON.stringify(["[\"*.log\",\"dist\"]"]), JSON.stringify(settings.database.readAll("SELECT value FROM setting_values").map(t => t["value"])));
+    Assert.areEqual(JSON.stringify(["[\"*.log\",\"dist\"]"]), JSON.stringify(settings.database.readAll("SELECT value FROM setting_values WHERE scope_name = ''").map(t => t["value"])));
     Assert.areEqual(String.empty, settings.diagnostics.text);
   }
 

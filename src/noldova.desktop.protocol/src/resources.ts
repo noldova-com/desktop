@@ -319,6 +319,7 @@ export class Resources {
   public static readonly stopMember: string = "stop";
   public static readonly moveAsideMember: string = "moveAside";
   public static readonly modulesMember: string = "modules";
+  public static readonly switchesHandledMember: string = "switchesHandled";
   public static readonly workMember: string = "work";
   public static readonly awakeMember: string = "awake";
   public static readonly launcherEntriesMember: string = "launcherEntries";
@@ -498,6 +499,9 @@ export class Resources {
   public static readonly historyOfField: string = "historyOf";
   public static readonly startsFreshField: string = "startsFresh";
   public static readonly startAddressField: string = "startAddress";
+  public static readonly startsMutedField: string = "startsMuted";
+  public static readonly isPlayingField: string = "isPlaying";
+  public static readonly isMutedField: string = "isMuted";
   public static readonly keepsClosedHistoryField: string = "keepsClosedHistory";
   public static readonly needsPermitField: string = "needsPermit";
   public static readonly runningField: string = "running";

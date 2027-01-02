@@ -24,8 +24,6 @@ Whatever installs it also names each Angular package it peers on, `@angular/cdk`
 | `@noldova/desktop.window/build` | `WindowApplication`, which starts the window, and `IWindowInputs` and `WindowPartSource`, the inputs the app's build generates for it. | The window app's entry, through the source the build generates. |
 | `@noldova/desktop.window/testing` | `FakeWindowPartContext`, with `FakeWindowWebViews` and `FakeWindowSecrets`, the fakes of what the window hands a window part. | A module's window-part tests. |
 
-The testing entry is the only way to the fakes, so an app's bundle never takes them.
-
 ## 4. Use in an app
 
 The window app's entry, its `src/main.ts`, starts the window once with what the app's build generates:

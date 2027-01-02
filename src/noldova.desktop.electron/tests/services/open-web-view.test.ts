@@ -10673,6 +10673,29 @@ export class OpenWebViewTests {
   }
 
   @TestMethod
+  @TestData("GET", false)
+  @TestData("POST", true)
+  public async keepsANewDocumentFromReceivingThePreviousPagesBlur(method: string, timesOut: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync();
+    const ended = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => ended.promise);
+    const url = "https://example.com/linked";
+    harness.contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
+    const steps: string[] = [];
+
+    const loading = harness.open.judgeRequestAsync({ id: 1, url, method, resourceType: "mainFrame" }).then(answer => steps.push(answer.cancel ? "refused" : "sent"));
+    await OpenWebViewTests.drainAsync();
+    steps.push(OpenWebViewTests.readHolds(harness.contents));
+    if (timesOut)
+      harness.waits.elapse(250);
+    else
+      ended.resolve({});
+    await loading;
+
+    Assert.areEqual("true,false|sent", steps.join("|"));
+  }
+
+  @TestMethod
   public async endsThePagesFocusHoldAsThePageStartsALoadItselfAndHoldsItForACallMeanwhileOnlyOnceTheNewestPageIsShown(): Promise<void> {
     const harness = await OpenWebViewTests.holdFocusAsync(OpenWebViewTests.NAVIGATIONS);
     const start = (loaderId: string, isSameDocument: boolean = false): void => {

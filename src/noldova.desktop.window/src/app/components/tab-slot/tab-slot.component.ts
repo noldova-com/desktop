@@ -51,20 +51,23 @@ export class TabSlotComponent {
 
   public readonly tab: InputSignal<Tab> = input.required<Tab>();
   public readonly isDocked: InputSignal<boolean> = input<boolean>(false);
+  public readonly isConcealed: InputSignal<boolean> = input<boolean>(false);
   public readonly content: Signal<TabContentComponent | null> = this.contentValue.asReadonly();
 
   public constructor() {
     effect(() => {
       const tab = this.tab();
       const isDocked = this.isDocked();
+      const isConcealed = this.isConcealed();
       this.views.destroyed();
-      untracked(() => this.show(tab, isDocked));
+      untracked(() => isConcealed ? this.conceal() : this.show(tab, isDocked));
     });
     effect(() => {
       const isDocked = this.isDocked();
+      const isConcealed = this.isConcealed();
       this.views.destroyed();
       const tabs = this.layout.layout().groupOf(this.tab())?.tabs ?? [];
-      const behind = this.views.requestedTabs().filter(t => !t.equals(this.tab()) && tabs.some(u => u.equals(t)));
+      const behind = this.views.requestedTabs().filter(t => (isConcealed || !t.equals(this.tab())) && tabs.some(u => u.equals(t)));
       untracked(() => behind.forEach(t => this.views.prepare(t, this.element, isDocked)));
     });
     inject(DestroyRef).onDestroy(() => this.hide());
@@ -79,6 +82,12 @@ export class TabSlotComponent {
       this.views.hide(this.shown, this.element);
     this.shown = tab;
     this.contentValue.set(this.views.show(tab, this.element, isDocked));
+  }
+
+  private conceal(): void {
+    this.hide();
+    this.views.endHold(this.element);
+    this.shown = null;
   }
 
   private hide(): void {

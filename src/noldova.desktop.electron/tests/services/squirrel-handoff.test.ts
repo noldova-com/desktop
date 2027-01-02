@@ -236,7 +236,7 @@ export class SquirrelHandoffTests {
       }
 
       Assert.areEqual(JSON.stringify(["false macOS didn't prepare the update for installing within 2 minutes.", "true 5230", "true 5230"]), JSON.stringify(results));
-      Assert.areEqual(JSON.stringify([1, 2].map(() => `This account can't write ${bundle} or its folder, so macOS asks for an administrator's password to install the update.`)),
+      Assert.areEqual(JSON.stringify([1, 2].map(() => `This account can't write ${bundle} or its folder, so macOS may ask for an administrator's password to install the update.`)),
         JSON.stringify(fixture.lines));
     }, join("Applications", "Noldova Desktop Sample.app"));
   }

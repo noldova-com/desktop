@@ -42,7 +42,8 @@ export class LeftoverRuntimeEnderTests {
   private static readonly LAUNCH_LIMIT: number = 6_000;
   private static readonly STOP_TIMEOUT: number = 5_000;
   private static readonly LEFT: string = "A runtime still holds the data directory and was left running: this app was not connected to it, and no record it can use names its process.";
-  private static readonly ENDED: string = "The runtime 4100 held the data directory but did not stop or answer, so it and the processes it started were ended.";
+  private static readonly ENDED: string =
+    `The runtime ${LeftoverRuntimeFixture.PROCESS_ID} held the data directory but did not stop or answer, so it and the processes it started were ended.`;
 
   @TestMethod
   public async endsTheRecordedProcessAndSaysSo(): Promise<void> {
@@ -51,7 +52,7 @@ export class LeftoverRuntimeEnderTests {
 
     Assert.isTrue(await ender.endRecordedAsync(await ender.readGenerationAsync()));
 
-    Assert.areEqual("4100", fixture.ended.join());
+    Assert.areEqual(String(LeftoverRuntimeFixture.PROCESS_ID), fixture.ended.join());
     Assert.areEqual(LeftoverRuntimeEnderTests.ENDED, fixture.logs.join("\n"));
   }
 

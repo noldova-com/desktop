@@ -114,7 +114,7 @@ function permitAsync(window: Page, permit: string): Promise<unknown> {
 async function goToAsync(window: Page, route: string): Promise<void> {
   const field = window.locator("[data-fixture-content=pages-address]");
   await field.fill(`${origin}${route}`);
-  await field.dispatchEvent("change");
+  await field.press("Enter");
 }
 
 async function readNamesAsync(): Promise<readonly string[]> {

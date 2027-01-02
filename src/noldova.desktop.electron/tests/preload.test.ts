@@ -40,10 +40,10 @@ export class PreloadTests {
     const api = FakePreloadElectron.load(new PreloadSettings({ background: "#181818" }, true, "window-5d1f0c2e", true, true, true).toArgument()).api("desktop");
 
     Assert.areEqual([
-      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "readStartup", "onStartup", "actOnStartup",
+      "platform", "processor", "appearance", "isManyWindows", "isTimingStartup", "windowKey", "canBeTranslucent", "isElevated", "notifyReady", "notifyAppearance", "onCloseRequest", "answerClose", "holdClose", "setUnsavedText", "keepTexts", "readKeptTexts", "forgetKeptText", "onUpdateSaveRequest", "answerUpdateSave", "takeSwitchTurn", "startTurnOff", "saveModules", "commitSwitch", "endSwitchTurn", "noteSwitchApplied", "readInputHold", "noteLateText", "showTurnOff", "readStartup", "onStartup", "actOnStartup",
       "readLayout", "writeLayout", "request", "cancelRequest", "onEvent", "readBuild", "copyText", "copyImage", "openLogFolder", "openBackupsFolder", "openLicenses", "copyDetails", "openLink", "showInFolder", "openFile", "chooseFolder", "chooseFilePath", "saveFile", "chooseFiles", "grantFiles", "installCommand", "readUpdate", "onUpdate", "actOnUpdate",
-      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onHoldInput", "onQuitQuestion", "onUpdateFailure",
-      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "openUntrustedWebView", "answerWebViewSignIn", "attachWebView",
+      "keepAppearance", "readSpelling", "keepSpelling", "onFieldMenu", "replaceMisspelling", "addToDictionary", "edit", "setMenuBar", "onMenuCommand", "onBrowserLinksWaiting", "onCommandWaiting", "onFileDialogOpened", "onHoldInput", "onApplySwitch", "onQuitQuestion", "onUpdateFailure",
+      "notifyQuitShown", "answerQuit", "readTrayAvailable", "onTrayAvailable", "readNotificationsBlocked", "onNotificationsBlocked", "openNotificationSettings", "readFullScreen", "onFullScreen", "readMaximized", "onMaximized", "readInFront", "onInFront", "actOnWindow", "browserDefaults", "chooseBrowserFile", "takeBrowserLinks", "readOtherWindows", "onOtherWindows", "moveWindow", "dragTabs", "moveTabs", "onTabsOver", "onTabsArrived", "claimTabsArrived", "answerTabsArrived", "takeCommand", "takeOpenPath", "openWebView", "listWebViewDownloads", "actOnWebViewDownload", "setWebViewDownloads", "answerWebViewPermission", "answerWebViewSecurityKey", "readWebViewPermissions", "setWebViewPermission", "clearWebViewPermissions", "answerWebViewAppLink", "muteWebView", "openUntrustedWebView", "answerWebViewSignIn", "attachWebView",
       "navigateWebView", "actOnWebView", "actOnWebViewMenu", "leaveWebViewMenu", "openDeveloperTools", "closeDeveloperTools", "pasteIntoWebView", "placeDeveloperTools", "showDeveloperToolsPart", "captureDeveloperTools", "keepDeveloperToolsShare", "setDeveloperToolsLook", "placeLayer", "placeMicrophone", "stopMicrophone", "readMicrophone", "onMicrophoneState", "onMicrophoneLevel", "onCoveredAreas", "zoomWebView", "findInWebView", "closeWebView", "checkWebViewPage", "sleepWebView", "readWebViewMoveLosses", "hasActiveDownloads", "keepWebViewPanes", "keepWebViews", "expectWebView", "setWebViewShortcuts", "setAppShortcuts", "onWebViewEvent", "onWebViewShortcut", "answerWebViewShortcut", "onWebViewInput", "onHistoryPress",
       "releaseWebViewFocus", "pressWebView", "answerWebViewBox", "watchWebViewDismissal", "watchWebViewLink", "setWebViewShown", "logModule", "logError", "writeStartupPhase"
     ].join(","), Object.keys(api).join(","));
@@ -198,6 +198,9 @@ export class PreloadTests {
     PreloadTests.invoke(api["notifyReady"], "ready");
     PreloadTests.invoke(api["notifyAppearance"], "appearance");
     PreloadTests.invoke(api["notifyQuitShown"]);
+    PreloadTests.invoke(api["noteSwitchApplied"], 3);
+    PreloadTests.invoke(api["noteLateText"]);
+    PreloadTests.invoke(api["showTurnOff"]);
     PreloadTests.invoke(api["keepAppearance"], "preferences");
     PreloadTests.invoke(api["keepSpelling"], true, ["en-US"]);
     PreloadTests.invoke(api["setMenuBar"], "menus");
@@ -225,6 +228,9 @@ export class PreloadTests {
       ["desktop:ready", "ready"],
       ["desktop:appearance", "appearance"],
       ["desktop:quitShown"],
+      ["desktop:noteSwitchApplied", 3],
+      ["desktop:noteLateText"],
+      ["desktop:showTurnOff"],
       ["desktop:keepAppearance", "preferences"],
       ["desktop:spelling", true, ["en-US"]],
       ["desktop:menuBar", "menus"],
@@ -299,6 +305,12 @@ export class PreloadTests {
       PreloadTests.invoke(api["readKeptTexts"], "notes"),
       PreloadTests.invoke(api["forgetKeptText"], "notes", "plan"),
       PreloadTests.invoke(api["answerUpdateSave"], "request", ["Notes couldn't save"]),
+      PreloadTests.invoke(api["takeSwitchTurn"]),
+      PreloadTests.invoke(api["startTurnOff"], ["notes"]),
+      PreloadTests.invoke(api["saveModules"]),
+      PreloadTests.invoke(api["commitSwitch"]),
+      PreloadTests.invoke(api["endSwitchTurn"], true),
+      PreloadTests.invoke(api["readInputHold"]),
       PreloadTests.invoke(api["readStartup"]),
       PreloadTests.invoke(api["actOnStartup"], "retry"),
       PreloadTests.invoke(api["readLayout"]),
@@ -354,6 +366,7 @@ export class PreloadTests {
       PreloadTests.invoke(api["setWebViewPermission"], "browser", "one", { origin: "https://example.com", permission: "Camera", setting: "Ask" }),
       PreloadTests.invoke(api["clearWebViewPermissions"], "browser", "one", null),
       PreloadTests.invoke(api["answerWebViewAppLink"], "browser", "1", "2", true),
+      PreloadTests.invoke(api["muteWebView"], "browser", "1", true),
       PreloadTests.invoke(api["openUntrustedWebView"], "browser", "1", "2"),
       PreloadTests.invoke(api["answerWebViewSignIn"], "browser", "1", "2", "ada", "word"),
       PreloadTests.invoke(api["listWebViewDownloads"], "browser"),
@@ -385,6 +398,12 @@ export class PreloadTests {
       ["desktop:readKeptTexts", "notes"],
       ["desktop:forgetKeptText", "notes", "plan"],
       ["desktop:updateSaveAnswer", "request", ["Notes couldn't save"]],
+      ["desktop:takeSwitchTurn"],
+      ["desktop:startTurnOff", ["notes"]],
+      ["desktop:saveModules"],
+      ["desktop:commitSwitch"],
+      ["desktop:endSwitchTurn", true],
+      ["desktop:readInputHold"],
       ["desktop:readStartup"],
       ["desktop:startupAction", "retry"],
       ["desktop:readLayout"],
@@ -440,6 +459,7 @@ export class PreloadTests {
       ["desktop:webViewPermissionSet", "browser", "one", { origin: "https://example.com", permission: "Camera", setting: "Ask" }],
       ["desktop:webViewPermissionsClear", "browser", "one", null],
       ["desktop:webViewAppLinkAnswer", "browser", "1", "2", true],
+      ["desktop:webViewMute", "browser", "1", true],
       ["desktop:webViewUntrustedOpen", "browser", "1", "2"],
       ["desktop:webViewSignInAnswer", "browser", "1", "2", "ada", "word"],
       ["desktop:webViewDownloads", "browser"],
@@ -519,7 +539,7 @@ export class PreloadTests {
 
   @TestMethod
   @TestData("onCloseRequest", "desktop:closeRequest", 2)
-  @TestData("onUpdateSaveRequest", "desktop:updateSaveRequest", 1)
+  @TestData("onUpdateSaveRequest", "desktop:updateSaveRequest", 2)
   @TestData("onStartup", "desktop:startupState", 1)
   @TestData("onEvent", "desktop:runtimeEvent", 2)
   @TestData("onMenuCommand", "desktop:menuCommand", 1)
@@ -527,7 +547,8 @@ export class PreloadTests {
   @TestData("onBrowserLinksWaiting", "desktop:browserLinksWaiting", 0)
   @TestData("onCommandWaiting", "desktop:commandWaiting", 0)
   @TestData("onFileDialogOpened", "desktop:fileDialogOpened", 0)
-  @TestData("onHoldInput", "desktop:holdInput", 1)
+  @TestData("onHoldInput", "desktop:holdInput", 2)
+  @TestData("onApplySwitch", "desktop:applySwitch", 1)
   @TestData("onQuitQuestion", "desktop:quitQuestion", 1)
   @TestData("onUpdateFailure", "desktop:updateFailure", 1)
   @TestData("onUpdate", "desktop:updateState", 1)
@@ -549,7 +570,7 @@ export class PreloadTests {
   public passesEachEventToItsListenerUntilTheListenerIsRemoved(member: string, channel: string, valueCount: number): void {
     const electron = FakePreloadElectron.load();
     const heard: unknown[][] = [];
-    const values = ["first", "second"].slice(0, valueCount);
+    const values = ["first", "second", "third"].slice(0, valueCount);
 
     const remove = PreloadTests.invoke(electron.api("desktop")[member], (...received: unknown[]) => heard.push(received));
     electron.emit(channel, ...values);
