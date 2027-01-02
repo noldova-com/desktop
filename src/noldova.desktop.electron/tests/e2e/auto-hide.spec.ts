@@ -55,14 +55,18 @@ test.describe("a dock with Auto-hide", () => {
     const over = window.locator("nol-tab-group[data-side=Left][data-over]");
     const page = window.locator("webview").first();
     const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first();
+    await mainProcess.useWindowAsync(921, 648);
     await using menus = await WebViewMenuFixture.openAsync(mainProcess);
+    const shown = (await boxAsync(dock)).width;
+    await window.getByRole("separator", { name: "Resize the left dock" }).press("ArrowLeft");
+    await expect.poll(async () => (await boxAsync(dock)).width).toBeCloseTo(shown - 8, 0);
     const size = (await boxAsync(dock)).width;
     const inside = await middleAsync(page);
 
     await window.evaluate(RECORD_EDGE);
     for (const isOn of [true, false, true]) {
       if (isOn)
-        await dock.getByRole("button", { name: "Panel actions" }).click();
+        await dock.getByRole("tab").first().click({ button: "right" });
       else
         await strip.click({ button: "right" });
       await window.evaluate("void globalThis.edges.splice(0)");
@@ -88,7 +92,7 @@ test.describe("a dock with Auto-hide", () => {
     const covered = await boxAsync(over);
     expect(covered.x + covered.width).toBeGreaterThan(wide.x + 50);
     expect(await menus.readAsync(HEARD)).toBe(true);
-    const shared = { x: Math.round(covered.x + covered.width - 20), y: Math.round(wide.y + wide.height / 2) };
+    const shared = { x: Math.round(covered.x + covered.width - 20), y: Math.round(wide.y + 14) };
     await systemMouse.pressAsync(shared);
     await systemMouse.moveAsync({ x: shared.x - 10, y: shared.y - 10 });
     expect(await menus.readAsync("globalThis.heardPointer.length")).toBe(0);
@@ -125,9 +129,10 @@ test.describe("a dock with Auto-hide", () => {
     const dock = window.locator("nol-tab-group[data-side=Left]");
     const over = window.locator("nol-tab-group[data-side=Left][data-over]");
     const strip = window.locator("nol-dock[data-side=Left] .nol-dock-strip-view").first();
+    await mainProcess.useWindowAsync(921, 648);
     await using menus = await WebViewMenuFixture.openAsync(mainProcess, "Open the inspecting page");
     expect(await menus.readAsync("document.title")).toBe("Menus");
-    await dock.getByRole("button", { name: "Panel actions" }).click();
+    await dock.getByRole("tab").first().click({ button: "right" });
     await window.locator(".cdk-overlay-container").getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
     await expect(dock).toHaveCount(0);
     const id = await window.locator("[data-fixture-content=pages-view-0]").getAttribute("data-view") ?? String.empty;

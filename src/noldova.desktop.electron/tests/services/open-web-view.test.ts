@@ -426,7 +426,7 @@ export class OpenWebViewTests {
   public async reportsARefusedPrintWithTheFrameThatAskedAndNoOtherLineOfTheConsole(): Promise<void> {
     const harness = await new OpenWebViewHarness(OpenWebViewTests.DECLARATION).startAsync();
     const { contents, open } = harness;
-    const message = "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.";
+    const message = "The print dialog stays closed: an agent controls this page, the page is out of sight, or this frame is from another site and nobody has pressed anything in it.";
     contents.url = "https://example.com/page";
 
     contents.emit("console-message", { message: "printed", frame: { origin: "https://example.com" } });
@@ -469,7 +469,7 @@ export class OpenWebViewTests {
     contents.url = "https://example.com/page";
 
     contents.emit("console-message", {
-      message: "The print dialog stays closed: an agent controls this page, or this frame is from another site and nobody has pressed anything in it.",
+      message: "The print dialog stays closed: an agent controls this page, the page is out of sight, or this frame is from another site and nobody has pressed anything in it.",
       frame: new CrashedWebViewFrame()
     });
 
@@ -10670,6 +10670,29 @@ export class OpenWebViewTests {
     }
 
     Assert.areEqual("0 |0 ", results.join("|"));
+  }
+
+  @TestMethod
+  @TestData("GET", false)
+  @TestData("POST", true)
+  public async keepsANewDocumentFromReceivingThePreviousPagesBlur(method: string, timesOut: boolean): Promise<void> {
+    const harness = await OpenWebViewTests.holdFocusAsync();
+    const ended = Promise.withResolvers<unknown>();
+    harness.contents.debugger.replies.set(OpenWebViewTests.FOCUS_EMULATION, () => ended.promise);
+    const url = "https://example.com/linked";
+    harness.contents.emit("did-start-navigation", { url, isMainFrame: true, isSameDocument: false });
+    const steps: string[] = [];
+
+    const loading = harness.open.judgeRequestAsync({ id: 1, url, method, resourceType: "mainFrame" }).then(answer => steps.push(answer.cancel ? "refused" : "sent"));
+    await OpenWebViewTests.drainAsync();
+    steps.push(OpenWebViewTests.readHolds(harness.contents));
+    if (timesOut)
+      harness.waits.elapse(250);
+    else
+      ended.resolve({});
+    await loading;
+
+    Assert.areEqual("true,false|sent", steps.join("|"));
   }
 
   @TestMethod

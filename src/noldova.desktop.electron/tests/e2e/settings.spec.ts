@@ -533,6 +533,58 @@ test.describe("settings", () => {
     await expectSamePageAsync(window, top);
   });
 
+  for (const scheme of ["light", "dark"] as const) {
+    for (const shortcuts of [false, true]) {
+      test(`keeps the edges of a ${shortcuts ? "shortcut" : "setting"} when changed and reset in ${scheme}`, async ({ mainProcess }) => {
+        const window = mainProcess.window;
+        await MediaFixture.emulateAsync(window, { colorScheme: scheme });
+        await SettingsFixture.openPageAsync(window, shortcuts ? "Keyboard shortcuts" : "Notes");
+        await expect.poll(() => window.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(scheme);
+        const item = shortcuts ? window.locator("nol-shortcuts tr[data-command='notes.newNote']") : row(window, "notes.heading");
+        const reset = item.getByRole("button", { name: /^Reset / });
+        const parts = item.locator(shortcuts ? ".nol-shortcut-title nol-highlighted-text, .nol-shortcut-key, .nol-shortcut-actions button:first-child"
+          : ".nol-setting-row-title nol-highlighted-text, [role=radio]");
+        const edges = async (): Promise<number[]> => parts.evaluateAll(elements => elements.flatMap(element => {
+          const rect = element.getBoundingClientRect();
+          const unit = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const fixed = element.matches(".nol-shortcut-key") ? [rect.left, rect.top, rect.bottom] : [rect.left, rect.right, rect.top, rect.bottom];
+          return fixed.map(edge => edge / unit);
+        }));
+        await item.scrollIntoViewIfNeeded();
+        await expect(reset).toHaveCount(0);
+        const before = await edges();
+        expect(before.length).toBeGreaterThanOrEqual(shortcuts ? 11 : 12);
+        const name = item.locator(shortcuts ? ".nol-shortcut-name" : ".nol-setting-row-name").first();
+        const start = await name.evaluate(element => element.getBoundingClientRect().left / parseFloat(getComputedStyle(document.documentElement).fontSize));
+        expect.soft(before[0]).toBe(start);
+        if (shortcuts) {
+          await item.locator(".nol-shortcut-key").click();
+          await window.keyboard.press("F7");
+        } else
+          await item.getByRole("radio", { name: "My own", exact: true }).click();
+        await expect(reset).toBeVisible();
+        await mainProcess.checkpointAsync(`settings-${shortcuts ? "shortcut" : "row"}-changed-${scheme}`);
+        expect.soft(await edges()).toEqual(before);
+        if (!shortcuts) {
+          const heading = item.locator(".nol-setting-row-heading");
+          await heading.evaluate(element => element.style.setProperty("inline-size", "min-content"));
+          const title = item.locator(".nol-setting-row-title");
+          const firstLine = await title.evaluate(element => element.getBoundingClientRect().top + parseFloat(getComputedStyle(element).lineHeight) / 2);
+          const center = await item.locator(".nol-setting-row-marker").evaluate(element => {
+            const bounds = element.getBoundingClientRect();
+            return bounds.top + bounds.height / 2;
+          });
+          expect.soft(Math.abs(center - firstLine)).toBeLessThanOrEqual(1);
+          expect.soft(await reset.evaluate(element => element.getBoundingClientRect().top)).toBeGreaterThan(firstLine);
+          await heading.evaluate(element => element.style.removeProperty("inline-size"));
+        }
+        await reset.click();
+        await expect(reset).toHaveCount(0);
+        expect(await edges()).toEqual(before);
+      });
+    }
+  }
+
   test("changing the mode, a font and a size repaints the window at once, marks them modified, and Reset returns each", async ({ mainProcess }) => {
     const window = mainProcess.window;
     await SettingsFixture.openPageAsync(window, "Appearance");

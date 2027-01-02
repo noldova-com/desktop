@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -29,6 +29,7 @@ import { ProcessRunner } from "../../../src/services/processes/process-runner.js
 import { BrieflyHeldFileFixture } from "../../fixtures/briefly-held-file.fixture.js";
 import { FolderFixture } from "../../fixtures/folder.fixture.js";
 import { RetryClockFixture } from "../../fixtures/retry-clock.fixture.js";
+import { SmokeRunnerFixture } from "../../fixtures/smoke-runner.fixture.js";
 
 class ScriptedRunner extends ProcessRunner {
   private readonly answer: (command: string, commandArguments: readonly string[]) => Promise<ProcessResult>;
@@ -811,6 +812,41 @@ export class PackageInstallerTests {
       Assert.areEqual("C:\\other", runner.registry?.value);
       Assert.areEqual(`Removed what an earlier run left installed: ${path.join(makers, "Smoke Neighbour")}.`, alone);
       Assert.isFalse(existsSync(makers));
+    });
+  }
+
+  @TestMethod
+  public async removesOnlyTheTwoMadeUpStartMenuEntriesThatACutOffSmokeLeft(): Promise<void> {
+    await PackageInstallerTests.withFolderAsync(async (folder, installFolder) => {
+      const product = PackageInstallerTests.foldered("Sample Makers");
+      const programs = path.join(folder, "roaming", "Microsoft", "Windows", "Start Menu", "Programs");
+      const shortcut = path.join(programs, "Sample App.lnk");
+      const earlier = path.join(programs, "Sample Makers", "Sample App.lnk");
+      const neighbour = path.join(programs, "Sample Makers", "Other App.lnk");
+      const madeUp = "\\\\offline.invalid\\apps\\Sample App.exe";
+      const other = "\\\\offline.invalid\\apps\\Other App.exe";
+      const local = { LOCALAPPDATA: path.dirname(path.dirname(installFolder)), APPDATA: path.join(folder, "roaming"), SystemRoot: "C:\\Windows" };
+      const runner = new SmokeRunnerFixture();
+      const remove = (): Promise<string | null> => new PackageInstaller(folder, runner, local).removeWindowsLeftoverAsync(product, folder, new UserPath(runner, folder));
+      await PackageInstallerTests.writeAsync(shortcut, madeUp);
+      await PackageInstallerTests.writeAsync(earlier, madeUp.toUpperCase());
+      await PackageInstallerTests.writeAsync(neighbour, other);
+
+      const both = await remove();
+      const kept = (await readdir(path.dirname(earlier))).join();
+      await rm(neighbour);
+      await PackageInstallerTests.writeAsync(earlier, madeUp);
+      const alone = await remove();
+      const folders = (await readdir(programs)).join();
+      await PackageInstallerTests.writeAsync(shortcut, other);
+      const error = await Assert.throwsAsync(remove, BuildException);
+
+      Assert.areEqual(`Removed what an earlier run left installed: ${shortcut} and ${earlier}.`, both);
+      Assert.areEqual("Other App.lnk", kept);
+      Assert.areEqual(`Removed what an earlier run left installed: ${earlier}.`, alone);
+      Assert.areEqual(String.empty, folders);
+      Assert.areEqual(Resources.formatShortcutOccupied(shortcut, other), error.message);
+      Assert.areEqual(other, await readFile(shortcut, "utf8"));
     });
   }
 

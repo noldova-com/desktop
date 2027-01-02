@@ -4,6 +4,58 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version, as the [README](README.md#releases) says; other pull requests don't edit this file.
 
+## 0.0.102
+
+**What to change or check in an app**
+
+- `@noldova/desktop.window` now needs `@noldova/ui.components.angular` 0.0.147 or newer (#2050).
+- A person can give a command a shortcut of two presses, such as Ctrl+E, D (#2024).
+  A module that keeps keys for itself, such as a terminal, lets the window have the first press too: `findWindowCommand` gives `null` for it, and the new `findWindowCommands(event)` of the window part's context lists the commands it can start.
+  The app's shortcuts that a runtime part reads give that first press with no command.
+- Code with a `switch` or a `Record` over every value of `WebViewPermission` gets a new one, `Autoplay` (#2023).
+- Only a class or a test double that implements one of these interfaces itself has something to add; an app that starts Noldova Desktop as usual, or uses `FakeWindowPartContext`, changes nothing:
+  - `IWebViewContents`: `on` for `did-redirect-navigation` and `audio-state-changed` (#2023).
+  - `IWindowPartContext`: `findWindowCommands`, which is optional (#2024).
+  - `IPopUpWindow`: `showOrigin` gets an optional hint, shown after the origin (#2024).
+  - `IWebViewEngine`: its last optional parameter, `startsSound`, says whether a view's page may start its sound by itself (#2023).
+
+**Shortcuts**
+
+- A command can take two presses, such as `Mod+E D`, as its default or as the person's choice in Settings (#2024).
+  The first needs Ctrl, Cmd or Alt, and a plain letter can follow.
+  The window waits for the second press without a time limit and says so; Escape, a mouse press or another window in front ends the wait.
+  A module gives such a default as text, and reads it with `KeyChord.parseDefault`, or `KeyChord.findBinding` for one the person chose.
+  Stop agents keeps its single key.
+- An earlier version of the app sees only the single keys; the two-press ones are there again after the next update (#2024).
+
+**Web views**
+
+- A module can let a site start its sound without a press, where the person wants that (#2023).
+  It names `Autoplay` in the `permissions` of its `webViews.json`, and `setPermissionAsync` keeps the person's choice: `Allow`, `Block`, or `Ask`, which starts the sound on a site where the person has listened before.
+  It gives the view's first address to `openAsync` in `startAddress`, since the engine decides at a view's start.
+  The first address of an empty view, such as a new tab, works the same way (#2038).
+  Without `Autoplay` every site waits for a press, as before.
+- A page out of sight, such as one in another tab, can't open the print dialog over the page in front (#2057).
+  Such a page has to be printed again once it is in front.
+- In the developer tools, the icon of a button stays visible under the pointer and while it is pressed (#2055).
+
+**Settings**
+
+- The title and the controls of a setting or a shortcut stay in place when Reset appears (#2044).
+- When a save fails, the field keeps what the person typed, with the error, also when it is a number written in another way, such as 014 (#2033).
+  A save that ends while the person types a number, such as 1.05, no longer changes what they typed.
+- Some texts of Keyboard shortcuts, Window opacity, Blur and Check spelling say more exactly what the app does, and so does the question before a Mac update that may need an administrator's password (#2046).
+
+**Building an app**
+
+- The download of Electron is tried for about ten minutes instead of one, and a failure names the network error (#2025).
+- On Windows, the package smoke says so before it installs when another program has the app's entry in the Start menu, and leaves that entry alone (#2026).
+  It also removes the entries of its own that a cut-off smoke left (#2037).
+
+**Documents**
+
+- The READMEs, the documents and the API's descriptions promise only what the code does, such as for lasting terminals, backups and links (#2046).
+
 ## 0.0.101
 
 **What to change or check in an app**

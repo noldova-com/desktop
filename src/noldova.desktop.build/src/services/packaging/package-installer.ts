@@ -176,7 +176,9 @@ export class PackageInstaller {
       if (await userPath.removeAsync(entry))
         removed.push(Resources.formatUserPathEntry(entry));
     const program = path.join(installFolder, `${product.name}${Resources.windowsProgramExtension}`);
-    await this.createStartMenuEntry(product, product.installFolder, folder).requireNoOtherProgramAsync(program);
+    const startMenu = this.createStartMenuEntry(product, product.installFolder, folder);
+    removed.push(...await startMenu.removeMadeUpAsync());
+    await startMenu.requireNoOtherProgramAsync(program);
     return removed.length === 0 ? null : Resources.formatLeftoverRemoved(removed);
   }
 

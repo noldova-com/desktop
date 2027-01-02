@@ -249,7 +249,7 @@ The runtime decides which modules are active, and the window and the command lin
    The calls that reach the system do nothing either: the folder chooser answers no folder and the save dialog answers cancelled without showing, opening a link, a file or a file's folder opens and shows nothing, a link's menu doesn't show, and the part doesn't become the in-app browser.
    Their refusals live in the main process, so these five calls answer without checking their values.
 8. A module whose `switchSetting` is `false` is off: no host activates it, it shows as off with no cause, and each module that depends on it shows as blocked by it.
-   When that setting changes while the app runs, the runtime turns the module off or on at once, and the window and the command line follow it.
+   When that setting changes while the app runs, the runtime turns the module off or on as soon as the change is saved, so one that can't be saved changes nothing, and the window and the command line follow it.
    Turning it off deactivates its dependents, then the module, in every host, as in step 7; a method call or a command run in flight to one of them sees its signal abort.
    An answer its handler gives right then still counts; the runtime answers any other itself, as `Unavailable` with "The module clock stopped before it answered this request.", naming the module.
    The runtime takes one change at a time, in the order they come, and each reads the setting when it runs, so changes in a row settle on the value the setting ends with.
@@ -374,7 +374,8 @@ A module keeps its tokens, keys and passwords in this machine's secret store, by
   On Linux the identity is the window's X11 window, and under Wayland, which gives a window no identity other programs can see, it is `null`.
   Any window of a listed window's process is the app's, its dialogs, menus and tooltips among them, so a module goes by the process id where the identity is `null`.
 - A runtime part's context gives the app's shortcuts as key chords and reports their changes, so a module that sends keys can refuse them.
-  The list holds the window's keys as the person bound them, in an app that names a permissions module the stop key, marked global since it works while agents act in another app, and on macOS the app and window menus' keys, Quit, Hide, Hide Others, Minimize and Close Window, with no command, since they quit, hide or close the app while its window is focused.
+  The list holds the window's keys as the person bound them, in an app that names a permissions module the stop key, marked global since it is meant for use in other apps too, and on macOS the app and window menus' keys, Quit, Hide, Hide Others, Minimize and Close Window, with no command, since they quit, hide or close the app while its window is focused.
+  The mark doesn't say that the system has given the app the stop key: [TOOLS.md](TOOLS.md#events) says when the app asks for it.
   For a two-press shortcut the list gives the first press with a null command, so a module can refuse that press before it starts a shortcut.
   The edit menu's keys, such as copy, paste, undo and select all, are not on it, so agents can use them freely.
 - `appWindows.list()` and `shortcuts.list()` are empty while the app's main process isn't connected; `onChanged` is called when a list changes and each time the main process connects or goes, even with no window open, but not when the same main process reports the same list again, and the runtime withdraws its listeners when the part deactivates.

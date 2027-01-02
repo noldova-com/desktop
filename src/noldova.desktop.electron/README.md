@@ -56,7 +56,7 @@ The end-to-end workflows under `tests/e2e/` start the test build in Electron thr
 - **Kept sessions:** on Linux, the workflows of kept web view sessions start the app with `--password-store=gnome-libsecret`, and check the restore only when the session bus has an unlocked keyring.
   `test:ui:ci` starts none, so there they check that nothing is kept and that the log says so.
 - **Stand-in Keychain:** on macOS, every workflow starts the app with `--use-mock-keychain`, Chromium's Keychain in memory.
-  The test build isn't signed, so the real login Keychain would ask for its password when another build made the key, and that window stays in front of every other test on the machine.
+  The test build isn't signed, so the login Keychain could stop the tests to ask for its password.
 - **Tray host:** the two tray-quit workflows that close the last window into the tray need a tray, which a Linux session has only with a StatusNotifier host; each skips itself, with its reason, when the session bus has none.
   `test:ui:ci` starts one on Linux, so they run there.
   Closing into the tray shows a hint through the notification server; in a session with a tray host but none, the hint is refused and libnotify warns that it failed to connect, and the spec accepts both.

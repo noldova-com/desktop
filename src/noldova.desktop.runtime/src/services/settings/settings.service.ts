@@ -47,6 +47,7 @@ export class SettingsService {
   private readonly fixed: ReadonlySet<string>;
   private readonly listeners: Set<(change: SettingChange) => void> = new Set();
   private readonly savedListeners: Set<(key: SettingKey) => void> = new Set();
+  private readonly saving: Map<string, Promise<void>> = new Map();
   private readonly deviceListeners: Set<() => void> = new Set();
   private readonly reported: Set<string> = new Set();
   private ownDevice: string | null = null;
@@ -166,6 +167,12 @@ export class SettingsService {
     return this.reportAsync(t => Resources.formatScopeNotSaved(Resources.formatScopeName(scope.name.text, scope.id), t), this.table.removeScopeAsync(scope));
   }
 
+  public async readSavedAsync(key: SettingKey): Promise<JsonValue> {
+    for (let saving = this.saving.get(key.name.text); !Object.isUndefined(saving); saving = this.saving.get(key.name.text))
+      await saving;
+    return this.read(key);
+  }
+
   public onChanged(listener: (change: SettingChange) => void): Disposable {
     this.listeners.add(listener);
     return { [Symbol.dispose]: () => this.listeners.delete(listener) };
@@ -199,7 +206,9 @@ export class SettingsService {
     const rows = definition.type.kind === SettingKind.KeyBindings ? this.bindingRows(columns, text, isEdit) : [new SettingRow(columns, text)];
     const value = this.savedValueOf(definition, rows.map(t => t.text), columns);
     const isSame = (texts: readonly (string | null)[]): boolean => isDeepStrictEqual(this.savedValueOf(definition, texts, columns), value);
-    return this.followSaveAsync(key, this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(rows, isSame, () => this.revert(definition, key))));
+    const saving = this.followSaveAsync(key, this.reportAsync(t => Resources.formatSettingNotSaved(key.name.text, t), this.table.saveAsync(rows, isSame, () => this.revert(definition, key))));
+    this.follow(key.name.text, saving);
+    return saving;
   }
 
   private savedValueOf(definition: SettingDefinition, texts: readonly (string | null)[], columns: SettingColumns): JsonValue {
@@ -217,6 +226,14 @@ export class SettingsService {
         this.diagnostics.write(`${Resources.formatSettingListenerFailed(key.name.text, String(error))}\n`);
       }
     return failure;
+  }
+
+  private follow(name: string, saving: Promise<string | null>): void {
+    const saved = Promise.allSettled([this.saving.get(name), saving]).then(() => {
+      if (this.saving.get(name) === saved)
+        this.saving.delete(name);
+    });
+    this.saving.set(name, saved);
   }
 
   private static pairedColumns(columns: SettingColumns): SettingColumns {

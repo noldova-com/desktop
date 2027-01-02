@@ -25,7 +25,7 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   private readonly updateFailureListeners: Set<(reason: unknown) => void> = new Set();
   private readonly updateListeners: Set<(state: unknown) => void> = new Set();
   private readonly fieldMenuListeners: Set<(request: unknown) => void> = new Set();
-  private readonly updateSaveListeners: Set<(requestId: string) => void> = new Set();
+  private readonly updateSaveListeners: Set<(requestId: string, moduleIds?: readonly string[]) => void> = new Set();
   private readonly trayListeners: Set<(isAvailable: unknown) => void> = new Set();
   private readonly blockListeners: Set<(isBlocked: unknown) => void> = new Set();
   private readonly fullScreenListeners: Set<(isFullScreen: unknown) => void> = new Set();
@@ -68,6 +68,12 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public readonly keepAnswers: Promise<boolean>[] = [];
   public keptTexts: unknown = [];
   public readonly updateSaveAnswers: string[] = [];
+  public readonly turnOffCalls: string[] = [];
+  public readonly turnAnswers: boolean[] = [];
+  public readonly turnOffAnswers: boolean[] = [];
+  public readonly commitAnswers: boolean[] = [];
+  public moduleSaveProblems: unknown = [];
+  public inputHold: Promise<unknown> = Promise.resolve({ isHeld: false, moduleIds: [], turn: null });
   public readonly actions: string[] = [];
   public startup: unknown = { kind: "Ready", details: [] };
   public trayAvailable: Promise<unknown> = Promise.resolve(true);
@@ -112,7 +118,8 @@ export class PreloadBridgeFixture implements IPreloadBridge {
   public commandInstalls: number = 0;
   public readonly quitAnswers: string[] = [];
   public readonly quitNumbers: number[] = [];
-  private readonly holdListeners: Set<(isHeld: boolean) => void> = new Set();
+  private readonly applyListeners: Set<(turn: number) => void> = new Set();
+  private readonly holdListeners: Set<(isHeld: boolean, moduleIds: unknown) => void> = new Set();
   public readonly saveFailures: unknown[] = [];
   public quitsShown: number = 0;
   public readonly logged: string[] = [];
@@ -273,14 +280,55 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return Promise.resolve(true);
   }
 
-  public onUpdateSaveRequest(listener: (requestId: string) => void): () => void {
+  public onUpdateSaveRequest(listener: (requestId: string, moduleIds?: readonly string[]) => void): () => void {
     this.updateSaveListeners.add(listener);
     return () => this.updateSaveListeners.delete(listener);
   }
 
-  public answerUpdateSave(requestId: string, problems: readonly string[]): Promise<boolean> {
-    this.updateSaveAnswers.push(`${requestId}:${problems.join("|")}`);
+  public answerUpdateSave(requestId: string, problems: readonly unknown[]): Promise<boolean> {
+    this.updateSaveAnswers.push(`${requestId}:${problems.map(t => Object.isString(t) ? t : JSON.stringify(t)).join("|")}`);
     return Promise.resolve(true);
+  }
+
+  public takeSwitchTurn(): Promise<boolean> {
+    this.turnOffCalls.push("turn");
+    return Promise.resolve(this.turnAnswers.shift() ?? true);
+  }
+
+  public startTurnOff(moduleIds: readonly string[]): Promise<boolean> {
+    this.turnOffCalls.push(`start ${moduleIds.join(",")}`);
+    return Promise.resolve(this.turnOffAnswers.shift() ?? true);
+  }
+
+  public saveModules(): Promise<unknown> {
+    this.turnOffCalls.push("save");
+    return Promise.resolve(this.moduleSaveProblems);
+  }
+
+  public commitSwitch(): Promise<boolean> {
+    this.turnOffCalls.push("commit");
+    return Promise.resolve(this.commitAnswers.shift() ?? true);
+  }
+
+  public endSwitchTurn(isWritten: boolean): Promise<boolean> {
+    this.turnOffCalls.push(`end ${isWritten}`);
+    return Promise.resolve(true);
+  }
+
+  public noteSwitchApplied(turn: number): void {
+    this.turnOffCalls.push(`applied ${turn}`);
+  }
+
+  public readInputHold(): Promise<unknown> {
+    return this.inputHold;
+  }
+
+  public noteLateText(): void {
+    this.turnOffCalls.push("late text");
+  }
+
+  public showTurnOff(): void {
+    this.turnOffCalls.push("show");
   }
 
   public readStartup(): Promise<unknown> {
@@ -510,14 +558,24 @@ export class PreloadBridgeFixture implements IPreloadBridge {
     return () => this.fileDialogListeners.delete(listener);
   }
 
-  public onHoldInput(listener: (isHeld: boolean) => void): () => void {
+  public onHoldInput(listener: (isHeld: boolean, moduleIds: unknown) => void): () => void {
     this.holdListeners.add(listener);
     return () => this.holdListeners.delete(listener);
   }
 
-  public holdInput(isHeld: boolean): void {
+  public holdInput(isHeld: boolean, moduleIds: unknown = []): void {
     for (const listener of this.holdListeners)
-      listener(isHeld);
+      listener(isHeld, moduleIds);
+  }
+
+  public onApplySwitch(listener: (turn: number) => void): () => void {
+    this.applyListeners.add(listener);
+    return () => this.applyListeners.delete(listener);
+  }
+
+  public applySwitch(turn: number): void {
+    for (const listener of this.applyListeners)
+      listener(turn);
   }
 
   public onQuitQuestion(listener: (question: unknown) => void): () => void {
@@ -1031,9 +1089,9 @@ export class PreloadBridgeFixture implements IPreloadBridge {
       listener(state);
   }
 
-  public requestUpdateSave(requestId: string): void {
+  public requestUpdateSave(requestId: string, moduleIds?: readonly string[]): void {
     for (const listener of this.updateSaveListeners)
-      listener(requestId);
+      listener(requestId, moduleIds);
   }
 
   public requestClose(requestId: string, kind: string = "Close"): void {

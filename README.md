@@ -6,7 +6,7 @@
 
 Noldova Desktop is the shell that Noldova's desktop apps are built on, on top of Electron.
 It provides the window and the workspace, the runtime that hosts modules, the command line, and the tooling that builds, tests, packages and releases an app.
-Everything a person does in an app comes from a module, and Noldova Desktop names no module.
+Noldova Desktop names no module.
 [documents/ARCHITECTURE.md](documents/ARCHITECTURE.md) says how it is built and what it leaves to apps and modules.
 
 It targets Windows, macOS and Linux on x64 and ARM64.
@@ -43,7 +43,7 @@ npm run build
 npm test
 ```
 
-`npm ci` installs the exact versions the lockfile records, `npm run build` builds every package, and `npm test` runs every check.
+`npm ci` installs the exact versions the lockfile records, `npm run build` builds every package, and `npm test` runs every check but the [end-to-end specs](#end-to-end-specs), which `npm run test:ui` runs.
 Context's packages, `@noldova/context.*`, and the interface kit, `@noldova/ui.components.angular`, come from the public npm registry.
 
 ## Starting an app in development
