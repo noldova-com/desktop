@@ -112,6 +112,18 @@ export class SoundingTabFixture {
     await this.runAsync(`void setTimeout(() => location.assign(${JSON.stringify(address)}))`);
   }
 
+  public async reloadAsync(): Promise<void> {
+    await this.mainProcess.application.evaluate(async ({ webContents }, id) => {
+      const contents = webContents.fromId(id);
+      if (contents === undefined)
+        throw new Error("The page is gone.");
+      const loaded = Promise.withResolvers<void>();
+      contents.once("did-finish-load", () => loaded.resolve());
+      await contents.mainFrame.executeJavaScript("void setTimeout(() => location.reload())");
+      await loaded.promise;
+    }, await this.readIdAsync());
+  }
+
   public async followInFrameAsync(address: string): Promise<void> {
     await this.runAsync(`{
       const frame = document.createElement("iframe");

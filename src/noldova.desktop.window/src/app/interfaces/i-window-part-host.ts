@@ -189,7 +189,7 @@ export interface IWindowPartHost extends IWebViewDownloadsHost {
 
   setSettingNote(setting: string, note: string | null, action: SettingNoteAction | null): void;
 
-  runCommandAsync(name: string, commandArguments: JsonValue): Promise<JsonValue>;
+  runCommandAsync(moduleId: string, name: string, commandArguments: JsonValue): Promise<JsonValue>;
 
   pasteAsync(moduleId: string): Promise<JsonValue>;
 

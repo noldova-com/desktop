@@ -870,11 +870,17 @@ export declare class SaveFailure {
   public readonly isKept: boolean;
 
   /**
+   * Whether it was still saving when the time to save was over, so nothing failed yet.
+   */
+  public readonly isSaving: boolean;
+
+  /**
    * Creates the failure.
    *
    * @param title What couldn't save.
    * @param text Why it couldn't.
    * @param isKept Whether all of the module's unsaved text is kept on the device; `false` by default.
+   * @param isSaving Whether it was still saving when the time to save was over; `false` by default.
    * @example
    * ```ts
    * import { SaveFailure } from "@noldova/desktop.electron";
@@ -882,12 +888,13 @@ export declare class SaveFailure {
    * export const failure: SaveFailure = new SaveFailure("Notes couldn't save", "The disk is full.");
    * ```
    */
-  public constructor(title: string, text: string, isKept?: boolean);
+  public constructor(title: string, text: string, isKept?: boolean, isSaving?: boolean);
 
   /**
-   * Reads the failures a page sends with its answer: the first five, each text cut at 1,000 characters.
+   * Reads the failures a page sends with its answer: the first ones, each text cut at 1,000 characters.
    *
    * @param value What the page sent.
+   * @param limit How many failures to read; five when left out.
    * @returns The failures; none when the value isn't a list of them.
    * @example
    * ```ts
@@ -896,7 +903,7 @@ export declare class SaveFailure {
    * export const failures: readonly SaveFailure[] = SaveFailure.listFrom([{ title: "Notes couldn't save", text: "The disk is full.", isKept: false }]);
    * ```
    */
-  public static listFrom(value: unknown): readonly SaveFailure[];
+  public static listFrom(value: unknown, limit?: number): readonly SaveFailure[];
 }
 
 /**
@@ -11946,13 +11953,15 @@ export declare class UpdateWorkQuestion implements IUpdateWorkAsker {
 
 /**
  * Asks one window to save before Noldova Desktop Sample stops for an update, and collects what did not save: a window that is gone
- * or does not answer in time counts as not saved, since an update is never worth an unsaved change.
+ * or does not answer in time counts as not saved, since an update is never worth an unsaved change. It also asks the window to
+ * save some modules before one of them is turned off; then a window that is gone holds nothing any more and counts as saved.
  */
 export declare class UpdateSaveCoordinator {
   /**
    * Creates the coordinator.
    *
-   * @param send Sends a save request with its id to the window; returns `false` when the window is gone.
+   * @param send Sends a save request with its id to the window, with the modules it is about, or `null` for all of them;
+   * returns `false` when the window is gone.
    * @param timeout How long to wait for an answer, in milliseconds; a positive integer.
    * @throws ArgumentOutOfRangeException synchronously when the timeout is not a positive integer.
    * @example
@@ -11962,7 +11971,7 @@ export declare class UpdateSaveCoordinator {
    * export const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(() => true, 5000);
    * ```
    */
-  public constructor(send: (requestId: string) => boolean, timeout: number);
+  public constructor(send: (requestId: string, moduleIds: readonly string[] | null) => boolean, timeout: number);
 
   /**
    * Asks the window to save.
@@ -11982,22 +11991,43 @@ export declare class UpdateSaveCoordinator {
   public requestAsync(window: number): Promise<readonly string[]>;
 
   /**
+   * Asks the window to save some modules' unsaved work, as before one of them is turned off.
+   *
+   * @param moduleIds The ids of the modules to save.
+   * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text: the
+   * window's own list, one for each module at most, or one failure with an empty title and text when it did not answer in time; empty when
+   * everything saved or the window is gone, since it then holds nothing any more.
+   * @example
+   * ```ts
+   * import { type SaveFailure, UpdateSaveCoordinator } from "@noldova/desktop.electron";
+   *
+   * const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(t => coordinator.answer(t, []), 5000);
+   * export const failures: readonly SaveFailure[] = await coordinator.requestModulesAsync(["notes"]);
+   * ```
+   */
+  public requestModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]>;
+
+  /**
    * Takes the window's answer to a request.
    *
    * @param requestId The request's id, as the window sent it.
-   * @param problems What the window could not save, as text.
+   * @param problems What the window could not save: a list of texts for {@link UpdateSaveCoordinator.requestAsync}, and a list of
+   * {@link SaveFailure} records, one for each module at most, for {@link UpdateSaveCoordinator.requestModulesAsync}.
    * @returns `true` when the answer settled a waiting request; `false` for an unknown or late id or a malformed answer.
    * @example
    * ```ts
-   * import { UpdateSaveCoordinator } from "@noldova/desktop.electron";
+   * import { type SaveFailure, UpdateSaveCoordinator } from "@noldova/desktop.electron";
    *
-   * export const isAccepted: boolean = new UpdateSaveCoordinator(() => true, 5000).answer("unknown", []);
+   * const coordinator: UpdateSaveCoordinator = new UpdateSaveCoordinator(
+   *   t => coordinator.answer(t, [{ title: "Notes", text: "The disk is full.", isKept: false }]), 5000);
+   * export const failures: readonly SaveFailure[] = await coordinator.requestModulesAsync(["notes"]);
    * ```
    */
   public answer(requestId: unknown, problems: unknown): boolean;
 
   /**
-   * Settles every waiting request as not saved, as when the window is gone.
+   * Settles every waiting request, as when the window is gone: {@link UpdateSaveCoordinator.requestAsync} with one problem that
+   * names the window, and {@link UpdateSaveCoordinator.requestModulesAsync} with an empty list.
    *
    * @example
    * ```ts
@@ -12412,6 +12442,24 @@ export declare class OpenWindow implements IQuitPrompt {
    * ```
    */
   public saveAsync(): Promise<boolean>;
+
+  /**
+   * Asks the window's page to save the window parts of modules that are about to be turned off.
+   *
+   * @param moduleIds The ids of the modules.
+   * @returns A promise of the modules that did not save, each with its name as the title and its reason as the text, or one
+   * failure with an empty title and text when the page doesn't answer within five seconds; empty when everything saved, or
+   * when the window has shown nothing yet and holds no unsaved text.
+   * @example
+   * ```ts
+   * import type { OpenWindow } from "@noldova/desktop.electron";
+   *
+   * export async function canTurnOffAsync(open: OpenWindow): Promise<boolean> {
+   *   return (await open.saveModulesAsync(["clock"])).length === 0;
+   * }
+   * ```
+   */
+  public saveModulesAsync(moduleIds: readonly string[]): Promise<readonly SaveFailure[]>;
 
   /**
    * Whether the person is already told why this window isn't closed yet, as {@link ICloseGuard.coverAsync} says.

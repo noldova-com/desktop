@@ -42,7 +42,9 @@ export class ConfirmationService {
     }
   }
 
-  public answer(isConfirmed: boolean): void {
+  public answer(isConfirmed: boolean, question: Confirmation | null = this.questionValue()): void {
+    if (question !== this.questionValue())
+      return;
     this.dialog?.close();
     this.dialog = null;
     this.questionValue.set(null);

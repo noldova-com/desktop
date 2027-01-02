@@ -131,7 +131,7 @@ export class WebViewHost {
   private static readonly RUNTIME_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Protocol, WebViewEventKind.PageUsed];
   private static readonly WINDOW_EVENTS: readonly WebViewEventKind[] = [WebViewEventKind.Key, WebViewEventKind.WatchedKey, WebViewEventKind.History, WebViewEventKind.Zoom, WebViewEventKind.Found, WebViewEventKind.Favicon,
     WebViewEventKind.Controlled, WebViewEventKind.ContextMenu, WebViewEventKind.PopUpRefused, WebViewEventKind.PermissionRequested, WebViewEventKind.PermissionSettled,
-    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.AppLinkRequested, WebViewEventKind.AppLinkSettled, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
+    WebViewEventKind.PermissionUsed, WebViewEventKind.DevicesEnded, WebViewEventKind.AppLinkRequested, WebViewEventKind.AppLinkSettled, WebViewEventKind.SoundChanged, WebViewEventKind.FilesGiven, WebViewEventKind.DeveloperTools, WebViewEventKind.SecurityKeyRequested,
     WebViewEventKind.SecurityKeySettled];
 
   private readonly engine: IWebViewEngine;
@@ -315,7 +315,7 @@ export class WebViewHost {
       new WebViewPrintGuard(info.id, randomUUID(), waitAsync, this.log, this.platform !== Resources.windowsPlatform, declaration.videoButton), t => this.startPopUp(open, session, declaration, t), this.pressOrderOf(windowId),
       t => this.askForFilesAsync(windowId, t), this.sites, permissions, t => this.askSystemAsync(t), owner === this.localModule, () => this.engine.swipesHistory?.() === true,
       this.smallWindow, this.appShell, this.certificateBookOf(owner, key, session), () => this.cancelShortcut(windowId),
-      declaration.permissions.includes(WebViewPermission.Autoplay) ? new WebViewSoundRule(permissions, sounds) : null, kept.startAddress);
+      declaration.permissions.includes(WebViewPermission.Autoplay) ? new WebViewSoundRule(permissions, sounds) : null, kept.startAddress, kept.startsMuted);
     const instance = info.pane.instance;
     if (owner === this.localModule && !Object.isNull(instance)) {
       const batch = [...this.offeredFiles].find(t => t.windowId === windowId && t.has(instance));
@@ -457,6 +457,14 @@ export class WebViewHost {
   public answerAppLinkAsync(windowId: number, module: unknown, view: unknown, question: unknown, isOpened: unknown): Promise<boolean> {
     const links = this.find(windowId, module, view)?.appLinks ?? null;
     return Object.isNull(links) || !Object.isBoolean(isOpened) ? Promise.resolve(false) : links.answerAsync(String(question), isOpened);
+  }
+
+  public mute(windowId: number, module: unknown, view: unknown, isMuted: unknown): boolean {
+    const open = this.find(windowId, module, view);
+    if (Object.isNull(open) || !Object.isBoolean(isMuted))
+      return false;
+    open.mute.set(isMuted);
+    return true;
   }
 
   public async chooseBrowserFileAsync(windowId: number, module: unknown, view: unknown, explainAsync: () => Promise<void>): Promise<IBrowserLink | null> {
@@ -1461,12 +1469,15 @@ export class WebViewHost {
     const filtering = new WebViewFiltering(open.info.id, declaration.filter, this.filterCaller, this.log, true);
     const guard = open.openPopUpGuard(randomUUID());
     this.remember(contents);
+    const sound = new WebViewSound(open.usedHosts, open.mute);
+    sound.noteOpened(contents);
     const popUp: WebViewPopUp = new WebViewPopUp(open.info.id, window, session, this.check, () => open.navigationPolicy, t => this.isShortcut(open.windowId, t),
       (t, answer) => this.pressInPopUp(popUp, open, t, answer), this.platform, new WebViewPrivacyGuard(name, () => this.privacies.get(WebViewProfile.idOf(open.partition)) ?? null, waitAsync, this.log),
       guard,
       new WebViewPopUpFilter(contents, filtering, () => open.isFiltered, waitAsync, !Object.isUndefined(session.onRequestEnded)),
-      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), new WebViewSound(open.usedHosts)), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => {
+      new WebViewSiteUse(declaration.privacy?.siteUse === true, t => open.notePopUpUse(t), sound), () => open.filterScript, t => open.notePopUpAddress(t), t => open.notePopUpRefusal(t), () => {
         this.popUps.delete(contents.id);
+        sound.end();
         open.closePopUpGuard(guard);
       }, this.log,
       new WebViewSmallVideo(Resources.formatPopUpKey(contents.id), this.smallWindow, waitAsync, () => false, () => undefined, this.log), open.securityKey, open.offersLocal, () => this.cancelShortcut(open.windowId), t => this.forwardShortcut(open, t, true, () => undefined, true, () => popUp.closeAfterEvent()));

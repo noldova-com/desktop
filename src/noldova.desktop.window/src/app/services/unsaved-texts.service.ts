@@ -22,6 +22,7 @@ export class UnsavedTextsService {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly texts: Set<UnsavedText> = new Set();
   private readonly forgetting: Set<Promise<void>> = new Set();
+  private readonly listeners: Set<(moduleId: string) => void> = new Set();
   private handed: string = String.empty;
   private isRefused: boolean = false;
   private keeping: Promise<void> = Promise.resolve();
@@ -40,6 +41,8 @@ export class UnsavedTextsService {
     this.texts.add(text);
     this.handed = String.empty;
     this.report();
+    for (const listener of this.listeners)
+      listener(moduleId);
     if (this.hasStarted)
       this.startTimer();
     return isSaved => {
@@ -51,6 +54,11 @@ export class UnsavedTextsService {
         for (const key of text.keys)
           this.forget(moduleId, key);
     };
+  }
+
+  public onRegistered(listener: (moduleId: string) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   public startKeeping(): () => void {
@@ -90,6 +98,10 @@ export class UnsavedTextsService {
   public keepsAll(moduleId: string): boolean {
     const texts = [...this.texts].filter(t => t.moduleId === moduleId);
     return texts.length > 0 && texts.every(t => t.isKept);
+  }
+
+  public holds(moduleId: string): boolean {
+    return [...this.texts].some(t => t.moduleId === moduleId);
   }
 
   private keepAsync(triesAgain: boolean): Promise<void> {

@@ -33,6 +33,7 @@ export { UndoProviderTakenException } from "../app/exceptions/undo-provider-take
 export { WindowException } from "../app/exceptions/window.exception.js";
 export type { ICommandKey } from "../app/interfaces/i-command-key.js";
 export type { IDocumentContributionOptions } from "../app/interfaces/i-document-contribution-options.js";
+export type { IDocumentButton } from "../app/interfaces/i-document-button.js";
 export type { IDocumentMarker } from "../app/interfaces/i-document-marker.js";
 export type { IDocumentOptions } from "../app/interfaces/i-document-options.js";
 export type { IDocumentPlacesOptions } from "../app/interfaces/i-document-places-options.js";

@@ -59,6 +59,17 @@ export class Resources {
   public static readonly forgetKeptTextChannel: string = "desktop:forgetKeptText";
   public static readonly updateSaveRequestChannel: string = "desktop:updateSaveRequest";
   public static readonly updateSaveAnswerChannel: string = "desktop:updateSaveAnswer";
+  public static readonly takeSwitchTurnChannel: string = "desktop:takeSwitchTurn";
+  public static readonly startTurnOffChannel: string = "desktop:startTurnOff";
+  public static readonly saveModulesChannel: string = "desktop:saveModules";
+  public static readonly commitSwitchChannel: string = "desktop:commitSwitch";
+  public static readonly endSwitchTurnChannel: string = "desktop:endSwitchTurn";
+  public static readonly applySwitchChannel: string = "desktop:applySwitch";
+  public static readonly noteSwitchAppliedChannel: string = "desktop:noteSwitchApplied";
+  public static readonly switchAppliedLimit: number = 5_000;
+  public static readonly readInputHoldChannel: string = "desktop:readInputHold";
+  public static readonly noteLateTextChannel: string = "desktop:noteLateText";
+  public static readonly showTurnOffChannel: string = "desktop:showTurnOff";
   public static readonly startupStateChannel: string = "desktop:startupState";
   public static readonly readStartupChannel: string = "desktop:readStartup";
   public static readonly startupActionChannel: string = "desktop:startupAction";
@@ -141,6 +152,7 @@ export class Resources {
   public static readonly webViewPermissionSetChannel: string = "desktop:webViewPermissionSet";
   public static readonly webViewPermissionsClearChannel: string = "desktop:webViewPermissionsClear";
   public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
+  public static readonly webViewMuteChannel: string = "desktop:webViewMute";
   public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
@@ -856,6 +868,9 @@ export class Resources {
   public static readonly webViewSoundSitesFile: string = "noldova-web-view-sound-sites.json";
   public static readonly webViewSoundSiteLimit: number = 1_000;
   public static readonly webViewSoundLearningTime: number = 7_000;
+  public static readonly webViewSoundPauseTime: number = 2000;
+  public static readonly isPlayingField: string = "isPlaying";
+  public static readonly isMutedField: string = "isMuted";
   public static readonly sitesField: string = "sites";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/;
   public static readonly webViewSessionExtension: string = ".session";
@@ -1797,6 +1812,7 @@ export class Resources {
   public static readonly secretValueParameter: string = "value";
   public static readonly windowShellMethods: readonly string[] = [
     ShellMethods.modules.text,
+    ShellMethods.switchesHandled.text,
     ShellMethods.commands.text,
     ShellMethods.runCommand.text,
     ShellMethods.agentControl.text,
@@ -1991,6 +2007,7 @@ export class Resources {
   public static readonly textsField: string = "texts";
   public static readonly windowField: string = "window";
   public static readonly isKeptField: string = "isKept";
+  public static readonly isSavingField: string = "isSaving";
   public static readonly keptTextCountLimit: number = 100;
   public static readonly keptTextShownLimit: number = 5;
   public static readonly tooManyKeptTexts: string = "A module's unsaved texts were not kept on the device, since too many are kept there already.";
@@ -2280,6 +2297,16 @@ export class Resources {
     updateFailure: Resources.updateFailureChannel,
     updateSaveAnswer: Resources.updateSaveAnswerChannel,
     updateSaveRequest: Resources.updateSaveRequestChannel,
+    takeSwitchTurn: Resources.takeSwitchTurnChannel,
+    startTurnOff: Resources.startTurnOffChannel,
+    saveModules: Resources.saveModulesChannel,
+    commitSwitch: Resources.commitSwitchChannel,
+    endSwitchTurn: Resources.endSwitchTurnChannel,
+    applySwitch: Resources.applySwitchChannel,
+    noteSwitchApplied: Resources.noteSwitchAppliedChannel,
+    readInputHold: Resources.readInputHoldChannel,
+    noteLateText: Resources.noteLateTextChannel,
+    showTurnOff: Resources.showTurnOffChannel,
     updateState: Resources.updateStateChannel,
     webViewAct: Resources.webViewActChannel,
     developerToolsClose: Resources.developerToolsCloseChannel,
@@ -2317,6 +2344,7 @@ export class Resources {
     webViewPermissionSet: Resources.webViewPermissionSetChannel,
     webViewPermissionsClear: Resources.webViewPermissionsClearChannel,
     webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
+    webViewMute: Resources.webViewMuteChannel,
     webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
@@ -3419,6 +3447,10 @@ export class Resources {
 
   public static formatBarrierUnsettled(message: string): string {
     return `The launch barrier could not be settled: ${message}`;
+  }
+
+  public static formatModuleSaveUnanswered(window: string): string {
+    return `Window ${window} did not answer within 5 seconds before a module was turned off; the person is asked.`;
   }
 
   public static formatWindowSaveUnanswered(window: number): string {

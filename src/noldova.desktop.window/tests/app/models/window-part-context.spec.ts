@@ -1534,14 +1534,17 @@ describe("WindowPartContext", () => {
     share.update(new TopBarActionState("unknown_shared", "Shared", "tasks.share"));
     context.provideMenuGroup("notes.recent", () => [new MenuRowContribution("notes.newNote", {}, "New", "unknown_row")]);
     host.providers.get("notes.recent")?.({});
-    context.openDocument("notes.note", "1", "Note 1", { imageGlyph: "unknown_image", status: { glyph: "unknown_status", description: "Gone" }, marker: { glyph: "unknown_marker", label: "From" } });
+    context.openDocument("notes.note", "1", "Note 1", { imageGlyph: "unknown_image", status: { glyph: "unknown_status", description: "Gone" }, marker: { glyph: "unknown_marker", label: "From" },
+      button: { glyph: "unknown_button", label: "Mute", description: "playing", command: "notes.newNote" } });
     context.updateDocument("notes.note", "1", { title: "Note one" });
     context.updateDocument("notes.note", "1", { imageGlyph: "unknown_glyph" });
+    context.updateDocument("notes.note", "1", { button: { glyph: "unknown_later", label: "Unmute", description: "muted", command: "notes.newNote" } });
     context.openView("notes.list", "1", "Inbox", { icon: "unknown_view" });
     context.updateView("notes.list", "1", { icon: "unknown_icon" });
 
     expect(host.icons).toEqual(["notes sticky_note_2", "notes edit_note", "notes unknown_search", "notes unknown_share", "notes unknown_shared", "notes unknown_row",
-      "notes unknown_image", "notes unknown_status", "notes unknown_marker", "notes unknown_glyph", "notes -", "notes -", "notes unknown_view", "notes unknown_icon"]);
+      "notes unknown_image", "notes unknown_status", "notes unknown_marker", "notes unknown_button", "notes unknown_glyph", "notes -", "notes -", "notes -",
+      "notes -", "notes -", "notes -", "notes unknown_later", "notes unknown_view", "notes unknown_icon"]);
   });
 
   it("refuses a blank icon for an instance of its view, as for its other icons", () => {

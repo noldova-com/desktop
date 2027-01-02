@@ -97,7 +97,7 @@ export class WindowComponent {
     inject(RecentCommandsService);
     const destroyed = inject(DestroyRef);
     destroyed.onDestroy(this.bridge.onCloseRequest((t, u) => void this.closeAsync(t, u)));
-    destroyed.onDestroy(this.bridge.onUpdateSaveRequest(t => void this.saveForUpdateAsync(t)));
+    destroyed.onDestroy(this.bridge.onUpdateSaveRequest((t, u) => void this.saveAsAskedAsync(t, u)));
     destroyed.onDestroy(inject(InputHoldService).listen());
     destroyed.onDestroy(inject(QuitService).listen());
     destroyed.onDestroy(inject(UpdateFailureService).listen());
@@ -160,7 +160,10 @@ export class WindowComponent {
     await this.bridge.answerCloseAsync(requestId, isAsked && failures.length === 0, failures);
   }
 
-  private async saveForUpdateAsync(requestId: string): Promise<void> {
-    await this.bridge.answerUpdateSaveAsync(requestId, await this.closing.saveForUpdateAsync());
+  private async saveAsAskedAsync(requestId: string, moduleIds?: readonly string[]): Promise<void> {
+    if (Object.isUndefined(moduleIds))
+      await this.bridge.answerUpdateSaveAsync(requestId, await this.closing.saveForUpdateAsync());
+    else
+      await this.bridge.answerModuleSaveAsync(requestId, await this.closing.saveHereToTurnOffAsync(new Set(moduleIds)));
   }
 }

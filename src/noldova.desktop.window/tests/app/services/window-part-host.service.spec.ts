@@ -84,6 +84,7 @@ import { DocumentHistoryService } from "../../../src/app/services/document-histo
 import { DocumentOpenerService } from "../../../src/app/services/document-opener.service";
 import { EditTargetService } from "../../../src/app/services/edit-target.service";
 import { LayoutStoreService } from "../../../src/app/services/layout-store.service";
+import { InputHoldService } from "../../../src/app/services/input-hold.service";
 import { LayoutService } from "../../../src/app/services/layout.service";
 import { LinkService } from "../../../src/app/services/link.service";
 import { LiveViewService } from "../../../src/app/services/live-view.service";
@@ -1107,7 +1108,7 @@ describe("WindowPartHostService", () => {
     expect([commands.isEnabled("desktop.stopAgentControl"), commands.shortcuts().find(new KeyboardEvent("keydown", { key: ">", code: "Period", ctrlKey: true, shiftKey: true }))])
       .toEqual([true, "desktop.stopAgentControl"]);
     expect(await commands.runAsync("clock.tick", { by: 2 })).toBe(3);
-    expect(await host.runCommandAsync("notes.newNote", { folder: "inbox" })).toBe("opened");
+    expect(await host.runCommandAsync("notes", "notes.newNote", { folder: "inbox" })).toBe("opened");
     expect(bridge.requests.at(-1)).toEqual(["desktop.runCommand", { name: "clock.tick", arguments: { by: 2 } }]);
     expect(runs).toEqual(["notes.newNote {\"folder\":\"inbox\"}"]);
     expect([host.isCommandRegistered("clock.tick"), host.isCommandRegistered("notes.newNote"), host.isCommandRegistered("notes.open")]).toEqual([true, true, false]);
@@ -4421,5 +4422,47 @@ describe("WindowPartHostService", () => {
     await vi.waitFor(() => expect(layout.registry().hasDocument("notes.page")).toBe(true));
 
     expect([layout.registry().drawsWindowRow("notes.note"), layout.registry().drawsWindowRow("notes.page")]).toEqual([true, false]);
+  });
+
+  it.each([
+    ["start", (): void => {
+      bridge.publishStartup({ kind: "Connecting", details: [] });
+      bridge.publishStartup({ kind: "Ready", details: [] });
+    }],
+    ["report of the modules", (): void => bridge.publishEvent("desktop.modulesChanged", { modules: [status("notes")] })]
+  ])("starts no part before it knows whether the window takes input, and asks again with the next %s when it can't learn it", async (_, goOn) => {
+    const failure = new Error("No answer.");
+    let answer: (hold: unknown) => void = () => undefined;
+    vi.spyOn(bridge, "readInputHold").mockRejectedValueOnce(failure).mockReturnValueOnce(new Promise(resolve => {
+      answer = resolve;
+    }));
+    const isHeld: boolean[] = [];
+    const notes = new WindowPartFixture("notes", log, () => isHeld.push(TestBed.inject(InputHoldService).isTurningOff("notes")));
+    start([source("notes", notes)], [status("notes")]);
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+
+    goOn();
+    await vi.waitFor(() => expect(bridge.readInputHold).toHaveBeenCalledTimes(2));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const early = [...log];
+    answer({ isHeld: true, moduleIds: ["notes"], turn: null });
+    await vi.waitFor(() => expect(isHeld).toEqual([true]));
+
+    expect([early, errors]).toEqual([[], [failure]]);
+  });
+
+  it("doesn't say that a turn is applied when the runtime can't tell, and reports only a failure of another kind", async () => {
+    const { host } = start([source("clock", clockPart(log))], [status("clock")]);
+    onTestFinished(TestBed.inject(InputHoldService).listen());
+    await vi.waitFor(() => expect(host.generation()).toBe(1));
+    const broken = new Error("The answer broke.");
+
+    for (const [turn, respond] of [() => Promise.reject(broken), () => Promise.resolve({ failure: { code: "Disconnected", message: "Gone." } }), () => Promise.resolve({ payload: null })].entries()) {
+      bridge.responses.set("desktop.switchesHandled", respond());
+      bridge.applySwitch(turn);
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+
+    expect([bridge.turnOffCalls, errors]).toEqual([["applied 2"], [broken]]);
   });
 });

@@ -2306,7 +2306,7 @@ export class RuntimeHostTests {
     const lock = OwnershipLock.acquire(directory);
     try {
       using database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-      return String(database.read("SELECT value FROM setting_values WHERE name = 'desktop.theme'")?.["value"]);
+      return String(database.read("SELECT value FROM setting_values WHERE name = 'desktop.theme' AND scope_name = ''")?.["value"]);
     }
     finally {
       lock.release();

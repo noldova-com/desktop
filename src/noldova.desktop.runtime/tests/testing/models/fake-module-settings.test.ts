@@ -7,7 +7,7 @@
  */
 
 import { QualifiedName, SettingChange, SettingKey, SettingScope } from "@noldova/desktop.protocol";
-import type { IModuleSettings } from "@noldova/desktop.runtime";
+import { type IModuleSettings, SavedSetting } from "@noldova/desktop.runtime";
 import { FakeModuleSettings } from "@noldova/desktop.runtime/testing";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
@@ -20,9 +20,11 @@ export class FakeModuleSettingsTests {
   private static readonly FOLDER: SettingScope = new SettingScope(QualifiedName.parse("notes.folder"), "f1");
   private static readonly MEMBERS: Readonly<Record<keyof IModuleSettings, FakeMember<IModuleSettings>>> = {
     read: ["answered", t => t.read(FakeModuleSettingsTests.NAME)],
+    readSaved: ["answered", t => t.readSaved(FakeModuleSettingsTests.NAME)],
     write: ["told", t => t.write(FakeModuleSettingsTests.NAME, "dark")],
     reset: ["told", t => t.reset(FakeModuleSettingsTests.NAME)],
     onChanged: ["kept", t => t.onChanged(FakeModuleSettingsTests.NAME, () => undefined)],
+    onSaved: ["kept", t => t.onSaved(FakeModuleSettingsTests.NAME, () => undefined)],
     onDeviceKnown: ["kept", t => t.onDeviceKnown(() => undefined)],
     setScopeParent: ["told", t => t.setScopeParent(FakeModuleSettingsTests.FOLDER, null)],
     removeScope: ["told", t => t.removeScope(FakeModuleSettingsTests.FOLDER)],
@@ -45,6 +47,19 @@ export class FakeModuleSettingsTests {
     settings.raiseChanged("terminal.theme", new SettingChange(new SettingKey(QualifiedName.parse("terminal.theme")), "dark", true));
 
     Assert.areEqual("theme dark", heard.join("|"));
+  }
+
+  @TestMethod
+  public tellsTheListenersOfItsSettingOnlyThatASaveEnded(): void {
+    const settings = new FakeModuleSettings();
+    const heard: string[] = [];
+    settings.onSaved("terminal.theme", () => heard.push(`theme ${String(settings.readSaved("terminal.theme").mark)}`));
+    settings.onSaved("terminal.font", () => heard.push("font"));
+    settings.answer("readSaved", () => new SavedSetting("dark", "m1", false));
+
+    settings.raiseSaved("terminal.theme");
+
+    Assert.areEqual("theme m1", heard.join("|"));
   }
 
   @TestMethod
