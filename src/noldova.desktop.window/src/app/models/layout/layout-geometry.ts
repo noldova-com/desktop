@@ -164,7 +164,7 @@ export class LayoutGeometry {
   }
 
   public get isKeeping(): boolean {
-    return this.across.isKeeping || this.down.isKeeping;
+    return this.restored?.isKeeping ?? (this.across.isKeeping || this.down.isKeeping);
   }
 
   public dock(side: DockSide): Bounds {

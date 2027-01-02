@@ -219,6 +219,24 @@ describe("LayoutService", () => {
     expect(widths).toEqual([[DockSide.Right], [DockSide.Right], [], [DockSide.Right, DockSide.Left]]);
   });
 
+  it("gives the hidden documents the height they come back to, and keeps open the dock the person opened in a narrow window", async () => {
+    await loadAsync(Layout.createDefault(registry).openDocument(LayoutFixture.plan));
+    service.setViewport(40, 40);
+    service.keepOpen(DockSide.Left);
+    const before = [closed(), service.geometry().pages.map(t => t.bounds)];
+
+    service.toggleMaximized(DockSide.Left);
+    service.setViewport(40, 39.5);
+    service.setHiddenRise(0.5);
+    const concealed = service.geometry().concealed.map(t => t.bounds);
+    service.toggleMaximized(DockSide.Left);
+    service.setHiddenRise(0);
+    service.setViewport(40, 40);
+
+    expect(concealed).toEqual(before[1]);
+    expect([closed(), service.geometry().pages.map(t => t.bounds)]).toEqual(before);
+  });
+
   for (const [widths, folded] of [[[], [DockSide.Right]], [[51], [DockSide.Right]], [[60], []], [[60, 50], [DockSide.Right]]] as const)
     it(`keeps the documents hidden behind a maximized dock where they show again beside a side dock the narrow window closed, with the widths ${widths.join(", ") || "unchanged"} meanwhile`, async () => {
       await loadAsync(Layout.createDefault(registry).openDocument(LayoutFixture.plan));
