@@ -68,7 +68,7 @@ export class WebViewAskedLoad {
     return this.navigation === navigation && !Object.isNull(this.passedInputs);
   }
 
-  private static withoutFragment(url: string): string {
+  public static withoutFragment(url: string): string {
     const address = URL.parse(url);
     if (Object.isNull(address))
       return url;

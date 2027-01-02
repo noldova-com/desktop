@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { IPreventableEvent } from "../interfaces/i-preventable-event.js";
 import type { IWebViewContents } from "../interfaces/i-web-view-contents.js";
 import { WebViewCertificateRefusal } from "../models/web-view-certificate-refusal.js";
+import { WebViewSignInRequest } from "../models/web-view-sign-in-request.js";
 import { Resources } from "../resources.js";
 import { WebViewAbsentRule } from "./web-view-absent-rule.js";
 import { WebViewFileRule } from "./web-view-file-rule.js";
@@ -18,7 +19,8 @@ import type { WebViewPrivacyGuard } from "./web-view-privacy-guard.js";
 
 export class WebViewContentsRules {
   public static listen(contents: IWebViewContents, refuse: (request: string) => void,
-    judge: (refusal: WebViewCertificateRefusal, isMainFrame: boolean) => Promise<boolean> | boolean = () => false): void {
+    judge: (refusal: WebViewCertificateRefusal, isMainFrame: boolean) => Promise<boolean> | boolean = () => false,
+    askSignIn: (request: WebViewSignInRequest, answer: (name?: string, password?: string) => void) => boolean = () => false): void {
     const prevent = (event: IPreventableEvent, request: string): void => {
       event.preventDefault();
       refuse(request);
@@ -47,7 +49,12 @@ export class WebViewContentsRules {
       prevent(event, Resources.certificateRequest);
       callback();
     });
-    contents.on(Resources.loginEvent, (event, _details, _info, callback) => {
+    contents.on(Resources.loginEvent, (event, details, info, callback) => {
+      const request = WebViewSignInRequest.read(details, info);
+      if (!Object.isNull(request) && askSignIn(request, callback)) {
+        event.preventDefault();
+        return;
+      }
       prevent(event, Resources.authenticationRequest);
       callback();
     });

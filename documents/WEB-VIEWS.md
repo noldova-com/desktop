@@ -247,7 +247,7 @@ Which views sleep, and when, is the module's decision; the main process decides 
 |---|---|
 | `Shown` | It shows in a window. |
 | `NoSession` | It was opened without a `sessionKey`, or its profile or window can't keep a session. |
-| `NoPage` | It has no page yet, or the page or a frame of it still loads. |
+| `NoPage` | It has no page yet, or the page or a frame of it still loads; [a PDF that waits to be shown](#pdf-files) doesn't count. |
 | `Sound` | The page plays sound. |
 | `PictureInPicture` | A video of the page or of one of its frames is in the [small window](#picture-in-picture), also a silent or a paused one. |
 | `DevicesInUse` | The page was allowed to use the camera or the microphone. |
@@ -669,11 +669,11 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 
 | `WebViewDataKind` | What goes |
 |---|---|
-| `SiteData` | What the sites saved: the cookies, the storage, the cache and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
+| `SiteData` | What the sites saved: the cookies, the storage, the cache, the names and passwords [the person entered](#a-site-that-asks-for-a-name-and-password) and the [kept sessions](#a-kept-session). It ends the pending calls of the profile's views, and each view raises `ProfileCleared`. |
 | `Permissions` | What the person chose for the sites, as [Asking the person for a page](#asking-the-person-for-a-page) says: the kept choices, an `AllowOnce` that still counts, and the questions that are open, which end without an answer. The choices to open a site whose [certificate isn't trusted](#a-certificate-that-isnt-trusted) go too. |
 | `SavedFiles` | The pictures, scripts and other files in the profile's [HTTP cache](#the-http-cache) and the engine's compiled copies of the scripts, which go with `SiteData` too. |
 
-- With `SiteData` alone, a question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
+- With `SiteData` alone, a permission question that is open can still be answered, and an `AllowOnce` counts for as long as it would have without the clearing.
 - With `Permissions` alone, the sites keep what they saved, no call ends and no view raises `ProfileCleared`.
 - With `SavedFiles` alone, the sites keep everything else they saved and the person's answers, no call ends and no view raises `ProfileCleared`.
   An open page stays as it is, and the files it needs next come from the site again.
@@ -712,6 +712,8 @@ The runtime part reaches the module's views through `context.webViews`, by the v
 | `RequestRefused` | What the host refused without asking, `download` unless the view [takes downloads](#downloads), `newWindow`, `permission` when [the person's press caused it](#what-the-person-is-told-of-a-refusal), `systemPermission`, `fileChooser`, `droppedFolder`, `folderWithoutSite`, `authentication`, `certificate`, `nestedView`, `appMissing` for a [link that no app opens](#links-that-open-an-app), [`print`](#printing) or [`box`](#boxes-a-page-opens), and the origin that asked; for the same request and origin, the first after the person's press in the view, or after a load the host starts, comes at once, and the others at most [once a second](#limits), however many the page makes. |
 | `PermissionRequested` | A page wants something the person decides on, as [Asking the person for a page](#asking-the-person-for-a-page) says: the question's `id`, the page's `origin`, the `permissions` it asks for, `fromPress`, whether the person had just pressed in the page, and `canRemember`, whether an `Allow` is remembered; only the window part gets it. |
 | `PermissionSettled` | The `id` of a question that ended without the person's answer; only the window part gets it. |
+| `SignInRequested` | A site or a proxy asks for a name and password, as [A site that asks for a name and password](#a-site-that-asks-for-a-name-and-password) says: the question's `id`, the `host` that asks, `isProxy`, `isSecure` and `isRetry`; only the window part gets it. |
+| `SignInSettled` | The `id` of a `SignInRequested` question that ended without the person's answer; only the window part gets it. |
 | `AppLinkRequested` | A link the person pressed would open another app, as [Links that open an app](#links-that-open-an-app) says: the question's `id`, the page's `origin`, the link's `scheme` and the `app`'s name; only the window part gets it. |
 | `AppLinkSettled` | The `id` of such a question that ended without the person's answer; only the window part gets it. |
 | `SoundChanged` | The page started or stopped playing sound, or the module [muted](#the-persons-mute) the view: `isPlaying` and `isMuted`; only the window part gets it. |
@@ -907,7 +909,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   It remembers the folder it made by its device, file number and creation time, and touches nothing once another folder, or a link to one, is in its place; the download then is `Failed`.
 - A page starts up to 5 downloads a second, and up to 3 in all without a press of the person's in its view, a key, mouse button or touch.
   Each press lets it start up to 3 more within 5 seconds of it, and what it leaves unused then expires; a held key counts once, when it goes down, and input sent through the relay doesn't count.
-  With `Ask`, a view has one save dialog open at a time, and a download refused for that counts toward both limits.
+  A view has one save dialog open at a time, for a download with `Ask` and for a [picture the person saves](#a-picture-the-person-saves) alike, and a page's download refused for that counts toward both limits.
   The host refuses the rest with `RequestRefused`.
 - A file's name takes at most 255 bytes: a longer one is cut before its extension, and before the ` (1)` of a free name.
 - A saved file is marked as coming from the web, so the system checks a program the first time it is opened.
@@ -915,7 +917,7 @@ A view is opened with one of three choices for the files its page downloads, a `
   Until then the download stays `Progressing` in events and in the list, and `Open` and `ShowInFolder` answer false; when the mark can't be written, the download still completes and the app's log says why.
   On Windows the engine writes the `Zone.Identifier` mark itself.
   Linux has no such mark.
-- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which with `ToDownloads` is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state`, for a failed one the `reason` and the `failure`, and for a `Paused` one that nobody paused the `failure` alone.
+- A `Download` event holds the `download`: its `id`, the `view`, the `address`, the file's `name`, its `path` once it has one, which for a file the host places in the downloads folder itself is when it is `Completed`, its `type`, the bytes `received` and in `total`, 0 when the total isn't known, `canResume`, its `state`, for a failed one the `reason` and the `failure`, and for a `Paused` one that nobody paused the `failure` alone.
   The `state` is `Waiting`, `Progressing`, `Paused`, `Completed`, `Cancelled` or `Failed`; each change of it or of the `failure` raises an event, and progress alone raises at most one every 250 ms, and the last progress before a stall still raises one.
 - A `failure` is one of four, a `WebViewDownloadFailure`, so a module can write its own text.
   `DiskFull` is said only when the disk's free space at the failure shows it, or the system says so as the file is put in place; `Kept` when the whole file stays in the download's own folder, which is then its `path`; `NotSaved` when the file couldn't be put in place and none is left; and `Stopped` for everything else, such as a lost connection, since the engine doesn't say which it was.
@@ -930,6 +932,25 @@ A view is opened with one of three choices for the files its page downloads, a `
   It gets `DownloadsRunning` with the count of a view's downloads that run or are paused, each time it changes, so it can report them as [work](RUNTIME.md#work-and-quitting) before the app quits; one that waits isn't counted.
 - A download goes on after its view closes; closing its window, or quitting the app, cancels the window's unfinished downloads.
   The host keeps a window's list of downloads until that window closes, and nothing of it after.
+
+### A picture the person saves
+
+- With the menu's [`SaveImage`](#a-views-context-menu) the host asks for the image's address again, as a download in the view's own profile, and the request passes the same checks as the page's.
+  The site can answer with another picture than the page shows, and that one is then saved.
+- The request sends the cookies the engine sends with a download, and names as its source only the origin the page's own request for that image named.
+  It names none when the page's request named none, when the host saw no such request, when several named different ones, or for a picture beyond the first 1,000 addresses the page asked for.
+- The host always asks the person where to save it, also with `ToDownloads` and with `downloadsWait`, and it counts toward none of a page's limits.
+  If a picture would open a second save dialog in the same view, the host refuses it with `RequestRefused` and leaves it out of the list.
+  A runtime part's permit of `Wait` doesn't hold it either, since the person answers the dialog; it does hold the page's own downloads.
+  With `Refuse`, or while the runtime part refuses downloads, the action isn't offered, and one chosen just before saves nothing, also when downloads are allowed again before its answer comes.
+- From then on it is a download like any other, with its `Download` events, its place in the list and its failures.
+  Its `path` is known as soon as the person chose it, while the file is still being written, so only the state `Completed` says that the file is whole.
+- A save whose answer comes only after the view shows another document, after its page crashed or after two minutes is refused with `RequestRefused`.
+- A download the page starts for the same address meanwhile stays the page's own, under the page's rules.
+- Its name comes from the server or the address, and its ending fits the type the server names, so `photo.php` that is a PNG image is offered as `photo.png`.
+  An answer without a type is taken only when its name ends as a picture's does.
+  Any other answer, such as a sign-in page, or a `blob:` address the page has given up, is saved nowhere: the list shows a `Failed` download with its `reason`, and `RequestRefused` comes too.
+  The host goes by the type the server names and doesn't look into the file.
 
 ### Who decides on a download
 
@@ -952,7 +973,7 @@ Without the options below, the window part's choice and the limits above decide 
 | Permit | Does |
 |---|---|
 | `Refuse` | Refuses each download and cancels one that waits; those that run go on. |
-| `Wait` | Makes each download wait, also one with a press, until the view's next document, from which on it is `Allow`. An agent's module uses it when the agent leaves a page, so a late answer to the agent's click can't pass as the person's. |
+| `Wait` | Makes each download of the page wait, also one with a press, until the view's next document, from which on it is `Allow`. An agent's module uses it when the agent leaves a page, so a late answer to the agent's click can't pass as the person's. |
 | `Allow` | Leaves it to the window part's choice. |
 
 ## A view's context menu
@@ -985,6 +1006,7 @@ The host also sends the window part a `ContextMenu` event with the `menu`, a `We
   - Undo, redo, cut, copy, paste, paste as plain text, delete and select all, each when the engine says it applies.
     Paste and paste as plain text are offered in every field, so the menu says nothing about what the person copied.
   - `ReplaceMisspelling`, with one of the menu's suggestions, and `AddToDictionary`, which adds the word to the view's profile.
+  - `SaveImage` for an image that loaded from a web, `data:` or `blob:` address, also one in another site's frame, in a view that [takes downloads](#a-picture-the-person-saves).
   - `CopyImage` for an image or a canvas.
   - Play, pause, mute, unmute, loop, stop looping, and show or hide the controls, of a video or sound, by a fixed script in a world of its own; only in a menu the mouse asked for, since the script finds the video or sound at the press.
   - `OpenPictureInPicture`, which moves a video into the [small window](#picture-in-picture), offered the same way, but not for a video that is there already or whose site forbids it.
@@ -1691,8 +1713,8 @@ These schemes never open an app and never ask:
 - A page's own workers run, also in a frame of another site, and so do a worker that another worker starts and a worker from a `data:` address.
 - Only a module that declares `webViews.json` beside `module.json`, even with no methods, opens web views.
 - A profile is persistent, its cookies encrypted, and never the default session or another module's.
-- The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts, client certificates and nested web views; and it keeps real-time media to proxied routes.
-  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
+- The host refuses, without asking: device and media access unless the module [asks the person](#asking-the-person-for-a-page), notifications, downloads unless the view [takes them](#downloads), new windows unless the module [takes their requests](#new-windows), file choosers and dropped files unless the module [takes files](#files-for-a-page), authentication prompts unless the module [asks the person](#a-site-that-asks-for-a-name-and-password) in an app without agents, client certificates and nested web views; and it keeps real-time media to proxied routes.
+  So a page in a view can't download a file unless the view takes downloads, upload one unless the module takes files, use the camera or microphone unless the person allowed it, use the location or notifications, or sign in through a browser prompt unless the module asks the person: such a request raises `RequestRefused`, one for a permission only [when the person's press caused it](#what-the-person-is-told-of-a-refusal), and the module tells the person and offers to open the page in their own browser.
   A connection whose certificate isn't trusted is refused too, for a page, a frame, a request, a socket and a pop-up alike, and reported as `RequestRefused` with `certificate`; only in an app without agents can the person [open such a page anyway](#a-certificate-that-isnt-trusted).
 - A view of a module that doesn't [take files](#files-for-a-page) refuses every file chooser and every dropped file in all of its frames, also those of other sites, and so do its pop-ups; the view raises `RequestRefused` with `fileChooser` for its own, once for each drag over a frame.
   While the person drags a file over the page, the pointer shows that it can't be dropped, and the page isn't told of it.
@@ -1877,6 +1899,34 @@ In [an app without agents](#an-app-without-agents) the person can open such a pa
   A page's frames, pictures, scripts and requests to another such site fail, also when the person opened that site in a tab; those to the page's own site, port and certificate go through.
 - What stays refused, as stated limits: the page's own `wss:` sockets, since the engine can't take one with such a certificate; its icon; its service workers; and a [pop-up](#pop-ups) of the site.
 
+### A site that asks for a name and password
+
+A router's page, a printer's or a company's own site can ask for a name and password through the browser itself, with the status 401 (HTTP authentication), and so can the network's proxy, with 407.
+In [an app without agents](#an-app-without-agents) a module whose `webViews.json` says `"signIns": true` asks the person for them; an app with agents refuses every such request, for the person and for an agent, as does a module that doesn't declare it.
+
+- The window part gets a `SignInRequested` event and shows the question; it answers with the handle's `answerSignInAsync(id, name, password)`, or with `null` for both when the person cancels.
+  Only the window part has the event and the method, and the method answers `false` once the question is gone.
+- The question names who asks: `host` is the site's own, or the proxy's when `isProxy` is true.
+  `isSecure` is true only when the site that asks has an `https:` address and the person didn't [open it despite its certificate](#a-certificate-that-isnt-trusted); after a redirect that is the site it led to.
+  For a proxy it is always false, which means that the host can't tell how the way to the proxy is protected, so a module says "proxy" with the `host` and makes no claim about the connection.
+  `isRetry` says that the site didn't take the name and password before.
+  The text a site sends with its request is never told, since the site can write anything there, such as another site's name.
+- The person is asked for the page itself, for a request or a frame of the page's own site, and for the proxy.
+  A frame of another site and any other request to one, such as a picture or a script, are refused without a question, as it could pass for the page's own; the person can open that site as a page.
+  A request counts as the page itself only when it is the load the view is on, redirects included.
+- A view has one question at a time.
+  The requests of a page that need the same name and password wait for the same answer, a request for another is refused meanwhile, and the page's own question takes the place of a part's.
+- In a view that isn't shown, the page's parts are refused without a question, and the page's own question waits.
+  The module shows it in that view's tab only, never brings the tab to the front for it, and empties its fields when the person leaves the tab.
+- After the person cancels, the request goes on without a sign-in, so the page usually shows what the site or proxy sends then, and that can be an error.
+  Neither that load nor anything in the page asks for the same site or proxy again, whatever text it sends, until another page shows; a new load, such as a reload, may ask for its page again.
+- A question ends with a `SignInSettled` event when another load starts, the page's own question takes its place, the person stops the page, an agent takes control, the profile's [`SiteData`](#clearing-a-profile) is cleared or the view closes.
+  An answer that comes later is dropped.
+- The host writes the name and password nowhere: not to the disk, a log, an event or the runtime part.
+  The engine decides how long it uses an accepted one again in that profile, and clearing the profile's `SiteData` also clears the engine's store of them (`clearAuthCache`).
+  A private or other profile has a store of its own.
+- What stays refused, as stated limits: a sign-in in a [pop-up](#pop-ups), and one of a socket.
+
 ### A local address a page leads to
 
 A page can lead its own tab, a pop-up or a new tab to this computer or its network, which many sign-ins need: a tool waits at an address such as `http://127.0.0.1:1455`, and the sign-in's site leads back to it.
@@ -1986,13 +2036,23 @@ The person scrolls, zooms, searches, selects and copies in it.
   A stated limit: a PDF that is encrypted with AES, for a password or for limited permissions, comes out different at each save, so once changed it counts as changed after a save too, until the page is loaded again; the message tells the agent so.
   While such a PDF is the page itself, the view's `State` holds `isPdfHidden`, so the module can say why nothing shows and load the page again afterwards.
   A PDF can open the print dialog by itself or by a button of its own, which the host can't hold back inside the viewer, and [no page of such a view may](#printing).
+- A PDF in a view the person controls gets its viewer only once the view is shown.
+  In a tab behind another it waits, as the page itself, in a frame or in an embed, and opens once the person goes to the tab, so a PDF there that prints itself opens its dialog in front of the person and not over another page.
+  The page around it loads as any other, and `State` says that it has loaded while only PDFs wait: another frame that loads still counts, also for [sleep](#a-sleeping-view).
+  The title of a PDF that is the page itself is its address until its viewer opens and names it.
+  The wait ends without a viewer once an agent has the view, the page leaves, another page takes the view, or the view closes.
+  A view an agent asked for and didn't get keeps its PDF waiting, or opens it when the view shows.
+  Once the view is shown, `State` says that the page loads until the viewer has.
+  A PDF that opened while its view was shown stays open when the person goes to another tab.
 - The viewer's download button follows the view's [download](#downloads) rules, also for a form the person filled in, which is saved with what they typed, and for a file attached to the PDF.
   The engine would save those two with a dialog of its own and then refuse to write, which leaves the chosen file empty, so the host turns them into a download.
 - A link in a PDF follows the rules of a link on a page: a plain click loads its address in the view, or is refused with `NavigationRefused`, and one for a new tab comes as `NewWindowRequested`.
   A plain click comes with no `LinkPressed`.
 - The viewer's print button opens the system's print dialog.
 - Known limits: a PDF that a server sends without `application/pdf` as its type stays empty when the engine finds out by itself what it is.
-  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site and while the PDF is out of sight, where the dialog opens over the page in front.
+  A PDF that prints itself opens the dialog in a person's view without a press, also in a frame of another site.
+  One whose viewer opened while its tab was shown can open the dialog once it has loaded, also when the person is at another tab by then.
+  The host goes by the tab and not by the window, so a PDF in the front tab of a minimized window doesn't wait.
   The host's scripts are asked for before the viewer's frame starts, and when the engine takes longer than 2 seconds, they reach the open viewer later.
   A filled-in form saved before that is saved with the engine's own dialog, which leaves the chosen file empty.
   A very low view shows the PDF without the viewer's toolbar.

@@ -84,6 +84,7 @@ import { WebViewSavedSession } from "../models/web-view-saved-session.js";
 import { WebViewScrollAnchor } from "../models/web-view-scroll-anchor.js";
 import type { WebViewSentForm } from "../models/web-view-sent-form.js";
 import { WebViewSessionRemoval } from "../models/web-view-session-removal.js";
+import type { WebViewSignInRequest } from "../models/web-view-sign-in-request.js";
 import { WindowOpenAnswer } from "../models/window-open-answer.js";
 import { Resources } from "../resources.js";
 import { WebViewShortcutWait } from "./web-view-shortcut-wait.js";
@@ -109,6 +110,7 @@ import { WebViewFiltering } from "./web-view-filtering.js";
 import { WebViewFocusHold } from "./web-view-focus-hold.js";
 import { WebViewFormGuard } from "./web-view-form-guard.js";
 import { WebViewFrameCommits } from "./web-view-frame-commits.js";
+import { WebViewFrameLoads } from "./web-view-frame-loads.js";
 import { WebViewFrameSessions } from "./web-view-frame-sessions.js";
 import { WebViewFrameTyping } from "./web-view-frame-typing.js";
 import { WebViewFrameValues } from "./web-view-frame-values.js";
@@ -131,6 +133,7 @@ import { WebViewPageReplacement } from "./web-view-page-replacement.js";
 import { WebViewPause } from "./web-view-pause.js";
 import type { WebViewPermissionBook } from "./web-view-permission-book.js";
 import { WebViewPermissionGate } from "./web-view-permission-gate.js";
+import { WebViewPictureSaver } from "./web-view-picture-saver.js";
 import { WebViewPopUpAddresses } from "./web-view-pop-up-addresses.js";
 import { WebViewPopUpBoxes } from "./web-view-pop-up-boxes.js";
 import type { WebViewPressOrder } from "./web-view-press-order.js";
@@ -142,6 +145,7 @@ import { WebViewRefusals } from "./web-view-refusals.js";
 import { WebViewSecurityKey } from "./web-view-security-key.js";
 import { WebViewSentForms } from "./web-view-sent-forms.js";
 import { WebViewSessionKeeper } from "./web-view-session-keeper.js";
+import { WebViewSignIns } from "./web-view-sign-ins.js";
 import { WebViewSiteUse } from "./web-view-site-use.js";
 import { WebViewSmallVideo } from "./web-view-small-video.js";
 import type { WebViewSmallWindow } from "./web-view-small-window.js";
@@ -191,9 +195,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private readonly loads: WebViewLoads = new WebViewLoads();
   private readonly focus: WebViewFocusHold;
   private readonly frameCommits: WebViewFrameCommits;
+  private readonly frameLoads: WebViewFrameLoads = new WebViewFrameLoads();
   private readonly pdfViewer: WebViewPdfViewer = new WebViewPdfViewer();
   private isPdf: boolean = false;
   private isPdfHidden: boolean = false;
+  private isInView: boolean = false;
   private pdfRefusal: string | null = null;
   private readonly keeper: WebViewSessionKeeper;
   private readonly endings: Set<(kind: WebViewFailureKind) => void> = new Set();
@@ -347,6 +353,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   private isControlled: boolean = false;
   private hasAskedForControl: boolean = false;
   private isControlAsked: boolean = false;
+  private isControlPending: boolean = false;
   private controlled: Promise<boolean> = Promise.resolve(true);
   private isFullScreenValue: boolean = false;
   private isFullScreenAllowed: boolean = false;
@@ -366,9 +373,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   public readonly windowId: number;
   public readonly partition: string;
   public readonly downloads: WebViewDownloadGate;
-  public isShown: boolean = false;
+  public readonly pictures: WebViewPictureSaver;
   public readonly permissions: WebViewPermissionGate;
   public readonly appLinks: WebViewAppLinks | null;
+  public readonly signIns: WebViewSignIns | null;
   public readonly securityKey: WebViewSecurityKey;
   public readonly usedHosts: WebViewUsedHosts = new WebViewUsedHosts();
   private readonly sound: WebViewSound;
@@ -448,6 +456,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.magnify = new WebViewMagnify(info.id, declaration.magnify && platform === Resources.macPlatform, () => !this.hadRelay(), log);
     this.now = now;
     this.downloads = new WebViewDownloadGate(now);
+    this.pictures = new WebViewPictureSaver(this.downloads);
     this.lost = lost;
     this.input = input;
     this.refusedPage = refusedPage;
@@ -469,6 +478,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.permissions = new WebViewPermissionGate(declaration.permissions, permissions,
       () => new WebViewPermissionState(this.readOrigin(), this.isControlAsked, !Object.isNull(this.popUp), this.isPagePressed(), this.pressCount, this.relays),
       t => this.wasFramePressedAsync(t), askSystemAsync, (reason, asked, request) => this.refuseAsked(reason, asked, request), (kind, details) => this.emit(kind, details), () => this.focusPageAsync());
+    this.signIns = declaration.signIns && check.isUnlimited ? new WebViewSignIns((kind, details) => this.emit(kind, details)) : null;
     this.appLinks = !declaration.appLinks || Object.isNull(appShell) ? null : new WebViewAppLinks(appShell, (reason, origin) => this.refuse(reason, origin),
       (kind, details) => this.emit(kind, details));
     const hasRequestEnds = !Object.isUndefined(session.onRequestEnded);
@@ -500,7 +510,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.leaveFullScreen();
       this.input(Resources.boxKind, { [Resources.boxField]: t.toJson() });
     }, t => this.input(Resources.boxEndedKind, { [Resources.idField]: t }), t => this.refuse(Resources.boxRequest, t), waitAsync, now);
-    this.menu = new WebViewMenu(session, inspectAsync, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind));
+    this.menu = new WebViewMenu(session, inspectAsync, waitAsync, Date.now, () => this.input(Resources.inputMenuEndedKind), this.pictures);
     this.refusals = new WebViewRefusals(waitAsync, (request, origin) => this.reportRefusal(request, origin));
     this.quietRefusals = new WebViewRefusals(waitAsync, name => this.tellConsole(Resources.formatPermissionRefusedScript(name)));
     this.favicon = new WebViewFavicon(session, check, () => [...this.policy.origins, ...this.local.pageOrigins], waitAsync, t => this.emit(WebViewEventKind.Favicon, { [Resources.imageField]: t }));
@@ -713,7 +723,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return WebViewSleepAnswer.Shown;
     if (Object.isNull(this.keeper.name))
       return WebViewSleepAnswer.NoSession;
-    if (Object.isNull(guest) || guest.isDestroyed() || !this.takesCalls(guest) || Object.isUndefined(this.committedUrl) || this.isNavigating || guest.isLoading() || !Object.isNull(this.settleClose))
+    if (Object.isNull(guest) || guest.isDestroyed() || !this.takesCalls(guest) || Object.isUndefined(this.committedUrl) || this.isNavigating || this.isLoading(guest) || !Object.isNull(this.settleClose))
       return WebViewSleepAnswer.NoPage;
     if (guest.isCurrentlyAudible())
       return WebViewSleepAnswer.Sound;
@@ -774,6 +784,8 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.favicon.close();
       this.filtering.endRequests();
       this.endCommits();
+      this.pdfViewer.endWaits(false);
+      this.frameLoads.clear();
       this.loadStop.end(previous);
       this.sizeWait.end(previous);
       this.endFind();
@@ -1039,6 +1051,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.printGuard.closePopUp(guard);
   }
 
+  public get isShown(): boolean {
+    return this.isInView;
+  }
+
+  public set isShown(isShown: boolean) {
+    this.isInView = isShown;
+    this.settlePdfWaits();
+  }
+
   private async changeControlAsync(isControlled: boolean): Promise<boolean> {
     const guest = this.guest;
     const blank = isControlled && this.needsNetworkReopen ? this.networkBlank : null;
@@ -1061,12 +1082,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.popUpBoxes?.end();
       this.stuckPage.end();
       this.permissions.noteControl();
+      this.signIns?.end();
       this.securityKey.end();
     }
     this.takeDrops();
     if (isControlled && this.isPdf && !this.isPdfHidden)
       this.hidePdf();
     this.skipWorkers(isControlled);
+    this.isControlPending = isControlled;
     let isHeld = await this.printGuard.setControlledAsync(isControlled);
     if (isControlled && isHeld && (!canTake() || !this.privacyGuard.skipsWorkers
       || !Object.isNull(blank) && (Object.isNull(guest) || !this.finishNetworkBlank(guest)))) {
@@ -1079,6 +1102,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.markControlled(isHeld);
       this.isControlAsked = isHeld;
       this.takeDrops();
+      this.endPendingControl(isHeld);
     }
     return isHeld;
   }
@@ -1100,6 +1124,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.pendingNetworkOrigin = null;
     this.networkBlank = null;
     return true;
+  }
+
+  private endPendingControl(isHeld: boolean): void {
+    this.isControlPending = false;
+    if (!isHeld && this.isPdfHidden && this.pdfViewer.isWaiting) {
+      this.isPdfHidden = false;
+      this.reportState();
+    }
+    this.settlePdfWaits();
   }
 
   private skipWorkers(isSkipped: boolean): void {
@@ -1461,9 +1494,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         return this.isCrashed ? OpenWebView.noHistory()
           : this.startAskedAsync(contents, ask, null, () => contents.getURL(), (url, network) => this.reload(contents, url, policy, isPersons, network));
       default: {
+        const isSignInEnded = this.signIns?.end() === true;
         const isAskEnded = this.endAsk();
         if (!contents.isLoading()) {
-          if (!isAskEnded)
+          if (!isAskEnded && !isSignInEnded)
             return OpenWebView.noHistory();
           this.stayBoxes();
           return OpenWebView.started();
@@ -1665,8 +1699,9 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     if (this.pdfViewer.takesRequest(request, isRedirect)) {
       if (Object.isNullOrUndefined(request.frame?.parent?.parent))
         this.notePdf();
-      return { cancel: this.printGuard.isAgents };
+      return { cancel: !await this.admitsPdfAsync(request) };
     }
+    this.frameLoads.noteRequest(request);
     const isPage = request.resourceType === Resources.mainFrameResource;
     const isFrame = request.resourceType === Resources.subFrameResource;
     const refuse = this.prepareRefusal(request);
@@ -1869,6 +1904,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const frame = request.frame ?? null;
     if (Resources.statusesWithoutPage.includes(request.statusCode ?? 0)) {
       this.keepShownPage(request.id);
+      this.endFrameRequest(request.id);
       return;
     }
     if (request.resourceType === Resources.subFrameResource)
@@ -1891,6 +1927,20 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     const frame = this.isBound(guest) ? guest.readFrameId(processId, routingId) : null;
     if (!Object.isNull(frame))
       this.frameCommits.end(frame);
+  }
+
+  private noteFrameDocument(guest: IWebViewContents, processId: number, routingId: number): void {
+    if (!this.isBound(guest))
+      return;
+    this.frameLoads.noteDocument(guest.readFrameId(processId, routingId));
+    if (this.pdfViewer.isWaiting && this.isLoading(guest))
+      this.reportState();
+  }
+
+  private endFrameLoad(guest: IWebViewContents, processId: number, routingId: number): void {
+    if (this.isBound(guest))
+      this.frameLoads.end(guest.readFrameId(processId, routingId));
+    void this.endLoadForPdfAsync(guest);
   }
 
   private endCommits(): void {
@@ -1955,8 +2005,10 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.keepShownPage(requestId);
     this.commit.endRequest(requestId);
     this.frameCommits.endRequest(requestId);
-    if (isAborted)
+    if (isAborted) {
+      this.endFrameRequest(requestId);
       this.endAskedLoad(requestId);
+    }
     if (isBlocked && this.askedLoad?.owns(requestId))
       this.loadDroppedAgain();
   }
@@ -1990,7 +2042,19 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return true;
   }
 
+  private endFrameRequest(requestId: number): void {
+    const guest = this.guest;
+    if (!Object.isNull(guest) && !guest.isDestroyed())
+      this.followFrameLoads(guest, this.frameLoads.endRequest(requestId, guest.readFrameIds()));
+  }
+
+  private followFrameLoads(guest: IWebViewContents | null, hasEnded: boolean): void {
+    if (hasEnded && !Object.isNull(guest))
+      void this.endLoadForPdfAsync(guest);
+  }
+
   public noteDownload(url: string): void {
+    this.followFrameLoads(this.guest, this.frameLoads.noteDownload(url));
     const page = this.commit.findLoad(url);
     const frames = this.frameCommits.findFrames(url);
     if (frames.length + Number(!Object.isNull(page)) !== 1)
@@ -2017,6 +2081,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   private endRequest(requestId: number, isAborted: boolean = false): void {
+    this.pdfViewer.endWait(requestId);
     this.sending.delete(requestId);
     this.pagePolicies.delete(requestId);
     this.redirects.delete(requestId);
@@ -2180,6 +2245,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
   }
 
   public clearProfile(): void {
+    this.signIns?.end();
     this.removeKept(null);
     this.end(WebViewFailureKind.ProfileCleared);
     this.endAttachWaits(WebViewFailureKind.ProfileCleared);
@@ -2232,6 +2298,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.guest = null;
     this.endingPage?.resolve();
     this.forgetDeclined();
+    this.pdfViewer.endWaits(false);
     this.endCommits();
     this.loadStop.end(null);
     this.sizeWait.end(null);
@@ -2378,7 +2445,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (Object.isNull(certificates) || !this.isBound(guest))
         return false;
       return isMainFrame ? certificates.judgePageAsync(refusal) : certificates.takesRequest(refusal, guest.getURL());
-    });
+    }, (request, answer) => this.isBound(guest) && this.askSignIn(guest, request, answer));
     guest.takeDialogs((request, answer) => {
       if (!this.isBound(guest))
         return answer(false, String.empty);
@@ -2455,10 +2522,16 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       if (!this.isBound(guest))
         return;
       this.cancelShortcut();
+      this.pdfViewer.endWaits(false);
+      this.frameLoads.clear();
       this.isPdf = false;
       this.isPdfHidden = false;
       this.loads.noteDocument();
       this.leaveHistoryPresses();
+    });
+    guest.on(Resources.didStopLoadingEvent, () => {
+      if (this.isBound(guest))
+        this.frameLoads.clear();
     });
     for (const name of [Resources.didStartLoadingEvent, Resources.didStopLoadingEvent, Resources.didNavigateEvent, Resources.didNavigateInPageEvent, Resources.pageTitleUpdatedEvent] as const)
       guest.on(name, () => {
@@ -2468,16 +2541,20 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     guest.on(Resources.didFrameNavigateEvent, (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
       if (this.isBound(guest))
         this.link.noteDocument(isMainFrame);
-      if (!isMainFrame)
+      if (!isMainFrame) {
         this.endFrameCommit(guest, processId, routingId);
+        this.noteFrameDocument(guest, processId, routingId);
+      }
       if (!this.isBound(guest))
         return;
       this.menu.noteNavigation(processId, routingId);
       this.dropHeld();
     });
+    guest.on(Resources.didFrameFinishLoadEvent, (_event, _isMainFrame, processId, routingId) => this.endFrameLoad(guest, processId, routingId));
     guest.on(Resources.didFailLoadEvent, (_event, code, description, url, isMainFrame, processId, routingId) => {
       if (!isMainFrame)
         this.endFrameCommit(guest, processId, routingId);
+      this.endFrameLoad(guest, processId, routingId);
       if (this.isBound(guest))
         this.menu.noteNavigation(processId, routingId);
       if (this.isBound(guest) && isMainFrame) {
@@ -2536,6 +2613,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.refusals.forgetHeld();
       this.quietRefusals.forgetHeld();
       this.downloads.noteDocument(guest.getURL());
+      this.pictures.forget();
       this.permissions.noteDocument(guest.getURL(), () => guest.readHistory());
       this.forgetLinkPress();
       this.sizeWait.end(guest);
@@ -2548,46 +2626,14 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.menu.clear();
       this.formGuard.noteDocument(guest.getURL());
       this.noteCommitted(guest, true);
+      this.signIns?.noteDocument();
       this.watchLinks(guest);
       this.endFind();
       this.takeSiteZoom(url ?? guest.getURL());
       this.restoreZoom();
       this.favicon.noteNavigation();
     });
-    guest.on(Resources.didStopLoadingEvent, () => {
-      this.loadStop.end(guest);
-      if (!this.isBound(guest))
-        return;
-      this.endCommits();
-      this.sound.noteRest();
-      this.endNavigation();
-      this.watchLinks(guest);
-      this.endPageLoad(guest);
-      void this.favicon.noteStopAsync(guest);
-      if (guest.isLoading())
-        return;
-      this.pendingLoad?.dropPress();
-      this.loads.noteStop();
-      if (this.loadDroppedAgain())
-        return;
-      if (this.file?.access.address === SavedPageLocation.pageOf(guest.getURL()) && this.file.takeFailure())
-        this.emit(WebViewEventKind.LoadFailed, {
-          [Resources.addressField]: this.shownAddress(guest.getURL()),
-          [Resources.codeField]: Resources.savedPageFailureCode,
-          [Resources.descriptionField]: this.file.isClosed ? Resources.closedPageFailure : Resources.savedPageFailure
-        });
-      this.boxes.noteStop();
-      if (!this.boxes.isAway)
-        this.popUpBoxes?.stay();
-      this.askedLoad = null;
-      this.pendingNetworkOrigin = null;
-      this.local.endLoad();
-      this.focus.noteStop(guest);
-      const network = this.replacementNetwork;
-      this.replacementNetwork = null;
-      if (this.replacement.takeEmpty(guest))
-        this.reload(guest, guest.getURL(), this.personPolicy, false, network);
-    });
+    guest.on(Resources.didStopLoadingEvent, () => this.noteLoadEnd(guest));
     guest.on(Resources.consoleMessageEvent, event => {
       if (this.isBound(guest) && event.message === Resources.printRefusedText)
         this.refuse(Resources.printRequest, WebViewFrameValues.readOne(() => event.frame?.origin));
@@ -2680,6 +2726,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.favicon.close();
     this.filtering.endRequests();
     this.guest = null;
+    this.pdfViewer.endWaits(false);
     this.sending.clear();
     guest.removeListener(Resources.updateTargetUrlEvent, this.noteTarget);
     this.siteUse.forgetDocument();
@@ -3763,6 +3810,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       return;
     }
     navigation.preventDefault();
+    this.followFrameLoads(guest, this.frameLoads.end(navigation.frame?.frameTreeNodeId));
     if (navigation.isMainFrame) {
       this.focus.noteRefused(guest, null);
       const proof = isOwn ? this.provePress(false, t => this.takePressedLinkAsync(guest, navigation.url, t)) : null;
@@ -3810,6 +3858,42 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     void frame.executeJavaScript(Resources.formatRefusedPageScript(page)).catch(() => undefined);
   }
 
+  private noteLoadEnd(guest: IWebViewContents): void {
+    this.loadStop.end(guest);
+    if (!this.isBound(guest))
+      return;
+    this.endCommits();
+    this.sound.noteRest();
+    this.endNavigation();
+    this.watchLinks(guest);
+    this.endPageLoad(guest);
+    void this.favicon.noteStopAsync(guest);
+    if (this.isLoading(guest))
+      return;
+    this.pendingLoad?.dropPress();
+    this.signIns?.noteStop();
+    this.loads.noteStop();
+    if (this.loadDroppedAgain())
+      return;
+    if (this.file?.access.address === SavedPageLocation.pageOf(guest.getURL()) && this.file.takeFailure())
+      this.emit(WebViewEventKind.LoadFailed, {
+        [Resources.addressField]: this.shownAddress(guest.getURL()),
+        [Resources.codeField]: Resources.savedPageFailureCode,
+        [Resources.descriptionField]: this.file.isClosed ? Resources.closedPageFailure : Resources.savedPageFailure
+      });
+    this.boxes.noteStop();
+    if (!this.boxes.isAway)
+      this.popUpBoxes?.stay();
+    this.askedLoad = null;
+    this.pendingNetworkOrigin = null;
+    this.local.endLoad();
+    this.focus.noteStop(guest);
+    const network = this.replacementNetwork;
+    this.replacementNetwork = null;
+    if (this.replacement.takeEmpty(guest))
+      this.reload(guest, guest.getURL(), this.personPolicy, false, network);
+  }
+
   private noteStart(guest: IWebViewContents, navigation: IWindowNavigation): void {
     if (navigation.isMainFrame && !navigation.isSameDocument) {
       this.refusedPages = new Map();
@@ -3821,6 +3905,7 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
       this.file?.access.noteStart(navigation);
       this.appLinks?.leave();
       this.certificates?.leave();
+      this.signIns?.noteStart();
       this.sound.noteStart(navigation.url);
       this.isNavigating = true;
       if (!Object.isNullOrUndefined(navigation.initiator))
@@ -3834,6 +3919,11 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
         this.state = String.empty;
         this.reportState();
       }
+    }
+    if (this.isBound(guest) && !navigation.isMainFrame && !navigation.isSameDocument && !Object.isNullOrUndefined(navigation.frame)) {
+      this.frameLoads.start(navigation.frame);
+      if (this.pdfViewer.isWaiting)
+        this.reportState();
     }
     if (this.isBound(guest) && !navigation.isMainFrame && Object.isNullOrUndefined(navigation.initiator))
       this.boxes.noteFrameStart();
@@ -4050,8 +4140,15 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     this.leaveLink();
   }
 
+  private askSignIn(guest: IWebViewContents, request: WebViewSignInRequest, answer: (name?: string, password?: string) => void): boolean {
+    if (Object.isNull(this.signIns) || !(request.isPage ? request.isFor(this.pageLoad?.url ?? String.empty) : this.isShown))
+      return false;
+    return this.signIns.ask(request, guest.getURL(), this.certificates?.isUntrusted(request.origin) !== true, answer);
+  }
+
   private leaveQuestions(): void {
     this.permissions.leave();
+    this.signIns?.end();
     this.forgetLinkPress();
   }
 
@@ -4370,13 +4467,47 @@ export class OpenWebView implements IWebViewPressTarget, IWebViewWheelTarget {
     return {
       [Resources.addressField]: this.shownAddress(url),
       [Resources.titleField]: this.readTitle(guest, url),
-      [Resources.isLoadingField]: guest.isLoading() || this.file?.access.address === SavedPageLocation.pageOf(url) && this.file.hasFailure,
+      [Resources.isLoadingField]: this.isLoading(guest) || this.file?.access.address === SavedPageLocation.pageOf(url) && this.file.hasFailure,
       [Resources.canGoBackField]: guest.canGoBack(),
       [Resources.canGoForwardField]: guest.canGoForward(),
       ...this.isPdfHidden ? { [Resources.isPdfHiddenField]: true } : {},
       ...this.certificates?.isUntrusted(url) === true ? { [Resources.isUntrustedField]: true } : {},
       ...Object.isUndefined(this.loads.shown) ? {} : { [Resources.loadField]: this.loads.shown }
     };
+  }
+
+  private isLoading(guest: IWebViewContents): boolean {
+    return this.pdfViewer.isWaiting ? guest.isLoadingMainFrame() || this.frameLoads.isLoading(guest.readFrameIds()) : guest.isLoading();
+  }
+
+  private async endLoadForPdfAsync(guest: IWebViewContents): Promise<void> {
+    if (!this.pdfViewer.isWaiting)
+      return;
+    await guest.executeJavaScriptInMainFrame(Resources.focusBarrierScript).catch(() => undefined);
+    if (!this.isBound(guest) || !this.pdfViewer.isWaiting || this.isLoading(guest))
+      return;
+    this.reportState();
+    this.noteLoadEnd(guest);
+  }
+
+  private async admitsPdfAsync(request: IWebViewRequest): Promise<boolean> {
+    const guest = this.guest;
+    const isDocument = Resources.documentResources.includes(request.resourceType);
+    if (Object.isNull(guest) || this.printGuard.isAgents && !(isDocument && this.isControlPending))
+      return false;
+    if (!isDocument || this.isShown && !this.isControlPending)
+      return true;
+    const isShown = this.pdfViewer.waitAsync(request.id);
+    this.frameLoads.end(request.frame?.frameTreeNodeId);
+    void this.endLoadForPdfAsync(guest);
+    return await isShown;
+  }
+
+  private settlePdfWaits(): void {
+    if (this.isControlPending || !this.pdfViewer.isWaiting || !this.isInView && !this.printGuard.isAgents)
+      return;
+    this.pdfViewer.endWaits(!this.printGuard.isAgents);
+    this.reportState();
   }
 
   private notePdf(): void {

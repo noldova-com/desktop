@@ -28,6 +28,8 @@ export class SystemMouse {
     "  $kind, $x, $y, $count = $step.Split(',')",
     "  if ($kind -eq 'move') { [void]$mouse::SetCursorPos([int]$x, [int]$y); $mouse::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero) }",
     "  if ($kind -eq 'down') { $mouse::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero) }",
+    "  if ($kind -eq 'secondaryDown') { $mouse::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero) }",
+    "  if ($kind -eq 'secondaryUp') { $mouse::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero) }",
     "  if ($kind -eq 'up') { $mouse::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }",
     "  Start-Sleep -Milliseconds 50",
     "}"
@@ -79,8 +81,9 @@ export class SystemMouse {
       let isDown = false;
       for (const step of steps.split(" ")) {
         const [kind, x, y, count] = step.split(",");
-        const type = kind === "down" ? 1 : kind === "up" ? 2 : isDown ? 6 : 5;
-        const event = $.CGEventCreateMouseEvent($(), type, $.CGPointMake(Number(x), Number(y)), 0);
+        const secondary = ["secondaryDown", "secondaryUp"].indexOf(kind);
+        const type = secondary >= 0 ? 3 + secondary : kind === "down" ? 1 : kind === "up" ? 2 : isDown ? 6 : 5;
+        const event = $.CGEventCreateMouseEvent($(), type, $.CGPointMake(Number(x), Number(y)), secondary >= 0 ? 1 : 0);
         $.CGEventSetIntegerValueField(event, 1, Number(count));
         $.CGEventSetFlags(event, 0);
         $.CGEventPost(0, event);
@@ -99,7 +102,7 @@ export class SystemMouse {
     "    if kind == 'move':",
     "        xtest.XTestFakeMotionEvent(display, -1, int(x), int(y), 0)",
     "    else:",
-    "        xtest.XTestFakeButtonEvent(display, 1, int(kind == 'down'), 0)",
+    "        xtest.XTestFakeButtonEvent(display, 3 if kind.startswith('secondary') else 1, int(kind in ('down', 'secondaryDown')), 0)",
     "    x11.XSync(display, 0)",
     "    time.sleep(0.05)"
   ].join("\n");
@@ -139,6 +142,11 @@ export class SystemMouse {
   public async pressAsync(at: IPoint): Promise<void> {
     const { x, y } = await this.onScreenAsync(at);
     await SystemMouse.sendAsync([`move,${x},${y},0`, `down,${x},${y},1`, `up,${x},${y},1`]);
+  }
+
+  public async pressSecondaryAsync(at: IPoint): Promise<void> {
+    const { x, y } = await this.onScreenAsync(at);
+    await SystemMouse.sendAsync([`move,${x},${y},0`, `secondaryDown,${x},${y},1`, `secondaryUp,${x},${y},1`]);
   }
 
   public async pressTwiceAsync(at: IPoint): Promise<void> {

@@ -15,6 +15,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect, test } from "@playwright/test";
 
+import { PdfDocument } from "./fixtures/pdf-document.ts";
 import { SystemKeyboard } from "./fixtures/system-keyboard.ts";
 import { SystemMouse } from "./fixtures/system-mouse.ts";
 import { UnattendedApp } from "./fixtures/unattended-app.fixture.ts";
@@ -54,6 +55,10 @@ class TabSwitchKeys {
           this.prints.push(title);
         if (request.url === "/held.png") {
           this.held.push(response);
+          return;
+        }
+        if (request.url === PdfDocument.PRINTING_PATH) {
+          response.writeHead(200, { "Content-Type": "application/pdf" }).end(PdfDocument.find(request.url));
           return;
         }
         if (kind === "key" && title !== undefined && value !== undefined)
@@ -227,6 +232,16 @@ const printBehind = `
     throw new Error("The page behind prints.");
 `;
 
+const openPrintingPdf = `
+  await run("globalThis.states = []; void desktop.onWebViewEvent(t => { if (t.kind === 'State') states.push(t.details); })");
+  const printing = address + "${PdfDocument.PRINTING_PATH}";
+  await run(\`desktop.navigateWebView("pages", \${JSON.stringify(shownbehind)}, \${JSON.stringify(printing)}, false)\`);
+  await untilAsync("the PDF behind", () => run(\`states.some(t => t.address === \${JSON.stringify(printing)} && !t.isLoading)\`));
+  const pdf = webContents.getAllWebContents().find(t => t.getURL() === printing);
+  if (pdf.mainFrame.framesInSubtree.some(t => t.url.startsWith("chrome-extension:")))
+    throw new Error("The PDF behind has its viewer.");
+`;
+
 async function runAsync(script: string, checkAsync: (keys: TabSwitchKeys) => Promise<void>): Promise<void> {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "tab-switch-keys-")));
   try {
@@ -296,6 +311,14 @@ test("a page beside another gets the system's keys, and the page in front gets t
 test("a page behind another opens no print dialog, and the page in front keeps the keyboard", async () => {
   test.setTimeout(240_000);
   await runAsync(`${openBehind}${toFront}${printBehind}`, async keys => {
+    await keys.expectKeyboardAsync("Front");
+    await keys.typeAsync("a", "Front");
+  });
+});
+
+test("a PDF that prints itself opens no print dialog behind another tab, and the page in front keeps the keyboard", async () => {
+  test.setTimeout(240_000);
+  await runAsync(`${openBehind}${toFront}${openPrintingPdf}`, async keys => {
     await keys.expectKeyboardAsync("Front");
     await keys.typeAsync("a", "Front");
   });

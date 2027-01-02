@@ -350,6 +350,10 @@ export class FakeWebViewContents implements IWebViewContents {
     this.calls.push(`copyImageAt ${x} ${y}`);
   }
 
+  public downloadURL(url: string, referrer: string | null): void {
+    this.calls.push(`downloadURL ${url} ${String(referrer)}`);
+  }
+
   public insertUserStylesAsync(styles: string): Promise<void> {
     this.styles.push(styles);
     return Object.isNull(this.stylesFailure) ? Promise.resolve() : Promise.reject(this.stylesFailure);

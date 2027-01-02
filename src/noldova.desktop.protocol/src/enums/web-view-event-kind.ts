@@ -23,6 +23,8 @@ export enum WebViewEventKind {
   PermissionSettled = "PermissionSettled",
   AppLinkRequested = "AppLinkRequested",
   AppLinkSettled = "AppLinkSettled",
+  SignInRequested = "SignInRequested",
+  SignInSettled = "SignInSettled",
   SoundChanged = "SoundChanged",
   PermissionUsed = "PermissionUsed",
   DevicesEnded = "DevicesEnded",

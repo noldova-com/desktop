@@ -302,7 +302,7 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
   It may be dimmed for a reason, such as "asleep" for a page that gave its memory back: its image, glyph and title are drawn at 60 %, its Close isn't, and the reason joins the tab's accessible name right after its title.
   It may have a button before its Close, such as a speaker that mutes a page: a press runs a command of the module's for that tab, doesn't select the tab and starts no drag; what the button tells of the tab joins the tab's accessible name.
   The module gives the command a row in the tab's menu too, by which the keyboard reaches it, and may keep the button's room while there is none, so nothing in the row moves when it comes or goes.
-  A folded panel of tabs, which shows their images alone, shows no button; the tab's accessible name keeps what the button tells.
+  A folded panel of tabs, which shows their images alone, shows no button but its glyph, small and on a round ground at the lower right corner of the tab's image, or the lower left one in a right-to-left window; it only tells, so a press there selects the tab, and the tab's accessible name keeps what the button tells.
   A layout that is restored brings no tab back dimmed.
   A working document's tab keeps Close at its end; a view's tab shows the spinner in Close's place.
 - A document may ask for the kit tab's work dot, `showsWorkDot` in its options, so its tabs show a 0.5rem dot before the title in place of the spinner and the waiting hand: pulsing in the ok colour while marked working, and still in the warning colour while marked waiting.
@@ -465,7 +465,10 @@ The Window package keeps its strings and numbers in its `src/resources.ts`, as e
 - A web page's menu opens on a right click in a [web view](WEB-VIEWS.md#a-views-context-menu), and with the menu key or Shift+F10 there; it is the `desktop.page` menu place, and Noldova Desktop draws it, so every module's pages have one.
   It offers what can be done at that point, and a row that can't do anything there is left out, not shown gray:
   - On a link, Copy link address.
-  - On a picture, Copy picture and Copy picture address; on a video or a sound, its playing, sound and controls, and its address.
+  - On a picture, Save picture…, Copy picture and Copy picture address; on a video or a sound, its playing, sound and controls, and its address.
+    Save picture… always asks for the name and the folder, also in a view that saves its files without asking, and the picture is then one of the view's [downloads](WEB-VIEWS.md#downloads).
+    It shows only where the picture can be saved: in a view that takes downloads, and never on a drawing, which has no address.
+    On a picture opened as the page itself, Copy picture stands for the engine's own Copy, which would do the same.
   - On selected text, Copy.
   - In a text field, up to five suggestions for a misspelled word and Add to dictionary, then Cut, Copy, Paste, Paste as plain text and Select all.
     Paste is the one exception to the rule above: it shows in every field, since Noldova Desktop doesn't look at what the person copied to decide.
@@ -1044,6 +1047,7 @@ A web view needs no layer: it is a part of the page.
   A press while a menu or a dialog has the keyboard is never sent on.
 - A menu or a select's list takes the keyboard, and the page gets it back after the last one closes.
   In a window behind another, either waits until the window is used again, so a menu never brings the window forward.
+  A web page's menu closes when the person leaves the window, but not when the page only loses the keyboard to the layer.
   While a list under a field is open, the person goes on typing in the page, and a press in the list gives the keyboard back as the button is let go.
   A window that isn't in front gets it back when the person returns to it, and is never brought to the front for it.
 - The layer closes when the page reloads, crashes or goes, and the page opens a new one when it needs it.

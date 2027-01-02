@@ -5683,6 +5683,21 @@ export interface ILoginDetails {
    * The address that asks for them.
    */
   readonly url: string;
+
+  /**
+   * Whether the request is for the view's page itself.
+   */
+  readonly isMainFrame?: boolean;
+
+  /**
+   * Whether the request is for a page, the view's own or a frame's.
+   */
+  readonly isRequestForNavigation?: boolean;
+
+  /**
+   * Whether no name and password was sent for this request before.
+   */
+  readonly firstAuthAttempt?: boolean;
 }
 
 /**
@@ -6605,6 +6620,14 @@ export interface IWebViewContents {
   copyImageAt(x: number, y: number): void;
 
   /**
+   * Downloads an address in the page's session without leaving the page; the session then tells of a download.
+   *
+   * @param url The address.
+   * @param referrer The address the request names as its source, or null for none.
+   */
+  downloadURL(url: string, referrer: string | null): void;
+
+  /**
    * Adds styles to the page that it can't override or remove, until it navigates.
    *
    * @param styles The styles.
@@ -6771,6 +6794,15 @@ export interface IWebViewContents {
   on(event: "before-input-event", listener: (event: IPreventableEvent, input: IWebViewInput) => void): unknown;
 
   /**
+   * Listens for a frame whose document has loaded, with everything in it.
+   *
+   * @param event The event's name.
+   * @param listener Receives Electron's event, whether it is the page's own frame, and the ids of the frame's process and of the frame in it.
+   * @returns Electron's own return value, which the main process does not use.
+   */
+  on(event: "did-frame-finish-load", listener: (event: unknown, isMainFrame: boolean, processId: number, routingId: number) => void): unknown;
+
+  /**
    * Listens for a navigation of the page or one of its frames to another document, once it has happened.
    *
    * @param event The event's name.
@@ -6876,7 +6908,7 @@ export interface IWebViewContents {
    * @param listener Receives the cancellable event, the request, what asks and the callback that answers with none.
    * @returns Electron's own return value, which the main process does not use.
    */
-  on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: () => void) => void): unknown;
+  on(event: "login", listener: (event: IPreventableEvent, details: ILoginDetails, info: unknown, callback: (name?: string, password?: string) => void) => void): unknown;
 
   /**
    * Listens for a search's result.
@@ -7022,6 +7054,13 @@ export interface IWebViewDownloadItem {
    * @returns The address.
    */
   getURL(): string;
+
+  /**
+   * Reads each address it went through, from the first one asked for to where it downloads from.
+   *
+   * @returns The addresses.
+   */
+  getURLChain(): readonly string[];
 
   /**
    * Reads the file name the server or the page suggested.
@@ -8044,6 +8083,11 @@ export interface IWindowNavigation {
    * Whether the navigation stays in the same document, such as a change of the URL's fragment.
    */
   readonly isSameDocument: boolean;
+
+  /**
+   * The frame that navigates, or `null` when it is already gone.
+   */
+  readonly frame?: IWebViewFrame | null;
 
   /**
    * The frame that started the navigation, such as the frame itself or its parent, or `null` when no frame did.

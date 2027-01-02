@@ -13,6 +13,7 @@ import { expect, test as base } from "./fixtures/main-process-test.fixture.ts";
 import { WebViewLocalFixture } from "./fixtures/web-view-local.fixture.ts";
 import { WebViewLoginsFixture } from "./fixtures/web-view-logins.fixture.ts";
 import { WebViewSessionsFixture } from "./fixtures/web-view-sessions.fixture.ts";
+import { WebViewSignInsFixture } from "./fixtures/web-view-sign-ins.fixture.ts";
 
 const test = base.extend<{ local: WebViewLocalFixture; logins: WebViewLoginsFixture; permissionsModule: string | null }>({
   permissionsModule: [null, { option: true }],
@@ -113,8 +114,11 @@ test("a link of the developer tools holds no name and password", async ({ logins
   expect(asked.filter(t => WebViewLoginsFixture.findHeld(t).length > 0)).toEqual([]);
 });
 
-test("a wrong password shows the site's own answer", async ({ local, logins }) => {
+test("a wrong password asks for another, and a cancel shows the site's own answer", async ({ local, logins, mainProcess }) => {
+  await using signIns = await WebViewSignInsFixture.openAsync(mainProcess);
   await local.openForPersonAsync(logins.whole("/typed", "wrong-secret"));
+  await signIns.expectAskedAsync(new URL(logins.shown("/")).host, "site open first");
+  await signIns.cancelAsync();
 
   await expect.poll(() => local.runAsync("document.body.textContent")).toBe("Locked");
   expect(logins.takeEntered()).toEqual([]);
@@ -164,6 +168,7 @@ test("neither a page's title, a view's history nor the session kept for the next
   const sessions = await WebViewSessionsFixture.startAsync(mainProcess);
   try {
     await using logins = await WebViewLoginsFixture.openAsync(mainProcess);
+    await using signIns = await WebViewSignInsFixture.openAsync(mainProcess);
     await sessions.standInAsync();
     await sessions.showTwoPagesAsync();
     await logins.allowAsync();
@@ -194,6 +199,8 @@ test("neither a page's title, a view's history nor the session kept for the next
     await logins.allowAsync();
     logins.takeEntered();
     await sessions.openAsync(logins.shown("/account"), true);
+    await signIns.expectAskedAsync(new URL(logins.shown("/")).host, "site open first");
+    await signIns.cancelAsync();
     await expect(sessions.title).toHaveText("Locked");
     expect((await logins.readEngineHistoryAsync(0)).map(t => new URL(t.url).pathname)).toEqual(["/first", "/second", "/noted", "/account"]);
     expect(WebViewLoginsFixture.findHeld(WebViewLoginsFixture.decode(JSON.stringify(await logins.readEngineHistoryAsync(0))))).toEqual([]);

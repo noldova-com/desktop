@@ -82,6 +82,11 @@ export class WebViewEvent {
       [Resources.idField, WebViewEvent.TEXT], [Resources.originField, WebViewEvent.TEXT], [Resources.schemeField, WebViewEvent.TEXT], [Resources.appField, WebViewEvent.TEXT]
     ]),
     [WebViewEventKind.AppLinkSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
+    [WebViewEventKind.SignInRequested]: new Map([
+      [Resources.idField, WebViewEvent.TEXT], [Resources.hostField, WebViewEvent.TEXT], [Resources.isProxyField, WebViewEvent.FLAG], [Resources.isSecureField, WebViewEvent.FLAG],
+      [Resources.isRetryField, WebViewEvent.FLAG]
+    ]),
+    [WebViewEventKind.SignInSettled]: new Map([[Resources.idField, WebViewEvent.TEXT]]),
     [WebViewEventKind.SoundChanged]: new Map([[Resources.isPlayingField, WebViewEvent.FLAG], [Resources.isMutedField, WebViewEvent.FLAG]]),
     [WebViewEventKind.PermissionUsed]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),
     [WebViewEventKind.DevicesEnded]: new Map([[Resources.originField, WebViewEvent.TEXT], [Resources.permissionsField, WebViewEvent.PERMISSION_LIST]]),

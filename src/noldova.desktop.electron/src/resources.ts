@@ -154,6 +154,7 @@ export class Resources {
   public static readonly webViewAppLinkAnswerChannel: string = "desktop:webViewAppLinkAnswer";
   public static readonly webViewMuteChannel: string = "desktop:webViewMute";
   public static readonly webViewUntrustedOpenChannel: string = "desktop:webViewUntrustedOpen";
+  public static readonly webViewSignInAnswerChannel: string = "desktop:webViewSignInAnswer";
   public static readonly webViewMenuActChannel: string = "desktop:webViewMenuAct";
   public static readonly webViewMenuLeaveChannel: string = "desktop:webViewMenuLeave";
   public static readonly webViewFindChannel: string = "desktop:webViewFind";
@@ -1057,6 +1058,7 @@ export class Resources {
   public static readonly didStopLoadingEvent: "did-stop-loading" = "did-stop-loading";
   public static readonly domReadyEvent: "dom-ready" = "dom-ready";
   public static readonly didNavigateEvent: "did-navigate" = "did-navigate";
+  public static readonly didFrameFinishLoadEvent: "did-frame-finish-load" = "did-frame-finish-load";
   public static readonly didFrameNavigateEvent: "did-frame-navigate" = "did-frame-navigate";
   public static readonly didNavigateInPageEvent: "did-navigate-in-page" = "did-navigate-in-page";
   public static readonly pageTitleUpdatedEvent: "page-title-updated" = "page-title-updated";
@@ -1074,11 +1076,34 @@ export class Resources {
   public static readonly downloadCancelledState: string = "cancelled";
   public static readonly downloadInterruptedState: string = "interrupted";
   public static readonly webViewDownloadName: string = "download";
+  public static readonly pictureMedia: string = "image";
+  public static readonly pictureSchemes: readonly string[] = ["http:", "https:", "data:", "blob:"];
+  public static readonly pictureEndings: ReadonlyMap<string, readonly [string, ...string[]]> = new Map<string, readonly [string, ...string[]]>([
+    ["image/png", [".png"]],
+    ["image/apng", [".png", ".apng"]],
+    ["image/jpeg", [".jpg", ".jpeg", ".jfif"]],
+    ["image/jpg", [".jpg", ".jpeg", ".jfif"]],
+    ["image/gif", [".gif"]],
+    ["image/webp", [".webp"]],
+    ["image/avif", [".avif"]],
+    ["image/svg+xml", [".svg"]],
+    ["image/bmp", [".bmp"]],
+    ["image/x-icon", [".ico", ".cur"]],
+    ["image/vnd.microsoft.icon", [".ico", ".cur"]]
+  ]);
+  public static readonly pictureFileEndings: readonly string[] = [...Resources.pictureEndings.values()].flat();
+  public static readonly scriptFileEndings: readonly string[] = [".php", ".asp", ".aspx", ".ashx", ".jsp", ".cgi"];
+  public static readonly untypedFileTypes: readonly string[] = [String.empty, "application/octet-stream", "binary/octet-stream"];
+  public static readonly pictureSourceLimit: number = 1000;
+  public static readonly pictureMarkStart: string = "#noldova-save-";
+  public static readonly pictureMarkLimit: number = 32;
+  public static readonly pictureMarkLifetime: number = 120_000;
   public static readonly webViewDownloadNameLimit: number = 255;
   public static readonly webViewDownloadExtensionLimit: number = 32;
   public static readonly attributeProgram: string = "/usr/bin/xattr";
   public static readonly quarantineArguments: readonly string[] = ["-w", "com.apple.quarantine"];
   public static readonly webViewDownloadInterrupted: string = "The download was interrupted.";
+  public static readonly webViewDownloadNotPicture: string = "The site didn't answer with a picture.";
   public static readonly webViewDownloadNotSaved: string = "The download couldn't be saved in the downloads folder.";
   public static readonly webViewDownloadNotSavedThere: string = "The download couldn't be saved in the chosen folder.";
   public static readonly webViewDownloadDiskFull: string = "The disk is full.";
@@ -1479,6 +1504,11 @@ export class Resources {
   public static readonly filesGivenNote: string = "filesGiven";
   public static readonly folderWithoutSiteRequest: string = "folderWithoutSite";
   public static readonly authenticationRequest: string = "authentication";
+  public static readonly isProxyField: string = "isProxy";
+  public static readonly isSecureField: string = "isSecure";
+  public static readonly isRetryField: string = "isRetry";
+  public static readonly portField: string = "port";
+  public static readonly realmField: string = "realm";
   public static readonly certificateRequest: string = "certificate";
   public static readonly nestedViewRequest: string = "nestedView";
   public static readonly printRequest: string = "print";
@@ -2354,6 +2384,7 @@ export class Resources {
     webViewAppLinkAnswer: Resources.webViewAppLinkAnswerChannel,
     webViewMute: Resources.webViewMuteChannel,
     webViewUntrustedOpen: Resources.webViewUntrustedOpenChannel,
+    webViewSignInAnswer: Resources.webViewSignInAnswerChannel,
     webViewKeep: Resources.webViewKeepChannel,
     webViewExpect: Resources.webViewExpectChannel,
     webViewEvent: Resources.webViewEventChannel,

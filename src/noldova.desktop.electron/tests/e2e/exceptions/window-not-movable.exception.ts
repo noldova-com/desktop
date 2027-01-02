@@ -16,7 +16,7 @@ export class WindowNotMovableException extends installedElectron.ElectronExcepti
 
   public constructor(bounds: string, cursor: string, attempts: readonly string[], displays: readonly string[]) {
     super(`The window ${bounds} cannot be moved off the cursor at ${cursor}. ` +
-      (attempts.length > 0 ? `Each move left the cursor inside: ${attempts.join("; ")}. ` : "No shift past one of its edges keeps it whole on a display, and only such a shift is tried while a window manager runs. ") +
+      (attempts.length > 0 ? `Each move left the cursor inside or too close: ${attempts.join("; ")}. ` : "No shift past one of its edges keeps it whole on a display, and only such a shift is tried while a window manager runs. ") +
       `Displays: ${displays.join("; ")}.`);
 
     this.bounds = bounds;
