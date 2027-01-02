@@ -390,6 +390,12 @@ describe("The document tabs of a window with browser-style tabs", () => {
     return DomFixture.tabOf(root, tab);
   }
 
+  async function expectSpokenAsync(tab: DocumentTab, told: string): Promise<void> {
+    await expect.element(DomFixture.tabOf(root, tab)).toHaveAccessibleName(`${TestBed.inject(TabLabelService).of(tab).title}, ${told}`);
+    for (const description of ["Preview", "Garden, Beds"])
+      await expect.element(DomFixture.tabOf(root, tab)).toHaveAccessibleDescription(expect.stringContaining(description));
+  }
+
   function pressedAt(shown: HTMLElement, place: number): Element | null {
     const { top, height } = shown.getBoundingClientRect();
     return document.elementFromPoint(place, top + height / 2)?.closest("button, nol-tab") ?? null;
@@ -425,15 +431,26 @@ describe("The document tabs of a window with browser-style tabs", () => {
     });
 
   for (const side of [DockSide.Left, DockSide.Bottom])
-    it(`gives every press on a tab's image in the panel folded at ${side} to the tab, never to its button, and still names what the button tells`, async () => {
-      await renderAsync(inPanel(notes(2), side, 16).toggleDock(side));
-      const shown = await giveButtonAsync(note("note 1"));
+    it(`gives every press on a tab's image in the panel folded at ${side} to the tab, never to its button, and names what the button tells beside the tab's own descriptions, as it changes and in the open panel`, async () => {
+      await renderAsync(inPanel(notes(1), side, 16).openDocument(note("note 1"), true).toggleDock(side));
+      const tab = note("note 1");
+      const shown = await giveButtonAsync(tab);
+      const labels = TestBed.inject(TabLabelService);
+      labels.changeLook(tab, labels.lookOf(tab), { tooltip: "Garden, Beds" });
+      await settleAsync();
       const { left, right } = shown.getBoundingClientRect();
       const places = Array.from({ length: Math.floor(right - left) - 1 }, (_, index) => left + 1 + index);
 
       expect(places.length).toBeGreaterThan(20);
       expect(places.filter(t => pressedAt(shown, t) !== shown)).toEqual([]);
-      expect(shown.getAttribute("aria-description")).toBe("playing sound");
+      await expectSpokenAsync(tab, "playing sound");
+      const muted = { glyph: "volume_off", label: "Unmute tab", description: "muted", command: "notes.new" };
+      labels.changeLook(tab, labels.lookOf(tab), { button: muted });
+      await settleAsync();
+      await expectSpokenAsync(tab, "muted");
+      layout.toggleDock(side);
+      await settleAsync();
+      await expectSpokenAsync(tab, "muted");
     });
 
   it("lays a folded bottom panel's tabs beside each other, and leaves the row to the pages", async () => {

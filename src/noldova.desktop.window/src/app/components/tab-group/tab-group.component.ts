@@ -23,7 +23,6 @@ import { AccentEdgeReach } from "../../enums/accent-edge-reach.js";
 import type { AccentEdgeSide } from "../../enums/accent-edge-side.js";
 import { DockSide } from "../../enums/dock-side.js";
 import type { CommandRow } from "../../models/command-row.js";
-import type { DocumentLook } from "../../models/document-look.js";
 import type { GroupFrame } from "../../models/layout/group-frame.js";
 import { DocumentTab } from "../../models/layout/document-tab.js";
 import type { Tab } from "../../models/layout/tab.js";
@@ -140,7 +139,6 @@ export class TabGroupComponent {
   protected readonly isBrowserStyle: Signal<boolean> = computed(() => this.windowRowTabs.isBrowserStyle && Object.isNull(this.frame().side));
   protected readonly listSide: Signal<DockSide | null> = computed(() => Object.isNull(this.frame().side) ? this.windowRowTabs.listSide() : null);
   protected readonly isAcross: Signal<boolean> = computed(() => this.listSide() === DockSide.Bottom && this.windowRowTabs.isListFolded());
-  protected readonly isIconsOnly: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && this.windowRowTabs.isListFolded());
   protected readonly isVertical: Signal<boolean> = computed(() => !Object.isNull(this.listSide()) && !this.isAcross());
   protected readonly isQuiet: Signal<boolean> = computed(() => this.windowRowTabs.shownPart()?.group.id !== this.group().id);
   protected readonly tabTooltipSide: Signal<OverlaySide> = computed(() => {
@@ -274,12 +272,6 @@ export class TabGroupComponent {
       if (hadFocus)
         this.focusAfterClose();
     });
-  }
-
-  protected describe(set: TabSet | null, look: DocumentLook): string | null {
-    const unseen = this.isIconsOnly() ? look.button : null;
-    const parts = [set?.spokenMembership, unseen?.description].filter(t => !Object.isUndefined(t));
-    return parts.length === 0 ? null : parts.join(Resources.announcementSeparator);
   }
 
   protected pressButton(tab: Tab, command: string): void {
